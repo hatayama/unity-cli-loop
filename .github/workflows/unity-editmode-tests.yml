@@ -248,15 +248,19 @@ jobs:
           coverageOptions: ${{ matrix.coverage-options }}
 
       # The shard's raw OpenCover results, which the merge-csharp-coverage job merges into one
-      # report: TestCoverageResults_fullEmpty.xml, written when the run starts, lists every
-      # coverable line with no visits, and TestCoverageResults_0000.xml, written when the run
-      # finishes, holds the visits.
+      # report. The Code Coverage package numbers them TestCoverageResults_NNNN.xml: _0000, written
+      # when the run starts, lists every coverable line with no visits, and the later files hold
+      # the visits (one when the run finishes, and one before each domain reload). The test
+      # results file goes along because the test runner writes it only when the run finishes,
+      # which is what the merge job checks.
       - name: Upload C# coverage results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && env.HAS_UNITY_LICENSE == 'true' && matrix.coverage-options != ''
         with:
           name: csharp-coverage-results-shard-${{ matrix.shard }}
-          path: CodeCoverage/**/TestCoverageResults_*.xml
+          path: |
+            CodeCoverage/**/TestCoverageResults_*.xml
+            artifacts/editmode-results.xml
           retention-days: 3
 
       - name: Upload test results
@@ -288,7 +292,10 @@ jobs:
           pattern: csharp-coverage-results-shard-*
           path: ${{ runner.temp }}/csharp-coverage-results
 
-      # A shard that timed out or crashed has the full-empty file but no visits file.
+      # A shard that timed out or crashed still has TestCoverageResults_0000.xml, written when its
+      # run started, and may have visits written before a domain reload, so neither proves the
+      # run finished. The test results file does, and the visits file written at the end makes a
+      # second numbered file.
       - name: Check that every shard finished its test run
         id: shards
         env:
@@ -297,7 +304,9 @@ jobs:
           set -eu
           finished=0
           for dir in "$RESULTS_DIR"/csharp-coverage-results-shard-*; do
-            if [ -n "$(find "$dir" -name 'TestCoverageResults_[0-9][0-9][0-9][0-9].xml' 2>/dev/null)" ]; then
+            [ -f "$dir/artifacts/editmode-results.xml" ] || continue
+            numbered=$(find "$dir" -name 'TestCoverageResults_[0-9][0-9][0-9][0-9].xml' | wc -l)
+            if [ "$numbered" -ge 2 ]; then
               finished=$((finished + 1))
             fi
           done

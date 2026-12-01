@@ -55,8 +55,9 @@ shipped `UnityCLILoop.*` assemblies and drops tests, dev tooling, and samples.
 Each shard uploads its raw OpenCover results, and the `merge-csharp-coverage` job merges them
 line by line with ReportGenerator 5.0.4, the version the Code Coverage package embeds, into the
 report one unsharded run would produce. Per-assembly figures of the shards cannot be added,
-because the shards run overlapping code. The job builds no report unless every shard finished
-its test run, so a missing shard never reads as a coverage drop. When you change the number of
+because the shards run overlapping code. The job builds no report unless every shard's test run
+finished, which it reads from the test results file the test runner writes only at the end, so
+a shard that timed out or crashed never reads as a coverage drop. When you change the number of
 2022.3 shards, change `COVERAGE_SHARD_COUNT` in that job too.
 
 ### The measured scope
