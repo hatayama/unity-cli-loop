@@ -41,33 +41,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The committed project version: full EditMode suite plus the strict
-          # zero-warning compile gate.
-          - unity-version: 2022.3.62f3
-            test-filter: ''
-            strict-compile-check: true
-            # Only the full-suite leg measures C# coverage: the other legs run the hot-reload
-            # suites alone, so their figures would not describe the package. The filters keep
-            # the shipped package assemblies and drop tests, dev tooling, and samples.
-            coverage-options: generateAdditionalMetrics;generateHtmlReport;assemblyFilters:+UnityCLILoop.*,-UnityCLILoop.Tests.*,-UnityCLILoop.Dev,-UnityCLILoop.CustomCommandSamples.*
-          # Newer editors open the committed 2022.3 project through an ephemeral
-          # in-place upgrade, so obsolete-API warnings are expected there; skip the
-          # zero-warning gate and run only the hot-reload suites, which are the
-          # cross-version compatibility signal these legs exist for. Compile errors
-          # still fail the leg because the test runner cannot run without compiling.
+          # Every version runs its tests in three shards, so that a slow runner stays within
+          # the 45-minute step timeout: on a slow runner the unsharded 2022.3 test step took
+          # 40 minutes (#3663), and the 6000.x hot-reload suites 42 (#3653).
           # The hot-reload suites are the tests whose full name starts with
           # io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload: the ...HotReload
           # namespace and the ...HotReloadSpike namespace, whose publicizer and
           # worker-bootstrap spikes exercise exactly the machinery that breaks across
-          # editor generations. Each version runs them in three shards (the test
-          # filter is a regular expression):
+          # editor generations. They take about 95% of the 2022.3 suite's time, so every
+          # version splits them the same way (the test filter is a regular expression):
           #   1: ...HotReload.HotReload followed by a letter A-N
           #   2: ...HotReload.HotReload followed by anything else
           #   3: ...HotReload followed by anything but ".HotReload" (TransformWorker*,
           #      HotReloadSpike and the remaining hot-reload fixtures)
           # Shards 1 and 2 split ...HotReload.HotReload* by a lookahead and its
           # negation, and shard 3 is the negation of their common prefix, so the
-          # union is exactly the old unanchored-prefix filter and no test runs twice.
+          # union is exactly the hot-reload suites and no test runs twice.
           # Why shards 1 and 2 require a "." after the class name: a [SetUpFixture]
           # is the parent suite of every test in its namespace, and a test runs when
           # its parent matches. HotReloadAutoRefreshHoldTestSafety and
@@ -77,8 +66,42 @@ jobs:
           # Shard 3 requires a character after "HotReload" for the same reason: the
           # bare namespace suite is the parent of shard 1 and 2 tests and would pull
           # them in if the namespace ever lost its SetUpFixtures.
-          # Why shards: on a slow runner the whole suite alone took 42 minutes of a
-          # 45-minute step (#3653); each shard stays near a third of that.
+          #
+          # The committed project version (2022.3) runs the full suite. Its shard 2 also
+          # takes every test outside the hot-reload suites (about 5,600 tests, about 70 s):
+          # io.github.hatayama.UnityCliLoop.Tests.Editor. followed by anything but
+          # "HotReload". That filter is anchored and needs the "." after Editor, so no
+          # namespace suite above the hot-reload tests matches it. A ";" separates the two
+          # filters of shard 2, and a test runs when it matches either. A test whose full
+          # name does not start with io.github.hatayama.UnityCliLoop.Tests.Editor. matches
+          # no shard, so EditMode tests must stay under that namespace. A [SetUpFixture]
+          # directly in that namespace would be the parent of every test and pull them all
+          # into shard 2.
+          # Shard 1 also runs the strict zero-warning compile gate. Every 2022.3 shard
+          # uploads its C# coverage, and the merge-csharp-coverage job merges the three; the
+          # assembly filters keep the shipped package assemblies and drop tests, dev
+          # tooling, and samples. The other versions run the hot-reload suites alone, so
+          # their coverage would not describe the package and they upload none.
+          - unity-version: 2022.3.62f3
+            shard: 1
+            test-filter: 'io\.github\.hatayama\.UnityCliLoop\.Tests\.Editor\.HotReload\.HotReload[A-N][^.]*\.'
+            strict-compile-check: true
+            coverage-options: generateAdditionalMetrics;assemblyFilters:+UnityCLILoop.*,-UnityCLILoop.Tests.*,-UnityCLILoop.Dev,-UnityCLILoop.CustomCommandSamples.*
+          - unity-version: 2022.3.62f3
+            shard: 2
+            test-filter: 'io\.github\.hatayama\.UnityCliLoop\.Tests\.Editor\.HotReload\.HotReload(?![A-N])[^.]*\.;^io\.github\.hatayama\.UnityCliLoop\.Tests\.Editor\.(?!HotReload)'
+            strict-compile-check: false
+            coverage-options: generateAdditionalMetrics;assemblyFilters:+UnityCLILoop.*,-UnityCLILoop.Tests.*,-UnityCLILoop.Dev,-UnityCLILoop.CustomCommandSamples.*
+          - unity-version: 2022.3.62f3
+            shard: 3
+            test-filter: 'io\.github\.hatayama\.UnityCliLoop\.Tests\.Editor\.HotReload(?!\.HotReload)(?=.)'
+            strict-compile-check: false
+            coverage-options: generateAdditionalMetrics;assemblyFilters:+UnityCLILoop.*,-UnityCLILoop.Tests.*,-UnityCLILoop.Dev,-UnityCLILoop.CustomCommandSamples.*
+          # Newer editors open the committed 2022.3 project through an ephemeral
+          # in-place upgrade, so obsolete-API warnings are expected there; skip the
+          # zero-warning gate and run only the hot-reload suites, which are the
+          # cross-version compatibility signal these legs exist for. Compile errors
+          # still fail the leg because the test runner cannot run without compiling.
           - unity-version: 6000.3.15f1
             shard: 1
             test-filter: 'io\.github\.hatayama\.UnityCliLoop\.Tests\.Editor\.HotReload\.HotReload[A-N][^.]*\.'
@@ -224,16 +247,17 @@ jobs:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           coverageOptions: ${{ matrix.coverage-options }}
 
-      - name: Upload C# coverage report
+      # The shard's raw OpenCover results, which the merge-csharp-coverage job merges into one
+      # report: TestCoverageResults_fullEmpty.xml, written when the run starts, lists every
+      # coverable line with no visits, and TestCoverageResults_0000.xml, written when the run
+      # finishes, holds the visits.
+      - name: Upload C# coverage results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && env.HAS_UNITY_LICENSE == 'true' && matrix.coverage-options != ''
         with:
-          name: csharp-coverage
-          # Only the ReportGenerator output: the raw OpenCover XML next to it is tens of MB and the
-          # trend needs just Summary.json. upload-artifact stores the directory's contents, so
-          # Summary.json and index.htm sit at the artifact root.
-          path: CodeCoverage/Report
-          retention-days: 14
+          name: csharp-coverage-results-shard-${{ matrix.shard }}
+          path: CodeCoverage/**/TestCoverageResults_*.xml
+          retention-days: 3
 
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -242,11 +266,97 @@ jobs:
           name: Unity test results (${{ matrix.unity-version }}${{ matrix.shard && format(' shard {0}', matrix.shard) || '' }})
           path: artifacts
 
+  # Merges the coverage of the 2022.3 shards into the csharp-coverage artifact, the report one
+  # unsharded run used to produce. The shards run overlapping code, so their per-assembly figures
+  # cannot be added; ReportGenerator merges the results line by line instead. It uses the
+  # ReportGenerator version the Code Coverage package embeds (5.0.4 in 1.2.6), which Unity itself
+  # ran for the unsharded report.
+  merge-csharp-coverage:
+    name: Merge C# coverage
+    needs: [editmode-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      # The number of 2022.3 shards in the editmode-tests matrix. A report missing a shard would
+      # read as a coverage drop, so none is built unless every shard finished its test run.
+      COVERAGE_SHARD_COUNT: 3
+    steps:
+      - name: Download shard coverage results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          pattern: csharp-coverage-results-shard-*
+          path: ${{ runner.temp }}/csharp-coverage-results
+
+      # A shard that timed out or crashed has the full-empty file but no visits file.
+      - name: Check that every shard finished its test run
+        id: shards
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/csharp-coverage-results
+        run: |
+          set -eu
+          finished=0
+          for dir in "$RESULTS_DIR"/csharp-coverage-results-shard-*; do
+            if [ -n "$(find "$dir" -name 'TestCoverageResults_[0-9][0-9][0-9][0-9].xml' 2>/dev/null)" ]; then
+              finished=$((finished + 1))
+            fi
+          done
+          if [ "$finished" -ne "$COVERAGE_SHARD_COUNT" ]; then
+            echo "::warning::$finished of $COVERAGE_SHARD_COUNT shards finished with coverage; no C# coverage report is built."
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "complete=true" >> "$GITHUB_OUTPUT"
+
+      # The source files are only for the per-line view of the HTML report.
+      - name: Checkout repository
+        if: steps.shards.outputs.complete == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: Packages/src
+
+      # ReportGenerator 5.0.4 targets .NET 6 at the newest.
+      - name: Setup .NET
+        if: steps.shards.outputs.complete == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: 6.0.x
+
+      # The report types are the ones Unity generated for the unsharded leg, whose options asked
+      # for the HTML report but no badge and no additional reports.
+      - name: Merge the shard results into one report
+        if: steps.shards.outputs.complete == 'true'
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/csharp-coverage-results
+          TOOL_DIR: ${{ runner.temp }}/reportgenerator
+        run: |
+          set -eu
+          # The results name source files by their path inside the GameCI container; point them
+          # at this checkout so the HTML report can show the source.
+          find "$RESULTS_DIR" -name 'TestCoverageResults_*.xml' -exec sed -i "s#/github/workspace/#$GITHUB_WORKSPACE/#g" {} +
+          dotnet tool install --tool-path "$TOOL_DIR" dotnet-reportgenerator-globaltool --version 5.0.4
+          "$TOOL_DIR/reportgenerator" \
+            "-reports:$RESULTS_DIR/**/TestCoverageResults_*.xml" \
+            "-targetdir:CodeCoverage/Report" \
+            "-reporttypes:XmlSummary;MarkdownSummary;JsonSummary;Html"
+
+      - name: Upload C# coverage report
+        if: steps.shards.outputs.complete == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: csharp-coverage
+          # upload-artifact stores the directory's contents, so Summary.json and index.htm sit at
+          # the artifact root.
+          path: CodeCoverage/Report
+          if-no-files-found: error
+          retention-days: 14
+
   # Records Go and C# coverage on the coverage-trend issue every night. It runs even when a Unity
   # leg failed, so the Go trend is kept; a run without the C# artifact posts Go alone.
   coverage-trend:
     name: Coverage trend
-    needs: [editmode-tests]
+    needs: [merge-csharp-coverage]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # Serialized so a scheduled and a manual run cannot both find no issue and create two, which
@@ -282,8 +392,8 @@ jobs:
             (cd "cli/$module" && go test -coverprofile="$GO_COVERAGE_DIR/$module.out" ./...)
           done
 
-      # The artifact is missing when the Unity license is absent or the 2022.3 leg failed before
-      # its tests ran; the Go trend is still posted then.
+      # The artifact is missing when the Unity license is absent or a 2022.3 shard did not finish
+      # its test run; the Go trend is still posted then.
       - name: Download C# coverage report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true

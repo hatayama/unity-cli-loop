@@ -48,9 +48,16 @@ directory. Figures measured on macOS or Windows can differ slightly from the Lin
 ## C# coverage
 
 C# line coverage is measured only in the nightly `unity-editmode-tests.yml` run, in the Unity
-2022.3 leg, which runs the full EditMode suite. The other legs run the hot-reload suites alone,
-and PlayMode tests are not measured. The Unity Code Coverage package keeps the shipped
-`UnityCLILoop.*` assemblies and drops tests, dev tooling, and samples.
+2022.3 leg, which runs the full EditMode suite in three shards. The other legs run the hot-reload
+suites alone, and PlayMode tests are not measured. The Unity Code Coverage package keeps the
+shipped `UnityCLILoop.*` assemblies and drops tests, dev tooling, and samples.
+
+Each shard uploads its raw OpenCover results, and the `merge-csharp-coverage` job merges them
+line by line with ReportGenerator 5.0.4, the version the Code Coverage package embeds, into the
+report one unsharded run would produce. Per-assembly figures of the shards cannot be added,
+because the shards run overlapping code. The job builds no report unless every shard finished
+its test run, so a missing shard never reads as a coverage drop. When you change the number of
+2022.3 shards, change `COVERAGE_SHARD_COUNT` in that job too.
 
 ### The measured scope
 
@@ -74,7 +81,7 @@ The `coverage-trend` job posts a comment every night on the open issue labelled
 `coverage-trend`: the Go table, then the C# measured scope against its baseline, the scoped
 assemblies sorted by uncovered lines, and the excluded ones. The job creates the label and the
 issue when none is open, and fails when several are open; close all but one. When the 2022.3 leg
-produced no coverage (no Unity license, or the leg failed before its tests ran), the comment
+produced no coverage (no Unity license, or a shard did not finish its test run), the comment
 carries Go alone and says so.
 
 Only scheduled runs post by default. A manual `workflow_dispatch` run, for example on a branch
@@ -88,8 +95,8 @@ measure C# at all, and a broken `csharp` section does not affect the pull reques
 
 ### The HTML report
 
-Each nightly run uploads the ReportGenerator output as the `csharp-coverage` artifact, kept for
-14 days. Open `index.htm` at the artifact root for per-class and per-line detail.
+Each nightly run uploads the merged ReportGenerator output as the `csharp-coverage` artifact,
+kept for 14 days. Open `index.htm` at the artifact root for per-class and per-line detail.
 
 ```sh
 gh run download <run id> -n csharp-coverage -D <directory>
