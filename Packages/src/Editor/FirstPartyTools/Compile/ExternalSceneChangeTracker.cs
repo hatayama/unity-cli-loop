@@ -11,18 +11,16 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Tracks open Scene file snapshots so compile and focus return can resolve external disk changes without Unity's native reload dialog.
+    /// Tracks open Scene file snapshots so compile and hot-reload refresh can resolve external disk changes
+    /// without Unity's native reload dialog.
     /// </summary>
     internal static class ExternalSceneChangeTracker
     {
         private const string SceneSnapshotsSessionStateKey =
             "io.github.hatayama.UnityCliLoop.ExternalSceneChangeTracker.SceneSnapshots";
-        private const string FocusReturnDeferredSessionStateKey =
-            "io.github.hatayama.UnityCliLoop.ExternalSceneChangeTracker.FocusReturnDeferred";
         private static readonly Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> SceneSnapshots =
             new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
         private static bool _initialized;
-        private static ExternalSceneFocusReturnDeferral _focusReturnDeferral;
 
         public static void Initialize()
         {
@@ -36,11 +34,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            bool restoredSceneSnapshots = !string.IsNullOrEmpty(SessionState.GetString(SceneSnapshotsSessionStateKey, ""));
-            RestoreSnapshotsFromSessionState();
-            // The deferral must outlive the domain reload that leaving Play Mode can trigger.
-            _focusReturnDeferral = new ExternalSceneFocusReturnDeferral(
-                SessionState.GetBool(FocusReturnDeferredSessionStateKey, false));
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(
+                SceneSnapshots,
+                SessionState.GetString(SceneSnapshotsSessionStateKey, ""),
+                RecordOpenSceneSnapshots);
 
             _initialized = true;
             EditorSceneManager.sceneOpened -= HandleSceneOpened;
@@ -49,86 +46,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             EditorSceneManager.sceneSaved += HandleSceneSaved;
             EditorSceneManager.sceneClosed -= HandleSceneClosed;
             EditorSceneManager.sceneClosed += HandleSceneClosed;
-            ExternalPrefabStageChangeTracker.RegisterEventHandlers();
-            EditorApplication.focusChanged -= HandleFocusChanged;
-            EditorApplication.focusChanged += HandleFocusChanged;
             EditorApplication.playModeStateChanged -= HandlePlayModeStateChanged;
             EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
-            // Keep restored fingerprints only across a domain reload that happened while unfocused,
-            // or while a focus return is still deferred: the deferred preflight compares against those
-            // fingerprints so it can detect external changes that occurred before the reload. First
-            // launch still records a baseline even when the Editor starts unfocused.
-            if (_focusReturnDeferral.ShouldRecordBaselineOnInitialize(
-                EditorApplication.isFocused,
-                restoredSceneSnapshots))
-            {
-                RecordOpenSceneSnapshots();
-                ExternalPrefabStageChangeTracker.RecordCurrent();
-            }
         }
 
         public static (bool CanProceed, string Message, string[] ScenePaths) ResolveForCompile(
             bool reloadExternalSceneChanges)
         {
             Initialize();
-            ExternalSceneChangeResolver resolver = CreateSceneChangeResolver();
+            ExternalSceneChangeResolver resolver = new ExternalSceneChangeResolver(
+                SceneSnapshots,
+                GetOpenSceneStates,
+                ReadAssetFileFingerprint,
+                SaveDirtyOpenScenesBeforeReload,
+                ReloadOpenSceneSetup);
             (bool CanProceed, string Message, string[] ScenePaths) result =
                 resolver.ResolveExternalSceneChanges(reloadExternalSceneChanges);
             SaveSceneSnapshotsToSessionState();
             return result;
-        }
-
-        private static void HandleFocusChanged(bool isFocused)
-        {
-            VibeLogger.LogInfo("external_scene_focus_changed", "Editor focus changed", new { isFocused }, includeStackTrace: false);
-            if (!isFocused)
-            {
-                return;
-            }
-
-            if (!_focusReturnDeferral.ShouldResolveOnFocusReturn(EditorApplication.isPlayingOrWillChangePlaymode))
-            {
-                SessionState.SetBool(FocusReturnDeferredSessionStateKey, true);
-                VibeLogger.LogInfo(
-                    "external_scene_resolve_focus_return",
-                    "ResolveForFocusReturn deferred until Play Mode ends",
-                    new { phase = "deferred" },
-                    includeStackTrace: false);
-                return;
-            }
-
-            ResolveForFocusReturn();
-        }
-
-        private static void HandlePlayModeStateChanged(PlayModeStateChange state)
-        {
-            bool shouldResolve = _focusReturnDeferral.ShouldResolveOnPlayModeStateChange(
-                state,
-                EditorApplication.isFocused);
-            // The deferral must outlive the domain reloads on both sides of Play Mode.
-            SessionState.SetBool(FocusReturnDeferredSessionStateKey, _focusReturnDeferral.IsDeferred);
-            if (state != PlayModeStateChange.EnteredEditMode)
-            {
-                return;
-            }
-
-            string[] prunedScenePaths = ExternalSceneSnapshotPruner.RemoveSnapshotsForScenesNotOpen(
-                SceneSnapshots,
-                GetOpenScenePaths());
-            if (prunedScenePaths.Length > 0)
-            {
-                SaveSceneSnapshotsToSessionState();
-            }
-
-            VibeLogger.LogInfo(
-                "external_scene_entered_edit_mode",
-                "Entered Edit Mode",
-                new { prunedScenePaths, shouldResolve },
-                includeStackTrace: false);
-            if (shouldResolve)
-            {
-                ResolveForFocusReturn();
-            }
         }
 
         private static void HandleSceneOpened(Scene scene, OpenSceneMode mode)
@@ -152,115 +87,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SaveSceneSnapshotsToSessionState();
         }
 
-        private static void ResolveForFocusReturn()
+        private static void HandlePlayModeStateChanged(PlayModeStateChange state)
         {
-            // Focus return treats Unity's in-memory editor state as authoritative for assets whose file
-            // was replaced while Unity was unfocused (source-control operations), because Unity would
-            // otherwise raise a reload dialog for them. Dirty assets whose file is unchanged are left
-            // unsaved: saving them would silently commit the user's in-progress edits on every focus switch.
-            (string AssetPath, bool IsDirty)[] openScenesBefore = GetOpenSceneStates();
-            object[] fingerprintDiffsBefore =
-                BuildFingerprintDiffContexts(openScenesBefore, SceneSnapshots, ReadAssetFileFingerprint);
-            VibeLogger.LogInfo(
-                "external_scene_resolve_focus_return",
-                "ResolveForFocusReturn started",
-                new
-                {
-                    phase = "start",
-                    scenes = openScenesBefore,
-                    fingerprintDiffs = fingerprintDiffsBefore
-                },
-                includeStackTrace: false);
-
-            string[] dirtySceneSaveFailures = SaveDirtyOpenScenesChangedExternally();
-            LogFocusReturnFailures("save dirty Scene files that changed on disk", dirtySceneSaveFailures);
-
-            string[] missingSceneSaveFailures = SaveMissingOpenScenesFromUnity();
-            LogFocusReturnFailures("restore missing Scene files from the Unity state", missingSceneSaveFailures);
-
-            string[] dirtyPrefabSaveFailures = ExternalPrefabStageChangeTracker.SaveDirtyIfChangedExternally();
-            LogFocusReturnFailures("save the dirty Prefab Stage that changed on disk", dirtyPrefabSaveFailures);
-
-            string[] missingPrefabSaveFailures = ExternalPrefabStageChangeTracker.SaveMissingAsset();
-            LogFocusReturnFailures("restore the missing Prefab asset from the Unity state", missingPrefabSaveFailures);
-
-            ResolveSceneExternalChangesForFocusReturn();
-            // A dirty Prefab Stage that survived the save step is unchanged on disk, so the reload below
-            // is a no-op for it; only a failed save leaves a real conflict that reload must not overwrite.
-            if (dirtyPrefabSaveFailures.Length > 0 || missingPrefabSaveFailures.Length > 0)
+            if (state != PlayModeStateChange.EnteredEditMode)
             {
-                Debug.LogWarning(
-                    UnityCliLoopConstants.DISPLAY_NAME + " skipped Prefab Stage external-change reload because the current Prefab Stage could not be saved.");
-                VibeLogger.LogInfo(
-                    "external_scene_resolve_focus_return",
-                    "ResolveForFocusReturn finished early (Prefab Stage could not be saved)",
-                    new
-                    {
-                        phase = "end",
-                        skippedPrefabReload = true,
-                        dirtySceneSaveFailures,
-                        missingSceneSaveFailures,
-                        dirtyPrefabSaveFailures,
-                        missingPrefabSaveFailures
-                    },
-                    includeStackTrace: false);
                 return;
             }
 
-            ExternalPrefabStageChangeTracker.ResolveExternalChangeForFocusReturn();
-
-            (string AssetPath, bool IsDirty)[] openScenesAfter = GetOpenSceneStates();
-            VibeLogger.LogInfo(
-                "external_scene_resolve_focus_return",
-                "ResolveForFocusReturn finished",
-                new
-                {
-                    phase = "end",
-                    scenes = openScenesAfter,
-                    fingerprintDiffs = BuildFingerprintDiffContexts(openScenesAfter, SceneSnapshots, ReadAssetFileFingerprint),
-                    dirtySceneSaveFailures,
-                    missingSceneSaveFailures
-                },
-                includeStackTrace: false);
-        }
-
-        /// <summary>
-        /// Builds a fingerprint diff snapshot for observability logging, given explicit snapshot state
-        /// and a fingerprint reader so the comparison logic itself can be characterized without Unity APIs.
-        /// </summary>
-        internal static object[] BuildFingerprintDiffContexts(
-            (string AssetPath, bool IsDirty)[] scenes,
-            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots,
-            Func<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> readFingerprint)
-        {
-            Debug.Assert(scenes != null, "scenes must not be null");
-            Debug.Assert(snapshots != null, "snapshots must not be null");
-            Debug.Assert(readFingerprint != null, "readFingerprint must not be null");
-
-            List<object> diffs = new List<object>(scenes.Length);
-            for (int i = 0; i < scenes.Length; i++)
+            // A compile during Play also records Scenes loaded only at runtime. Kept past Play, such a
+            // fingerprint would make a later Play's compile compare that Scene against stale file state
+            // and treat it as externally changed.
+            (string AssetPath, bool IsDirty)[] openScenes = GetOpenSceneStates();
+            string[] openScenePaths = new string[openScenes.Length];
+            for (int i = 0; i < openScenes.Length; i++)
             {
-                string assetPath = scenes[i].AssetPath;
-                (bool Exists, DateTime LastWriteTimeUtc, long Length) current = readFingerprint(assetPath);
-                bool hasSnapshot = snapshots.TryGetValue(
-                    assetPath,
-                    out (bool Exists, DateTime LastWriteTimeUtc, long Length) snapshot);
-                bool changed = !hasSnapshot ||
-                               !ExternalAssetFileStateComparer.HasSameFileState(snapshot, current);
-                diffs.Add(new
-                {
-                    assetPath,
-                    isDirty = scenes[i].IsDirty,
-                    changed,
-                    hasSnapshot,
-                    snapshotExists = hasSnapshot && snapshot.Exists,
-                    currentExists = current.Exists,
-                    snapshotLength = hasSnapshot ? snapshot.Length : 0L,
-                    currentLength = current.Length
-                });
+                openScenePaths[i] = openScenes[i].AssetPath;
             }
 
-            return diffs.ToArray();
+            string[] prunedScenePaths =
+                ExternalSceneSnapshotPruner.RemoveSnapshotsForScenesNotOpen(SceneSnapshots, openScenePaths);
+            if (prunedScenePaths.Length > 0)
+            {
+                SaveSceneSnapshotsToSessionState();
+            }
         }
 
         private static void RecordOpenSceneSnapshots()
@@ -312,18 +161,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return scenes.ToArray();
         }
 
-        private static string[] GetOpenScenePaths()
-        {
-            (string AssetPath, bool IsDirty)[] scenes = GetOpenSceneStates();
-            string[] scenePaths = new string[scenes.Length];
-            for (int i = 0; i < scenes.Length; i++)
-            {
-                scenePaths[i] = scenes[i].AssetPath;
-            }
-
-            return scenePaths;
-        }
-
         private static bool IsTrackableScene(Scene scene)
         {
             return scene.IsValid() &&
@@ -332,7 +169,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                    scene.path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static (bool Exists, DateTime LastWriteTimeUtc, long Length) ReadAssetFileFingerprint(
+        private static (bool Exists, DateTime LastWriteTimeUtc, long Length) ReadAssetFileFingerprint(
             string assetPath)
         {
             Debug.Assert(!string.IsNullOrEmpty(assetPath), "assetPath must not be empty");
@@ -346,47 +183,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return (true, fileInfo.LastWriteTimeUtc, fileInfo.Length);
-        }
-
-        private static void ResolveSceneExternalChangesForFocusReturn()
-        {
-            ExternalSceneChangeResolver resolver = CreateSceneChangeResolver();
-            (bool CanProceed, string Message, string[] ScenePaths) result =
-                resolver.ResolveExternalSceneChanges(reloadExternalSceneChanges: true);
-            SaveSceneSnapshotsToSessionState();
-            if (result.CanProceed)
-            {
-                return;
-            }
-
-            Debug.LogWarning(UnityCliLoopConstants.DISPLAY_NAME + " could not resolve external Scene changes on focus return. " +
-                             result.Message);
-        }
-
-        internal static string[] SaveDirtyOpenScenesChangedExternally()
-        {
-            string[] scenePathsToSave = ExternalAssetFocusReturnSavePolicy.SelectDirtyAssetsToSave(
-                GetOpenSceneStates(), SceneSnapshots, ReadAssetFileFingerprint);
-            List<string> failedScenePaths = new List<string>();
-            bool hasRecordedSceneSnapshot = false;
-            for (int i = 0; i < scenePathsToSave.Length; i++)
-            {
-                Scene scene = SceneManager.GetSceneByPath(scenePathsToSave[i]);
-                if (!EditorSceneManager.SaveScene(scene))
-                {
-                    failedScenePaths.Add(scenePathsToSave[i]);
-                    continue;
-                }
-
-                hasRecordedSceneSnapshot = RecordSceneSnapshotIfTrackable(scene) || hasRecordedSceneSnapshot;
-            }
-
-            if (hasRecordedSceneSnapshot)
-            {
-                SaveSceneSnapshotsToSessionState();
-            }
-
-            return failedScenePaths.ToArray();
         }
 
         private static string[] SaveDirtyOpenScenesBeforeReload()
@@ -418,48 +214,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return failedScenePaths.ToArray();
         }
 
-        private static string[] SaveMissingOpenScenesFromUnity()
-        {
-            List<string> failedScenePaths = new List<string>();
-            bool hasRecordedSceneSnapshot = false;
-            for (int i = 0; i < SceneManager.sceneCount; i++)
-            {
-                Scene scene = SceneManager.GetSceneAt(i);
-                if (!IsTrackableScene(scene))
-                {
-                    continue;
-                }
-
-                string assetPath = NormalizeAssetPath(scene.path);
-                (bool Exists, DateTime LastWriteTimeUtc, long Length) currentFingerprint =
-                    ReadAssetFileFingerprint(assetPath);
-                if (currentFingerprint.Exists)
-                {
-                    continue;
-                }
-
-                if (!EditorSceneManager.SaveScene(scene))
-                {
-                    failedScenePaths.Add(GetSceneDisplayPath(scene));
-                    continue;
-                }
-
-                hasRecordedSceneSnapshot = RecordSceneSnapshotIfTrackable(scene) || hasRecordedSceneSnapshot;
-            }
-
-            if (hasRecordedSceneSnapshot)
-            {
-                SaveSceneSnapshotsToSessionState();
-            }
-
-            return failedScenePaths.ToArray();
-        }
-
         private static bool ReloadOpenSceneSetup(string[] changedScenePaths)
         {
             // Reload before import leaves the loaded scene tied to the stale import, so the next
-            // AssetDatabase.Refresh raises Unity's "modified externally" dialog. Importing first
-            // is the order the focus-return path already gets from the native refresh.
+            // AssetDatabase.Refresh raises Unity's "modified externally" dialog.
             Debug.Assert(changedScenePaths != null, "changedScenePaths must not be null");
 
             for (int i = 0; i < changedScenePaths.Length; i++)
@@ -478,24 +236,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return true;
         }
 
-        private static ExternalSceneChangeResolver CreateSceneChangeResolver()
-        {
-            return new ExternalSceneChangeResolver(
-                SceneSnapshots,
-                GetOpenSceneStates,
-                ReadAssetFileFingerprint,
-                SaveDirtyOpenScenesBeforeReload,
-                ReloadOpenSceneSetup);
-        }
-
-        private static void RestoreSnapshotsFromSessionState()
-        {
-            ExternalAssetSnapshotSessionStore.RestoreSnapshots(
-                SceneSnapshots,
-                SessionState.GetString(SceneSnapshotsSessionStateKey, ""));
-            ExternalPrefabStageChangeTracker.RestoreFromSessionState();
-        }
-
         private static void SaveSceneSnapshotsToSessionState()
         {
             SessionState.SetString(
@@ -503,13 +243,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ExternalAssetSnapshotSessionStore.SerializeSnapshots(SceneSnapshots));
         }
 
-        internal static string NormalizeAssetPath(string assetPath)
+        private static string NormalizeAssetPath(string assetPath)
         {
             Debug.Assert(!string.IsNullOrEmpty(assetPath), "assetPath must not be empty");
             return assetPath.Replace('\\', '/');
         }
 
-        internal static string GetSceneDisplayPath(Scene scene)
+        private static string GetSceneDisplayPath(Scene scene)
         {
             if (!string.IsNullOrEmpty(scene.path))
             {
@@ -522,20 +262,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return "Untitled scene";
-        }
-
-        internal static void LogFocusReturnFailures(string action, string[] failedAssetPaths)
-        {
-            Debug.Assert(!string.IsNullOrEmpty(action), "action must not be empty");
-            Debug.Assert(failedAssetPaths != null, "failedAssetPaths must not be null");
-
-            if (failedAssetPaths.Length == 0)
-            {
-                return;
-            }
-
-            Debug.LogWarning(UnityCliLoopConstants.DISPLAY_NAME + " could not " + action + " before Unity refreshes assets on focus return. " +
-                             "Affected assets: " + string.Join(", ", failedAssetPaths));
         }
     }
 }
