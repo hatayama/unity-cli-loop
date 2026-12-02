@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.18.3](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.18.2...dispatcher-v3.18.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
 ## [3.18.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.18.1...dispatcher-v3.18.2) (2026-11-24)
 
 
