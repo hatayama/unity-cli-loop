@@ -158,6 +158,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                             request.Id,
                             toolCodeEntry,
                             EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick,
+                            EditorMainThreadLivenessTracker.LastMainThreadTickUtcTicks,
                             EditorApplicationTickBridge.SignalTick)
                         : null;
                     await earlyResponseWriter(

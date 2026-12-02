@@ -144,7 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             // Verifies malformed heartbeat metadata is treated as unsupported without failing the request.
             string acceptedResponse = null;
-            RequestHeartbeat requestHeartbeat = new RequestHeartbeat(0, new ToolCodeEntrySignal(), () => 0, () => { });
+            RequestHeartbeat requestHeartbeat = new RequestHeartbeat(0, new ToolCodeEntrySignal(), () => 0, () => 0, () => { });
             JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService());
 
             string response = await processor.ProcessRequestWithEarlyResponseAsync(

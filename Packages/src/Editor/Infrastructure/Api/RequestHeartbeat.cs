@@ -26,21 +26,25 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private readonly object _requestId;
         private readonly ToolCodeEntrySignal _toolCodeEntry;
         private readonly Func<double> _secondsSinceLastMainThreadTick;
+        private readonly Func<long> _lastMainThreadTick;
         private readonly Action _wakeMainThread;
         private bool _armed = true;
         private bool _woken;
         private double _stallAtWake;
+        private long _lastTickSeen;
 
         internal RequestHeartbeat(
             object requestId,
             ToolCodeEntrySignal toolCodeEntry,
             Func<double> secondsSinceLastMainThreadTick,
+            Func<long> lastMainThreadTick,
             Action wakeMainThread)
         {
             _requestId = requestId;
             _toolCodeEntry = toolCodeEntry ?? throw new ArgumentNullException(nameof(toolCodeEntry));
             _secondsSinceLastMainThreadTick = secondsSinceLastMainThreadTick ??
                                               throw new ArgumentNullException(nameof(secondsSinceLastMainThreadTick));
+            _lastMainThreadTick = lastMainThreadTick ?? throw new ArgumentNullException(nameof(lastMainThreadTick));
             _wakeMainThread = wakeMainThread ?? throw new ArgumentNullException(nameof(wakeMainThread));
         }
 
@@ -61,23 +65,19 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return false;
             }
 
+            // Why the last tick and not a shorter stall tells that the main thread ran: a late poll can
+            // already read a stall longer than the one before it. Why read it before the stall: a run
+            // between the two reads then shows next poll instead of pairing a new tick with an old stall.
+            long lastTick = _lastMainThreadTick();
             double stallSeconds = _secondsSinceLastMainThreadTick();
-            // The stall only grows while the main thread stays still, so a smaller one means it ran
-            // after the wake, and whatever stalls it now is a new stall.
-            if (_woken && stallSeconds < _stallAtWake)
+            if (lastTick != _lastTickSeen)
             {
+                _lastTickSeen = lastTick;
                 _woken = false;
                 _armed = true;
             }
 
-            if (stallSeconds < WakeStallSeconds)
-            {
-                _woken = false;
-                _armed = true;
-                return false;
-            }
-
-            if (!_armed)
+            if (stallSeconds < WakeStallSeconds || !_armed)
             {
                 return false;
             }
