@@ -197,6 +197,34 @@ func TestRunStatusCommandReportsInspectedDialogWhileBusy(t *testing.T) {
 	assertDialogInspections(t, inspector, 1)
 }
 
+// Verifies a running command's stall is looked behind only from the deps' busy look threshold: below it
+// status answers Busy without a look, and from it a dialog found turns Busy into BlockedByDialog.
+func TestRunStatusCommandLooksBehindABusyStallFromTheBusyLookThreshold(t *testing.T) {
+	cases := map[string]struct {
+		threshold   float64
+		wantState   string
+		wantLookups int
+	}{
+		"below the threshold": {threshold: editorStatusMainThreadStallThresholdSeconds, wantState: "Busy", wantLookups: 0},
+		"from the threshold":  {threshold: 3, wantState: "BlockedByDialog", wantLookups: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			projectRoot := writeFakeUnityProject(t)
+			server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t,
+				busyEditorStatusOverrides(3, []any{})))
+			inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
+			deps := withDialogInspector(statusTestDeps(t), inspector)
+			deps.busyDialogLookStallSeconds = tc.threshold
+
+			run := runStatusForTest(context.Background(), server.connection, nil, deps)
+
+			assertStatusReport(t, run, tc.wantState)
+			assertDialogInspections(t, inspector, tc.wantLookups)
+		})
+	}
+}
+
 // Verifies a stalled running command stays Busy when Unity's windows show no dialog.
 func TestRunStatusCommandKeepsBusyWhenNoDialogIsFound(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)

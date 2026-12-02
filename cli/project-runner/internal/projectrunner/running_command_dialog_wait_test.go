@@ -342,12 +342,12 @@ func TestSendStopsWaitingForTheResponseWhenADialogHoldsUnity(t *testing.T) {
 }
 
 // Verifies a request whose heartbeats say its tool code has started stops with the dialog once the stall
-// passes five seconds, long before Unity's 30-second answer, with the same started-command answer.
+// reaches two seconds, long before Unity's 30-second answer, with the same started-command answer.
 func TestSendStopsEarlyWhenADialogHoldsAStartedCommand(t *testing.T) {
 	look := newFakeDialogLook(commandDialogPlayerStoppedDialog())
 
 	_, err := sendWithHeartbeats(t, context.Background(), clicore.ExecuteDynamicCodeCommandName,
-		heartbeatScript{stallSeconds: 6, beats: 50, toolCodeStarted: true}, look)
+		heartbeatScript{stallSeconds: 2, beats: 50, toolCodeStarted: true}, look)
 
 	cliError := classifyStartedDialogError(t, err, clicore.ExecuteDynamicCodeCommandName)
 	wantMessage := blockedByDialogMessage([]statusDialog{commandDialogPlayerStoppedDialog()}) + " " +
@@ -376,7 +376,7 @@ func TestSendKeepsWaitingForTheResponseWithoutADialog(t *testing.T) {
 	}{
 		{name: "stall within Unity's 30-second answer", method: "get-logs", stall: 34, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
 		{name: "not-started request past five seconds", method: "get-logs", stall: 6, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
-		{name: "started command below five seconds", method: "get-logs", stall: 4, started: true, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
+		{name: "started command below two seconds", method: "get-logs", stall: 1.9, started: true, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
 		{name: "started command without a dialog", method: clicore.ExecuteDynamicCodeCommandName, stall: 6, started: true, look: newFakeDialogLook(), wantLooks: true},
 		{name: "execute-dynamic-code holding the main thread", method: clicore.ExecuteDynamicCodeCommandName, stall: 120, look: newFakeDialogLook(), wantLooks: true},
 		{name: "internal bridge request", method: "get-compile-status", stall: 120, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},

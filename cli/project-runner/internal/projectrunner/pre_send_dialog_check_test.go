@@ -328,6 +328,7 @@ func (counter *statusLookCounter) deps() statusCommandDeps {
 			counter.windowLooks++
 			return nil, nil
 		},
+		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}
 }
 

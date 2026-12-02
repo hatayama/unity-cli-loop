@@ -627,8 +627,9 @@ func statusTestDeps(t *testing.T) statusCommandDeps {
 		inspectDialogs: func(context.Context, string, int) ([]statusDialog, error) {
 			return nil, unitydialog.ErrInspectionUnsupported
 		},
-		dialogCheckNextAction: statusTestDialogCheckNextAction,
-		canAnswerDialogs:      true,
+		dialogCheckNextAction:      statusTestDialogCheckNextAction,
+		canAnswerDialogs:           true,
+		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}
 }
 

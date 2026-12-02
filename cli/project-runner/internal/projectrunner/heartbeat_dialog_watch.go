@@ -15,8 +15,14 @@ import (
 // reaches 30 seconds (MainThreadEntryWatchdog.BlockedStallSeconds in the Unity package, which this
 // value pairs with), so a request still waiting past that has started, and stopping it then cannot be
 // mistaken for one that never ran. Heartbeats that say the tool code has started need no such proof
-// and are looked behind from dialogWatchStallThresholdSeconds.
+// and are looked behind from startedCommandDialogStallThresholdSeconds.
 const heartbeatDialogStallThresholdSeconds = 35
+
+// startedCommandDialogStallThresholdSeconds is the stall from which the heartbeat wait looks for a
+// dialog when the heartbeats say the tool code has started. It pairs with
+// RequestHeartbeat.EarlyFrameStallSeconds in the Unity package, which sends a heartbeat as soon as a
+// started request's stall reaches it, so the look comes seconds after a dialog opens.
+const startedCommandDialogStallThresholdSeconds = 2
 
 // internalBridgeMethods are the requests Unity runs without a command slot, so its 30-second answer
 // never comes for them and a long stall does not mean they started. Pairs with
@@ -79,10 +85,18 @@ func newHeartbeatDialogWatch(
 		ctx:        ctx,
 		sendCtx:    sendCtx,
 		cancelSend: cancelSend,
-		watch:      newDialogBlockWatch(connection, deps, heartbeatDialogInterval(ctx), dialogWatchStallThresholdSeconds),
+		watch:      newHeartbeatStallWatch(connection, deps, heartbeatDialogInterval(ctx)),
 		method:     method,
 		deps:       deps,
 	}
+}
+
+// newHeartbeatStallWatch returns the dialog watch for heartbeat stalls, which are the time since the main
+// thread last ran, so a new stall may be looked behind within the interval.
+func newHeartbeatStallWatch(connection unityipc.Connection, deps dialogWatchDeps, interval time.Duration) *dialogBlockWatch {
+	watch := newDialogBlockWatch(connection, deps, interval, startedCommandDialogStallThresholdSeconds)
+	watch.newStallLiftsInterval = true
+	return watch
 }
 
 // sendContext is the context to send with: cancelling it is how the watch ends the wait.

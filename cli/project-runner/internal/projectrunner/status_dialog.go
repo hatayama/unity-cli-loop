@@ -43,12 +43,12 @@ func dialogCheckFailedNextActionFor(goos string) string {
 // needsDialogInspection reports whether the answer leaves room for a dialog uloop must look for
 // itself. Only a stalled main thread can hide one; Busy counts because a running command such as
 // execute-dynamic-code or compile is the usual way a dialog opens.
-func needsDialogInspection(state string, response editorStatusResponse) bool {
+func needsDialogInspection(state string, response editorStatusResponse, busyLookStallSeconds float64) bool {
 	if state == statusStateMainThreadBlocked {
 		return true
 	}
 	return state == statusStateBusy &&
-		response.SecondsSinceLastMainThreadTick >= editorStatusMainThreadStallThresholdSeconds
+		response.SecondsSinceLastMainThreadTick >= busyLookStallSeconds
 }
 
 // withDialogInspection looks at Unity's windows when the report leaves room for a dialog, and turns
@@ -60,7 +60,7 @@ func withDialogInspection(
 	report statusReport,
 	deps statusCommandDeps,
 ) statusReport {
-	if !needsDialogInspection(report.State, response) {
+	if !needsDialogInspection(report.State, response, deps.busyDialogLookStallSeconds) {
 		return report
 	}
 	return inspectForDialogs(ctx, projectRoot, response.ProcessId, report, deps, func(dialogs []statusDialog) statusReport {
