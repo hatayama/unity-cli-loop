@@ -262,6 +262,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(snapshots, Is.Empty);
         }
 
+        [Test]
+        public void RestoreOrRecordBaseline_WhenSessionHoldsFingerprints_KeepsThemWithoutRecordingBaseline()
+        {
+            // Verifies a domain reload keeps the stored fingerprints instead of re-recording them from disk,
+            // so a Scene file changed before the reload is still reported as changed.
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> stored = CreateSnapshots();
+            string json = ExternalAssetSnapshotSessionStore.SerializeSnapshots(stored);
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =
+                new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
+            bool baselineRecorded = false;
+
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(snapshots, json, () => baselineRecorded = true);
+
+            Assert.That(baselineRecorded, Is.False);
+            Assert.That(snapshots[ScenePath].LastWriteTimeUtc, Is.EqualTo(SavedTime));
+            Assert.That(snapshots[ScenePath].Length, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void RestoreOrRecordBaseline_WhenSessionHoldsNoFingerprints_RecordsBaseline()
+        {
+            // Verifies a fresh Editor session, which stored nothing yet, records a baseline from the open Scenes.
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =
+                new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
+            bool baselineRecorded = false;
+
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(snapshots, "", () => baselineRecorded = true);
+
+            Assert.That(baselineRecorded, Is.True);
+        }
+
         private static Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> CreateSnapshots()
         {
             Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =

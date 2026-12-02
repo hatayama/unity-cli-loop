@@ -34,10 +34,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            bool restoredSceneSnapshots = !string.IsNullOrEmpty(SessionState.GetString(SceneSnapshotsSessionStateKey, ""));
-            ExternalAssetSnapshotSessionStore.RestoreSnapshots(
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(
                 SceneSnapshots,
-                SessionState.GetString(SceneSnapshotsSessionStateKey, ""));
+                SessionState.GetString(SceneSnapshotsSessionStateKey, ""),
+                RecordOpenSceneSnapshots);
 
             _initialized = true;
             EditorSceneManager.sceneOpened -= HandleSceneOpened;
@@ -46,13 +46,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             EditorSceneManager.sceneSaved += HandleSceneSaved;
             EditorSceneManager.sceneClosed -= HandleSceneClosed;
             EditorSceneManager.sceneClosed += HandleSceneClosed;
-            // A domain reload keeps the loaded Scenes in memory, so the restored fingerprints still describe
-            // the file each loaded Scene came from. Re-recording them from disk would hide a change made
-            // before the reload; only a fresh Editor session, which loads Scenes from disk, records a baseline.
-            if (!restoredSceneSnapshots)
-            {
-                RecordOpenSceneSnapshots();
-            }
         }
 
         public static (bool CanProceed, string Message, string[] ScenePaths) ResolveForCompile(
