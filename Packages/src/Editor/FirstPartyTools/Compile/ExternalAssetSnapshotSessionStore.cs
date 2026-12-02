@@ -5,7 +5,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Serializes tracked asset fingerprints so focus-return recovery survives editor domain reloads.
+    /// Serializes tracked Scene fingerprints so external-change detection survives editor domain reloads.
     /// </summary>
     internal static class ExternalAssetSnapshotSessionStore
     {
