@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.36.12](https://github.com/hatayama/unity-cli-loop/compare/v3.36.11...v3.36.12) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
 ## [3.36.11](https://github.com/hatayama/unity-cli-loop/compare/v3.36.10...v3.36.11) (2026-12-02)
 
 
