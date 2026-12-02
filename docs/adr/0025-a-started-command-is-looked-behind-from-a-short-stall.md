@@ -20,9 +20,10 @@ main-thread stall of 2 seconds or more makes the CLI look for a dialog. It looks
 dialog-check interval (10 seconds, 30 while a pause point holds), except that a stall shorter than
 the time since the last look is a new one, because the main thread ran in between, and is looked
 behind at once. The look asks the Editor's status and, for a busy Editor, looks at Unity's windows
-from the same 2 seconds; `uloop status` itself keeps the 5 seconds the BUSY guidance uses. When the
-look finds a dialog, the CLI stops waiting with the existing `BLOCKED_BY_DIALOG` answer whose Message
-says the command `had already started`.
+from the same 2 seconds; `uloop status` itself keeps the 5 seconds the BUSY guidance uses. The look
+runs apart from the wait's reading of the answer, so an answer that arrives during a look comes back
+at once. When the look finds a dialog, the CLI stops waiting with the existing `BLOCKED_BY_DIALOG`
+answer whose Message says the command `had already started`.
 
 - A heartbeat without the flag, or with it false, keeps the 35-second threshold: the request may
   still be waiting for the main thread, and Unity answers such a request as not run at 30 seconds
@@ -70,11 +71,14 @@ requests had started; the heartbeat did not carry it.
   first lines of an `execute-dynamic-code` snippet.
 - A dialog that opens inside a stall that had already begun, when the command's own main-thread work
   ran for a while before opening it, is looked behind at the next interval, up to about 10 seconds
-  after the first look.
+  after the first look. Measured on macOS: a prompt opened after 6 seconds of work was reported about
+  8 seconds after it opened.
 - A started command whose main thread is still for 2 seconds or more without a dialog is looked
   behind once for that stall and then once per interval. On macOS a look starts `osascript` and takes
-  about a second; the command itself is not slowed. A 12-second `Thread.Sleep` and a 25-second
-  snippet with a progress bar were not reported as dialogs.
+  about a second; the command itself is not slowed (a 2.3-second `Thread.Sleep` snippet answered in
+  2.4 seconds). A 12-second `Thread.Sleep`, a 25-second snippet with a progress bar, a 15-second
+  snippet followed by an asset import, and a compile with a domain reload were not reported as
+  dialogs.
 - The heartbeat loop of a request now checks twice a second; a check reads the stall counter.
 - A heartbeat now carries one more field; an older CLI ignores it.
 
