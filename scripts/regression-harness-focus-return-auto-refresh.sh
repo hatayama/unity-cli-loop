@@ -92,6 +92,22 @@ if [ -e "$PROJECT_ROOT/$PROBE_REL" ]; then
     exit 1
 fi
 
+# A previous run whose cleanup compile failed leaves FocusReturnProbe loaded,
+# and the success check below would then pass without this run's .cs compiling.
+cat > "$CODE_FILE" <<'EOF'
+return (System.Type.GetType("FocusReturnProbe, Assembly-CSharp") != null).ToString();
+EOF
+if ! run_uloop execute-dynamic-code --code-file "$CODE_FILE" > "$RESULT_FILE"; then
+    log "FAIL: could not check whether FocusReturnProbe is still loaded."
+    cat "$RESULT_FILE"
+    exit 1
+fi
+STALE_PROBE="$(jq -r '.Result // empty' "$RESULT_FILE")"
+if [ "$STALE_PROBE" != "False" ]; then
+    log "FAIL: FocusReturnProbe from a previous run is still loaded. Run uloop compile so it unloads, then rerun."
+    exit 1
+fi
+
 cat > "$CODE_FILE" <<'EOF'
 return UnityEditor.EditorApplication.isFocused.ToString();
 EOF
