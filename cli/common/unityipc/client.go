@@ -305,8 +305,14 @@ func (client *Client) readAcceptedResponse(
 		if response.ULoop.Phase != rpcResponsePhaseHeartbeat {
 			break
 		}
+		// Why read on after a cancellation instead of returning: frames already read into the buffer,
+		// Unity's answer among them, must still come back. With the deadline expired, the next read
+		// fails at once when none is left, and the read error reports the cancellation.
 		if ctx.Err() != nil {
-			return finishOutcomeWithError(outcome, timing, startedAt, ctx.Err())
+			if err := conn.SetDeadline(time.Now()); err != nil {
+				return finishOutcomeWithError(outcome, timing, startedAt, err)
+			}
+			continue
 		}
 		if err := client.handleHeartbeatResponse(
 			ctx,
