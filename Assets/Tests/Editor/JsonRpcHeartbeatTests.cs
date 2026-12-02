@@ -120,8 +120,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             cancellationSource.Cancel();
-            await heartbeatTask;
+            // Why WhenAny: awaiting a Canceled task throws, and the runner records a test ending that way
+            // as passed, so the loop's own end is checked instead.
+            await Task.WhenAny(heartbeatTask);
 
+            Assert.That(heartbeatTask.Status, Is.EqualTo(TaskStatus.RanToCompletion));
             Assert.That(Volatile.Read(ref dueChecks), Is.GreaterThan(3));
             Assert.That(Volatile.Read(ref writtenFrameCount), Is.EqualTo(1));
         }
