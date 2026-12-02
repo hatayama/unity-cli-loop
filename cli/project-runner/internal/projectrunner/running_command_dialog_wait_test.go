@@ -452,26 +452,33 @@ func TestSendKeepsWaitingForTheResponseWithoutADialog(t *testing.T) {
 	}
 }
 
-// Verifies the heartbeat wait looks at most once per the dialog-check interval of its context: the
-// ordinary interval, or the pause-point interval for the pause-point trigger. Which heartbeats a look
-// skips depends on when its goroutine runs, so the interval the watch keeps is what is checked here;
-// TestDialogBlockWatchLooksAtMostOncePerInterval checks that the watch keeps to it.
-func TestHeartbeatWaitLooksAtTheIntervalOfItsContext(t *testing.T) {
+// Verifies the heartbeat wait looks at most once per the dialog-check interval of its context, the
+// ordinary interval or the pause-point trigger's, over a run of heartbeats that each report a long
+// stall. Each heartbeat waits for the look it started, so which heartbeats look does not depend on when
+// the look's goroutine runs.
+func TestHeartbeatWaitLooksAtMostOncePerTheIntervalOfItsContext(t *testing.T) {
 	cases := []struct {
-		name         string
-		ctx          context.Context
-		wantInterval time.Duration
+		name      string
+		ctx       context.Context
+		wantLooks int
 	}{
-		{name: "ordinary", ctx: context.Background(), wantInterval: dialogWatchInterval},
-		{name: "pause-point trigger", ctx: withHeartbeatDialogInterval(context.Background(), pausePointDialogWatchInterval), wantInterval: pausePointDialogWatchInterval},
+		// 20 heartbeats on a clock that moves a second per reading span 20 seconds.
+		{name: "ordinary", ctx: context.Background(), wantLooks: 2},
+		{name: "pause-point trigger", ctx: withHeartbeatDialogInterval(context.Background(), pausePointDialogWatchInterval), wantLooks: 1},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			watch := newHeartbeatDialogWatch(testCase.ctx, unreachableConnection("<PROJECT_ROOT>"), "get-logs", newFakeDialogLook().deps())
+			look := newFakeDialogLook()
+			watch := newHeartbeatDialogWatch(testCase.ctx, unreachableConnection("<PROJECT_ROOT>"), "get-logs", look.deps())
 			defer watch.release()
 
-			if watch.watch.interval != testCase.wantInterval {
-				t.Fatalf("interval = %v, want %v", watch.watch.interval, testCase.wantInterval)
+			for range 20 {
+				watch.observeHeartbeat(unityipc.Heartbeat{MainThreadStallSeconds: 36})
+				watch.looks.Wait()
+			}
+
+			if look.calls != testCase.wantLooks {
+				t.Fatalf("looked %d times, want %d", look.calls, testCase.wantLooks)
 			}
 		})
 	}
