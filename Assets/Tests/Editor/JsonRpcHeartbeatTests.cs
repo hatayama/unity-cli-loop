@@ -71,11 +71,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Task heartbeatTask = heartbeatService.SendHeartbeatsAsync(
                 () => "{}",
+                () => false,
                 _ =>
                 {
                     Interlocked.Increment(ref writtenFrameCount);
                     return Task.CompletedTask;
                 },
+                TimeSpan.FromMilliseconds(10),
                 TimeSpan.FromMilliseconds(10),
                 cancellationSource.Token);
 
@@ -84,6 +86,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             await heartbeatTask;
 
             Assert.That(Volatile.Read(ref writtenFrameCount), Is.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
+        public async Task SendHeartbeatsAsync_WhenAnEarlyFrameIsDue_WritesItWithoutWaitingForTheInterval()
+        {
+            // Tests that the loop writes a frame as soon as one is due early, long before the regular
+            // interval, and only once for one due report.
+            int writtenFrameCount = 0;
+            int dueChecks = 0;
+            using CancellationTokenSource cancellationSource = new();
+            UnityCliLoopBridgeHeartbeatService heartbeatService = new();
+
+            Task heartbeatTask = heartbeatService.SendHeartbeatsAsync(
+                () => "{}",
+                () => Interlocked.Increment(ref dueChecks) == 2,
+                _ =>
+                {
+                    Interlocked.Increment(ref writtenFrameCount);
+                    return Task.CompletedTask;
+                },
+                TimeSpan.FromMinutes(1),
+                TimeSpan.FromMilliseconds(5),
+                cancellationSource.Token);
+
+            await Task.Delay(200);
+            cancellationSource.Cancel();
+            await heartbeatTask;
+
+            Assert.That(Volatile.Read(ref dueChecks), Is.GreaterThan(2));
+            Assert.That(Volatile.Read(ref writtenFrameCount), Is.EqualTo(1));
         }
 
         [Test]
@@ -96,7 +128,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Task heartbeatTask = heartbeatService.SendHeartbeatsAsync(
                 () => "{}",
+                () => false,
                 _ => throw new System.IO.IOException("broken pipe"),
+                TimeSpan.FromMilliseconds(1),
                 TimeSpan.FromMilliseconds(1),
                 cancellationSource.Token);
 
@@ -126,10 +160,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             UnityCliLoopBridgeHeartbeatService heartbeatService = new();
             int writeCount = 0;
 
-            // Zero interval makes each delay complete synchronously, so the bounded write sequence
+            // Zero intervals make each delay complete synchronously, so the bounded write sequence
             // below runs to completion inside this call without timers.
             Task heartbeatTask = heartbeatService.SendHeartbeatsAsync(
                 () => "{}",
+                () => false,
                 _ =>
                 {
                     writeCount++;
@@ -140,6 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
                     return Task.FromException(new ObjectDisposedException("client-stream"));
                 },
+                TimeSpan.Zero,
                 TimeSpan.Zero,
                 CancellationToken.None);
 

@@ -7,6 +7,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 using io.github.hatayama.UnityCliLoop.Application;
 using io.github.hatayama.UnityCliLoop.Domain;
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
@@ -34,7 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         internal delegate Task JsonRpcEarlyResponseWriter(
             string responseJson,
             bool cancelOnClientDisconnect,
-            Func<string> createHeartbeatJson);
+            RequestHeartbeat heartbeat);
 
         internal JsonRpcRequestProcessor(UnityCliLoopExecutionRouter executionRouter)
         {
@@ -152,16 +153,17 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     int heartbeatIntervalSeconds = request.AcceptsHeartbeat
                         ? UnityCliLoopServerConfig.HEARTBEAT_INTERVAL_SECONDS
                         : 0;
-                    Func<string> createHeartbeatJson = request.AcceptsHeartbeat
-                        ? () => JsonRpcResponseFactory.CreateHeartbeatResponse(
+                    RequestHeartbeat heartbeat = request.AcceptsHeartbeat
+                        ? new RequestHeartbeat(
                             request.Id,
-                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick(),
-                            toolCodeEntry.HasEntered)
+                            toolCodeEntry,
+                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick,
+                            EditorApplicationTickBridge.SignalTick)
                         : null;
                     await earlyResponseWriter(
                         JsonRpcResponseFactory.CreateDispatchAcceptedResponse(request.Id, heartbeatIntervalSeconds),
                         cancellableByUser,
-                        createHeartbeatJson);
+                        heartbeat);
                 }
 
                 Stopwatch requestStopwatch = Stopwatch.StartNew();

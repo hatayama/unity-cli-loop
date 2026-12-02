@@ -109,21 +109,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             PendingCancellableTool tool = new PendingCancellableTool("heartbeat-target-tool");
             UnityCliLoopToolRegistrarService registrarService = CreateRegistrarService(tool);
             JsonRpcRequestProcessor processor = CreateProcessor(registrarService);
-            Func<string> createHeartbeat = null;
+            RequestHeartbeat requestHeartbeat = null;
             string heartbeatAtAccept = null;
 
             Task<string> responseTask = processor.ProcessRequestWithEarlyResponseAsync(
                 BuildToolRequest("heartbeat-target-tool", "{}", true, acceptsHeartbeat: true),
                 CancellationToken.None,
-                (responseJson, cancelOnClientDisconnect, createHeartbeatJson) =>
+                (responseJson, cancelOnClientDisconnect, heartbeat) =>
                 {
-                    createHeartbeat = createHeartbeatJson;
-                    heartbeatAtAccept = createHeartbeatJson();
+                    requestHeartbeat = heartbeat;
+                    heartbeatAtAccept = heartbeat.CreateFrame();
                     return Task.CompletedTask;
                 });
             Task startedOrTimeout = await Task.WhenAny(tool.Started, Task.Delay(TimeSpan.FromSeconds(1)));
             Assert.That(startedOrTimeout, Is.SameAs(tool.Started), "The tool did not start before the test timeout.");
-            string heartbeatWhileRunning = createHeartbeat();
+            string heartbeatWhileRunning = requestHeartbeat.CreateFrame();
             tool.Complete();
             await AwaitWithTimeout(responseTask);
 

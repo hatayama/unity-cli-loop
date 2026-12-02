@@ -253,12 +253,12 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     string responseJson = await _jsonRpcRequestProcessor.ProcessRequestWithEarlyResponseAsync(
                         requestJson,
                         requestCancellationTokenSource.Token,
-                        async (responseJsonValue, cancelOnClientDisconnect, createHeartbeatJson) =>
+                        async (responseJsonValue, cancelOnClientDisconnect, heartbeat) =>
                         {
                             await UnityCliLoopBridgeResponseWriter.WriteJsonResponseLockedAsync(
                                 stream, streamWriteLock, responseJsonValue, serverCancellationToken);
 
-                            if (createHeartbeatJson != null)
+                            if (heartbeat != null)
                             {
                                 heartbeatCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(
                                     requestCancellationTokenSource.Token);
@@ -267,10 +267,12 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                                 // and stall the final response behind a slow client.
                                 CancellationToken heartbeatToken = heartbeatCancellationSource.Token;
                                 heartbeatTask = _heartbeatService.SendHeartbeatsAsync(
-                                    createHeartbeatJson,
+                                    heartbeat.CreateFrame,
+                                    heartbeat.IsEarlyFrameDue,
                                     heartbeatJson => UnityCliLoopBridgeResponseWriter.WriteJsonResponseLockedAsync(
                                         stream, streamWriteLock, heartbeatJson, heartbeatToken),
                                     TimeSpan.FromSeconds(UnityCliLoopServerConfig.HEARTBEAT_INTERVAL_SECONDS),
+                                    UnityCliLoopBridgeHeartbeatService.PollInterval,
                                     heartbeatToken);
                             }
 
