@@ -2,6 +2,7 @@ package unityipc
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -239,6 +240,32 @@ func TestSendStopsAtOnceWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
 	}
 	if elapsed := time.Since(startedAt); elapsed > 2*time.Second {
 		t.Fatalf("the send stopped after %v, want at once", elapsed)
+	}
+}
+
+// Verifies an answer that arrived with a heartbeat comes back even when the heartbeat's handler cancels
+// the send, since an answer already read must win over a cancellation that came after it.
+func TestSendReturnsABufferedAnswerWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		writeFrame(t, conn, heartbeatAck)
+		var together bytes.Buffer
+		_ = Write(&together, []byte(startedHeartbeat))
+		_ = Write(&together, []byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
+		_, _ = conn.Write(together.Bytes())
+		_, _ = io.Copy(io.Discard, conn)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(Heartbeat) { cancel() }),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	if _, err := client.SendWithProgressOutcome(ctx, "get-logs", map[string]any{}, nil); err != nil {
+		t.Fatalf("err = %v, want the answer that arrived with the heartbeat", err)
 	}
 }
 

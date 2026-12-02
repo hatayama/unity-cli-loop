@@ -45,10 +45,15 @@ func (client *Client) handleHeartbeatResponse(
 			return err
 		}
 	}
-	// Why check after the deadline: a heartbeat handler may cancel ctx from another goroutine, and the
-	// deadline set above would undo the one the cancellation set, leaving the next read to wait for a
-	// frame. A cancellation before this check is caught here, and one after it sets the last deadline.
-	return ctx.Err()
+	// Why expire the deadline again after a cancellation: a heartbeat handler may cancel ctx from
+	// another goroutine, and the deadline set above would undo the one the cancellation set, leaving
+	// the next read to wait for a frame. A cancellation after this check sets the last deadline itself.
+	// Why not return the cancellation here: an answer already read into the buffer with this heartbeat
+	// must still come back, so the next read decides.
+	if ctx.Err() != nil {
+		return conn.SetDeadline(time.Now())
+	}
+	return nil
 }
 
 func (client *Client) reportMainThreadStall(stallSeconds float64, selfInducedStall bool, progress ProgressFunc) {
