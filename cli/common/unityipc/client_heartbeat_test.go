@@ -248,8 +248,10 @@ func TestSendStopsAtOnceWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
 func TestSendReturnsABufferedAnswerWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
 	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
 	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
-		writeFrame(t, conn, heartbeatAck)
+		// Why one write with the ack: a single small write on loopback reaches the client's read
+		// buffer whole, so the answer is already read when the handler cancels.
 		var together bytes.Buffer
+		_ = Write(&together, []byte(heartbeatAck))
 		_ = Write(&together, []byte(startedHeartbeat))
 		_ = Write(&together, []byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
 		_, _ = conn.Write(together.Bytes())
@@ -274,8 +276,10 @@ func TestSendReturnsABufferedAnswerWhenAHeartbeatHandlerCancelsItsContext(t *tes
 func TestSendReturnsAnAnswerBufferedBehindTwoHeartbeatsAfterACancellation(t *testing.T) {
 	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
 	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
-		writeFrame(t, conn, heartbeatAck)
+		// Why one write with the ack: a single small write on loopback reaches the client's read
+		// buffer whole, so both heartbeats and the answer are already read when the handler cancels.
 		var together bytes.Buffer
+		_ = Write(&together, []byte(heartbeatAck))
 		_ = Write(&together, []byte(startedHeartbeat))
 		_ = Write(&together, []byte(startedHeartbeat))
 		_ = Write(&together, []byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
