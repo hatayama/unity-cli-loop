@@ -397,7 +397,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return normalizedPath;
             }
 
-            return Path.GetFullPath(Path.Combine(projectRoot, normalizedPath));
+            // Unity resolves a relative file:/path: dependency against the folder holding manifest.json;
+            // joining onto the project root looked one level too high. The Go skill scanner follows the same rule.
+            return Path.GetFullPath(Path.Combine(projectRoot, "Packages", normalizedPath));
         }
 
         private static string ResolveSkillSearchRootCandidate(string candidate)
