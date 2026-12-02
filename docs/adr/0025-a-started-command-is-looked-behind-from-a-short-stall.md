@@ -22,7 +22,8 @@ the time since the last look is a new one, because the main thread ran in betwee
 behind at once. The look asks the Editor's status and, for a busy Editor, looks at Unity's windows
 from the same 2 seconds; `uloop status` itself keeps the 5 seconds the BUSY guidance uses. The look
 runs apart from the wait's reading of the answer, so an answer that arrives during a look comes back
-at once. When the look finds a dialog, the CLI stops waiting with the existing `BLOCKED_BY_DIALOG`
+at once, as does an answer already read when the look stops the wait; a wait that ends without an
+answer, such as a dropped connection, waits for a look still running. When the look finds a dialog, the CLI stops waiting with the existing `BLOCKED_BY_DIALOG`
 answer whose Message says the command `had already started`.
 
 - A heartbeat without the flag, or with it false, keeps the 35-second threshold: the request may
@@ -37,8 +38,9 @@ answer whose Message says the command `had already started`.
 
 A Save Scene prompt that an `execute-dynamic-code` snippet opened, for example through
 `EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo`, was reported 41 to 50 seconds after it
-opened (measured on macOS), and users saw agents sit for about a minute. Dialogs found before sending
-or while a request still waits for the main thread are answered within seconds (ADR 0024); the slow
+opened (measured on macOS), and users saw agents sit for about a minute. Where uloop can look for
+dialogs (macOS and Windows, or any system with Unity 6000.7 or later), dialogs found before sending or
+while a request still waits for the main thread are answered within seconds (ADR 0024); the slow
 case was a request whose tool code had started, because the heartbeat watch waited for a 35-second
 stall to be sure the request had started, then for the next heartbeat. Unity already knew which
 requests had started; the heartbeat did not carry it.
