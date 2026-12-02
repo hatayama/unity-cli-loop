@@ -48,7 +48,10 @@ write an asset file on focus return; reloading a clean Scene from disk is the mo
 - Fingerprints are recorded when a Scene is opened or saved, and Unity's native reload counts as an
   open, so a Scene reloaded through the dialog is not reported again. They survive domain reloads
   in `SessionState`, because a domain reload keeps the loaded Scenes in memory; only a new Editor
-  session, which loads Scenes from disk, records a fresh baseline.
+  session, which loads Scenes from disk, records a fresh baseline. A compile during Play (allowed
+  when Script Changes While Playing is Recompile And Continue Playing) also records Scenes loaded
+  only at runtime; returning to Edit Mode drops every fingerprint whose Scene is no longer open
+  (`ExternalSceneSnapshotPruner`), so a later Play does not compare against them.
 - `uloop run-tests` saves unsaved Scene and Prefab Stage changes before starting by default,
   and `uloop control-play-mode --action Play --unsaved-changes save` does so on request (its
   default `keep` saves nothing); that is an explicit, documented step in those tools.

@@ -46,6 +46,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             EditorSceneManager.sceneSaved += HandleSceneSaved;
             EditorSceneManager.sceneClosed -= HandleSceneClosed;
             EditorSceneManager.sceneClosed += HandleSceneClosed;
+            EditorApplication.playModeStateChanged -= HandlePlayModeStateChanged;
+            EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
         }
 
         public static (bool CanProceed, string Message, string[] ScenePaths) ResolveForCompile(
@@ -83,6 +85,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             SceneSnapshots.Remove(NormalizeAssetPath(scene.path));
             SaveSceneSnapshotsToSessionState();
+        }
+
+        private static void HandlePlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state != PlayModeStateChange.EnteredEditMode)
+            {
+                return;
+            }
+
+            // A compile during Play also records Scenes loaded only at runtime. Kept past Play, such a
+            // fingerprint would make a later Play's compile compare that Scene against stale file state
+            // and treat it as externally changed.
+            (string AssetPath, bool IsDirty)[] openScenes = GetOpenSceneStates();
+            string[] openScenePaths = new string[openScenes.Length];
+            for (int i = 0; i < openScenes.Length; i++)
+            {
+                openScenePaths[i] = openScenes[i].AssetPath;
+            }
+
+            string[] prunedScenePaths =
+                ExternalSceneSnapshotPruner.RemoveSnapshotsForScenesNotOpen(SceneSnapshots, openScenePaths);
+            if (prunedScenePaths.Length > 0)
+            {
+                SaveSceneSnapshotsToSessionState();
+            }
         }
 
         private static void RecordOpenSceneSnapshots()
