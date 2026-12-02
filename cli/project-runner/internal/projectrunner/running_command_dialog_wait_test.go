@@ -307,6 +307,34 @@ func sendWithHeartbeats(t *testing.T, ctx context.Context, method string, script
 	return sendWithTransientConnectionRetryWithDeps(ctx, serveHeartbeats(t, script), method, map[string]any{}, nil, 0, heartbeatDialogRetryDeps(look))
 }
 
+// Verifies the answer that arrives while a look runs comes back at once, without waiting for the look,
+// and that the look is stopped before the send returns, so a look never outlives its wait.
+func TestSendReturnsTheAnswerWithoutWaitingForALookInProgress(t *testing.T) {
+	look := newFakeDialogLook(commandDialogPlayerStoppedDialog())
+	deps := heartbeatDialogRetryDeps(look)
+	lookEnded := false
+	deps.dialogWatch.probeEditorStatus = func(ctx context.Context, _ unityipc.Connection) (statusReport, error) {
+		<-ctx.Done()
+		lookEnded = true
+		return statusReport{}, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	connection := serveHeartbeats(t, heartbeatScript{stallSeconds: 2, beats: 1, toolCodeStarted: true, finish: true})
+
+	startedAt := time.Now()
+	_, err := sendWithTransientConnectionRetryWithDeps(ctx, connection, "get-logs", map[string]any{}, nil, 0, deps)
+	if err != nil {
+		t.Fatalf("err = %v, want the answer", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed > 3*time.Second {
+		t.Fatalf("the answer came back after %v, want at once", elapsed)
+	}
+	if !lookEnded {
+		t.Fatal("the look was still running when the send returned")
+	}
+}
+
 // Verifies a request whose heartbeats report a stall past Unity's 30-second answer stops with the
 // dialog, says the command had started without promising its result, and is not read as a lost
 // connection by the waits that recover from one.
@@ -396,28 +424,26 @@ func TestSendKeepsWaitingForTheResponseWithoutADialog(t *testing.T) {
 	}
 }
 
-// Verifies the response wait looks at most once per interval, and at the pause-point interval for a
-// send made with it.
-func TestSendLooksAtMostOncePerIntervalWhileWaitingForTheResponse(t *testing.T) {
+// Verifies the heartbeat wait looks at most once per the dialog-check interval of its context: the
+// ordinary interval, or the pause-point interval for the pause-point trigger. Which heartbeats a look
+// skips depends on when its goroutine runs, so the interval the watch keeps is what is checked here;
+// TestDialogBlockWatchLooksAtMostOncePerInterval checks that the watch keeps to it.
+func TestHeartbeatWaitLooksAtTheIntervalOfItsContext(t *testing.T) {
 	cases := []struct {
-		name      string
-		ctx       context.Context
-		wantLooks int
+		name         string
+		ctx          context.Context
+		wantInterval time.Duration
 	}{
-		// 20 heartbeats on a clock that moves a second per reading span 20 seconds.
-		{name: "ordinary", ctx: context.Background(), wantLooks: 2},
-		{name: "pause-point trigger", ctx: withHeartbeatDialogInterval(context.Background(), pausePointDialogWatchInterval), wantLooks: 1},
+		{name: "ordinary", ctx: context.Background(), wantInterval: dialogWatchInterval},
+		{name: "pause-point trigger", ctx: withHeartbeatDialogInterval(context.Background(), pausePointDialogWatchInterval), wantInterval: pausePointDialogWatchInterval},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			look := newFakeDialogLook()
+			watch := newHeartbeatDialogWatch(testCase.ctx, unreachableConnection("<PROJECT_ROOT>"), "get-logs", newFakeDialogLook().deps())
+			defer watch.release()
 
-			_, err := sendWithHeartbeats(t, testCase.ctx, "get-logs", heartbeatScript{stallSeconds: 36, beats: 20, finish: true}, look)
-			if err != nil {
-				t.Fatalf("err = %v", err)
-			}
-			if look.calls != testCase.wantLooks {
-				t.Fatalf("looked %d times, want %d", look.calls, testCase.wantLooks)
+			if watch.watch.interval != testCase.wantInterval {
+				t.Fatalf("interval = %v, want %v", watch.watch.interval, testCase.wantInterval)
 			}
 		})
 	}

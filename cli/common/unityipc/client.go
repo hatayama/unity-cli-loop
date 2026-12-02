@@ -309,6 +309,7 @@ func (client *Client) readAcceptedResponse(
 			return finishOutcomeWithError(outcome, timing, startedAt, ctx.Err())
 		}
 		if err := client.handleHeartbeatResponse(
+			ctx,
 			conn,
 			response,
 			progress,

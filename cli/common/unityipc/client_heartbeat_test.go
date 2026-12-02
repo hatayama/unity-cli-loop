@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"runtime"
@@ -204,6 +205,40 @@ func TestSendReportsEveryHeartbeatToTheHeartbeatHandler(t *testing.T) {
 	}
 	if len(heartbeats) != len(want) || heartbeats[0] != want[0] || heartbeats[1] != want[1] {
 		t.Fatalf("heartbeats = %#v, want %#v", heartbeats, want)
+	}
+}
+
+// Verifies a send stops as soon as a heartbeat handler cancels its context from elsewhere, even when the
+// handler returns after the cancellation cut the read short, instead of waiting for the next frame.
+// Without that, the deadline the heartbeat sets after its handler undoes the one the cancellation set.
+func TestSendStopsAtOnceWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		writeFrame(t, conn, heartbeatAck)
+		writeFrame(t, conn, startedHeartbeat)
+		_, _ = io.Copy(io.Discard, conn)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(Heartbeat) {
+			cancel()
+			// Lets the cancellation set its deadline before the heartbeat sets its own.
+			time.Sleep(100 * time.Millisecond)
+		}),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	startedAt := time.Now()
+	_, err := client.SendWithProgressOutcome(ctx, "get-logs", map[string]any{}, nil)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed > 2*time.Second {
+		t.Fatalf("the send stopped after %v, want at once", elapsed)
 	}
 }
 

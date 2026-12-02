@@ -3,6 +3,7 @@ package projectrunner
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -60,13 +61,19 @@ func heartbeatDialogInterval(ctx context.Context) time.Duration {
 // heartbeatDialogWatch ends a sent request's wait for its response when the heartbeats show a long
 // stall and a modal dialog is found: it cancels the send and reports the dialog instead.
 type heartbeatDialogWatch struct {
-	ctx        context.Context
 	sendCtx    context.Context
 	cancelSend context.CancelFunc
+	// lookCtx is what a look runs under; release cancels it so no look outlives the wait.
+	lookCtx    context.Context
+	cancelLook context.CancelFunc
+	looks      sync.WaitGroup
 	watch      *dialogBlockWatch
 	method     string
 	deps       dialogWatchDeps
-	dialogs    []statusDialog
+	// mu guards looking and dialogs, which the look's goroutine and the wait both read and write.
+	mu      sync.Mutex
+	looking bool
+	dialogs []statusDialog
 }
 
 // newHeartbeatDialogWatch returns nil for a method the watch does not cover, and every method on
@@ -81,10 +88,12 @@ func newHeartbeatDialogWatch(
 		return nil
 	}
 	sendCtx, cancelSend := context.WithCancel(ctx)
+	lookCtx, cancelLook := context.WithCancel(ctx)
 	return &heartbeatDialogWatch{
-		ctx:        ctx,
 		sendCtx:    sendCtx,
 		cancelSend: cancelSend,
+		lookCtx:    lookCtx,
+		cancelLook: cancelLook,
 		watch:      newHeartbeatStallWatch(connection, deps, heartbeatDialogInterval(ctx)),
 		method:     method,
 		deps:       deps,
@@ -107,22 +116,41 @@ func (watch *heartbeatDialogWatch) sendContext(ctx context.Context) context.Cont
 	return watch.sendCtx
 }
 
-// observeHeartbeat takes each heartbeat of the request. Why the look runs here, inside the client's
-// read loop: the client sees the cancelled send context when it reads the next heartbeat, so the wait
-// ends within one heartbeat of the look instead of at the five-minute stall.
+// observeHeartbeat takes each heartbeat of the request and starts a look when the stall calls for one
+// and no look is running. Why the look runs apart from the client's read loop: a look takes about a
+// second on macOS, and an answer that arrives meanwhile must not wait for it. A look that finds a
+// dialog cancels the send context, which cuts the client's read short at once.
 // Why a request whose tool code has started is looked behind from a short stall: Unity never fails
 // such a request for a blocked main thread, so without this look a dialog that its own code opened,
 // or that opened while it ran, holds it until the 35-second look. One that has not started is left to
 // Unity's 30-second not-run answer, and to the early report before that.
 func (watch *heartbeatDialogWatch) observeHeartbeat(heartbeat unityipc.Heartbeat) {
-	if watch == nil || watch.dialogs != nil {
+	if watch == nil {
 		return
 	}
 	if !heartbeat.ToolCodeStarted && heartbeat.MainThreadStallSeconds < heartbeatDialogStallThresholdSeconds {
 		return
 	}
-	dialogs := watch.watch.observeStall(watch.ctx, heartbeat.MainThreadStallSeconds)
-	if dialogs == nil {
+	watch.mu.Lock()
+	defer watch.mu.Unlock()
+	// Why drop the heartbeat while a look runs: the look running already answers this stall, and the
+	// dialog watch it uses is not safe for two looks at once.
+	if watch.dialogs != nil || watch.looking || watch.lookCtx.Err() != nil {
+		return
+	}
+	watch.looking = true
+	watch.looks.Add(1)
+	go watch.look(heartbeat.MainThreadStallSeconds)
+}
+
+func (watch *heartbeatDialogWatch) look(stallSeconds float64) {
+	defer watch.looks.Done()
+	dialogs := watch.watch.observeStall(watch.lookCtx, stallSeconds)
+	watch.mu.Lock()
+	defer watch.mu.Unlock()
+	watch.looking = false
+	// A look cut short by release belongs to a wait that has already ended.
+	if dialogs == nil || watch.lookCtx.Err() != nil {
 		return
 	}
 	watch.dialogs = dialogs
@@ -133,11 +161,17 @@ func (watch *heartbeatDialogWatch) observeHeartbeat(heartbeat unityipc.Heartbeat
 // watch's own record and not the send's error: the cancelled send reports a context or connection
 // error that must not reach the callers, which would read it as a lost connection.
 func (watch *heartbeatDialogWatch) blockedError() error {
-	if watch == nil || watch.dialogs == nil {
+	if watch == nil {
+		return nil
+	}
+	watch.mu.Lock()
+	dialogs := watch.dialogs
+	watch.mu.Unlock()
+	if dialogs == nil {
 		return nil
 	}
 	safeToRetry := clierrors.ClassifyError(&unityipc.EditorUnresponsiveError{}, clierrors.ErrorContext{Command: watch.method}).SafeToRetry
-	err := startedCommandBlockedByDialog(watch.method, watch.dialogs, watch.deps.canPressDialogs, safeToRetry)
+	err := startedCommandBlockedByDialog(watch.method, dialogs, watch.deps.canPressDialogs, safeToRetry)
 	err.stopped = heartbeatStoppedSentence(watch.method)
 	return err
 }
@@ -149,8 +183,17 @@ func isUnityAnswerError(err error) bool {
 	return errors.As(err, &rpcErr)
 }
 
+// release ends the watch: it cancels the send and any look still running, and returns once that look
+// has stopped, so a look never outlives the wait it belongs to.
 func (watch *heartbeatDialogWatch) release() {
-	if watch != nil {
-		watch.cancelSend()
+	if watch == nil {
+		return
 	}
+	watch.cancelSend()
+	// Why under the lock: observeHeartbeat starts a look only while lookCtx is live, under the same
+	// lock, so no look can start after this and be missed by the wait below.
+	watch.mu.Lock()
+	watch.cancelLook()
+	watch.mu.Unlock()
+	watch.looks.Wait()
 }

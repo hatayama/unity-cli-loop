@@ -1,6 +1,7 @@
 package unityipc
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"time"
@@ -17,6 +18,7 @@ type Heartbeat struct {
 }
 
 func (client *Client) handleHeartbeatResponse(
+	ctx context.Context,
 	conn net.Conn,
 	response rpcResponse,
 	progress ProgressFunc,
@@ -39,9 +41,14 @@ func (client *Client) handleHeartbeatResponse(
 		return &EditorUnresponsiveError{StallSeconds: stallSeconds}
 	}
 	if heartbeatSilence > 0 {
-		return applyPostAcceptDeadline(conn, heartbeatSilence, absoluteDeadline)
+		if err := applyPostAcceptDeadline(conn, heartbeatSilence, absoluteDeadline); err != nil {
+			return err
+		}
 	}
-	return nil
+	// Why check after the deadline: a heartbeat handler may cancel ctx from another goroutine, and the
+	// deadline set above would undo the one the cancellation set, leaving the next read to wait for a
+	// frame. A cancellation before this check is caught here, and one after it sets the last deadline.
+	return ctx.Err()
 }
 
 func (client *Client) reportMainThreadStall(stallSeconds float64, selfInducedStall bool, progress ProgressFunc) {
