@@ -269,6 +269,111 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(skillNames, Does.Not.Contain("uloop-stale-cache-skill"));
         }
 
+        // Tests that a local tarball dependency, which Unity extracts into PackageCache, contributes the extracted package's skills.
+        [TestCase("file:", true)]
+        [TestCase("file:", false)]
+        [TestCase("path:", true)]
+        [TestCase("path:", false)]
+        public void GetSkillSourceInfos_WhenDependencyIsLocalTarball_IncludesPackageCacheSkill(
+            string dependencyPrefix,
+            bool useRelativePath)
+        {
+            string temporaryRoot = CreateTemporaryProjectRoot();
+            string tarballPath;
+            string dependencyPath;
+            if (useRelativePath)
+            {
+                tarballPath = Path.Combine(temporaryRoot, "TgzPackages", "com.example.tarball-1.0.0.tgz");
+                dependencyPath = "../TgzPackages/com.example.tarball-1.0.0.tgz";
+            }
+            else
+            {
+                tarballPath = Path.Combine(CreateTemporaryProjectRoot(), "com.example.tarball-1.0.0.tgz");
+                dependencyPath = tarballPath.Replace(Path.DirectorySeparatorChar, '/');
+            }
+
+            // The scanner never reads the tarball; it only needs an existing file at the dependency path.
+            Directory.CreateDirectory(Path.GetDirectoryName(tarballPath));
+            File.WriteAllBytes(tarballPath, Array.Empty<byte>());
+            string cachePackageRoot = Path.Combine(
+                temporaryRoot,
+                "Library",
+                "PackageCache",
+                "com.example.tarball@0123abcd");
+            WriteSourceSkill(cachePackageRoot, "uloop-tarball-skill", "tarball-tool", "TarballTool");
+
+            string manifestPath = Path.Combine(temporaryRoot, "Packages", "manifest.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(manifestPath));
+            File.WriteAllText(
+                manifestPath,
+                $"{{\"dependencies\":{{\"com.example.tarball\":" +
+                $"\"{dependencyPrefix}{dependencyPath}\"}}}}");
+
+            string[] skillNames = SkillInstallLayout.GetSkillSourceInfos(temporaryRoot)
+                .Select(skill => skill.Name)
+                .ToArray();
+
+            Assert.That(skillNames, Does.Contain("uloop-tarball-skill"));
+        }
+
+        // Tests that Tool Settings descriptions are read from PackageCache for a package installed from a relative local tarball.
+        [Test]
+        public void GetToolDescriptionsByToolName_WhenDependencyIsLocalTarball_ReadsDescriptionFromPackageCache()
+        {
+            string temporaryRoot = CreateTemporaryProjectRoot();
+            string tarballPath = Path.Combine(temporaryRoot, "TgzPackages", "com.example.tarball-1.0.0.tgz");
+            Directory.CreateDirectory(Path.GetDirectoryName(tarballPath));
+            File.WriteAllBytes(tarballPath, Array.Empty<byte>());
+            string cachePackageRoot = Path.Combine(
+                temporaryRoot,
+                "Library",
+                "PackageCache",
+                "com.example.tarball@0123abcd");
+            string skillDirectory = Path.Combine(cachePackageRoot, "Editor", "TarballTool", "Skill");
+            WriteSkillFile(
+                skillDirectory,
+                "---\nname: uloop-tarball-skill\ntoolName: tarball-tool\ndescription: Tarball tool description.\n---\n");
+
+            string manifestPath = Path.Combine(temporaryRoot, "Packages", "manifest.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(manifestPath));
+            File.WriteAllText(
+                manifestPath,
+                "{\"dependencies\":{\"com.example.tarball\":" +
+                "\"file:../TgzPackages/com.example.tarball-1.0.0.tgz\"}}");
+
+            IReadOnlyDictionary<string, string> descriptions =
+                SkillInstallLayout.GetToolDescriptionsByToolName(temporaryRoot);
+
+            Assert.That(descriptions.TryGetValue("tarball-tool", out string description), Is.True);
+            Assert.That(description, Is.EqualTo("Tarball tool description."));
+        }
+
+        // Tests that a local dependency whose path does not exist does not fall back to a stale PackageCache copy.
+        [Test]
+        public void GetSkillSourceInfos_WhenLocalDependencyPathIsMissing_ExcludesPackageCacheSkill()
+        {
+            string temporaryRoot = CreateTemporaryProjectRoot();
+            string cachePackageRoot = Path.Combine(
+                temporaryRoot,
+                "Library",
+                "PackageCache",
+                "com.example.missing@1.0.0");
+            WriteSourceSkill(cachePackageRoot, "uloop-missing-cache-skill", "missing-tool", "MissingTool");
+
+            // <temporaryRoot>/Missing is deliberately never created.
+            string manifestPath = Path.Combine(temporaryRoot, "Packages", "manifest.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(manifestPath));
+            File.WriteAllText(
+                manifestPath,
+                "{\"dependencies\":{\"com.example.missing\":\"file:../Missing/com.example.missing\"}}");
+
+            string[] skillNames = SkillInstallLayout.GetSkillSourceInfos(temporaryRoot)
+                .Select(skill => skill.Name)
+                .ToArray();
+
+            Assert.That(skillNames, Does.Not.Contain("uloop-missing-cache-skill"));
+        }
+
         // Tests that skill discovery follows bundled tools after they move into the first-party plugin assembly.
         [Test]
         public void GetSkillSourceInfos_WhenFirstPartyToolIsUnderFirstPartyTools_IncludesToolSkill()

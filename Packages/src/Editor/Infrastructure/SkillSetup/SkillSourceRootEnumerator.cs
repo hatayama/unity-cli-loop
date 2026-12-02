@@ -294,7 +294,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             HashSet<string> dependencyNames = new(
                 EnumerateManifestDependencies(projectRoot)
-                    .Where(dependency => ResolveLocalDependencyPath(dependency.Value, projectRoot) == null)
+                    .Where(dependency => IsResolvedFromPackageCache(dependency.Value, projectRoot))
                     .Select(dependency => dependency.Key),
                 StringComparer.OrdinalIgnoreCase);
             if (dependencyNames.Count == 0)
@@ -325,6 +325,23 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
                 yield return ResolveSkillSearchRootCandidate(packageDirectory);
             }
+        }
+
+        /// <summary>
+        /// Tells whether Unity serves this manifest dependency from Library/PackageCache.
+        /// </summary>
+        private static bool IsResolvedFromPackageCache(string dependencyValue, string projectRoot)
+        {
+            string localPath = ResolveLocalDependencyPath(dependencyValue, projectRoot);
+            if (localPath == null)
+            {
+                return true;
+            }
+
+            // Unity extracts a local tarball into PackageCache, but uses a local directory in place,
+            // so a cache entry beside a directory dependency is a stale copy. A missing path is not a
+            // tarball either: falling back to the cache would surface that stale copy.
+            return File.Exists(localPath);
         }
 
         private static IEnumerable<KeyValuePair<string, string>> EnumerateManifestDependencies(string projectRoot)
