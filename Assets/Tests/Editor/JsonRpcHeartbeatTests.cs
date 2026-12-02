@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.Infrastructure;
@@ -110,11 +111,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 TimeSpan.FromMilliseconds(5),
                 cancellationSource.Token);
 
-            await Task.Delay(200);
+            // Why wait for checks rather than a fixed time: the loop resumes on the Editor's own updates,
+            // which come far apart when the Editor is in the background.
+            Stopwatch waited = Stopwatch.StartNew();
+            while (Volatile.Read(ref dueChecks) <= 3 && waited.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await Task.Delay(10);
+            }
+
             cancellationSource.Cancel();
             await heartbeatTask;
 
-            Assert.That(Volatile.Read(ref dueChecks), Is.GreaterThan(2));
+            Assert.That(Volatile.Read(ref dueChecks), Is.GreaterThan(3));
             Assert.That(Volatile.Read(ref writtenFrameCount), Is.EqualTo(1));
         }
 

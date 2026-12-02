@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 
 using io.github.hatayama.UnityCliLoop.Application;
 
@@ -38,10 +37,6 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Func<double> secondsSinceLastMainThreadTick,
             Action wakeMainThread)
         {
-            Debug.Assert(toolCodeEntry != null, "toolCodeEntry must not be null");
-            Debug.Assert(secondsSinceLastMainThreadTick != null, "secondsSinceLastMainThreadTick must not be null");
-            Debug.Assert(wakeMainThread != null, "wakeMainThread must not be null");
-
             _requestId = requestId;
             _toolCodeEntry = toolCodeEntry ?? throw new ArgumentNullException(nameof(toolCodeEntry));
             _secondsSinceLastMainThreadTick = secondsSinceLastMainThreadTick ??
