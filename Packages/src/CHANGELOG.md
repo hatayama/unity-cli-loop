@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.36.11](https://github.com/hatayama/unity-cli-loop/compare/v3.36.10...v3.36.11) (2026-12-02)
+
+
+### Bug Fixes
+
+* Unity no longer opens a Save Scene prompt or rewrites open Scenes when the Editor regains focus ([#3665](https://github.com/hatayama/unity-cli-loop/issues/3665)) ([4cfd1cc](https://github.com/hatayama/unity-cli-loop/commit/4cfd1cc25422ce69318b437626edf3453f10657d))
+
 ## [3.36.10](https://github.com/hatayama/unity-cli-loop/compare/v3.36.9...v3.36.10) (2026-11-28)
 
 
