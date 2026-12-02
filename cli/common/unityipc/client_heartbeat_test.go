@@ -173,6 +173,40 @@ func TestSendReportsMainThreadStallToHandler(t *testing.T) {
 	}
 }
 
+// Verifies every heartbeat reaches the heartbeat handler with its stall and whether the request's tool
+// code has started, reading a heartbeat without that field (an older Unity package) as not started.
+func TestSendReportsEveryHeartbeatToTheHeartbeatHandler(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	olderPackageHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":4}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		writeFrame(t, conn, heartbeatAck)
+		writeFrame(t, conn, startedHeartbeat)
+		writeFrame(t, conn, olderPackageHeartbeat)
+		writeFrame(t, conn, `{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`)
+	})
+
+	heartbeats := []Heartbeat{}
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(heartbeat Heartbeat) {
+			heartbeats = append(heartbeats, heartbeat)
+		}),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	if _, err := client.SendWithProgressOutcome(context.Background(), "get-logs", map[string]any{}, nil); err != nil {
+		t.Fatalf("expected success after heartbeats, got %v", err)
+	}
+	want := []Heartbeat{
+		{MainThreadStallSeconds: 3, ToolCodeStarted: true},
+		{MainThreadStallSeconds: 4, ToolCodeStarted: false},
+	}
+	if len(heartbeats) != len(want) || heartbeats[0] != want[0] || heartbeats[1] != want[1] {
+		t.Fatalf("heartbeats = %#v, want %#v", heartbeats, want)
+	}
+}
+
 // Verifies heartbeat stall progress points users at modal dialogs or long editor work.
 func TestSendReportsMainThreadStallProgressWithModalHint(t *testing.T) {
 	stalledHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":31}}`

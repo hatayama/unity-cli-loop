@@ -10,10 +10,12 @@ import (
 )
 
 // heartbeatDialogStallThresholdSeconds is how long the main thread must have stalled before the
-// heartbeat wait looks for a dialog. Why above 30: Unity answers a request that has not started with
-// main_thread_blocked once the stall reaches 30 seconds (MainThreadEntryWatchdog.BlockedStallSeconds
-// in the Unity package, which this value pairs with), so a request still waiting past that has
-// started, and stopping it then cannot be mistaken for one that never ran.
+// heartbeat wait looks for a dialog when the heartbeats do not say the tool code has started. Why
+// above 30: Unity answers a request that has not started with main_thread_blocked once the stall
+// reaches 30 seconds (MainThreadEntryWatchdog.BlockedStallSeconds in the Unity package, which this
+// value pairs with), so a request still waiting past that has started, and stopping it then cannot be
+// mistaken for one that never ran. Heartbeats that say the tool code has started need no such proof
+// and are looked behind from dialogWatchStallThresholdSeconds.
 const heartbeatDialogStallThresholdSeconds = 35
 
 // internalBridgeMethods are the requests Unity runs without a command slot, so its 30-second answer
@@ -77,7 +79,7 @@ func newHeartbeatDialogWatch(
 		ctx:        ctx,
 		sendCtx:    sendCtx,
 		cancelSend: cancelSend,
-		watch:      newDialogBlockWatch(connection, deps, heartbeatDialogInterval(ctx), heartbeatDialogStallThresholdSeconds),
+		watch:      newDialogBlockWatch(connection, deps, heartbeatDialogInterval(ctx), dialogWatchStallThresholdSeconds),
 		method:     method,
 		deps:       deps,
 	}
@@ -91,14 +93,21 @@ func (watch *heartbeatDialogWatch) sendContext(ctx context.Context) context.Cont
 	return watch.sendCtx
 }
 
-// observeStall takes each stall the heartbeats report. Why the look runs here, inside the client's
+// observeHeartbeat takes each heartbeat of the request. Why the look runs here, inside the client's
 // read loop: the client sees the cancelled send context when it reads the next heartbeat, so the wait
 // ends within one heartbeat of the look instead of at the five-minute stall.
-func (watch *heartbeatDialogWatch) observeStall(stallSeconds float64) {
+// Why a request whose tool code has started is looked behind from a short stall: Unity never fails
+// such a request for a blocked main thread, so without this look a dialog that its own code opened,
+// or that opened while it ran, holds it until the 35-second look. One that has not started is left to
+// Unity's 30-second not-run answer, and to the early report before that.
+func (watch *heartbeatDialogWatch) observeHeartbeat(heartbeat unityipc.Heartbeat) {
 	if watch == nil || watch.dialogs != nil {
 		return
 	}
-	dialogs := watch.watch.observeStall(watch.ctx, stallSeconds)
+	if !heartbeat.ToolCodeStarted && heartbeat.MainThreadStallSeconds < heartbeatDialogStallThresholdSeconds {
+		return
+	}
+	dialogs := watch.watch.observeStall(watch.ctx, heartbeat.MainThreadStallSeconds)
 	if dialogs == nil {
 		return
 	}

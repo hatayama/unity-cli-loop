@@ -222,6 +222,9 @@ func TestRunHotReloadStopsTheSettleWaitWhenAnOlderEditorStalls(t *testing.T) {
 type heartbeatScript struct {
 	stallSeconds float64
 	beats        int
+	// toolCodeStarted makes the heartbeats say the request's tool code has started; without it they
+	// carry no such field, as from a Unity package that does not report it.
+	toolCodeStarted bool
 	// finish answers the request after the heartbeats; otherwise the server waits for the client to
 	// hang up.
 	finish bool
@@ -248,9 +251,13 @@ func serveHeartbeats(t *testing.T, script heartbeatScript) unityipc.Connection {
 			return
 		}
 		frames := []string{`{"jsonrpc":"2.0","result":{"accepted":true},"uloop":{"phase":"accepted","heartbeatIntervalSeconds":1},"id":1}`}
+		started := ""
+		if script.toolCodeStarted {
+			started = `,"toolCodeStarted":true`
+		}
 		for range script.beats {
 			frames = append(frames, fmt.Sprintf(
-				`{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":%g}}`, script.stallSeconds))
+				`{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":%g%s}}`, script.stallSeconds, started))
 		}
 		if script.finish {
 			frames = append(frames, `{"jsonrpc":"2.0","result":{"Success":true},"id":1}`)
@@ -334,25 +341,50 @@ func TestSendStopsWaitingForTheResponseWhenADialogHoldsUnity(t *testing.T) {
 	}
 }
 
+// Verifies a request whose heartbeats say its tool code has started stops with the dialog once the stall
+// passes five seconds, long before Unity's 30-second answer, with the same started-command answer.
+func TestSendStopsEarlyWhenADialogHoldsAStartedCommand(t *testing.T) {
+	look := newFakeDialogLook(commandDialogPlayerStoppedDialog())
+
+	_, err := sendWithHeartbeats(t, context.Background(), clicore.ExecuteDynamicCodeCommandName,
+		heartbeatScript{stallSeconds: 6, beats: 50, toolCodeStarted: true}, look)
+
+	cliError := classifyStartedDialogError(t, err, clicore.ExecuteDynamicCodeCommandName)
+	wantMessage := blockedByDialogMessage([]statusDialog{commandDialogPlayerStoppedDialog()}) + " " +
+		heartbeatStoppedSentence(clicore.ExecuteDynamicCodeCommandName)
+	if cliError.Message != wantMessage {
+		t.Fatalf("Message = %q, want %q", cliError.Message, wantMessage)
+	}
+	if look.calls != 1 {
+		t.Fatalf("looked %d times, want 1", look.calls)
+	}
+}
+
 // Verifies the response wait keeps going without a look below the threshold, without a dialog (as an
 // execute-dynamic-code snippet that holds the main thread itself does), and for internal bridge
-// requests, which Unity never answers at 30 seconds.
+// requests, which Unity never answers at 30 seconds. A request whose tool code has not started is not
+// looked for before 35 seconds even with a dialog open: Unity answers it as not run at 30 seconds, and
+// the early report covers it before that.
 func TestSendKeepsWaitingForTheResponseWithoutADialog(t *testing.T) {
 	cases := []struct {
 		name      string
 		method    string
 		stall     float64
+		started   bool
 		look      *fakeDialogLook
 		wantLooks bool
 	}{
 		{name: "stall within Unity's 30-second answer", method: "get-logs", stall: 34, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
+		{name: "not-started request past five seconds", method: "get-logs", stall: 6, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
+		{name: "started command below five seconds", method: "get-logs", stall: 4, started: true, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
+		{name: "started command without a dialog", method: clicore.ExecuteDynamicCodeCommandName, stall: 6, started: true, look: newFakeDialogLook(), wantLooks: true},
 		{name: "execute-dynamic-code holding the main thread", method: clicore.ExecuteDynamicCodeCommandName, stall: 120, look: newFakeDialogLook(), wantLooks: true},
 		{name: "internal bridge request", method: "get-compile-status", stall: 120, look: newFakeDialogLook(commandDialogPlayerStoppedDialog())},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			outcome, err := sendWithHeartbeats(t, context.Background(), testCase.method,
-				heartbeatScript{stallSeconds: testCase.stall, beats: 5, finish: true}, testCase.look)
+				heartbeatScript{stallSeconds: testCase.stall, beats: 5, finish: true, toolCodeStarted: testCase.started}, testCase.look)
 
 			if err != nil || !strings.Contains(string(outcome.Result), "Success") {
 				t.Fatalf("err = %v, result = %s, want the answer", err, outcome.Result)

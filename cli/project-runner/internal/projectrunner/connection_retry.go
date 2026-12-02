@@ -288,8 +288,7 @@ func sendWithTransientConnectionRetryAttempts(
 	for {
 		client := newConnectionRetryClient(connection, method, responseTimeout, func(stallSeconds float64) {
 			focusController.handleMainThreadStall(ctx, stallSeconds)
-			dialogWatch.observeStall(stallSeconds)
-		})
+		}, dialogWatch.observeHeartbeat)
 		// Each attempt keeps the base accept bound: a dispatched request that never gets
 		// acked must still fail at the base window. Only the dial-retry loop as a whole
 		// uses the extended unity-alive window.
