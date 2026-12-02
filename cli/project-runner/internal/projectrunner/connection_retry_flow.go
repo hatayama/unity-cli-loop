@@ -18,12 +18,14 @@ func newConnectionRetryClient(
 	method string,
 	responseTimeout time.Duration,
 	mainThreadStallHandler func(float64),
+	heartbeatHandler func(unityipc.Heartbeat),
 ) *unityipc.Client {
 	client := unityipc.NewClient(connection, clicontract.ProjectRunnerVersion())
 	if responseTimeout > 0 {
 		client = client.WithResponseTimeout(responseTimeout)
 	}
 	client = client.WithMainThreadStallHandler(mainThreadStallHandler)
+	client = client.WithHeartbeatHandler(heartbeatHandler)
 	if commandNeedsSelfInducedStallTolerance(method) {
 		client = client.WithSelfInducedMainThreadStallTolerance()
 	}

@@ -59,12 +59,14 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         /// <param name="methodName">JSON-RPC method name</param>
         /// <param name="paramsToken">Parameters</param>
         /// <param name="cancellableByUser">Whether uloop cancel may stop the tool this request runs</param>
+        /// <param name="toolCodeEntry">Marked once the requested tool's code starts; null when nobody reads it</param>
         /// <returns>Execution result</returns>
         public async Task<UnityCliLoopToolResponse> ExecuteAsync(
             string methodName,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser = true)
+            bool cancellableByUser = true,
+            ToolCodeEntrySignal toolCodeEntry = null)
         {
             if (methodName == UnityCliLoopConstants.COMMAND_NAME_GET_EDITOR_STATUS)
             {
@@ -111,7 +113,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             // that can block or fail, because they answer while the main thread is stuck.
             using (_executionActivity.Hold())
             {
-                return await ExecuteCommandOrToolAsync(methodName, paramsToken, ct, cancellableByUser);
+                return await ExecuteCommandOrToolAsync(methodName, paramsToken, ct, cancellableByUser, toolCodeEntry);
             }
         }
 
@@ -142,7 +144,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             string methodName,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            ToolCodeEntrySignal toolCodeEntry)
         {
             UnityCliLoopToolResponse response;
             if (InternalBridgeCommandRouter.IsInternalCommand(methodName))
@@ -157,7 +160,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 methodName,
                 paramsToken,
                 ct,
-                cancellableByUser);
+                cancellableByUser,
+                toolCodeEntry);
             return response;
         }
     }

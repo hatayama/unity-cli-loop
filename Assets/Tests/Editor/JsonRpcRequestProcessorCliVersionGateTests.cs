@@ -90,21 +90,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             // Verifies the request metadata drives the accepted response and heartbeat frame contract.
             string acceptedResponse = null;
-            Func<string> createHeartbeatJson = null;
+            RequestHeartbeat requestHeartbeat = null;
             JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService());
 
             string response = await processor.ProcessRequestWithEarlyResponseAsync(
                 BuildHeartbeatNegotiatedToolRequest(UnityCliLoopConstants.COMMAND_NAME_GET_VERSION, 1),
                 CancellationToken.None,
-                (earlyResponse, _, heartbeatFactory) =>
+                (earlyResponse, _, heartbeatOfRequest) =>
                 {
                     acceptedResponse = earlyResponse;
-                    createHeartbeatJson = heartbeatFactory;
+                    requestHeartbeat = heartbeatOfRequest;
                     return Task.CompletedTask;
                 });
             JObject parsed = JObject.Parse(response);
             JObject accepted = JObject.Parse(acceptedResponse);
-            JObject heartbeat = JObject.Parse(createHeartbeatJson());
+            JObject heartbeat = JObject.Parse(requestHeartbeat.CreateFrame());
 
             Assert.That(parsed["error"], Is.Null);
             Assert.That(accepted["uloop"]?["phase"]?.ToString(), Is.EqualTo(JsonRpcResponsePhases.Accepted));
@@ -144,7 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             // Verifies malformed heartbeat metadata is treated as unsupported without failing the request.
             string acceptedResponse = null;
-            Func<string> createHeartbeatJson = () => "";
+            RequestHeartbeat requestHeartbeat = new RequestHeartbeat(0, new ToolCodeEntrySignal(), () => 0, () => 0, () => { });
             JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService());
 
             string response = await processor.ProcessRequestWithEarlyResponseAsync(
@@ -153,10 +153,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     1,
                     "\"acceptsDispatchAck\":true,\"acceptsHeartbeat\":\"true\""),
                 CancellationToken.None,
-                (earlyResponse, _, heartbeatFactory) =>
+                (earlyResponse, _, heartbeatOfRequest) =>
                 {
                     acceptedResponse = earlyResponse;
-                    createHeartbeatJson = heartbeatFactory;
+                    requestHeartbeat = heartbeatOfRequest;
                     return Task.CompletedTask;
                 });
             JObject parsed = JObject.Parse(response);
@@ -165,7 +165,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(parsed["error"], Is.Null);
             Assert.That(accepted["uloop"]?["phase"]?.ToString(), Is.EqualTo(JsonRpcResponsePhases.Accepted));
             Assert.That(accepted["uloop"]?["heartbeatIntervalSeconds"], Is.Null);
-            Assert.That(createHeartbeatJson, Is.Null);
+            Assert.That(requestHeartbeat, Is.Null);
         }
 
         [Test]

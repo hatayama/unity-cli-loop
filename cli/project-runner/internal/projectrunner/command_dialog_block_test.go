@@ -26,6 +26,24 @@ const (
 		`"Message":"Do you want to restart it?","Buttons":["No","Yes"]}]}`
 )
 
+// Verifies the status probe of the dialog watches looks behind a running command stalled from the
+// started-command threshold, below status's own Busy threshold, so the heartbeat wait's early look at a
+// started command finds the dialog instead of a Busy answer.
+func TestDialogWatchStatusLooksBehindAStartedCommandsShortStall(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t,
+		busyEditorStatusOverrides(startedCommandDialogStallThresholdSeconds, []any{})))
+	inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
+
+	report, err := probeEditorStatus(context.Background(), server.connection,
+		withDialogInspector(dialogWatchStatusDeps(), inspector))
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	assertProbeState(t, report, statusStateBlockedByDialog, 1)
+	assertDialogInspections(t, inspector, 1)
+}
+
 func commandDialogPlayerStoppedDialog() statusDialog {
 	return statusDialog{
 		Title:   "Player 2 unexpectedly stopped",

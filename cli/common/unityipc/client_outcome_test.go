@@ -221,9 +221,10 @@ func TestSendReturnsNoResponseErrorForEmptyResult(t *testing.T) {
 	}
 }
 
-// Verifies that cancelling the request context stops processing at the next heartbeat even
-// when the final response is already buffered, instead of returning that result.
-func TestSendStopsAtHeartbeatWhenRequestContextIsCancelled(t *testing.T) {
+// Verifies that cancelling the request context still returns the final response when it is already
+// buffered behind a heartbeat: an answer already read must report how the command ended, and the
+// cancellation surfaces only when no buffered frame is left (see the heartbeat handler tests).
+func TestSendReturnsABufferedResponseWhenRequestContextIsCancelled(t *testing.T) {
 	heartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat"}}`
 	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
 		// Why one write: the ack, heartbeat, and final response land in the client's read
@@ -249,12 +250,11 @@ func TestSendStopsAtHeartbeatWhenRequestContextIsCancelled(t *testing.T) {
 			}
 		},
 	)
-
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context cancellation, got %v (outcome %#v)", err, outcome)
+	if err != nil {
+		t.Fatalf("expected the buffered response, got %v (outcome %#v)", err, outcome)
 	}
-	if !outcome.RequestAccepted || outcome.Result != nil {
-		t.Fatalf("expected accepted request without result: %#v", outcome)
+	if !outcome.RequestAccepted || string(outcome.Result) != `{"ok":true}` {
+		t.Fatalf("expected the accepted request's result: %#v", outcome)
 	}
 }
 

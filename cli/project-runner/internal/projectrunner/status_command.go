@@ -59,6 +59,9 @@ type statusCommandDeps struct {
 	// returnUnreachableAsError hands a failed round trip back as its error instead of reading the
 	// process list and Unity's windows to describe it. The check before a command is sent sets it.
 	returnUnreachableAsError bool
+	// How long the main thread must be still while a command runs before status looks at Unity's
+	// windows for a dialog behind it.
+	busyDialogLookStallSeconds float64
 }
 
 func defaultStatusCommandDeps() statusCommandDeps {
@@ -71,9 +74,10 @@ func defaultStatusCommandDeps() statusCommandDeps {
 			process, err := unityProcessLookup(ctx, projectRoot)
 			return process != nil, err
 		},
-		inspectDialogs:        inspector.InspectEditor,
-		dialogCheckNextAction: dialogCheckFailedNextActionFor(runtime.GOOS),
-		canAnswerDialogs:      inspector.CanPress(),
+		inspectDialogs:             inspector.InspectEditor,
+		dialogCheckNextAction:      dialogCheckFailedNextActionFor(runtime.GOOS),
+		canAnswerDialogs:           inspector.CanPress(),
+		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}
 }
 
