@@ -233,6 +233,8 @@ type heartbeatScript struct {
 	together bool
 	// failure makes the answer a JSON-RPC error.
 	failure bool
+	// hangUp closes the connection after the frames instead of waiting for the client to hang up.
+	hangUp bool
 }
 
 // serveHeartbeats accepts one request, accepts it, and sends heartbeats reporting stallSeconds.
@@ -282,6 +284,9 @@ func serveHeartbeats(t *testing.T, script heartbeatScript) unityipc.Connection {
 				return
 			}
 		}
+		if script.hangUp {
+			return
+		}
 		_, _ = io.Copy(io.Discard, conn)
 	}()
 	return unityipc.Connection{
@@ -305,6 +310,29 @@ func sendWithHeartbeats(t *testing.T, ctx context.Context, method string, script
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return sendWithTransientConnectionRetryWithDeps(ctx, serveHeartbeats(t, script), method, map[string]any{}, nil, 0, heartbeatDialogRetryDeps(look))
+}
+
+// Verifies a wait that ends without Unity's answer while a look still runs waits for that look, so a
+// dialog it finds is reported instead of the lost connection it caused.
+func TestSendReportsTheDialogALookInProgressFindsWhenTheWaitEndsWithoutAnAnswer(t *testing.T) {
+	look := newFakeDialogLook(commandDialogPlayerStoppedDialog())
+	deps := heartbeatDialogRetryDeps(look)
+	findDialog := deps.dialogWatch.probeEditorStatus
+	deps.dialogWatch.probeEditorStatus = func(ctx context.Context, connection unityipc.Connection) (statusReport, error) {
+		time.Sleep(300 * time.Millisecond)
+		return findDialog(ctx, connection)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	connection := serveHeartbeats(t, heartbeatScript{stallSeconds: 2, beats: 1, toolCodeStarted: true, hangUp: true})
+
+	_, err := sendWithTransientConnectionRetryWithDeps(ctx, connection, "get-logs", map[string]any{}, nil, 0, deps)
+
+	cliError := classifyStartedDialogError(t, err, "get-logs")
+	wantMessage := blockedByDialogMessage([]statusDialog{commandDialogPlayerStoppedDialog()}) + " " + heartbeatStoppedSentence("get-logs")
+	if cliError.Message != wantMessage {
+		t.Fatalf("Message = %q, want %q", cliError.Message, wantMessage)
+	}
 }
 
 // Verifies the answer that arrives while a look runs comes back at once, without waiting for the look,

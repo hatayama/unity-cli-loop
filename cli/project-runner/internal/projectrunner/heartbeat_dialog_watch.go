@@ -157,13 +157,29 @@ func (watch *heartbeatDialogWatch) look(stallSeconds float64) {
 	watch.cancelSend()
 }
 
-// blockedError returns the dialog error when the watch ended the wait, and nil otherwise. Why the
-// watch's own record and not the send's error: the cancelled send reports a context or connection
-// error that must not reach the callers, which would read it as a lost connection.
+// explainWaitEnd returns the dialog error when a dialog the watch found explains why the send ended
+// with err, and nil otherwise.
+// Why Unity's answer first, a result or an error: it can arrive while the watch looks, and a command
+// that finished must report how it ended rather than a dialog that no longer stops it.
+func (watch *heartbeatDialogWatch) explainWaitEnd(err error) error {
+	if err == nil || isUnityAnswerError(err) {
+		return nil
+	}
+	return watch.blockedError()
+}
+
+// blockedError returns the dialog error when the watch ended the wait, and nil otherwise. It first
+// waits for a look still running: a send that ended without Unity's answer, such as a dropped
+// connection, may be explained by what that look is about to find. Why the watch's own record and not
+// the send's error: the cancelled send reports a context or connection error that must not reach the
+// callers, which would read it as a lost connection.
 func (watch *heartbeatDialogWatch) blockedError() error {
 	if watch == nil {
 		return nil
 	}
+	// Why no look can start during this wait: looks start only from heartbeats the send reads, and the
+	// send has returned.
+	watch.looks.Wait()
 	watch.mu.Lock()
 	dialogs := watch.dialogs
 	watch.mu.Unlock()

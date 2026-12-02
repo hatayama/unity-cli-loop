@@ -300,9 +300,7 @@ func sendWithTransientConnectionRetryAttempts(
 			})
 		*reported = attemptReported
 		cancelAttempt()
-		// Why Unity's answer first, a result or an error: it can arrive while the watch looks, and a
-		// command that finished must report how it ended rather than a dialog that no longer stops it.
-		if blockedErr := dialogWatch.blockedError(); blockedErr != nil && err != nil && !isUnityAnswerError(err) {
+		if blockedErr := dialogWatch.explainWaitEnd(err); blockedErr != nil {
 			return outcome, blockedErr
 		}
 		if isUnityServerBusyRPCError(err) {
