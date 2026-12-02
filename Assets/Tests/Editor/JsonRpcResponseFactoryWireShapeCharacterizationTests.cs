@@ -79,10 +79,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void CreateHeartbeatResponse_WhenSerialized_ProducesFrozenJson()
         {
             // Verifies the heartbeat frame wire shape is byte-equal to the frozen baseline.
-            string response = JsonRpcResponseFactory.CreateHeartbeatResponse(7, 12.5);
+            string response = JsonRpcResponseFactory.CreateHeartbeatResponse(7, 12.5, true);
 
             Assert.That(response, Is.EqualTo(
-                "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"alive\":true},\"uloop\":{\"phase\":\"heartbeat\",\"mainThreadStallSeconds\":12.5}}"));
+                "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"alive\":true},\"uloop\":{\"phase\":\"heartbeat\",\"mainThreadStallSeconds\":12.5,\"toolCodeStarted\":true}}"));
         }
 
         [Test]

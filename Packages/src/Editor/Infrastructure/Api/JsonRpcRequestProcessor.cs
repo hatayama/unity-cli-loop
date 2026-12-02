@@ -146,6 +146,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 // Why computed for every request: the same policy decides whether uloop cancel may stop
                 // the request, and that holds whether or not the CLI asked for a dispatch ack.
                 bool cancellableByUser = ShouldCancelAcceptedRequestOnClientDisconnect(request);
+                ToolCodeEntrySignal toolCodeEntry = new ToolCodeEntrySignal();
                 if (request.AcceptsDispatchAck && earlyResponseWriter != null)
                 {
                     int heartbeatIntervalSeconds = request.AcceptsHeartbeat
@@ -154,7 +155,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     Func<string> createHeartbeatJson = request.AcceptsHeartbeat
                         ? () => JsonRpcResponseFactory.CreateHeartbeatResponse(
                             request.Id,
-                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick())
+                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick(),
+                            toolCodeEntry.HasEntered)
                         : null;
                     await earlyResponseWriter(
                         JsonRpcResponseFactory.CreateDispatchAcceptedResponse(request.Id, heartbeatIntervalSeconds),
@@ -169,7 +171,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     request.Method,
                     request.Params,
                     ct,
-                    cancellableByUser);
+                    cancellableByUser,
+                    toolCodeEntry);
                 executeMethodStopwatch.Stop();
 
                 JsonRpcResponseFactory.AppendTimingIfRequested(
@@ -251,9 +254,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             string method,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            ToolCodeEntrySignal toolCodeEntry)
         {
-            return await _executionRouter.ExecuteAsync(method, paramsToken, ct, cancellableByUser);
+            return await _executionRouter.ExecuteAsync(method, paramsToken, ct, cancellableByUser, toolCodeEntry);
         }
     }
 }

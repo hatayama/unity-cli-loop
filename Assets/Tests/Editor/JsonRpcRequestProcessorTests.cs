@@ -99,20 +99,57 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// Verifies a request's heartbeats say its tool code has not started while it is being accepted,
+        /// and has started once the tool runs.
+        /// </summary>
+        [Test]
+        public async Task ProcessRequest_WithHeartbeats_ReportsWhetherTheToolCodeStarted()
+        {
+            PendingCancellableTool tool = new PendingCancellableTool("heartbeat-target-tool");
+            UnityCliLoopToolRegistrarService registrarService = CreateRegistrarService(tool);
+            JsonRpcRequestProcessor processor = CreateProcessor(registrarService);
+            Func<string> createHeartbeat = null;
+            string heartbeatAtAccept = null;
+
+            Task<string> responseTask = processor.ProcessRequestWithEarlyResponseAsync(
+                BuildToolRequest("heartbeat-target-tool", "{}", true, acceptsHeartbeat: true),
+                CancellationToken.None,
+                (responseJson, cancelOnClientDisconnect, createHeartbeatJson) =>
+                {
+                    createHeartbeat = createHeartbeatJson;
+                    heartbeatAtAccept = createHeartbeatJson();
+                    return Task.CompletedTask;
+                });
+            Task startedOrTimeout = await Task.WhenAny(tool.Started, Task.Delay(TimeSpan.FromSeconds(1)));
+            Assert.That(startedOrTimeout, Is.SameAs(tool.Started), "The tool did not start before the test timeout.");
+            string heartbeatWhileRunning = createHeartbeat();
+            tool.Complete();
+            await AwaitWithTimeout(responseTask);
+
+            Assert.That(JObject.Parse(heartbeatAtAccept)["uloop"].Value<bool>("toolCodeStarted"), Is.False);
+            Assert.That(JObject.Parse(heartbeatWhileRunning)["uloop"].Value<bool>("toolCodeStarted"), Is.True);
+        }
+
         private static async Task AwaitWithTimeout(Task<string> task)
         {
             Task completedTask = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(1)));
             Assert.That(completedTask, Is.SameAs(task), "The request did not finish before the test timeout.");
         }
 
-        private static string BuildToolRequest(string toolName, string paramsJson, bool acceptsDispatchAck)
+        private static string BuildToolRequest(
+            string toolName,
+            string paramsJson,
+            bool acceptsDispatchAck,
+            bool acceptsHeartbeat = false)
         {
             string dispatchAck = acceptsDispatchAck ? ",\"acceptsDispatchAck\":true" : string.Empty;
+            string heartbeat = acceptsHeartbeat ? ",\"acceptsHeartbeat\":true" : string.Empty;
             return
                 "{\"jsonrpc\":\"2.0\",\"method\":\"" + toolName +
                 "\",\"params\":" + paramsJson +
                 ",\"id\":1,\"uloop\":{\"protocolVersion\":" + CliConstants.REQUIRED_CLI_PROTOCOL_VERSION +
-                dispatchAck + "}}";
+                dispatchAck + heartbeat + "}}";
         }
 
         private static UnityCliLoopToolRegistrarService CreateRegistrarService(IUnityCliLoopTool tool)
@@ -135,6 +172,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             private readonly TaskCompletionSource<UnityCliLoopToolResponse> _completion =
                 new TaskCompletionSource<UnityCliLoopToolResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<bool> _started =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public PendingCancellableTool(string toolName)
             {
@@ -145,8 +184,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public ToolParameterSchema ParameterSchema => new();
 
+            // Completes once the tool code has begun, so a test can look at the request while it runs.
+            public Task Started => _started.Task;
+
             public Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
             {
+                _started.TrySetResult(true);
                 ct.Register(() => _completion.TrySetCanceled(ct));
                 return _completion.Task;
             }

@@ -40,12 +40,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void CreateHeartbeatResponse_WhenSerialized_CarriesPhaseAndStallSeconds()
         {
             // Tests the heartbeat frame shape the CLI parses for freeze diagnosis.
-            string response = JsonRpcResponseFactory.CreateHeartbeatResponse(7, 12.5);
+            string response = JsonRpcResponseFactory.CreateHeartbeatResponse(7, 12.5, false);
 
             JObject parsed = JObject.Parse(response);
             Assert.That(parsed["uloop"]["phase"].ToString(), Is.EqualTo(JsonRpcResponsePhases.Heartbeat));
             Assert.That(parsed["uloop"]["mainThreadStallSeconds"].Value<double>(), Is.EqualTo(12.5));
             Assert.That(parsed["id"].Value<int>(), Is.EqualTo(7));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CreateHeartbeatResponse_WhenSerialized_CarriesWhetherToolCodeStarted(bool toolCodeStarted)
+        {
+            // Tests the heartbeat tells the CLI whether the request's tool code has started, which the CLI
+            // reads to look for a dialog early only when the command itself would not be failed by Unity.
+            string response = JsonRpcResponseFactory.CreateHeartbeatResponse(7, 12.5, toolCodeStarted);
+
+            JObject parsed = JObject.Parse(response);
+            Assert.That(parsed["uloop"]["toolCodeStarted"].Value<bool>(), Is.EqualTo(toolCodeStarted));
         }
 
         [Test]
