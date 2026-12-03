@@ -48,8 +48,6 @@ var ErrWindowCloseUnsupported = errors.New("closing a dialog's window is not sup
 // Why only -25202 from the press counts as nothing pressed: it means the element no longer exists.
 // Any other failure may come after Unity received the press, so the caller cannot know it is safe
 // to try again. Every call before the press only reads, so a failure there pressed nothing.
-// Why it skips a window with no title and no named button: Unity's splash screen is such a modal
-// AXDialog while a project opens, and closing must reach the real dialog listed after it.
 // Why a dialog with named buttons is refused: what closing its window chooses differs by operating
 // system and dialog kind, so the agent should pick one of the buttons it can read instead.
 const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
@@ -61,13 +59,11 @@ const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv
     if(e.axError === undefined){ throw e; }
     return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
   }
-  const named = function(d){ return d.buttons.some(function(b){ return !!b; }); };
-  let front = null;
-  for(let i = 0; i < dialogs.length; i++){ if(dialogs[i].windowTitle || named(dialogs[i])){ front = dialogs[i]; break; } }
+  const front = frontmostDialog(dialogs);
   if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
   const seen = {processFound: true, dialogFound: true, closed: false, refusal: "", closeTargetGone: false,
                 windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
-  if(named(front)){ seen.refusal = "hasButtons"; return JSON.stringify(seen); }
+  if(hasNamedButton(front)){ seen.refusal = "hasButtons"; return JSON.stringify(seen); }
   if(front.closeButton === null){ seen.refusal = "noCloseButton"; return JSON.stringify(seen); }
   let enabled;
   try{ enabled = asBoolean(copyAttribute(front.closeButton, "AXEnabled", "the close button")); }

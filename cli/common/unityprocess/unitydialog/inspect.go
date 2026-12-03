@@ -39,8 +39,7 @@ const accessibilityDialogScript = accessibilityScriptPrelude + `function run(arg
   const opened = openApplication(parseInt(argv[0], 10));
   if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false, dialogs: []}); }
   try{
-    const dialogs = readModalDialogs(opened.app).map(function(d){ return {windowTitle: d.windowTitle, texts: d.texts, buttons: d.buttons}; });
-    return JSON.stringify({processFound: true, dialogs: dialogs});
+    return JSON.stringify({processFound: true, dialogs: dialogsForOutput(readModalDialogs(opened.app))});
   }catch(e){
     if(e.axError === undefined){ throw e; }
     return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep, dialogs: []});
