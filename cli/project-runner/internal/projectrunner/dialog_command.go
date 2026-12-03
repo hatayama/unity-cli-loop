@@ -20,6 +20,8 @@ import (
 
 const dialogLabelOption = "--label"
 
+const dialogCloseWindowOption = "--close-window"
+
 // Long enough for a dialog to finish closing after the press, short enough that five rechecks
 // still answer within a couple of seconds.
 const dialogRecheckDelay = 300 * time.Millisecond
@@ -34,6 +36,8 @@ type dialogCommandDeps struct {
 	look func(ctx context.Context, projectRoot string) ([]statusDialog, error)
 	// Reads the frontmost modal dialog and presses its button with exactly this label.
 	press func(ctx context.Context, projectRoot string, label string) (dialogPressResult, error)
+	// Clicks the window close button of the frontmost modal dialog when it lists no button.
+	closeWindow func(ctx context.Context, projectRoot string) (unitydialog.CloseResult, error)
 	// How long to wait before each look that checks the pressed dialog closed, and how many looks.
 	recheckDelay time.Duration
 	recheckCount int
@@ -66,6 +70,7 @@ func defaultDialogCommandDeps() dialogCommandDeps {
 		canPress:              inspector.CanPress(),
 		look:                  inspector.Inspect,
 		press:                 inspector.Press,
+		closeWindow:           inspector.CloseWindow,
 		recheckDelay:          dialogRecheckDelay,
 		recheckCount:          dialogRecheckCount,
 		checkFailedNextAction: dialogCheckFailedNextActionFor(runtime.GOOS),
@@ -116,7 +121,8 @@ func runPressDialogButtonCommand(
 }
 
 // runPressDialogButtonCommandWithDeps presses the button with the --label text in the frontmost
-// modal dialog open in Unity. Like get-dialogs, it talks only to the operating system.
+// modal dialog open in Unity, or with --close-window clicks that dialog's window close button.
+// Like get-dialogs, it talks only to the operating system.
 func runPressDialogButtonCommandWithDeps(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -125,51 +131,89 @@ func runPressDialogButtonCommandWithDeps(
 	stderr io.Writer,
 	deps dialogCommandDeps,
 ) int {
-	label, argErr := parsePressDialogButtonArgs(args)
+	request, argErr := parsePressDialogButtonArgs(args)
 	if argErr != nil {
 		clierrors.WriteClassifiedError(stderr, argErr,
 			clierrors.ErrorContext{ProjectRoot: connection.ProjectRoot, Command: clicore.PressDialogButtonCommandName})
 		return 1
 	}
-	return answerDialog(ctx, connection.ProjectRoot, label, stdout, stderr, deps)
+	if request.closeWindow {
+		return closeDialogWindow(ctx, connection.ProjectRoot, stdout, stderr, deps)
+	}
+	return answerDialog(ctx, connection.ProjectRoot, request.label, stdout, stderr, deps)
 }
 
-// parsePressDialogButtonArgs accepts exactly one --label <label> or --label=<label>, with a
-// non-empty label, and nothing else.
-func parsePressDialogButtonArgs(args []string) (string, *clierrors.ArgumentError) {
-	label := ""
+// dialogPressRequest is what press-dialog-button was asked to do: press label, or close the window.
+// Exactly one of the two is set.
+type dialogPressRequest struct {
+	label       string
+	closeWindow bool
+}
+
+// parsePressDialogButtonArgs accepts exactly one of --label <label> (or --label=<label>, with a
+// non-empty label) and --close-window, each at most once, and nothing else.
+// Why reject repeats and both together instead of taking the last: pressing a button or closing a
+// window cannot be undone, so an ambiguous command must not pick one of its requests.
+func parsePressDialogButtonArgs(args []string) (dialogPressRequest, *clierrors.ArgumentError) {
+	request := dialogPressRequest{}
 	hasLabel := false
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
-		value := ""
-		switch {
-		case arg == dialogLabelOption:
-			if index+1 >= len(args) {
-				return "", dialogArgumentError(dialogLabelOption+" requires a button label", arg)
+		if arg == dialogCloseWindowOption {
+			if request.closeWindow {
+				return dialogPressRequest{}, dialogArgumentError(
+					dialogCloseWindowOption+" can be given only once", dialogCloseWindowOption)
 			}
-			index++
-			value = args[index]
-		case strings.HasPrefix(arg, dialogLabelOption+"="):
-			value = strings.TrimPrefix(arg, dialogLabelOption+"=")
-		default:
-			return "", dialogArgumentError(clicore.PressDialogButtonCommandName+" does not accept "+arg, arg)
+			request.closeWindow = true
+			continue
 		}
-		if value == "" {
-			return "", dialogArgumentError(dialogLabelOption+" requires a button label", dialogLabelOption)
+		if strings.HasPrefix(arg, dialogCloseWindowOption+"=") {
+			return dialogPressRequest{}, dialogArgumentError(
+				dialogCloseWindowOption+" takes no value", dialogCloseWindowOption)
 		}
-		// Why reject instead of taking the last: pressing a button cannot be undone, so an ambiguous
-		// command must not pick one of its labels.
+		value, last, argErr := dialogLabelOptionValue(args, index)
+		if argErr != nil {
+			return dialogPressRequest{}, argErr
+		}
+		index = last
 		if hasLabel {
-			return "", dialogArgumentError(dialogLabelOption+" can be given only once", dialogLabelOption)
+			return dialogPressRequest{}, dialogArgumentError(dialogLabelOption+" can be given only once", dialogLabelOption)
 		}
-		label = value
+		request.label = value
 		hasLabel = true
 	}
-	if !hasLabel {
-		return "", dialogArgumentError(
-			clicore.PressDialogButtonCommandName+" requires "+dialogLabelOption+" \"<button>\"", dialogLabelOption)
+	if hasLabel && request.closeWindow {
+		return dialogPressRequest{}, dialogArgumentError(clicore.PressDialogButtonCommandName+
+			" takes either "+dialogLabelOption+" or "+dialogCloseWindowOption+", not both", dialogCloseWindowOption)
 	}
-	return label, nil
+	if !hasLabel && !request.closeWindow {
+		return dialogPressRequest{}, dialogArgumentError(clicore.PressDialogButtonCommandName+
+			" requires "+dialogLabelOption+" \"<button>\" or "+dialogCloseWindowOption, dialogLabelOption)
+	}
+	return request, nil
+}
+
+// dialogLabelOptionValue reads the --label option at args[index] and its non-empty value; last is
+// the index of the last argument it used. Any other argument is rejected.
+func dialogLabelOptionValue(args []string, index int) (string, int, *clierrors.ArgumentError) {
+	arg := args[index]
+	value := ""
+	switch {
+	case arg == dialogLabelOption:
+		if index+1 >= len(args) {
+			return "", index, dialogArgumentError(dialogLabelOption+" requires a button label", arg)
+		}
+		index++
+		value = args[index]
+	case strings.HasPrefix(arg, dialogLabelOption+"="):
+		value = strings.TrimPrefix(arg, dialogLabelOption+"=")
+	default:
+		return "", index, dialogArgumentError(clicore.PressDialogButtonCommandName+" does not accept "+arg, arg)
+	}
+	if value == "" {
+		return "", index, dialogArgumentError(dialogLabelOption+" requires a button label", dialogLabelOption)
+	}
+	return value, index, nil
 }
 
 func dialogArgumentError(message string, option string) *clierrors.ArgumentError {
@@ -177,7 +221,8 @@ func dialogArgumentError(message string, option string) *clierrors.ArgumentError
 		Message: message,
 		Option:  option,
 		NextActions: []string{
-			"Run `uloop get-dialogs` to list the open dialogs and their Buttons, then `uloop press-dialog-button --label \"<button>\"`.",
+			"Run uloop get-dialogs to list the open dialogs and their Buttons, then uloop press-dialog-button --label \"<button>\", " +
+				"or --close-window when the dialog lists no Buttons.",
 		},
 	}
 }
@@ -248,19 +293,16 @@ func answerDialog(
 // unpressedDialogError explains why a press attempt pressed nothing; failed is false after a press.
 func unpressedDialogError(result dialogPressResult, label string) (clierrors.CLIError, bool) {
 	if !result.DialogFound {
-		return clierrors.CLIError{
-			ErrorCode:   clierrors.ErrorCodeDialogNotOpen,
-			Message:     "No modal dialog is open in Unity.",
-			SafeToRetry: true,
-			NextActions: []string{"Run uloop status to see what Unity is doing."},
-		}, true
+		return dialogNotOpenError(), true
 	}
 	if result.Pressed {
 		return clierrors.CLIError{}, false
 	}
 	if len(result.Dialog.Buttons) == 0 {
-		return notAnswerableError(fmt.Sprintf(
-			"The dialog %q has no button uloop can press.", result.Dialog.Title)), true
+		failure := notAnswerableError(fmt.Sprintf(
+			"The dialog %q has no button uloop can press.", result.Dialog.Title))
+		failure.NextActions = clicore.CloseWindowDialogNextActions()
+		return failure, true
 	}
 	return clierrors.CLIError{
 		ErrorCode:   clierrors.ErrorCodeDialogButtonNotFound,
@@ -310,6 +352,15 @@ func waitForRecheck(ctx context.Context, delay time.Duration) bool {
 
 func sameDialog(left statusDialog, right statusDialog) bool {
 	return left.Title == right.Title && left.Message == right.Message && slices.Equal(left.Buttons, right.Buttons)
+}
+
+func dialogNotOpenError() clierrors.CLIError {
+	return clierrors.CLIError{
+		ErrorCode:   clierrors.ErrorCodeDialogNotOpen,
+		Message:     "No modal dialog is open in Unity.",
+		SafeToRetry: true,
+		NextActions: []string{"Run uloop status to see what Unity is doing."},
+	}
 }
 
 func notAnswerableError(message string) clierrors.CLIError {

@@ -167,8 +167,8 @@ func TestCancelHelpPrintsUsage(t *testing.T) {
 	}
 }
 
-// Verifies press-dialog-button --help prints its usage line, registry description, and the --label
-// option, and ends by pointing at the status skill that documents it.
+// Verifies press-dialog-button --help prints its usage line, registry description, the --label and
+// --close-window options, and ends by pointing at the status skill that documents it.
 func TestPressDialogButtonHelpPrintsUsage(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var stdout bytes.Buffer
@@ -185,6 +185,7 @@ func TestPressDialogButtonHelpPrintsUsage(t *testing.T) {
 		"Press a button in the modal dialog that blocks the Unity Editor for this project\n" +
 		"\n" +
 		"Options:\n" +
+		"  --close-window                     Press the close button of the frontmost dialog's window, when the dialog lists no Buttons\n" +
 		"  --label <value>                    Press the button with this exact label in the frontmost dialog\n" +
 		"\n" +
 		"Global options:\n" +

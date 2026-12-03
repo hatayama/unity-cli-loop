@@ -23,3 +23,17 @@ func unanswerableDialogNextActions(closedNextAction string) []string {
 		closedNextAction,
 	}
 }
+
+// CloseWindowDialogNextActions tells the reader how to get a dialog that lists no Buttons closed
+// when uloop can close its window.
+// Why it asks for care: closing the window does what its close button does, which usually cancels
+// the dialog, so the reader must check that cancelling fits the user's request and loses no work,
+// and otherwise leave the answer to the user.
+func CloseWindowDialogNextActions() []string {
+	return []string{
+		"uloop cannot read this dialog's buttons. Closing its window with uloop press-dialog-button --close-window " +
+			"does what the window's close button does, which usually cancels the dialog.",
+		"Close it only when cancelling fits what the user asked for and loses no work; " +
+			"otherwise show the user its Title and ask them to answer it in Unity.",
+	}
+}
