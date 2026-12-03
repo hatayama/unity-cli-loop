@@ -58,6 +58,7 @@ func TestWin32CloseButtonFrom(t *testing.T) {
 		want         win32CloseButton
 	}{
 		{name: "no system menu", style: 0, titleBarRead: true, want: win32CloseButtonMissing},
+		{name: "no system menu and title bar not read", style: 0, titleBarRead: false, want: win32CloseButtonMissing},
 		{name: "title bar not read", style: win32StyleSystemMenu, titleBarRead: false, want: win32CloseButtonUnknown},
 		{name: "invisible", style: win32StyleSystemMenu, titleBarRead: true, closeState: win32StateSystemInvisible, want: win32CloseButtonMissing},
 		{name: "class without close", style: win32StyleSystemMenu, classStyle: win32ClassStyleNoClose, titleBarRead: true, want: win32CloseButtonDisabled},

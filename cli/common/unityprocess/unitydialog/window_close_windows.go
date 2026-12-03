@@ -26,7 +26,11 @@ const (
 // holding Unity, or lost its close button since its windows were read, and such a handle must not
 // be sent a close, for the same reasons pressWin32WindowButton checks before it presses.
 // Why win32ClickError words the result: the close is sent with SendMessageTimeout, as a press is,
-// so its failures mean the same.
+// so its failures mean the same. That includes reading an invalid window handle as nothing sent:
+// on a real Editor, every close sent to a modal Editor window, a file picker, and a message box
+// (nine sends of SC_CLOSE or WM_CLOSE) returned nonzero, though each window destroyed itself while
+// closing. A close that is delivered therefore reports success, and an invalid handle means only
+// that the window was gone before the close was sent.
 func pressWin32CloseButton(ctx context.Context, target win32CloseTargetResult) error {
 	api := newWin32WindowAPI()
 	dialog := windows.HWND(target.DialogHandle)
