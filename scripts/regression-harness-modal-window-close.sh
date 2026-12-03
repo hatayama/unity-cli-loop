@@ -1,0 +1,191 @@
+#!/bin/sh
+set -u
+# Regression harness for uloop press-dialog-button --close-window. A modal Editor
+# window whose buttons are UI Toolkit elements lists no Buttons, and closing its
+# window must cancel it even while Unity is not the frontmost app. With no dialog
+# open, --close-window must press nothing (the main window survives). A message
+# box that lists buttons must be refused and stay open for --label.
+# See docs/regression-harness.md.
+#
+# Usage: sh scripts/regression-harness-modal-window-close.sh [--project-path <path>]
+#
+# Prerequisites:
+#   - Unity Editor must already be running for this project and Ready
+#   - dist/<platform>/uloop must be built (this checkout's development binary)
+#   - jq must be installed
+#   - macOS: the app that runs this script needs Accessibility access
+
+PROJECT_PATH=""
+if [ "$#" -eq 0 ]; then
+    :
+elif [ "$#" -eq 2 ] && [ "$1" = "--project-path" ] && [ -n "$2" ]; then
+    PROJECT_PATH="$2"
+else
+    printf '%s\n' "Usage: $0 [--project-path <path>]" >&2
+    exit 2
+fi
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+# Why macOS only: --close-window is implemented for macOS; Windows is covered separately.
+case "$(uname -s)" in
+    Darwin)
+        case "$(uname -m)" in
+            arm64) ULOOP_BIN="$REPO_ROOT/dist/darwin-arm64/uloop" ;;
+            *) ULOOP_BIN="$REPO_ROOT/dist/darwin-amd64/uloop" ;;
+        esac
+        ;;
+    *)
+        printf '%s\n' "Unsupported platform: $(uname -s)" >&2
+        exit 2
+        ;;
+esac
+
+if [ ! -x "$ULOOP_BIN" ]; then
+    printf '%s\n' "uloop binary not found or not executable: $ULOOP_BIN" >&2
+    printf '%s\n' "Build with scripts/build-go-cli.sh first." >&2
+    exit 2
+fi
+
+if ! command -v jq >/dev/null 2>&1; then
+    printf '%s\n' "jq is required." >&2
+    exit 2
+fi
+
+if [ -n "$PROJECT_PATH" ]; then
+    PROJECT_ROOT=$(CDPATH= cd -- "$PROJECT_PATH" && pwd)
+else
+    PROJECT_ROOT="$REPO_ROOT"
+fi
+
+PROBE="io.github.hatayama.UnityCliLoop.RegressionHarness.ModalWindowCloseProbe"
+MODAL_TITLE="uloop Harness Modal"
+MESSAGE_BOX_TITLE="uloop Harness Message Box"
+OUT_FILE="$(mktemp)"
+ERR_FILE="$(mktemp)"
+trap 'rm -f "$OUT_FILE" "$ERR_FILE"' EXIT
+
+run_uloop() {
+    "$ULOOP_BIN" "$@" --project-path "$PROJECT_ROOT"
+}
+
+log() {
+    printf "\033[36m[modal-window-close]\033[0m %s\n" "$1"
+}
+
+fail() {
+    printf '%s\n' "FAIL: $1" >&2
+    if [ -s "$OUT_FILE" ]; then
+        printf '%s\n' "stdout:" >&2
+        cat "$OUT_FILE" >&2
+    fi
+    if [ -s "$ERR_FILE" ]; then
+        printf '%s\n' "stderr:" >&2
+        cat "$ERR_FILE" >&2
+    fi
+    exit 1
+}
+
+# run_capture runs a uloop command with its stdout and stderr in OUT_FILE and ERR_FILE, and leaves
+# its exit code in LAST_EXIT.
+run_capture() {
+    run_uloop "$@" > "$OUT_FILE" 2> "$ERR_FILE"
+    LAST_EXIT=$?
+}
+
+# wait_ready waits up to 30 seconds for uloop status to say Ready.
+wait_ready() {
+    attempt=0
+    while [ "$attempt" -lt 30 ]; do
+        if [ "$(run_uloop status 2>/dev/null | jq -r '.State // empty')" = "Ready" ]; then
+            return 0
+        fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    fail "Unity did not become Ready within 30 seconds."
+}
+
+# expect_blocked_by_dialog runs a snippet that opens a dialog and expects uloop to stop at it.
+expect_blocked_by_dialog() {
+    run_capture execute-dynamic-code --code "$1"
+    if [ "$LAST_EXIT" -eq 0 ]; then
+        fail "execute-dynamic-code returned while the dialog should hold the main thread."
+    fi
+    code="$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE" 2>/dev/null)"
+    if [ "$code" != "BLOCKED_BY_DIALOG" ]; then
+        fail "execute-dynamic-code failed with '$code', want BLOCKED_BY_DIALOG."
+    fi
+}
+
+# leave_front puts another app in front, the condition --close-window first failed under.
+leave_front() {
+    open -a Finder
+    sleep 1
+}
+
+expect_log() {
+    run_capture get-logs
+    if ! grep -q "$1" "$OUT_FILE"; then
+        fail "get-logs does not contain '$1'."
+    fi
+}
+
+log "Preflight..."
+if [ "$(run_uloop status 2>/dev/null | jq -r '.State // empty')" != "Ready" ]; then
+    printf '%s\n' "Unity is not Ready for $PROJECT_ROOT; start it with uloop launch first." >&2
+    exit 2
+fi
+# Why first: an earlier run or a manual check can leave the result lines this harness looks for.
+run_uloop clear-console > /dev/null
+
+log "Case A: close a modal Editor window that lists no Buttons..."
+expect_blocked_by_dialog "$PROBE.OpenButtonlessModal(); return \"returned\";"
+leave_front
+run_capture get-dialogs
+if [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$MODAL_TITLE" ] ||
+    [ "$(jq -r '.Dialogs[0].Buttons | length' "$OUT_FILE")" != "0" ]; then
+    fail "get-dialogs does not list '$MODAL_TITLE' without Buttons."
+fi
+CLOSE_START="$(date +%s)"
+run_capture press-dialog-button --close-window
+CLOSE_END="$(date +%s)"
+if [ "$LAST_EXIT" -ne 0 ] || [ "$(jq -r '.ClosedWindow' "$OUT_FILE")" != "true" ] ||
+    [ "$(jq -r '.Title' "$OUT_FILE")" != "$MODAL_TITLE" ]; then
+    fail "press-dialog-button --close-window did not close '$MODAL_TITLE'."
+fi
+log "close-window took $((CLOSE_END - CLOSE_START))s"
+wait_ready
+expect_log "\[ModalWindowCloseProbe\] modal result=Cancel"
+
+log "Case B: no dialog, nothing is pressed..."
+run_capture press-dialog-button --close-window
+if [ "$LAST_EXIT" -eq 0 ] || [ "$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE")" != "DIALOG_NOT_OPEN" ]; then
+    fail "press-dialog-button --close-window without a dialog must fail with DIALOG_NOT_OPEN."
+fi
+# Why status: a press that reached the main window's close button would leave no Ready Editor.
+if [ "$(run_uloop status 2>/dev/null | jq -r '.State // empty')" != "Ready" ]; then
+    fail "Unity is not Ready after --close-window found no dialog."
+fi
+
+log "Case C: a dialog that lists buttons is refused..."
+expect_blocked_by_dialog "$PROBE.OpenMessageBox(); return \"returned\";"
+leave_front
+run_capture press-dialog-button --close-window
+if [ "$LAST_EXIT" -eq 0 ] || [ "$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE")" != "DIALOG_HAS_BUTTONS" ] ||
+    [ "$(jq -r '.Error.Details.Buttons | index("Cancel") != null' "$ERR_FILE")" != "true" ]; then
+    fail "press-dialog-button --close-window must refuse the message box with DIALOG_HAS_BUTTONS listing Cancel."
+fi
+run_capture get-dialogs
+if [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$MESSAGE_BOX_TITLE" ]; then
+    fail "the refused message box '$MESSAGE_BOX_TITLE' is no longer open."
+fi
+run_capture press-dialog-button --label Cancel
+if [ "$LAST_EXIT" -ne 0 ]; then
+    fail "press-dialog-button --label Cancel failed."
+fi
+wait_ready
+expect_log "\[ModalWindowCloseProbe\] message box result=False"
+
+printf '%s\n' "PASS"
+exit 0
