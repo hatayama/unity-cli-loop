@@ -53,10 +53,13 @@ type CloseResult struct {
 // to try again. Every call before the press only reads, so a failure there pressed nothing.
 // Why a dialog with named buttons is refused: what closing its window chooses differs by operating
 // system and dialog kind, so the agent should pick one of the buttons it can read instead.
-// Why a dialog that is not Unity's first window is refused, before anything else is said about it:
-// a modal Editor window opened from another one is not listed as a modal dialog, so the dialog
-// found is then the one behind it, and closing that one would leave the window in front open. In
-// every case measured, a dialog that holds Unity on its own was the first of Unity's windows.
+// Why a dialog with any other Unity window in front of it is refused, before anything else is said
+// about it: a modal Editor window opened from another one is not listed as a modal dialog, so the
+// dialog found is then the one behind it, and closing that one would leave the window in front open.
+// The untitled modal dialogs without named buttons that frontmostDialog skips, such as a progress
+// window, do not count as in front; a dialog is refused only when a window that is not one of the
+// listed modal dialogs comes before it. In every case measured, apart from such untitled progress
+// windows, a dialog that holds Unity on its own was the first of Unity's windows.
 const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
   const opened = openApplication(parseInt(argv[0], 10));
   if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
@@ -71,7 +74,7 @@ const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv
   if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
   const seen = {processFound: true, dialogFound: true, closed: false, refusal: "", closeTargetGone: false,
                 windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
-  if(front.windowIndex !== 0){
+  if(front.windowIndex !== dialogs.indexOf(front)){
     seen.refusal = "notInFront";
     try{ seen.frontWindowTitle = titleOfWindowAt(opened.app, 0); }
     catch(e){

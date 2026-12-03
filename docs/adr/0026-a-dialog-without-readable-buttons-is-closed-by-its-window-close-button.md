@@ -31,7 +31,8 @@ returned. An element reference is not resolved again when it is pressed: once th
 closed, the press fails with -25202 (`kAXErrorInvalidUIElement`) and reaches no other window. Only
 -25202 counts as nothing pressed; any other press failure may come after Unity received it, so it
 is not reported as safe to retry. Every call before the press only reads, so a failure there
-pressed nothing. When the dialog found is not the first of Unity's windows in `AXWindows`, the
+pressed nothing. When a Unity window other than the untitled modal dialogs without named buttons that
+the listing skips (such as a progress window) comes before the dialog found in `AXWindows`, the
 script presses nothing and fails with `DIALOG_NOT_ANSWERABLE` naming the window in front, before it
 checks the dialog's buttons or close button. Each call waits at most 1 second for Unity, and missing Accessibility permission is
 reported as such instead of as an empty dialog list.
@@ -106,8 +107,9 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
     - In every state measured, the order of `AXWindows` matched the front-to-back order of
       `CGWindowListCopyWindowInfo`.
     - A lone modal window, a lone `DisplayDialog`, and the real "Missing Signature" dialog were each
-      first in `AXWindows` with a utility window, a floating Editor window, and uloop's Setup window
-      open, whether Unity was in front or not.
+      first in `AXWindows`, apart from untitled progress windows the listing skips, with a utility
+      window, a floating Editor window, and uloop's Setup window open, whether Unity was in front or
+      not.
 
 What is known about the slowness is only that it depends on whether Unity is in front. Whether
 another session using System Events at the same time contributed was not ruled out.

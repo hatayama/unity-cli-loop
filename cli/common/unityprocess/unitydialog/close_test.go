@@ -126,7 +126,7 @@ func TestCloseResultFromOutput(t *testing.T) {
 			},
 		},
 		{
-			name:   "another untitled window in front of a dialog with named buttons",
+			name:   "notInFront refusal for a dialog with named buttons and an empty front title",
 			output: `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"notInFront","closeTargetGone":false,"frontWindowTitle":"","windowTitle":"","texts":["Probe title","Body text"],"buttons":["OK","Cancel"]}`,
 			want: CloseResult{
 				DialogFound: true,
