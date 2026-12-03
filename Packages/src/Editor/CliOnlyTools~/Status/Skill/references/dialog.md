@@ -1,6 +1,6 @@
 # uloop get-dialogs / uloop press-dialog-button
 
-`uloop get-dialogs` lists the modal dialogs that block the Unity Editor for this project. `uloop press-dialog-button` presses a button in the frontmost one. Both talk to the operating system, not to Unity's uloop server, so they work while a dialog holds Unity's main thread.
+`uloop get-dialogs` lists the modal dialogs that block the Unity Editor for this project. `uloop press-dialog-button` presses a button in the frontmost one, or, with `--close-window`, presses the close button of its window when it lists no `Buttons`. Both talk to the operating system, not to Unity's uloop server, so they work while a dialog holds Unity's main thread.
 
 ## When to Use
 
@@ -12,10 +12,11 @@
 ```bash
 uloop get-dialogs
 uloop press-dialog-button --label "<button>"
+uloop press-dialog-button --close-window
 uloop get-dialogs --project-path <path>
 ```
 
-`get-dialogs` takes no options. `press-dialog-button` needs `--label` exactly once, with the button label exactly as listed in `Buttons`: same case, same spaces. It presses that button in the frontmost modal dialog.
+`get-dialogs` takes no options. `press-dialog-button` needs exactly one of `--label` and `--close-window`, given once. `--label` takes the button label exactly as listed in `Buttons`: same case, same spaces, and presses that button in the frontmost modal dialog. `--close-window` takes no value; it presses the close button of the frontmost modal dialog's window, and only when that dialog lists no `Buttons`.
 
 ## Output
 
@@ -41,6 +42,13 @@ On exit 0 it returns JSON with:
 - `Title`, `Message`, `Buttons`: the dialog that was pressed, as read just before the press
 - `NextDialogs`: every modal dialog open after the press, frontmost first, if any (the first one is what `press-dialog-button` presses next)
 
+`press-dialog-button --close-window` looks again after the click by the same rules, and on exit 0 it returns JSON with:
+
+- `Success`: `true`
+- `ClosedWindow`: `true`
+- `Title`, `Message`, `Buttons`: the dialog whose window was closed, as read just before the click (`Buttons` is empty)
+- `NextDialogs`: every modal dialog open after the click, frontmost first, if any
+
 ## Errors
 
 Errors of `get-dialogs` and `press-dialog-button` go to stderr, nothing goes to stdout, and they exit 1. `BLOCKED_BY_DIALOG` comes from the command that a dialog blocked instead: it goes to stderr and exits 1, and when a first `uloop hot-reload` apply had already answered, that answer is on stdout.
@@ -48,8 +56,9 @@ Errors of `get-dialogs` and `press-dialog-button` go to stderr, nothing goes to 
 | ErrorCode | Meaning | What to do |
 |-----------|---------|------------|
 | `DIALOG_NOT_OPEN` | `press-dialog-button` found no modal dialog | Run `uloop status` to see what Unity is doing |
+| `DIALOG_HAS_BUTTONS` | `--close-window` was used on a dialog that lists buttons; nothing was pressed. `Details.Buttons` lists the labels | Press one of `Details.Buttons` with `uloop press-dialog-button --label`, spelled exactly |
 | `DIALOG_BUTTON_NOT_FOUND` | The frontmost dialog has no button with that label; `Details.Buttons` lists the labels it has | Run `uloop press-dialog-button --label` again with one of those labels, spelled exactly |
-| `DIALOG_NOT_ANSWERABLE` | uloop cannot look or press on this system, or the dialog has no button labels uloop can read | Ask the user to answer the dialog in Unity |
+| `DIALOG_NOT_ANSWERABLE` | uloop cannot look or press on this system, `--label` was used on a dialog with no button labels uloop can read, or with `--close-window`, the window has no close button or it is disabled | For a dialog without `Buttons`, follow `NextActions` (`--close-window` where it fits); otherwise ask the user to answer the dialog in Unity |
 | `DIALOG_CHECK_FAILED` | Listing failed, for example because Unity's process was not found or the operating system did not let uloop read its windows; `Message` says why | Follow `NextActions` |
 | `DIALOG_ANSWER_FAILED` | The press failed or timed out, or the dialog was still open after the press | Run `uloop get-dialogs` to see whether the dialog is still open before pressing again; if it stays open, ask the user |
 | `BLOCKED_BY_DIALOG` | A modal dialog holds Unity's main thread, and uloop stopped waiting. The Message tells which case: `was not run` (nothing ran; it comes back at once when uloop found the dialog before sending the command, within seconds (about 3 on macOS) when uloop finds it while the command waits, and after about 30 seconds otherwise, as with an older package or Linux before Unity 6000.7; on macOS and Windows, a dialog Unity shows while it starts, before the uloop server is up, is reported in this form after about 5 seconds), `had already started` (`compile`, and `run-tests` that compiles first, answer this within seconds on macOS and Windows, or with Unity 6000.7 or later; another command whose own code was running when the dialog opened, such as an `execute-dynamic-code` snippet that opened it, answers about 3 seconds after it opened there (up to about 10 more when the command's own work had already held the main thread before it opened), and, there too, after about 40 seconds with an older package; the command goes on in Unity once the dialog is closed, or, while uloop waited for its response, may still finish there), or neither when uloop cannot tell. `uloop hot-reload` stops with a Message that says `nothing was applied` instead, and nothing ran. `uloop launch` and the wait of `uloop execute-dynamic-code` for its domain reload also stop with it, after about 5 seconds without readiness (launch on macOS and Windows only; the reload wait there too, and on any system with Unity 6000.7 or later, whose Editor reports its own dialogs): launch's Message says `the Editor keeps running`, and its last step is to run `uloop launch` again; execute-dynamic-code's says neither, and the snippet may have run | Read `Details.Dialogs` and follow `NextActions`: answer the dialog, then take the last step. Run a command that had already started again only where that step says so, and check `SafeToRetry` first |
@@ -63,15 +72,19 @@ A pause-point wait (`await-pause-point`, or `enable-pause-point --await`) that a
 ## What It Can Press
 
 - Message boxes whose button labels uloop can read, such as `EditorUtility.DisplayDialog` prompts and the prompts Unity shows while it starts. On Windows this includes one hidden because Unity's window was minimized after it opened.
-- Not modal Editor windows, file pickers, or (Windows) dialogs with an editable text box, shown or hidden: uloop lists no button for them, so `Buttons` is empty and `press-dialog-button` returns `DIALOG_NOT_ANSWERABLE`. Ask the user to answer those.
+- Not the buttons of modal Editor windows (drawn with UI Toolkit or IMGUI), such as Package Manager's "Missing Signature": the operating system cannot read them, so `Buttons` is empty and `--label` returns `DIALOG_NOT_ANSWERABLE`. On macOS, `press-dialog-button --close-window` presses the window's close button instead. That is what the window's × does, and it usually cancels the dialog.
+- Not file pickers, or (Windows) dialogs with an editable text box, shown or hidden: `Buttons` is empty for them too. A window without a usable close button, such as a file picker, returns `DIALOG_NOT_ANSWERABLE` for `--close-window`. Ask the user to answer those.
 - Not a button the dialog has disabled (Windows): it is listed in `Buttons`, but `press-dialog-button` presses nothing and returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`.
 
 ## Before Pressing
 
 Press a button only when it clearly fits what the user asked for. Ask the user first when no button clearly fits, or when the choice would discard work (such as `Don't Save` or `Discard`).
 
+`--close-window` counts as cancelling the dialog. Use it only when cancelling fits what the user asked for and loses no work; otherwise show the user the dialog's `Title` and ask them to answer it in Unity.
+
 ## Supported Systems
 
 - Listing and pressing: macOS and Windows.
+- Closing a window with `--close-window`: macOS.
 - On macOS, both need Accessibility and Automation (System Events) access for the app that runs uloop (System Settings > Privacy & Security > Accessibility and > Automation). On Windows, neither needs a permission.
 - Not a Unity Editor started as administrator on Windows while uloop runs as a standard user: uloop cannot tell which project that Editor has open, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and `press-dialog-button` returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`. Nothing is pressed; ask the user to answer the dialog.
