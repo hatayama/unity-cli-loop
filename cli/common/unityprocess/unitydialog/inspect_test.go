@@ -349,6 +349,8 @@ func dialogInspectorForTest(
 		listWindows:   failingWindowList(t),
 		// Only a test of the press on Windows replaces this.
 		pressWindowButton: failingWindowButtonPress(t),
+		// Only a test of the close on Windows replaces this.
+		pressCloseButton: failingCloseButtonPress(t),
 	}
 }
 
@@ -369,6 +371,13 @@ func failingWindowList(t *testing.T) func(context.Context, int) ([]win32Window, 
 	return func(context.Context, int) ([]win32Window, error) {
 		t.Error("the inspector must not list windows here")
 		return nil, errors.New("unexpected window listing")
+	}
+}
+
+func failingCloseButtonPress(t *testing.T) func(context.Context, win32CloseTargetResult) error {
+	return func(context.Context, win32CloseTargetResult) error {
+		t.Error("the inspector must not close a window here")
+		return errors.New("unexpected window close")
 	}
 }
 

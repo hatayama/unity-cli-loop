@@ -102,20 +102,6 @@ func TestCloseDialogWindowWhereUloopCannotPress(t *testing.T) {
 	}
 }
 
-// Verifies an operating system where closing is not implemented yet is DIALOG_NOT_ANSWERABLE that
-// carries the reason.
-func TestCloseDialogWindowUnsupportedOnWindowsForNow(t *testing.T) {
-	fake := &fakeDialogCommand{canPress: true, closeErr: unitydialog.ErrWindowCloseUnsupported}
-
-	got := decodeDialogError(t, runPressDialogButtonForTest(context.Background(), closeWindowArgs, fake),
-		expectedDialogFailure{code: clierrors.ErrorCodeDialogNotAnswerable, retryable: false, safeToRetry: true})
-
-	if got.Message != unitydialog.ErrWindowCloseUnsupported.Error() {
-		t.Fatalf("Message = %q, want the unsupported reason", got.Message)
-	}
-	assertNothingLookedAgain(t, fake)
-}
-
 // Verifies a close that failed before anything was clicked is DIALOG_ANSWER_FAILED that is safe to
 // retry.
 func TestCloseDialogWindowNotStartedIsSafeToRetry(t *testing.T) {

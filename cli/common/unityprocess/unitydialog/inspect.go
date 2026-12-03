@@ -62,6 +62,8 @@ type Inspector struct {
 	listWindows func(ctx context.Context, pid int) ([]win32Window, error)
 	// Presses the button chosen in a dialog on Windows; target always names a button.
 	pressWindowButton func(ctx context.Context, target win32PressTargetResult) error
+	// Closes the window chosen to be closed on Windows; target is never refused.
+	pressCloseButton func(ctx context.Context, target win32CloseTargetResult) error
 }
 
 // NewInspector returns an inspector for the operating system named by goos (a runtime.GOOS value)
@@ -75,6 +77,7 @@ func NewInspector(goos string, lookupProcess ProcessLookup) Inspector {
 		runCommand:        runCommandCapturingStderr,
 		listWindows:       listUnityProcessWindows,
 		pressWindowButton: pressWin32WindowButton,
+		pressCloseButton:  pressWin32CloseButton,
 	}
 }
 

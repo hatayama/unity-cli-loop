@@ -72,8 +72,8 @@ A pause-point wait (`await-pause-point`, or `enable-pause-point --await`) that a
 ## What It Can Press
 
 - Message boxes whose button labels uloop can read, such as `EditorUtility.DisplayDialog` prompts and the prompts Unity shows while it starts. On Windows this includes one hidden because Unity's window was minimized after it opened.
-- Not the buttons of modal Editor windows (drawn with UI Toolkit or IMGUI), such as Package Manager's "Missing Signature": the operating system cannot read them, so `Buttons` is empty and `--label` returns `DIALOG_NOT_ANSWERABLE`. On macOS, `press-dialog-button --close-window` presses the window's close button instead. That is what the window's × does, and it usually cancels the dialog.
-- Not file pickers, or (Windows) dialogs with an editable text box, shown or hidden: `Buttons` is empty for them too. A window without a usable close button, such as a file picker, returns `DIALOG_NOT_ANSWERABLE` for `--close-window`. Ask the user to answer those.
+- Not the buttons of modal Editor windows (drawn with UI Toolkit or IMGUI), such as Package Manager's "Missing Signature": the operating system cannot read them, so `Buttons` is empty and `--label` returns `DIALOG_NOT_ANSWERABLE`. `press-dialog-button --close-window` presses the window's close button instead. That is what the window's × does, and it usually cancels the dialog.
+- Not file pickers, or (Windows) dialogs with an editable text box, shown or hidden: `Buttons` is empty for them too. On macOS a file picker has no usable close button, so `--close-window` returns `DIALOG_NOT_ANSWERABLE`; ask the user to answer it. On Windows a file picker or a dialog with a text box has a close button, and `--close-window` usually closes it as its Cancel button would; that was measured for a file picker, not for a dialog with a text box.
 - Not a button the dialog has disabled (Windows): it is listed in `Buttons`, but `press-dialog-button` presses nothing and returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`.
 
 ## Before Pressing
@@ -85,7 +85,7 @@ Press a button only when it clearly fits what the user asked for. Ask the user f
 ## Supported Systems
 
 - Listing and pressing: macOS and Windows.
-- Closing a window with `--close-window`: macOS.
+- Closing a window with `--close-window`: macOS and Windows.
 - On macOS, both need Accessibility access for the app that runs uloop (System Settings > Privacy & Security > Accessibility); macOS does not ask for it, so allow it there before the first use. On Windows, neither needs a permission.
 - Not while the macOS screen is locked: macOS does not let uloop read other apps' windows then, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and says the screen is locked. Unlock it, or ask the user to.
 - Not a Unity Editor started as administrator on Windows while uloop runs as a standard user: uloop cannot tell which project that Editor has open, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and `press-dialog-button` returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`. Nothing is pressed; ask the user to answer the dialog.

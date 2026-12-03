@@ -22,7 +22,6 @@ window. It takes no value, and `press-dialog-button` takes exactly one of `--lab
   say that closing usually cancels the dialog, and ask the agent to close it only when cancelling
   fits the user's request and loses no work, and to ask the user otherwise. `uloop launch` adds its
   old-package step after either the press or the close guidance.
-- On Windows, `--close-window` returns `DIALOG_NOT_ANSWERABLE` until it is implemented there.
 
 On macOS the dialog is read and its close button pressed through the Accessibility API, called
 directly from JXA's ObjC bridge. The script reads the modal `AXDialog` windows of the Unity
@@ -34,6 +33,10 @@ closed, the press fails with -25202 (`kAXErrorInvalidUIElement`) and reaches no 
 is not reported as safe to retry. Every call before the press only reads, so a failure there
 pressed nothing. Each call waits at most 1 second for Unity, and missing Accessibility permission is
 reported as such instead of as an empty dialog list.
+
+On Windows the frontmost modal window is sent `WM_SYSCOMMAND` with `SC_CLOSE`, which is what a click
+on its title bar's close button sends, after `WS_SYSMENU`, `CS_NOCLOSE`, and `GetTitleBarInfo` say the
+button is there and enabled.
 
 All four macOS dialog scripts (listing, `--label`, `--close-window`, and launch's answer to known
 prompts) call the Accessibility API directly, so the only macOS permission they need is
@@ -96,6 +99,20 @@ fail a read whose window does not have the role `AXWindow`, so neither case is r
 dialog. For the same reason, an attribute value that carries an AXError other than "unsupported" or
 "no value" fails the read instead of counting as a missing attribute.
 
+On Windows 11 with Unity 2022.3, a probe that called Win32 directly from PowerShell found the window
+to close was the one `get-dialogs` lists first: each time, it was the only window that was visible
+and enabled with a disabled owner. `WM_SYSCOMMAND` with `SC_CLOSE` and `WM_CLOSE`, each sent once
+with `SendMessageTimeout`, closed and cancelled all three kinds of window tried: a modal Editor
+window (`EditorWindow.ShowModal`, class `UnityContainerWndClass`, no `Buttons`) returned `Cancel`, a
+file picker (class `#32770`, no `Buttons`) returned an empty string, and a message box (class
+`#32770`, `Buttons` `OK` and `Cancel`) returned `false`. `SendMessageTimeout` returned nonzero for every send, though each window
+destroyed itself while closing. The modal Editor window also closed with another
+app in front, and the front app did not change; two seconds later `get-dialogs` was empty and status was
+`Ready`. All three had `WS_SYSMENU` and no `CS_NOCLOSE`. After the probe had opened the first modal
+window and read the main window through `GetSystemMenu(h, FALSE)`, `GetMenuState(SC_CLOSE)` on the
+main window answered -1 (no such item) and did not recover. A `#32770` with an editable text box and
+Unity 6000.3's real "Missing Signature" dialog were not measured.
+
 ## Considered Options
 
 - Press the default button with Enter: rejected. The default button of "Missing Signature" is "Open
@@ -118,13 +135,25 @@ dialog. For the same reason, an attribute value that carries an AXError other th
   system (a Windows message box answers a close as its cancel button; a macOS alert has no close
   button), so the agent could not know which answer it gave.
 
+- Send `WM_CLOSE` on Windows: not chosen. It made no difference in the probe, but a click on the
+  close button sends `WM_SYSCOMMAND` with `SC_CLOSE`, so that is the message that does what the ×
+  does.
+- Read the close button through `GetSystemMenu` and `GetMenuState` on Windows: rejected. Reading
+  through `GetSystemMenu(h, FALSE)` makes a copy of the window's system menu, so the read itself
+  changes the window. During the probe the main window's `SC_CLOSE` item went missing and did not come
+  back; whether that copy or Unity caused it was not established, and the read-only alternative
+  avoids the question.
+
 ## Consequences
 
 - An agent can get past a modal Editor window without readable buttons where cancelling fits, without
   asking the user.
 - Closing is a cancel in the dialogs measured, not in every dialog. The guidance therefore asks the
   agent to check that cancelling fits and loses no work before closing.
-- Windows still asks the user for such a dialog until its own implementation lands.
+- On Windows a file picker and a dialog with a text box are expected to close as their Cancel button
+  would. That was measured for a file picker; for a dialog with a text box it is the documented
+  behavior of a standard dialog (`DefDlgProc` turns `WM_CLOSE` into `IDCANCEL`), not a measurement,
+  and a dialog with its own close handler may do something else.
 
 ## Revisit When
 
@@ -134,3 +163,5 @@ dialog. For the same reason, an attribute value that carries an AXError other th
   guidance and the documentation, and ask the user before closing it.
 - A macOS release stops exposing the AX functions to JXA's ObjC bridge (`ObjC.import("ApplicationServices")`):
   read and press through a small native helper instead.
+- A Unity modal window on Windows whose close button works but that `GetTitleBarInfo` reports as
+  unavailable or invisible, or the reverse.

@@ -43,6 +43,8 @@ type win32Window struct {
 	// windows it owns.
 	OwnerMinimized bool
 	Controls       []win32Control
+	// Meaningful only for a window that may be modal; read with Controls.
+	CloseButton win32CloseButton
 }
 
 // win32Control is one child window of a window that may be modal: a label, a text box, a button,
