@@ -73,7 +73,7 @@ A pause-point wait (`await-pause-point`, or `enable-pause-point --await`) that a
 
 - Message boxes whose button labels uloop can read, such as `EditorUtility.DisplayDialog` prompts and the prompts Unity shows while it starts. On Windows this includes one hidden because Unity's window was minimized after it opened.
 - Not the buttons of modal Editor windows (drawn with UI Toolkit or IMGUI), such as Package Manager's "Missing Signature": the operating system cannot read them, so `Buttons` is empty and `--label` returns `DIALOG_NOT_ANSWERABLE`. `press-dialog-button --close-window` presses the window's close button instead. That is what the window's × does, and it usually cancels the dialog.
-- Not file pickers, or (Windows) dialogs with an editable text box, shown or hidden: `Buttons` is empty for them too. On macOS a file picker has no usable close button, so `--close-window` returns `DIALOG_NOT_ANSWERABLE`; ask the user to answer it. On Windows a file picker or a dialog with a text box has a close button, and `--close-window` closes it as its Cancel button would.
+- Not file pickers, or (Windows) dialogs with an editable text box, shown or hidden: `Buttons` is empty for them too. On macOS a file picker has no usable close button, so `--close-window` returns `DIALOG_NOT_ANSWERABLE`; ask the user to answer it. On Windows a file picker or a dialog with a text box has a close button, and `--close-window` usually closes it as its Cancel button would; that was measured for a file picker, not for a dialog with a text box.
 - Not a button the dialog has disabled (Windows): it is listed in `Buttons`, but `press-dialog-button` presses nothing and returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`.
 
 ## Before Pressing

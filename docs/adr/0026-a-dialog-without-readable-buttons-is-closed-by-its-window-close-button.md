@@ -147,8 +147,10 @@ Unity 6000.3's real "Missing Signature" dialog were not measured.
   asking the user.
 - Closing is a cancel in the dialogs measured, not in every dialog. The guidance therefore asks the
   agent to check that cancelling fits and loses no work before closing.
-- On Windows a file picker and a dialog with a text box are closed as their Cancel button would be; the
-  text box case is documented Win32 behavior and was not measured.
+- On Windows a file picker and a dialog with a text box are expected to close as their Cancel button
+  would. That was measured for a file picker; for a dialog with a text box it is the documented
+  behavior of a standard dialog (`DefDlgProc` turns `WM_CLOSE` into `IDCANCEL`), not a measurement,
+  and a dialog with its own close handler may do something else.
 
 ## Revisit When
 
