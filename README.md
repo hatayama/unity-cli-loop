@@ -108,7 +108,7 @@ Make sure you have:
 > **Upgrading from V2**: if the project has custom tools written against the V2 API, compile errors appear right after the V3 package is installed. This is expected. Do not fix them by hand: choose `Ignore` in Unity's Safe Mode prompt on startup, then press **Migrate** in the migration window that opens automatically (`Window > Unity CLI Loop > Custom Tool Migration`). See [Migrating Custom Tools and Skills to V3](Packages/src/Documentation~/migration-v2-to-v3.md) for the full procedure.
 
 > [!NOTE]
-> **macOS permissions**: when Unity does not answer, `uloop status` looks at Unity's windows for a dialog that blocks it, and `uloop get-dialogs` / `uloop press-dialog-button` read and press that dialog; `uloop launch` also answers Unity's Safe Mode prompt this way. Allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility; macOS does not ask for it. Without it uloop still works, but it cannot report or press dialogs.
+> **macOS permissions**: when Unity does not answer, `uloop status` looks at Unity's windows for a dialog that blocks it, and `uloop get-dialogs` / `uloop press-dialog-button` read and press that dialog; `uloop launch` can also answer Unity's Safe Mode prompt this way. Allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility; macOS does not ask for it. Without it uloop still works, but it cannot look in Unity's windows for dialogs or press them; Unity 6000.7 or later still reports its own dialogs to `uloop status`.
 
 ## Install from the terminal
 

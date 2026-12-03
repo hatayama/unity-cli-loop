@@ -47,7 +47,7 @@ On exit 0 it returns JSON with:
 - `Success`: `true`
 - `ClosedWindow`: `true`
 - `Title`, `Message`, `Buttons`: the dialog whose window was closed, as read just before the click (`Buttons` is empty)
-- `NextDialogs`: every modal dialog open after the click, frontmost first, if any
+- `NextDialogs`: every modal dialog open after the click, frontmost first, if any; left out when the look after the click failed or was interrupted
 
 ## Errors
 
