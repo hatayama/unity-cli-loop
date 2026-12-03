@@ -194,19 +194,8 @@ func TestCloseWindowOnUnsupportedOSDoesNotStartOsascript(t *testing.T) {
 	assertPressNotStarted(t, err, true)
 }
 
-// Verifies closing on Windows reports it is not supported yet, without a process lookup or a
-// window listing.
-func TestCloseWindowOnWindowsIsUnsupportedForNow(t *testing.T) {
-	inspector := win32DialogInspectorForTest(t, failingProcessLookup(t), failingWindowList(t))
-
-	_, err := inspector.CloseWindow(context.Background(), "/project")
-
-	if !errors.Is(err, ErrWindowCloseUnsupported) {
-		t.Fatalf("error = %v, want ErrWindowCloseUnsupported", err)
-	}
-}
-
-// Verifies closing fails as not started, without osascript, when the Unity process cannot be found.
+// Verifies closing fails as not started, without osascript or a window listing, when the Unity
+// process cannot be found, on macOS and on Windows.
 func TestCloseWindowFailsWithoutStartingWhenUnityIsNotFound(t *testing.T) {
 	lookups := map[string]func(context.Context, string) (*unityprocess.UnityProcess, error){
 		"lookup fails": func(context.Context, string) (*unityprocess.UnityProcess, error) {
@@ -219,6 +208,13 @@ func TestCloseWindowFailsWithoutStartingWhenUnityIsNotFound(t *testing.T) {
 	for name, lookup := range lookups {
 		t.Run(name, func(t *testing.T) {
 			inspector := dialogInspectorForTest(t, "darwin", lookup, failingCommand(t))
+
+			_, err := inspector.CloseWindow(context.Background(), "/project")
+
+			assertPressNotStarted(t, err, true)
+		})
+		t.Run(name+" on windows", func(t *testing.T) {
+			inspector := win32DialogInspectorForTest(t, lookup, failingWindowList(t))
 
 			_, err := inspector.CloseWindow(context.Background(), "/project")
 

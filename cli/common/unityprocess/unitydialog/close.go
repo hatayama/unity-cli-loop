@@ -34,9 +34,6 @@ type CloseResult struct {
 	Dialog      Dialog
 }
 
-// ErrWindowCloseUnsupported is returned where closing a dialog's window is not implemented yet.
-var ErrWindowCloseUnsupported = errors.New("closing a dialog's window is not supported on Windows yet")
-
 // accessibilityCloseScript reads the modal dialogs of the given process through the
 // Accessibility API (see accessibilityScriptPrelude), takes the frontmost one, and presses its
 // window's close button only when the dialog lists no named button. It prints what it read before
@@ -89,13 +86,12 @@ func (inspector Inspector) CloseWindow(ctx context.Context, projectRoot string) 
 	if !inspector.CanPress() {
 		return CloseResult{}, PressNotStartedError{Err: errDialogPressUnsupported}
 	}
-	// Why before the lookup: Windows must not start a process scan for an action it cannot take.
-	if inspector.goos == "windows" {
-		return CloseResult{}, ErrWindowCloseUnsupported
-	}
 	pid, err := inspector.unityPid(ctx, projectRoot)
 	if err != nil {
 		return CloseResult{}, PressNotStartedError{Err: err}
+	}
+	if inspector.goos == "windows" {
+		return inspector.closeWin32Window(ctx, pid)
 	}
 	closeCtx, cancel := context.WithTimeout(ctx, inspector.timeout)
 	defer cancel()
