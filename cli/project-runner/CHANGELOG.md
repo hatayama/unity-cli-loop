@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.14.3](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.2...uloop-project-runner-v3.14.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* uloop skills install, --help and list find skills of packages installed from a local tarball ([#3672](https://github.com/hatayama/unity-cli-loop/issues/3672)) ([b9551d3](https://github.com/hatayama/unity-cli-loop/commit/b9551d3cbc0797ceae5705e3c2fea27e4411eefc))
+
 ## [3.14.2](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.1...uloop-project-runner-v3.14.2) (2026-12-02)
 
 
