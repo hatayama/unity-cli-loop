@@ -86,6 +86,16 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
 What is known about the slowness is only that it depends on whether Unity is in front. Whether
 another session using System Events at the same time contributed was not ruled out.
 
+While the macOS screen was locked, a modal Editor window that `CGWindowListCopyWindowInfo` listed
+on screen could not be read through Accessibility: the application's `AXWindows`, `AXMainWindow`,
+and `AXFocusedWindow` each returned an element whose `AXRole` was `AXApplication`, System Events
+listed no windows, and bringing Unity to the front changed nothing. `get-dialogs` then answered an
+empty list, and a command held by that window waited for more than 5 minutes instead of failing
+with `BLOCKED_BY_DIALOG`. The scripts therefore check the session's lock state before reading and
+fail a read whose window does not have the role `AXWindow`, so neither case is reported as no
+dialog. For the same reason, an attribute value that carries an AXError other than "unsupported" or
+"no value" fails the read instead of counting as a missing attribute.
+
 ## Considered Options
 
 - Press the default button with Enter: rejected. The default button of "Missing Signature" is "Open

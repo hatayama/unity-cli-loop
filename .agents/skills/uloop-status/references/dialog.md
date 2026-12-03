@@ -80,11 +80,12 @@ A pause-point wait (`await-pause-point`, or `enable-pause-point --await`) that a
 
 Press a button only when it clearly fits what the user asked for. Ask the user first when no button clearly fits, or when the choice would discard work (such as `Don't Save` or `Discard`).
 
-`--close-window` counts as cancelling the dialog. Use it only when cancelling fits what the user asked for and loses no work; otherwise show the user the dialog's `Title` and ask them to answer it in Unity.
+`--close-window` usually cancels the dialog, but not in every dialog. Use it only when cancelling fits what the user asked for and loses no work; when that is not clear, or the dialog may do something else when closed, show the user the dialog's `Title` and ask them to answer it in Unity.
 
 ## Supported Systems
 
 - Listing and pressing: macOS and Windows.
 - Closing a window with `--close-window`: macOS.
 - On macOS, both need Accessibility access for the app that runs uloop (System Settings > Privacy & Security > Accessibility); macOS does not ask for it, so allow it there before the first use. On Windows, neither needs a permission.
+- Not while the macOS screen is locked: macOS does not let uloop read other apps' windows then, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and says the screen is locked. Unlock it, or ask the user to.
 - Not a Unity Editor started as administrator on Windows while uloop runs as a standard user: uloop cannot tell which project that Editor has open, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and `press-dialog-button` returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`. Nothing is pressed; ask the user to answer the dialog.
