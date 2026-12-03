@@ -134,7 +134,7 @@ function readModalDialog(window){
 function titleOfWindowAt(app, index){
   const windows = copyAttribute(app, "AXWindows", "windows");
   if(index >= windows.count){ return ""; }
-  return asString(copyAttribute(windows.objectAtIndex(index), "AXTitle", "the front window")) || "";
+  return asString(copyAttributes(windows.objectAtIndex(index), ["AXTitle"], "the front window")[0]) || "";
 }
 function hasNamedButton(dialog){ return dialog.buttons.some(function(b){ return !!b; }); }
 function frontmostDialog(dialogs){
