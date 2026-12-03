@@ -63,12 +63,14 @@ func (factory testWindowFactory) createDialogWithButton(
 	factory.t.Helper()
 	dialog := factory.create("#32770", "uloop test dialog", dialogStyle, 0, 0)
 	button := factory.create("Button", "&Later", testWindowStyleChild|testWindowStyleVisible, dialog, buttonID)
+	threadID, _ := windows.GetWindowThreadProcessId(dialog, nil)
 	target := win32PressTargetResult{
-		DialogFound:  true,
-		ButtonFound:  true,
-		DialogHandle: uintptr(dialog),
-		ButtonHandle: uintptr(button),
-		ButtonID:     buttonID,
+		DialogFound:    true,
+		ButtonFound:    true,
+		DialogHandle:   uintptr(dialog),
+		DialogThreadID: threadID,
+		ButtonHandle:   uintptr(button),
+		ButtonID:       buttonID,
 	}
 	return target, factory.recordMessages(dialog, win32MessageCommand)
 }
@@ -94,6 +96,25 @@ func TestPressWin32WindowButtonSendsTheClickToTheDialog(t *testing.T) {
 	want := []testWindowMessage{{message: win32MessageCommand, wparam: 3, lparam: target.ButtonHandle}}
 	if !reflect.DeepEqual(*messages, want) {
 		t.Fatalf("messages = %#v, want %#v", *messages, want)
+	}
+}
+
+// Verifies a dialog handle that names a window of another thread than the one read, as a reused
+// handle would, is sent nothing, and the failure says no click was sent.
+func TestPressWin32WindowButtonPressesNothingInAWindowOfAnotherThread(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	factory := newTestWindowFactory(t)
+	target, messages := factory.createDialogWithButton(testShownDialogStyle, 3)
+	defer factory.destroy(windows.HWND(target.DialogHandle))
+	target.DialogThreadID++
+
+	err := pressWin32WindowButton(context.Background(), target)
+
+	assertPressNotStarted(t, err, true)
+	if len(*messages) != 0 {
+		t.Fatalf("messages = %#v, want none", *messages)
 	}
 }
 

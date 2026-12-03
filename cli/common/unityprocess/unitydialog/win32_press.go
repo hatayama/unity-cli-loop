@@ -74,6 +74,9 @@ type win32PressTargetResult struct {
 	ButtonDisabled bool
 	Dialog         Dialog
 	DialogHandle   uintptr
+	// DialogThreadID is the thread that made the dialog when it was read; the press is sent only
+	// while the handle still names a window of that thread.
+	DialogThreadID uint32
 	ButtonHandle   uintptr
 	ButtonID       int
 }
@@ -92,7 +95,12 @@ func win32PressTarget(windows []win32Window, label string) win32PressTargetResul
 	}
 
 	dialog := modalWindows[0]
-	target := win32PressTargetResult{DialogFound: true, Dialog: dialog.dialog(), DialogHandle: dialog.Handle}
+	target := win32PressTargetResult{
+		DialogFound:    true,
+		Dialog:         dialog.dialog(),
+		DialogHandle:   dialog.Handle,
+		DialogThreadID: dialog.ThreadID,
+	}
 	for _, button := range dialog.answerButtons() {
 		if withoutMnemonicMarker(button.Text) != label {
 			continue
