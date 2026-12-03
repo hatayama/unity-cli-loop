@@ -35,6 +35,10 @@ is not reported as safe to retry. Every call before the press only reads, so a f
 pressed nothing. Each call waits at most 1 second for Unity, and missing Accessibility permission is
 reported as such instead of as an empty dialog list.
 
+All four macOS dialog scripts (listing, `--label`, `--close-window`, and launch's answer to known
+prompts) call the Accessibility API directly, so the only macOS permission they need is
+Accessibility.
+
 ## Context
 
 Some modal dialogs are `EditorWindow`s opened with `ShowModal()` whose buttons are UI Toolkit or
