@@ -75,13 +75,30 @@ run_uloop() {
 }
 
 # cleanup closes a dialog this run left open, so a failure does not leave Unity blocked.
+# Why it reads the frontmost dialog first: a dialog this run did not open, such as one the user
+# opened, must not be closed or answered. When the frontmost dialog is not this run's, cleanup
+# presses nothing, says so, and exits 2.
 cleanup() {
     case "$OPEN_DIALOG" in
-        modal) run_uloop press-dialog-button --close-window > /dev/null 2>&1 || true ;;
-        message-box) run_uloop press-dialog-button --label Cancel > /dev/null 2>&1 || true ;;
+        modal) expected_title="$MODAL_TITLE" ;;
+        message-box) expected_title="$MESSAGE_BOX_TITLE" ;;
+        *) expected_title="" ;;
     esac
     OPEN_DIALOG=""
     rm -f "$OUT_FILE" "$ERR_FILE"
+    if [ -z "$expected_title" ]; then
+        return 0
+    fi
+    front_title="$(run_uloop get-dialogs 2>/dev/null | jq -r '.Dialogs[0].Title // empty' 2>/dev/null)"
+    if [ "$front_title" != "$expected_title" ]; then
+        printf '%s\n' "cleanup: the frontmost dialog is '$front_title', not '$expected_title'; pressed nothing." >&2
+        exit 2
+    fi
+    if [ "$expected_title" = "$MODAL_TITLE" ]; then
+        run_uloop press-dialog-button --close-window > /dev/null 2>&1 || true
+    else
+        run_uloop press-dialog-button --label Cancel > /dev/null 2>&1 || true
+    fi
 }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
@@ -125,7 +142,10 @@ wait_ready() {
     fail "Unity did not become Ready within 30 seconds."
 }
 
-# expect_blocked_by_dialog runs a snippet that opens a dialog and expects uloop to stop at it.
+# expect_blocked_by_dialog runs a snippet that opens a dialog and expects uloop to stop at the
+# dialog titled $2.
+# Why the title is checked: a dialog this run did not open could hold Unity instead, and the cases
+# and the cleanup would then act on it.
 expect_blocked_by_dialog() {
     run_capture execute-dynamic-code --code "$1"
     if [ "$LAST_EXIT" -eq 0 ]; then
@@ -134,6 +154,10 @@ expect_blocked_by_dialog() {
     code="$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE" 2>/dev/null)"
     if [ "$code" != "BLOCKED_BY_DIALOG" ]; then
         fail "execute-dynamic-code failed with '$code', want BLOCKED_BY_DIALOG."
+    fi
+    blocking_title="$(jq -r '.Error.Details.Dialogs[0].Title // empty' "$ERR_FILE" 2>/dev/null)"
+    if [ "$blocking_title" != "$2" ]; then
+        fail "execute-dynamic-code was blocked by '$blocking_title', want '$2'."
     fi
 }
 
@@ -172,7 +196,7 @@ fi
 
 log "Case A: close a modal Editor window that lists no Buttons..."
 OPEN_DIALOG="modal"
-expect_blocked_by_dialog "$PROBE.OpenButtonlessModal(); return \"returned\";"
+expect_blocked_by_dialog "$PROBE.OpenButtonlessModal(); return \"returned\";" "$MODAL_TITLE"
 leave_front
 run_capture get-dialogs
 if [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$MODAL_TITLE" ] ||
@@ -203,7 +227,7 @@ fi
 
 log "Case C: a dialog that lists buttons is refused..."
 OPEN_DIALOG="message-box"
-expect_blocked_by_dialog "$PROBE.OpenMessageBox(); return \"returned\";"
+expect_blocked_by_dialog "$PROBE.OpenMessageBox(); return \"returned\";" "$MESSAGE_BOX_TITLE"
 leave_front
 run_capture press-dialog-button --close-window
 if [ "$LAST_EXIT" -eq 0 ] || [ "$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE")" != "DIALOG_HAS_BUTTONS" ] ||
