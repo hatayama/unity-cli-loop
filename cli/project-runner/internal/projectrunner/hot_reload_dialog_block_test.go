@@ -84,7 +84,7 @@ func assertPressGuidance(t *testing.T, nextActions []string) {
 // when closing fits second.
 func assertCloseWindowGuidance(t *testing.T, nextActions []string) {
 	t.Helper()
-	if len(nextActions) < 2 || !strings.Contains(nextActions[0], "--close-window") ||
+	if len(nextActions) < 2 || !strings.Contains(nextActions[0], "uloop press-dialog-button --close-window") ||
 		!strings.HasPrefix(nextActions[1], "Close it only when cancelling fits") {
 		t.Fatalf("NextActions = %#v, want the close-window guidance", nextActions)
 	}

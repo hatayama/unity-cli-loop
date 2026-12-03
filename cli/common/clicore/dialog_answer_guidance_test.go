@@ -16,7 +16,10 @@ const guidanceTestClosedNextAction = "Run uloop status once the dialog is closed
 func TestDialogAnswerNextActions(t *testing.T) {
 	withButtons := unitydialog.Dialog{Title: "Probe title", Buttons: []string{"OK", "Cancel"}}
 	withoutButtons := unitydialog.Dialog{Title: "Probe modal", Buttons: []string{}}
-	askTheUser := unanswerableDialogNextActions(guidanceTestClosedNextAction)
+	askTheUser := []string{
+		"uloop cannot press a button in this dialog. Show the user its Title and Message and ask them to answer it in Unity.",
+		guidanceTestClosedNextAction,
+	}
 	for _, testCase := range []struct {
 		name        string
 		dialogs     []unitydialog.Dialog
