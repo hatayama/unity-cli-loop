@@ -148,7 +148,8 @@ func lockThreadUntilCleanup(t *testing.T) {
 
 // closeTargetOf names the dialog window as the window to close.
 func closeTargetOf(dialog windows.HWND) win32CloseTargetResult {
-	return win32CloseTargetResult{DialogFound: true, DialogHandle: uintptr(dialog)}
+	threadID, _ := windows.GetWindowThreadProcessId(dialog, nil)
+	return win32CloseTargetResult{DialogFound: true, DialogHandle: uintptr(dialog), DialogThreadID: threadID}
 }
 
 // Verifies the close sends a real modal dialog window exactly one WM_SYSCOMMAND with SC_CLOSE, the
@@ -216,6 +217,24 @@ func TestPressWin32CloseButtonClosesNothingWhenTheCloseButtonIsDisabled(t *testi
 	logTitleBarCloseState(t, "grayed dialog", dialog)
 
 	err := pressWin32CloseButton(context.Background(), closeTargetOf(dialog))
+
+	assertPressNotStarted(t, err, true)
+	if len(*messages) != 0 {
+		t.Fatalf("messages = %#v, want none", *messages)
+	}
+}
+
+// Verifies a dialog handle that names a window of another thread than the one read, as a reused
+// handle would, is sent nothing, and the failure says nothing was sent.
+func TestPressWin32CloseButtonClosesNothingInAWindowOfAnotherThread(t *testing.T) {
+	lockThreadUntilCleanup(t)
+	factory := newTestWindowFactory(t)
+	_, dialog := factory.createModalWindow(testClosableDialogStyle)
+	messages := factory.recordMessages(dialog, win32MessageSystemCommand, win32MessageCommand, testMessageClose)
+	target := closeTargetOf(dialog)
+	target.DialogThreadID++
+
+	err := pressWin32CloseButton(context.Background(), target)
 
 	assertPressNotStarted(t, err, true)
 	if len(*messages) != 0 {

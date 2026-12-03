@@ -337,3 +337,25 @@ func TestCloseWin32WindowWordsAStoppedClose(t *testing.T) {
 		})
 	}
 }
+
+// Verifies the press and the close targets carry the thread that made the frontmost dialog, so the
+// send can tell that its handle still names that dialog.
+func TestWin32TargetsCarryTheDialogThread(t *testing.T) {
+	windows := win32ProbeDialogWindows()
+	windows[0].ThreadID = 7
+	windows[1].ThreadID = 7
+	modal := win32CloseProbeModalWindow()
+	modal.ThreadID = 9
+	main := win32DisabledMainWindow
+	main.ThreadID = 9
+
+	press := win32PressTarget(windows, "Later")
+	closing := win32CloseTarget([]win32Window{modal, main})
+
+	if press.DialogThreadID != 7 {
+		t.Fatalf("press target thread = %d, want 7", press.DialogThreadID)
+	}
+	if closing.DialogThreadID != 9 {
+		t.Fatalf("close target thread = %d, want 9", closing.DialogThreadID)
+	}
+}

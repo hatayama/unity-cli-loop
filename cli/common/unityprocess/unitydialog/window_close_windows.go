@@ -23,8 +23,10 @@ const (
 // Why Unity is not brought to the front: a real Editor closed the dialog with another application in
 // front, and the front application did not change.
 // Why the dialog and its close button are checked first: the dialog may have closed, stopped
-// holding Unity, or lost its close button since its windows were read, and such a handle must not
-// be sent a close, for the same reasons pressWin32WindowButton checks before it presses.
+// holding Unity, or lost its close button since its windows were read, or its handle may now name a
+// window of another thread (another process included); a different window that the same thread
+// made under the same handle value cannot be told apart (see isSameModalDialog). Such a handle is
+// sent no close, for the same reasons pressWin32WindowButton checks before it presses.
 // Why win32ClickError words the result: the close is sent with SendMessageTimeout, as a press is,
 // so its failures mean the same. That includes reading an invalid window handle as nothing sent:
 // on a real Editor, every close sent to a modal Editor window, a file picker, and a message box
@@ -34,9 +36,10 @@ const (
 func pressWin32CloseButton(ctx context.Context, target win32CloseTargetResult) error {
 	api := newWin32WindowAPI()
 	dialog := windows.HWND(target.DialogHandle)
-	if !api.isWindow(dialog) || !api.describeWindow(dialog).mayBeModal() {
+	if !api.isSameModalDialog(dialog, target.DialogThreadID) {
 		return PressNotStartedError{Err: errors.New(
-			"the dialog closed, was hidden or disabled, or stopped holding Unity before its close button was pressed")}
+			"the dialog closed, was hidden or disabled, stopped holding Unity, or its handle now names a window of another thread " +
+				"before its close button was pressed")}
 	}
 	if api.closeButton(dialog) != win32CloseButtonAvailable {
 		return PressNotStartedError{Err: errors.New("the dialog's close button was removed or disabled before it was pressed")}

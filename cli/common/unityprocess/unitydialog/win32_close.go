@@ -50,13 +50,15 @@ func win32CloseButtonFrom(style uint32, classStyle uint32, titleBarRead bool, cl
 // win32CloseTargetResult is what choosing the window to close found. DialogFound is false when no
 // modal window is open. Refusal is set when the frontmost one must not be closed.
 // CloseButtonUnknown is true when Windows did not say whether its close button can be used.
-// DialogHandle is the window the close goes to.
+// DialogHandle is the window the close goes to, and DialogThreadID the thread that made it when it
+// was read; the close is sent only while the handle still names a window of that thread.
 type win32CloseTargetResult struct {
 	DialogFound        bool
 	Refusal            WindowCloseRefusal
 	CloseButtonUnknown bool
 	Dialog             Dialog
 	DialogHandle       uintptr
+	DialogThreadID     uint32
 }
 
 // win32CloseTarget chooses the frontmost modal window, the one the listing shows first, and says
@@ -69,7 +71,12 @@ func win32CloseTarget(windows []win32Window) win32CloseTargetResult {
 		return win32CloseTargetResult{}
 	}
 	window := modal[0]
-	target := win32CloseTargetResult{DialogFound: true, Dialog: window.dialog(), DialogHandle: window.Handle}
+	target := win32CloseTargetResult{
+		DialogFound:    true,
+		Dialog:         window.dialog(),
+		DialogHandle:   window.Handle,
+		DialogThreadID: window.ThreadID,
+	}
 	if len(target.Dialog.Buttons) > 0 {
 		target.Refusal = WindowCloseRefusedHasButtons
 		return target
