@@ -138,8 +138,10 @@ Unity 6000.3's real "Missing Signature" dialog were not measured.
   close button sends `WM_SYSCOMMAND` with `SC_CLOSE`, so that is the message that does what the ×
   does.
 - Read the close button through `GetSystemMenu` and `GetMenuState` on Windows: rejected. Reading
-  through `GetSystemMenu(h, FALSE)` makes a copy of the window's system menu, so the read changes the
-  window; during the probe the main window's `SC_CLOSE` item went missing and did not come back.
+  through `GetSystemMenu(h, FALSE)` makes a copy of the window's system menu, so the read itself
+  changes the window. During the probe the main window's `SC_CLOSE` item went missing and did not come
+  back; whether that copy or Unity caused it was not established, and the read-only alternative
+  avoids the question.
 
 ## Consequences
 
