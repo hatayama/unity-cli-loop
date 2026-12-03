@@ -40,10 +40,6 @@ func closeDialogWindow(
 		return 1
 	}
 	result, err := deps.closeWindow(ctx, projectRoot)
-	if errors.Is(err, unitydialog.ErrWindowCloseUnsupported) {
-		writeDialogError(stderr, clicore.PressDialogButtonCommandName, projectRoot, notAnswerableError(err.Error()))
-		return 1
-	}
 	if err != nil {
 		failure := answerFailedError("uloop could not close the dialog's window: "+err.Error(), deps)
 		var notStarted unitydialog.PressNotStartedError
