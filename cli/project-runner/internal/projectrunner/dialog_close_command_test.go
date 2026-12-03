@@ -192,6 +192,41 @@ func TestCloseDialogWindowWithDisabledCloseButton(t *testing.T) {
 	assertNothingLookedAgain(t, fake)
 }
 
+// Verifies a dialog with another Unity window in front of it is DIALOG_NOT_ANSWERABLE naming both
+// windows, asks the user to answer in Unity instead of suggesting --close-window again, and nothing
+// looks again.
+func TestCloseDialogWindowRefusesADialogBehindAnotherWindow(t *testing.T) {
+	for _, testCase := range []struct {
+		frontTitle  string
+		wantMessage string
+	}{
+		{
+			frontTitle:  "Inner modal",
+			wantMessage: `Another Unity window ("Inner modal") is in front of the dialog "` + dialogTestButtonless.Title + `", so uloop did not close it.`,
+		},
+		{
+			frontTitle:  "",
+			wantMessage: `Another Unity window is in front of the dialog "` + dialogTestButtonless.Title + `", so uloop did not close it.`,
+		},
+	} {
+		t.Run(testCase.frontTitle, func(t *testing.T) {
+			fake := refusedFake(unitydialog.WindowCloseRefusedNotInFront, dialogTestButtonless)
+			fake.closeResult.FrontWindowTitle = testCase.frontTitle
+
+			got := decodeDialogError(t, runPressDialogButtonForTest(context.Background(), closeWindowArgs, fake),
+				expectedDialogFailure{code: clierrors.ErrorCodeDialogNotAnswerable, retryable: false, safeToRetry: true})
+
+			if got.Message != testCase.wantMessage {
+				t.Fatalf("Message = %q, want %q", got.Message, testCase.wantMessage)
+			}
+			if !reflect.DeepEqual(got.NextActions, []string{"Ask the user to answer the dialog in Unity."}) {
+				t.Fatalf("NextActions = %#v, want only the request to answer in Unity", got.NextActions)
+			}
+			assertNothingLookedAgain(t, fake)
+		})
+	}
+}
+
 // Verifies a closed window that is gone at the first recheck prints ClosedWindow with the dialog it
 // read, without NextDialogs and without pressing a button.
 func TestCloseDialogWindowSucceeds(t *testing.T) {

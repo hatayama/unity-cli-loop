@@ -31,7 +31,9 @@ returned. An element reference is not resolved again when it is pressed: once th
 closed, the press fails with -25202 (`kAXErrorInvalidUIElement`) and reaches no other window. Only
 -25202 counts as nothing pressed; any other press failure may come after Unity received it, so it
 is not reported as safe to retry. Every call before the press only reads, so a failure there
-pressed nothing. Each call waits at most 1 second for Unity, and missing Accessibility permission is
+pressed nothing. When the dialog found is not the first of Unity's windows in `AXWindows`, the
+script presses nothing and fails with `DIALOG_NOT_ANSWERABLE` naming the window in front, before it
+checks the dialog's buttons or close button. Each call waits at most 1 second for Unity, and missing Accessibility permission is
 reported as such instead of as an empty dialog list.
 
 On Windows the frontmost modal window is sent `WM_SYSCOMMAND` with `SC_CLOSE`, which is what a click
@@ -92,6 +94,20 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
     under a second and the front app did not change. `uloop launch` then answered `Ready`, and the
     windows Accessibility listed for Unity were the same as before the dialog opened: Package
     Manager did not open.
+12. With Unity 6000.3.27f2 and modal windows stacked:
+    - A modal Editor window opened with `ShowModal()` from inside another one (scheduled from the
+      outer window's `CreateGUI`) had the subrole `AXDialog` but `AXModal` false, so it was not
+      listed, and `get-dialogs` returned only the outer window. `AXWindows` was [inner, outer, main
+      window], and `--close-window` closed the outer window and answered `ClosedWindow: true` while
+      the inner one stayed open.
+    - With a `DisplayDialog` alert opened over a modal Editor window, `AXWindows` was [modal window,
+      alert, main window]. `--close-window` pressed the modal window's close button, nothing
+      closed, and it answered `DIALOG_ANSWER_FAILED`.
+    - In every state measured, the order of `AXWindows` matched the front-to-back order of
+      `CGWindowListCopyWindowInfo`.
+    - A lone modal window, a lone `DisplayDialog`, and the real "Missing Signature" dialog were each
+      first in `AXWindows` with a utility window, a floating Editor window, and uloop's Setup window
+      open, whether Unity was in front or not.
 
 What is known about the slowness is only that it depends on whether Unity is in front. Whether
 another session using System Events at the same time contributed was not ruled out.
@@ -118,7 +134,9 @@ app in front, and the front app did not change; two seconds later `get-dialogs` 
 `Ready`. All three had `WS_SYSMENU` and no `CS_NOCLOSE`. After the probe had opened the first modal
 window and read the main window through `GetSystemMenu(h, FALSE)`, `GetMenuState(SC_CLOSE)` on the
 main window answered -1 (no such item) and did not recover. A `#32770` with an editable text box and
-Unity 6000.3's real "Missing Signature" dialog were not measured on Windows.
+Unity 6000.3's real "Missing Signature" dialog were not measured on Windows. Nested modal windows
+were not measured on Windows either; there the listing takes the enabled window whose owner is
+disabled, which for nested windows is expected to be the inner one.
 
 ## Considered Options
 

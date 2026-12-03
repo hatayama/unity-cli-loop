@@ -94,6 +94,8 @@ func unclosedDialogError(result unitydialog.CloseResult) (clierrors.CLIError, bo
 	case unitydialog.WindowCloseRefusedCloseButtonDisabled:
 		return notAnswerableError(fmt.Sprintf(
 			"The dialog %q lists no button, and its window's close button is disabled.", title)), true
+	case unitydialog.WindowCloseRefusedNotInFront:
+		return notAnswerableError(notInFrontMessage(result.FrontWindowTitle, title)), true
 	default:
 		// Unreachable while unitydialog keeps its contract; fail without claiming a click.
 		return clierrors.CLIError{
@@ -101,4 +103,13 @@ func unclosedDialogError(result unitydialog.CloseResult) (clierrors.CLIError, bo
 			Message:   fmt.Sprintf("unknown close refusal %d", result.Refusal),
 		}, true
 	}
+}
+
+// notInFrontMessage says that another Unity window, named when it has a title, covers the dialog.
+func notInFrontMessage(frontWindowTitle string, dialogTitle string) string {
+	front := "Another Unity window"
+	if frontWindowTitle != "" {
+		front = fmt.Sprintf("Another Unity window (%q)", frontWindowTitle)
+	}
+	return fmt.Sprintf("%s is in front of the dialog %q, so uloop did not close it.", front, dialogTitle)
 }
