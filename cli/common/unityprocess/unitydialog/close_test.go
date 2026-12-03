@@ -54,6 +54,18 @@ func TestCloseResultFromOutput(t *testing.T) {
 			wantErr:    "Accessibility",
 		},
 		{
+			name:       "screen locked",
+			output:     `{"screenLocked":true,"processFound":false}`,
+			notStarted: true,
+			wantErr:    "screen is locked",
+		},
+		{
+			name:       "window read as the application",
+			output:     `{"processFound":true,"unreadableWindowRole":"AXApplication"}`,
+			notStarted: true,
+			wantErr:    `role "AXApplication"`,
+		},
+		{
 			name:       "read not answered",
 			output:     `{"processFound":true,"axError":-25204,"axStep":"windows"}`,
 			notStarted: true,

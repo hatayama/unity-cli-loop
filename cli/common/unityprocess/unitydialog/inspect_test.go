@@ -174,6 +174,27 @@ func TestDialogsFromAccessibilityOutputReportsUnansweredRead(t *testing.T) {
 	}
 }
 
+// Verifies a locked screen, and a window that Accessibility returned as something other than a
+// window (including one with no role), are errors instead of an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsWindowsItCannotRead(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		output  string
+		wantErr string
+	}{
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false,"dialogs":[]}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication","dialogs":[]}`, wantErr: `role "AXApplication"`},
+		{name: "window without a role", output: `{"processFound":true,"unreadableWindowRole":"","dialogs":[]}`, wantErr: `role ""`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			dialogs, err := dialogsFromAccessibilityOutput([]byte(testCase.output))
+			if err == nil || !strings.Contains(err.Error(), testCase.wantErr) {
+				t.Fatalf("dialogs = %v, error = %v, want an error containing %q", dialogs, err, testCase.wantErr)
+			}
+		})
+	}
+}
+
 // Verifies output that is not the expected JSON is an error.
 func TestDialogsFromAccessibilityOutputFailsOnUnreadableOutput(t *testing.T) {
 	_, err := dialogsFromAccessibilityOutput([]byte("execution error: something went wrong"))

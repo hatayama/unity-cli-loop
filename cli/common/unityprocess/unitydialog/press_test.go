@@ -112,6 +112,8 @@ func TestPressResultFromOutputReportsAccessibilityAndReadFailures(t *testing.T) 
 		{name: "accessibility denied", output: `{"accessibilityDenied":true,"processFound":false}`, wantErr: "Accessibility"},
 		{name: "accessibility api disabled", output: `{"processFound":true,"axError":-25211,"axStep":"windows"}`, wantErr: "Accessibility"},
 		{name: "read not answered", output: `{"processFound":true,"axError":-25204,"axStep":"windows"}`, wantErr: "AXError -25204 while reading windows"},
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication"}`, wantErr: `role "AXApplication"`},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			_, err := pressResultFromAccessibilityOutput([]byte(testCase.output))

@@ -37,12 +37,13 @@ const dialogInspectionTimeout = 5 * time.Second
 // A read that fails prints axError and axStep instead of dialogs, so it is not mistaken for none.
 const accessibilityDialogScript = accessibilityScriptPrelude + `function run(argv){
   const opened = openApplication(parseInt(argv[0], 10));
-  if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false, dialogs: []}); }
+  if(!opened.processFound){ return JSON.stringify(Object.assign(notOpened(opened), {dialogs: []})); }
   try{
     return JSON.stringify({processFound: true, dialogs: dialogsForOutput(readModalDialogs(opened.app))});
   }catch(e){
-    if(e.axError === undefined){ throw e; }
-    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep, dialogs: []});
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(Object.assign(failure, {dialogs: []}));
   }
 }`
 

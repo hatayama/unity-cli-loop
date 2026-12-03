@@ -45,12 +45,13 @@ func (err PressNotStartedError) Unwrap() error {
 const accessibilityPressScript = accessibilityScriptPrelude + `function run(argv){
   const label = argv[1];
   const opened = openApplication(parseInt(argv[0], 10));
-  if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false}); }
+  if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
   let dialogs;
   try{ dialogs = readModalDialogs(opened.app); }
   catch(e){
-    if(e.axError === undefined){ throw e; }
-    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(failure);
   }
   const front = frontmostDialog(dialogs);
   if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }

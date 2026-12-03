@@ -52,12 +52,13 @@ var ErrWindowCloseUnsupported = errors.New("closing a dialog's window is not sup
 // system and dialog kind, so the agent should pick one of the buttons it can read instead.
 const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
   const opened = openApplication(parseInt(argv[0], 10));
-  if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false}); }
+  if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
   let dialogs;
   try{ dialogs = readModalDialogs(opened.app); }
   catch(e){
-    if(e.axError === undefined){ throw e; }
-    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(failure);
   }
   const front = frontmostDialog(dialogs);
   if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
@@ -69,8 +70,9 @@ const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv
   try{ enabled = asBoolean(copyAttribute(front.closeButton, "AXEnabled", "the close button")); }
   catch(e){
     if(e.axError === AX_INVALID_ELEMENT){ seen.closeTargetGone = true; return JSON.stringify(seen); }
-    if(e.axError === undefined){ throw e; }
-    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(failure);
   }
   if(enabled !== true){ seen.refusal = "closeButtonDisabled"; return JSON.stringify(seen); }
   const code = $.AXUIElementPerformAction(front.closeButton, $("AXPress"));

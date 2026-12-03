@@ -60,12 +60,13 @@ type AnswerResult struct {
 const accessibilityAnswerScript = accessibilityScriptPrelude + `function run(argv){
   const answer = JSON.parse(argv[1]);
   const opened = openApplication(parseInt(argv[0], 10));
-  if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false, dialogs: []}); }
+  if(!opened.processFound){ return JSON.stringify(Object.assign(notOpened(opened), {dialogs: []})); }
   let dialogs;
   try{ dialogs = readModalDialogs(opened.app); }
   catch(e){
-    if(e.axError === undefined){ throw e; }
-    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep, dialogs: []});
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(Object.assign(failure, {dialogs: []}));
   }
   const result = {processFound: true, dialogs: dialogsForOutput(dialogs), matched: false, pressed: false};
   const front = frontmostDialog(dialogs);

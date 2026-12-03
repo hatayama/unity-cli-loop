@@ -167,6 +167,8 @@ func TestAnswerResultFromOutputReportsAccessibilityAndReadFailures(t *testing.T)
 		{name: "accessibility api disabled", output: `{"processFound":true,"axError":-25211,"axStep":"windows","dialogs":[]}`, wantErr: "Accessibility"},
 		{name: "read not answered", output: `{"processFound":true,"axError":-25204,"axStep":"windows","dialogs":[]}`, wantErr: "AXError -25204 while reading windows"},
 		{name: "process missing", output: `{"processFound":false,"dialogs":[]}`, wantErr: "not running as an application"},
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false,"dialogs":[]}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication","dialogs":[]}`, wantErr: `role "AXApplication"`},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			_, err := answerResultFromAccessibilityOutput([]byte(testCase.output), safeModePromptAnswerForTest())

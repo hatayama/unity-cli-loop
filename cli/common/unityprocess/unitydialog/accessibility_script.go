@@ -12,6 +12,9 @@ var errAccessibilityDenied = errors.New(
 	"the app that runs uloop is not allowed to use Accessibility; " +
 		"allow it in System Settings > Privacy & Security > Accessibility")
 
+var errScreenLocked = errors.New(
+	"the screen is locked, and macOS does not let uloop read Unity's windows until it is unlocked")
+
 var errUnityNotAnApplication = errors.New("this project's Unity process is not running as an application")
 
 // accessibilityScriptPrelude is the JXA shared by the macOS dialog scripts: it opens the Unity
@@ -25,8 +28,15 @@ var errUnityNotAnApplication = errors.New("this project's Unity process is not r
 // Why the messaging timeout is 1 second: a request Unity does not answer then fails as -25204
 // inside the script, which says what it was reading, instead of the whole osascript being stopped
 // at the inspector's limit with nothing known about how far it got.
-// Why a window that fails with -25202 while it is read is skipped: that is a window that closed
-// in the meantime, which is not open any more.
+// Why a window whose own attributes fail with -25202 is skipped: that is a window that closed in
+// the meantime, which is not open any more. A part of a window that fails with -25202 is a failed
+// read instead, because the window it belongs to may still be open.
+// Why copyAttributes checks each value: AXUIElementCopyMultipleAttributeValues succeeds as a whole
+// and puts an AXError value in place of each attribute it could not read. Treating that as a missing
+// attribute would turn a window's unreadable children into a dialog without buttons.
+// Why a locked screen and a window whose AXRole is not AXWindow are failed reads: while the screen
+// is locked, macOS answers AXWindows with the application element itself, so the read would find no
+// dialogs and say so. The role check catches the same substitution for any other cause.
 // Why frontmostDialog skips a window with no title and no named button: Unity's splash screen and
 // its progress windows are such modal AXDialogs while a project opens, and a real Editor listed its
 // compile progress before the Safe Mode prompt; the dialog to act on is the first one after them.
@@ -36,8 +46,26 @@ var errUnityNotAnApplication = errors.New("this project's Unity process is not r
 // (buttonElements, closeButton) never leave the script.
 const accessibilityScriptPrelude = `ObjC.import("ApplicationServices");
 ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
 const AX_INVALID_ELEMENT = -25202;
+const AX_ATTRIBUTE_UNSUPPORTED = -25205;
+const AX_NO_VALUE = -25212;
+const AX_FAILURE = -25200;
+const AX_VALUE_AX_ERROR_TYPE = 5; // kAXValueAXErrorType
 function axFailure(step, code){ const e = new Error("AXError " + code + " while reading " + step); e.axStep = step; e.axError = code; return e; }
+function unreadableWindow(role){ const e = new Error("a window read as " + role); e.unreadableWindowRole = typeof role === "string" ? role : ""; return e; }
+function readFailure(e){
+  if(e.unreadableWindowRole !== undefined){ return {processFound: true, unreadableWindowRole: e.unreadableWindowRole}; }
+  if(e.axError !== undefined){ return {processFound: true, axError: e.axError, axStep: e.axStep}; }
+  return null;
+}
+function notOpened(opened){ return {accessibilityDenied: !!opened.accessibilityDenied, screenLocked: !!opened.screenLocked, processFound: false}; }
+function screenIsLocked(){
+  const session = $.CGSessionCopyCurrentDictionary();
+  if(!session){ return false; }
+  const locked = ObjC.castRefToObject(session).objectForKey("CGSSessionScreenIsLocked");
+  return ObjC.unwrap(locked) === true;
+}
 function copyAttribute(element, name, step){
   const ref = Ref();
   const code = $.AXUIElementCopyAttributeValue(element, $(name), ref);
@@ -50,15 +78,23 @@ function copyAttributes(element, names, step){
   if(code !== 0){ throw axFailure(step, code); }
   const values = ObjC.castRefToObject(ref[0]);
   const out = [];
-  for(let i = 0; i < names.length; i++){ out.push(values.objectAtIndex(i)); }
+  for(let i = 0; i < names.length; i++){ out.push(attributeValue(values.objectAtIndex(i), step)); }
   return out;
 }
-function asString(value){ const v = ObjC.unwrap(value); return typeof v === "string" ? v : null; }
-function asBoolean(value){ const v = ObjC.unwrap(value); return typeof v === "boolean" ? v : null; }
-function isElement(value){ return $.CFGetTypeID(value) === $.AXUIElementGetTypeID(); }
-function isArray(value){ return $.CFGetTypeID(value) === $.CFArrayGetTypeID(); }
+function attributeValue(value, step){
+  if($.CFGetTypeID(value) !== $.AXValueGetTypeID() || $.AXValueGetType(value) !== AX_VALUE_AX_ERROR_TYPE){ return value; }
+  const code = Ref("i");
+  if(!$.AXValueGetValue(value, AX_VALUE_AX_ERROR_TYPE, code)){ throw axFailure(step, AX_FAILURE); }
+  if(code[0] === AX_ATTRIBUTE_UNSUPPORTED || code[0] === AX_NO_VALUE){ return null; }
+  throw axFailure(step, code[0]);
+}
+function asString(value){ if(value === null){ return null; } const v = ObjC.unwrap(value); return typeof v === "string" ? v : null; }
+function asBoolean(value){ if(value === null){ return null; } const v = ObjC.unwrap(value); return typeof v === "boolean" ? v : null; }
+function isElement(value){ return value !== null && $.CFGetTypeID(value) === $.AXUIElementGetTypeID(); }
+function isArray(value){ return value !== null && $.CFGetTypeID(value) === $.CFArrayGetTypeID(); }
 function openApplication(pid){
   if(!$.AXIsProcessTrusted()){ return {accessibilityDenied: true, processFound: false}; }
+  if(screenIsLocked()){ return {screenLocked: true, processFound: false}; }
   if($.NSRunningApplication.runningApplicationWithProcessIdentifier(pid).isNil()){ return {processFound: false}; }
   $.AXUIElementSetMessagingTimeout($.AXUIElementCreateSystemWide(), 1.0);
   return {processFound: true, app: $.AXUIElementCreateApplication(pid)};
@@ -67,18 +103,20 @@ function readModalDialogs(app){
   const windows = copyAttribute(app, "AXWindows", "windows");
   const dialogs = [];
   for(let i = 0; i < windows.count; i++){
-    try{
-      const dialog = readModalDialog(windows.objectAtIndex(i));
-      if(dialog){ dialogs.push(dialog); }
-    }catch(e){
-      if(e.axError === AX_INVALID_ELEMENT){ continue; }
-      throw e;
-    }
+    const dialog = readModalDialog(windows.objectAtIndex(i));
+    if(dialog){ dialogs.push(dialog); }
   }
   return dialogs;
 }
 function readModalDialog(window){
-  const v = copyAttributes(window, ["AXSubrole", "AXModal", "AXTitle", "AXChildren", "AXCloseButton"], "a window");
+  let w;
+  try{ w = copyAttributes(window, ["AXRole", "AXSubrole", "AXModal", "AXTitle", "AXChildren", "AXCloseButton"], "a window"); }
+  catch(e){
+    if(e.axError === AX_INVALID_ELEMENT){ return null; }
+    throw e;
+  }
+  if(asString(w[0]) !== "AXWindow"){ throw unreadableWindow(asString(w[0])); }
+  const v = w.slice(1);
   if(asString(v[0]) !== "AXDialog" || asBoolean(v[1]) !== true){ return null; }
   const texts = [], buttons = [], buttonElements = [];
   if(isArray(v[3])){
@@ -106,10 +144,13 @@ function dialogsForOutput(dialogs){
 // accessibilityScriptStatus is what every script built on accessibilityScriptPrelude prints about
 // whether it could read Unity at all.
 type accessibilityScriptStatus struct {
-	AccessibilityDenied bool   `json:"accessibilityDenied"`
-	ProcessFound        bool   `json:"processFound"`
-	AXError             int    `json:"axError"`
-	AXStep              string `json:"axStep"`
+	AccessibilityDenied bool `json:"accessibilityDenied"`
+	ScreenLocked        bool `json:"screenLocked"`
+	// UnreadableWindowRole is a pointer so that an empty role is still reported.
+	UnreadableWindowRole *string `json:"unreadableWindowRole"`
+	ProcessFound         bool    `json:"processFound"`
+	AXError              int     `json:"axError"`
+	AXStep               string  `json:"axStep"`
 }
 
 // readError says why the script could not read Unity's dialogs, or nil when it could. Every case
@@ -117,6 +158,13 @@ type accessibilityScriptStatus struct {
 func (status accessibilityScriptStatus) readError() error {
 	if status.AccessibilityDenied || status.AXError == axErrorAPIDisabled {
 		return errAccessibilityDenied
+	}
+	if status.ScreenLocked {
+		return errScreenLocked
+	}
+	if status.UnreadableWindowRole != nil {
+		return fmt.Errorf("accessibility returned something other than a window for Unity's windows "+
+			"(role %q), so its dialogs cannot be read", *status.UnreadableWindowRole)
 	}
 	if !status.ProcessFound {
 		return errUnityNotAnApplication
