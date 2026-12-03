@@ -85,6 +85,13 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
 10. `AXPress` on the close button element the read returned answered 0, the modal window closed,
     the `ShowModal()` result was `Cancel`, and status was `Ready`. Pressing the same element again
     after the window had closed answered -25202 and did nothing; the main window stayed open.
+11. With Unity 6000.3.27f2, the real "Missing Signature" dialog opened when a package without a
+    signature was added while the Editor was running. `get-dialogs` listed its title with an empty
+    `Message` and `Buttons`, and `uloop launch` run against that Editor returned `BLOCKED_BY_DIALOG`
+    and offered `--close-window`. With another app in front, `--close-window` closed the dialog in
+    under a second and the front app did not change. `uloop launch` then answered `Ready`, and the
+    windows Accessibility listed for Unity were the same as before the dialog opened: Package
+    Manager did not open.
 
 What is known about the slowness is only that it depends on whether Unity is in front. Whether
 another session using System Events at the same time contributed was not ruled out.
@@ -111,7 +118,7 @@ app in front, and the front app did not change; two seconds later `get-dialogs` 
 `Ready`. All three had `WS_SYSMENU` and no `CS_NOCLOSE`. After the probe had opened the first modal
 window and read the main window through `GetSystemMenu(h, FALSE)`, `GetMenuState(SC_CLOSE)` on the
 main window answered -1 (no such item) and did not recover. A `#32770` with an editable text box and
-Unity 6000.3's real "Missing Signature" dialog were not measured.
+Unity 6000.3's real "Missing Signature" dialog were not measured on Windows.
 
 ## Considered Options
 
