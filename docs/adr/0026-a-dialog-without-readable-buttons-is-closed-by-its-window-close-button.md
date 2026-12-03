@@ -24,16 +24,16 @@ window. It takes no value, and `press-dialog-button` takes exactly one of `--lab
   old-package step after either the press or the close guidance.
 - On Windows, `--close-window` returns `DIALOG_NOT_ANSWERABLE` until it is implemented there.
 
-On macOS the click goes through System Events. The script reads the dialog with the same conditions
-as the `--label` press (an `AXDialog` window whose `AXModal` is true, skipping an untitled window
-without named buttons), and then rebuilds the click target from the `AXDialog` subrole and the title
-it read, never from the index the reading loop used. It checks each candidate's `AXModal` again, and
-clicks the button whose subrole is `AXCloseButton`. When resolving that target throws -1719 (invalid
-index) or -1728 (can't get object), nothing was clicked, and the error is safe to retry; any other
-script error may come after the click, so it is not.
-
-The remaining limit: a different `AXDialog` with the same title that replaces the dialog between the
-`AXModal` check and the click cannot be told apart. The `--label` press has the same kind of limit.
+On macOS the dialog is read and its close button pressed through the Accessibility API, called
+directly from JXA's ObjC bridge. The script reads the modal `AXDialog` windows of the Unity
+application (skipping an untitled window without named buttons, as the `--label` press does), takes
+the frontmost one, and sends `AXPress` to the close button element (`AXCloseButton`) that the read
+returned. An element reference is not resolved again when it is pressed: once the window has
+closed, the press fails with -25202 (`kAXErrorInvalidUIElement`) and reaches no other window. Only
+-25202 counts as nothing pressed; any other press failure may come after Unity received it, so it
+is not reported as safe to retry. Every call before the press only reads, so a failure there
+pressed nothing. Each call waits at most 1 second for Unity, and missing Accessibility permission is
+reported as such instead of as an empty dialog list.
 
 ## Context
 
@@ -59,6 +59,28 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
 5. A specifier that asks for an `AXDialog` with the dialog's title closed the modal window while it
    was open, and threw -1719 without clicking anything when no dialog was open; the Editor stayed
    `Ready`. The main window's subrole is `AXStandardWindow`, so that specifier never resolves to it.
+6. Pressing through that System Events specifier failed in a real run: `--close-window` returned
+   `DIALOG_ANSWER_FAILED` after the 5-second limit, the following `get-dialogs` and `uloop status`
+   dialog checks failed the same way, and the modal window stayed open. Bringing Unity to the front
+   with `uloop focus-window` and running it again failed the same way.
+7. Unity was not in front at that time. Its main thread kept running the modal loop
+   (`ContainerWindow::MakeModal`); it was not frozen.
+8. With Unity not in front, one System Events request such as reading a window's title took 0.6 to
+   3.0 seconds; with Unity in front it took 0.3 to 0.4 seconds. After `uloop focus-window`, another
+   app came back to the front within seconds and requests slowed down again. After the modal window
+   had stayed open behind another app for five and a half minutes, `get-dialogs` failed twice after
+   5.4 seconds.
+9. Calling the Accessibility functions directly from JXA (`AXUIElementCopyAttributeValue`,
+   `AXUIElementCopyMultipleAttributeValues`, `AXUIElementPerformAction`) took about 0.1 seconds per
+   call with Unity not in front. After the same five and a half minutes, listing the windows and
+   reading the dialog finished in 1.17 to 1.23 seconds in six runs (1.55 to 1.63 seconds including
+   starting osascript).
+10. `AXPress` on the close button element the read returned answered 0, the modal window closed,
+    the `ShowModal()` result was `Cancel`, and status was `Ready`. Pressing the same element again
+    after the window had closed answered -25202 and did nothing; the main window stayed open.
+
+What is known about the slowness is only that it depends on whether Unity is in front. Whether
+another session using System Events at the same time contributed was not ruled out.
 
 ## Considered Options
 
@@ -72,6 +94,12 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
   that is not in English.
 - Press the close button through an index specifier: rejected. Measurement 4 shows it can resolve to
   the main window's close button.
+- Bring Unity to the front before reading: rejected. Measurements 6 and 8 show that another app
+  comes back to the front within seconds, and reading failed even right after bringing Unity forward.
+- Raise the time limit: rejected. With Unity not in front one System Events request took 0.6 to 3.0
+  seconds and a read needs ten or more of them, and `uloop status` would answer that much later.
+- Press through a System Events `whose` specifier matched by subrole and title: rejected. It was the
+  first implementation; reading through System Events ran past the 5-second limit (measurement 6).
 - Allow `--close-window` on a dialog that lists buttons: rejected. What closing chooses differs by
   system (a Windows message box answers a close as its cancel button; a macOS alert has no close
   button), so the agent could not know which answer it gave.
@@ -90,5 +118,5 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
   can be read: prefer `--label` and reduce the `--close-window` guidance.
 - A modal window is found where closing confirms instead of cancelling: name that window in the
   guidance and the documentation, and ask the user before closing it.
-- Matching the title with `whose` turns out to miss, for example with non-ASCII titles: change how
-  the click target is matched.
+- A macOS release stops exposing the AX functions to JXA's ObjC bridge (`ObjC.import("ApplicationServices")`):
+  read and press through a small native helper instead.
