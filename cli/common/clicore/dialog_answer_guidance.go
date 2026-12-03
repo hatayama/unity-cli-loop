@@ -3,11 +3,15 @@ package clicore
 import "github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
 
 // DialogAnswerNextActions tells the reader how to get the dialogs, frontmost first, closed: press a
-// button of the frontmost one when uloop can, or ask the user otherwise. closedNextAction is the
-// last step, which names the command to run once the dialog is closed.
+// button of the frontmost one when uloop can, close its window when it lists no Buttons, or ask the
+// user otherwise. closedNextAction is the last step, which names the command to run once the
+// dialog is closed.
 func DialogAnswerNextActions(dialogs []unitydialog.Dialog, canAnswerDialogs bool, closedNextAction string) []string {
-	if !canAnswerDialogs || len(dialogs) == 0 || len(dialogs[0].Buttons) == 0 {
+	if !canAnswerDialogs || len(dialogs) == 0 {
 		return unanswerableDialogNextActions(closedNextAction)
+	}
+	if len(dialogs[0].Buttons) == 0 {
+		return closeWindowDialogNextActions(closedNextAction)
 	}
 	return []string{
 		"Read the dialog's Title, Message, and Buttons, then press the button that fits what the user asked for: " +
@@ -15,6 +19,11 @@ func DialogAnswerNextActions(dialogs []unitydialog.Dialog, canAnswerDialogs bool
 		"Ask the user first when no button clearly fits or the choice would discard work (such as \"Don't Save\").",
 		closedNextAction,
 	}
+}
+
+// closeWindowDialogNextActions is CloseWindowDialogNextActions followed by closedNextAction.
+func closeWindowDialogNextActions(closedNextAction string) []string {
+	return append(CloseWindowDialogNextActions(), closedNextAction)
 }
 
 func unanswerableDialogNextActions(closedNextAction string) []string {
