@@ -105,7 +105,8 @@ and enabled with a disabled owner. `WM_SYSCOMMAND` with `SC_CLOSE` and `WM_CLOSE
 with `SendMessageTimeout`, closed and cancelled all three kinds of window tried: a modal Editor
 window (`EditorWindow.ShowModal`, class `UnityContainerWndClass`, no `Buttons`) returned `Cancel`, a
 file picker (class `#32770`, no `Buttons`) returned an empty string, and a message box (class
-`#32770`, `Buttons` `OK` and `Cancel`) returned `false`. Each closed with another app in front,
+`#32770`, `Buttons` `OK` and `Cancel`) returned `false`. `SendMessageTimeout` returned nonzero for every send, though each window
+destroyed itself while closing. Each closed with another app in front,
 and the front app did not change; two seconds later `get-dialogs` was empty and status was
 `Ready`. All three had `WS_SYSMENU` and no `CS_NOCLOSE`. After the probe had opened the first modal
 window and read the main window through `GetSystemMenu(h, FALSE)`, `GetMenuState(SC_CLOSE)` on the
