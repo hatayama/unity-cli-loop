@@ -136,6 +136,16 @@ func logTitleBarCloseState(t *testing.T, name string, window windows.HWND) {
 	t.Logf("%s: GetTitleBarInfo read=%v rgstate[5]=%#x", name, read != 0, info.rgstate[win32TitleBarCloseButton])
 }
 
+// lockThreadUntilCleanup keeps the test on one OS thread until its cleanups have run.
+// Why a cleanup and not a deferred unlock: the windows are destroyed in cleanups, which run after
+// the test function's deferred calls, and a window can be destroyed only on the thread that made it.
+// Cleanups run last first, so this one, registered before any window, runs after they are destroyed.
+func lockThreadUntilCleanup(t *testing.T) {
+	t.Helper()
+	runtime.LockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
+}
+
 // closeTargetOf names the dialog window as the window to close.
 func closeTargetOf(dialog windows.HWND) win32CloseTargetResult {
 	return win32CloseTargetResult{DialogFound: true, DialogHandle: uintptr(dialog)}
@@ -145,8 +155,7 @@ func closeTargetOf(dialog windows.HWND) win32CloseTargetResult {
 // message a click on its title bar's close button sends, and neither WM_COMMAND nor WM_CLOSE. The
 // window passes every check made right before the close.
 func TestPressWin32CloseButtonSendsTheCloseCommand(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	lockThreadUntilCleanup(t)
 	factory := newTestWindowFactory(t)
 	_, dialog := factory.createModalWindow(testClosableDialogStyle)
 	logTitleBarCloseState(t, "closable dialog", dialog)
@@ -165,8 +174,7 @@ func TestPressWin32CloseButtonSendsTheCloseCommand(t *testing.T) {
 // Verifies a dialog destroyed before the close is sent nothing, and the failure says nothing was
 // sent.
 func TestPressWin32CloseButtonFailsForADestroyedDialog(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	lockThreadUntilCleanup(t)
 	factory := newTestWindowFactory(t)
 	_, dialog := factory.createModalWindow(testClosableDialogStyle)
 	messages := factory.recordMessages(dialog, win32MessageSystemCommand, win32MessageCommand, testMessageClose)
@@ -183,8 +191,7 @@ func TestPressWin32CloseButtonFailsForADestroyedDialog(t *testing.T) {
 // Verifies a dialog whose owner was enabled again, so that it no longer holds the thread, is sent
 // nothing, and the failure says nothing was sent.
 func TestPressWin32CloseButtonClosesNothingWhenTheDialogNoLongerHoldsUnity(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	lockThreadUntilCleanup(t)
 	factory := newTestWindowFactory(t)
 	owner, dialog := factory.createModalWindow(testClosableDialogStyle)
 	messages := factory.recordMessages(dialog, win32MessageSystemCommand, win32MessageCommand, testMessageClose)
@@ -201,8 +208,7 @@ func TestPressWin32CloseButtonClosesNothingWhenTheDialogNoLongerHoldsUnity(t *te
 // Verifies a dialog whose close button was disabled before the close is sent nothing, and the
 // failure says nothing was sent.
 func TestPressWin32CloseButtonClosesNothingWhenTheCloseButtonIsDisabled(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	lockThreadUntilCleanup(t)
 	factory := newTestWindowFactory(t)
 	_, dialog := factory.createModalWindow(testClosableDialogStyle)
 	messages := factory.recordMessages(dialog, win32MessageSystemCommand, win32MessageCommand, testMessageClose)
@@ -219,8 +225,7 @@ func TestPressWin32CloseButtonClosesNothingWhenTheCloseButtonIsDisabled(t *testi
 
 // Verifies a close with no time left is sent nothing, and the failure says nothing was sent.
 func TestPressWin32CloseButtonClosesNothingWhenItHasNoTimeLeft(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	lockThreadUntilCleanup(t)
 	factory := newTestWindowFactory(t)
 	_, dialog := factory.createModalWindow(testClosableDialogStyle)
 	messages := factory.recordMessages(dialog, win32MessageSystemCommand, win32MessageCommand, testMessageClose)
@@ -278,8 +283,7 @@ func TestListUnityProcessWindowsReadsTheCloseButton(t *testing.T) {
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			runtime.LockOSThread()
-			defer runtime.UnlockOSThread()
+			lockThreadUntilCleanup(t)
 			factory := newTestWindowFactory(t)
 			dialog := testCase.create(factory)
 			logTitleBarCloseState(t, testCase.name, dialog)
