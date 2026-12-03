@@ -18,9 +18,9 @@ type PressResult struct {
 	Dialog      Dialog
 }
 
-// PressNotStartedError is a press that failed before anything reached the dialog: before
-// osascript started on macOS, before the click was sent on Windows. No click can have happened,
-// so pressing again is safe.
+// PressNotStartedError is a press that failed before anything reached the dialog: on macOS, before
+// osascript started or where the script reported that it stopped before pressing; on Windows,
+// before the click was sent. No click can have happened, so pressing again is safe.
 type PressNotStartedError struct {
 	Err error
 }

@@ -57,6 +57,11 @@ type AnswerResult struct {
 // pressed: an element reference is not resolved again, so a dialog that closed in between fails the
 // press instead of reaching another window, and a result that matched without a press leaves the
 // dialog for a person to answer.
+// Why any failed press is reported as not pressed here, while press and close report a failure
+// other than -25202 as one that may have landed: launch stops at a prompt it matched but did not
+// press and shows it, which is the safe side. If such a press did land, the worst result is
+// reporting a prompt that has already closed. Reporting it as an error instead would make the next
+// look press again and again, and launch could run out of time without ever showing the prompt.
 const accessibilityAnswerScript = accessibilityScriptPrelude + `function run(argv){
   const answer = JSON.parse(argv[1]);
   const opened = openApplication(parseInt(argv[0], 10));

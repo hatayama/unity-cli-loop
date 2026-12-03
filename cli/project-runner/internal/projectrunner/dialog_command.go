@@ -265,7 +265,8 @@ func answerDialog(
 	if err != nil {
 		failure := answerFailedError("uloop could not press the button: "+err.Error(), deps)
 		var notStarted unitydialog.PressNotStartedError
-		// Why only here: once osascript started, the click may have landed even when it failed.
+		// Why only here: once osascript started, a failure may come after the click landed, unless
+		// the script reported that it stopped before pressing.
 		failure.SafeToRetry = errors.As(err, &notStarted)
 		writeDialogError(stderr, clicore.PressDialogButtonCommandName, projectRoot, failure)
 		return 1
