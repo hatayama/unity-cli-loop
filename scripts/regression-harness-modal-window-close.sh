@@ -53,7 +53,10 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 if [ -n "$PROJECT_PATH" ]; then
-    PROJECT_ROOT=$(CDPATH= cd -- "$PROJECT_PATH" && pwd)
+    if ! PROJECT_ROOT=$(CDPATH= cd -- "$PROJECT_PATH" && pwd); then
+        printf '%s\n' "Project path not found: $PROJECT_PATH" >&2
+        exit 2
+    fi
 else
     PROJECT_ROOT="$REPO_ROOT"
 fi
