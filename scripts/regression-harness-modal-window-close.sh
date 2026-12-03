@@ -119,7 +119,9 @@ close_left_dialog() {
         run_uloop press-dialog-button --label Cancel > /dev/null 2>&1 || true
         return 0
     fi
-    close_when_in_front "$expected_title" > /dev/null 2>&1 || true
+    if ! close_when_in_front "$expected_title" > /dev/null 2>&1; then
+        printf '%s\n' "cleanup: could not close '$expected_title'; close it in Unity if it is still open." >&2
+    fi
 }
 
 trap cleanup EXIT
