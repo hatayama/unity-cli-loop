@@ -203,6 +203,13 @@ func dialogLabelOptionValue(args []string, index int) (string, int, *clierrors.A
 		if index+1 >= len(args) {
 			return "", index, dialogArgumentError(dialogLabelOption+" requires a button label", arg)
 		}
+		// Why an option-like value is refused: "--label --close-window" would otherwise look for a
+		// button named "--close-window" instead of saying the label is missing. A label that really
+		// starts with "--" can still be given as --label=<label>.
+		if strings.HasPrefix(args[index+1], "--") {
+			return "", index, dialogArgumentError(dialogLabelOption+" requires a button label; "+
+				"give a label that starts with -- as "+dialogLabelOption+"=<label>", arg)
+		}
 		index++
 		value = args[index]
 	case strings.HasPrefix(arg, dialogLabelOption+"="):

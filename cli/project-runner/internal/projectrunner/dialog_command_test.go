@@ -503,6 +503,38 @@ func TestRunDialogCommandRejectsAnswerWithoutValue(t *testing.T) {
 	}
 }
 
+// Verifies an option-like token after a bare --label is refused as a missing label, pointing at
+// --label=<label>, and touches no dialog.
+func TestRunDialogCommandRejectsAnOptionAsTheLabel(t *testing.T) {
+	for _, args := range [][]string{{"--label", "--close-window"}, {"--label", "--x"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			fake := pressedFake()
+
+			got := decodeDialogError(t, runPressDialogButtonForTest(context.Background(), args, fake),
+				expectedDialogFailure{code: clierrors.ErrorCodeInvalidArgument, retryable: false, safeToRetry: false})
+
+			want := "--label requires a button label; give a label that starts with -- as --label=<label>"
+			if got.Message != want {
+				t.Fatalf("Message = %q, want %q", got.Message, want)
+			}
+			if fake.pressCalls != 0 || fake.lookCalls != 0 || fake.closeCalls != 0 {
+				t.Fatalf("no dialog may be touched: press=%d look=%d close=%d", fake.pressCalls, fake.lookCalls, fake.closeCalls)
+			}
+		})
+	}
+}
+
+// Verifies a label that starts with -- is pressed when it is given as --label=<label>.
+func TestRunDialogCommandPressesALabelThatStartsWithDashesGivenWithEquals(t *testing.T) {
+	fake := pressedFake()
+
+	runPressDialogButtonForTest(context.Background(), []string{"--label=--x"}, fake)
+
+	if fake.pressCalls != 1 || len(fake.pressedLabels) != 1 || fake.pressedLabels[0] != "--x" {
+		t.Fatalf("pressed labels = %q (calls %d), want one press of --x", fake.pressedLabels, fake.pressCalls)
+	}
+}
+
 // Verifies unknown options, extra positional arguments, the old --answer option, and a repeated
 // --label are INVALID_ARGUMENT for press-dialog-button and touch no dialog.
 func TestRunDialogCommandRejectsUnknownOptions(t *testing.T) {
