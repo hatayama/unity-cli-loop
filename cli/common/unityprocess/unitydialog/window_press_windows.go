@@ -21,8 +21,9 @@ const (
 // without being the active window. A real Editor closed its message box this way, and returned
 // the pressed button to the script, while another application was in front.
 // Why the dialog is checked first, by the rule the listing uses: it may have closed since its
-// windows were read, been replaced by another window under the same handle, or stopped holding Unity, as when its owner was enabled again, and such a
-// handle must not be sent a press. A dialog hidden only with its minimized owner still passes, as it
+// windows were read, or stopped holding Unity, as when its owner was enabled again, or its handle
+// may now name a window of another thread (see isSameModalDialog), and such a handle must not be
+// sent a press. A dialog hidden only with its minimized owner still passes, as it
 // does in the listing. It may also have been disabled by a nested modal dialog opened over it, and
 // WM_COMMAND would still make it act.
 // Why the button is checked as well: it may have been closed, hidden, or disabled since the
@@ -34,7 +35,7 @@ func pressWin32WindowButton(ctx context.Context, target win32PressTargetResult) 
 	dialog := windows.HWND(target.DialogHandle)
 	if !api.isSameModalDialog(dialog, target.DialogThreadID) {
 		return PressNotStartedError{Err: errors.New(
-			"the dialog closed, was hidden or disabled, stopped holding Unity, or was replaced by another window " +
+			"the dialog closed, was hidden or disabled, stopped holding Unity, or its handle now names a window of another thread " +
 				"before its button was pressed")}
 	}
 	button := windows.HWND(target.ButtonHandle)
@@ -105,9 +106,9 @@ func win32ClickError(sent uintptr, callErr error) error {
 // isSameModalDialog reports whether the handle still names a dialog that holds Unity and that
 // was made by the thread that made the dialog when it was read.
 // Why the thread is compared: once a dialog is destroyed, Windows may give its handle to a new
-// window, even one of another process. The listing made sure the dialog was on Unity's main thread,
-// so a window of the same thread is in the same process and on the same thread. A handle that now
-// names any other window is sent nothing.
+// window, even one of another process. When the handle names a window of another thread (another
+// process included) after the read, nothing is sent. A different window that the same thread made
+// under the same handle value cannot be told apart.
 func (api win32WindowAPI) isSameModalDialog(dialog windows.HWND, threadID uint32) bool {
 	if !api.isWindow(dialog) {
 		return false
