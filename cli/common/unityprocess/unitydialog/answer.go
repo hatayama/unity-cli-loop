@@ -45,19 +45,48 @@ type AnswerResult struct {
 	Pressed bool
 }
 
-// accessibilityAnswerScript reads the modal dialogs of the given process as accessibilityDialogScript
-// does and, in the same call, presses the answer's label in the frontmost one when its title and its
+// accessibilityAnswerScript reads the modal dialogs of the given process through the
+// Accessibility API (see accessibilityScriptPrelude), the same read accessibilityDialogScript makes,
+// and, in the same call, presses the answer's label in the frontmost one when its title and its
 // named buttons equal the answer's. The answer is the second argument, as JSON.
 // Why the reading and the press are one script: the frontmost dialog is pressed right after it was
-// read, without a second osascript call, which takes about as long as the reading.
-// Why the frontmost dialog is the first window with a title or a named button: Unity's splash screen
-// and its progress windows are modal AXDialogs that have neither, and a real Editor listed its
-// compile progress before the Safe Mode prompt. dialogsFromAccessibilityWindows leaves the same
-// windows out, and the title is decided as accessibilityWindow.dialog decides it.
-// Why it clicks by name, and catches a failed click: a click by name throws instead of pressing a
-// window that no longer has the button, and a caught failure still returns what was read, so the
-// caller learns the dialog matched and was not pressed.
-const accessibilityAnswerScript = `function run(argv){const pid=parseInt(argv[0],10);const answer=JSON.parse(argv[1]);const se=Application("System Events");const ps=se.processes.whose({unixId:pid});if(ps.length===0){return JSON.stringify({processFound:false,dialogs:[]});}const p=ps[0];const out=[];const found=[];for(let i=0;i<p.windows.length;i++){const w=p.windows[i];if(w.subrole()!=="AXDialog"){continue;}let modal=false;try{modal=w.attributes.byName("AXModal").value()===true;}catch(e){}if(!modal){continue;}out.push({windowTitle:w.title(),texts:w.staticTexts.value(),buttons:w.buttons.name()});found.push(w);}const result={processFound:true,dialogs:out,matched:false,pressed:false};const named=function(values){return (values||[]).filter(function(v){return !!v;});};let front=-1;for(let k=0;k<out.length;k++){if(out[k].windowTitle||named(out[k].buttons).length>0){front=k;break;}}if(front<0){return JSON.stringify(result);}const d=out[front];const title=d.windowTitle||named(d.texts)[0]||"";const buttons=named(d.buttons);if(title!==answer.title||buttons.length!==answer.buttons.length||buttons.some(function(b,k){return b!==answer.buttons[k];})){return JSON.stringify(result);}result.matched=true;try{found[front].buttons.byName(answer.label).click();result.pressed=true;}catch(e){}return JSON.stringify(result);}`
+// read, without a second osascript call.
+// Why the title is the window title or else the first text: that is how accessibilityWindow.dialog
+// decides it, so the script matches the dialog the Go side reports.
+// Why it presses the button element the read returned, and reports any failed press as not
+// pressed: an element reference is not resolved again, so a dialog that closed in between fails the
+// press instead of reaching another window, and a result that matched without a press leaves the
+// dialog for a person to answer.
+// Why any failed press is reported as not pressed here, while press and close report a failure
+// other than -25202 as one that may have landed: launch stops at a prompt it matched but did not
+// press and shows it, which is the safe side. If such a press did land, the worst result is
+// reporting a prompt that has already closed. Reporting it as an error instead would make the next
+// look press again and again, and launch could run out of time without ever showing the prompt.
+const accessibilityAnswerScript = accessibilityScriptPrelude + `function run(argv){
+  const answer = JSON.parse(argv[1]);
+  const opened = openApplication(parseInt(argv[0], 10));
+  if(!opened.processFound){ return JSON.stringify(Object.assign(notOpened(opened), {dialogs: []})); }
+  let dialogs;
+  try{ dialogs = readModalDialogs(opened.app); }
+  catch(e){
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(Object.assign(failure, {dialogs: []}));
+  }
+  const result = {processFound: true, dialogs: dialogsForOutput(dialogs), matched: false, pressed: false};
+  const front = frontmostDialog(dialogs);
+  if(front === null){ return JSON.stringify(result); }
+  const named = function(values){ return (values || []).filter(function(v){ return !!v; }); };
+  const title = front.windowTitle || named(front.texts)[0] || "";
+  const buttons = named(front.buttons);
+  if(title !== answer.title || buttons.length !== answer.buttons.length ||
+     buttons.some(function(b, k){ return b !== answer.buttons[k]; })){ return JSON.stringify(result); }
+  result.matched = true;
+  const idx = front.buttons.indexOf(answer.label);
+  if(idx < 0){ return JSON.stringify(result); }
+  result.pressed = $.AXUIElementPerformAction(front.buttonElements[idx], $("AXPress")) === 0;
+  return JSON.stringify(result);
+}`
 
 // InspectAndAnswer reads the dialogs open in this project's Editor, as Inspect does, and in the same
 // look presses answer's label in the frontmost dialog when that dialog is the one answer names.
@@ -109,16 +138,16 @@ func (inspector Inspector) answerAccessibilityDialog(ctx context.Context, pid in
 // answerResultFromAccessibilityOutput turns the answer script's JSON into a result.
 func answerResultFromAccessibilityOutput(output []byte, answer DialogAnswer) (AnswerResult, error) {
 	var raw struct {
-		ProcessFound bool                  `json:"processFound"`
-		Dialogs      []accessibilityWindow `json:"dialogs"`
-		Matched      bool                  `json:"matched"`
-		Pressed      bool                  `json:"pressed"`
+		accessibilityScriptStatus
+		Dialogs []accessibilityWindow `json:"dialogs"`
+		Matched bool                  `json:"matched"`
+		Pressed bool                  `json:"pressed"`
 	}
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return AnswerResult{}, fmt.Errorf("unreadable osascript output: %w", err)
 	}
-	if !raw.ProcessFound {
-		return AnswerResult{}, errors.New("this project's Unity process is not listed by System Events")
+	if err := raw.readError(); err != nil {
+		return AnswerResult{}, err
 	}
 	return newAnswerResult(dialogsFromAccessibilityWindows(raw.Dialogs), raw.Matched, raw.Pressed, answer)
 }

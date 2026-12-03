@@ -80,6 +80,16 @@ func assertPressGuidance(t *testing.T, nextActions []string) {
 	}
 }
 
+// assertCloseWindowGuidance checks the steps offer press-dialog-button --close-window first and say
+// when closing fits second.
+func assertCloseWindowGuidance(t *testing.T, nextActions []string) {
+	t.Helper()
+	if len(nextActions) < 2 || !strings.Contains(nextActions[0], "uloop press-dialog-button --close-window") ||
+		!strings.HasPrefix(nextActions[1], "Close it only when cancelling fits") {
+		t.Fatalf("NextActions = %#v, want the close-window guidance", nextActions)
+	}
+}
+
 func assertAskTheUserGuidance(t *testing.T, nextActions []string) {
 	t.Helper()
 	if !strings.Contains(nextActions[0], "ask them to answer it in Unity") || strings.Contains(strings.Join(nextActions, " "), "press-dialog-button") {
@@ -142,9 +152,9 @@ func TestRunHotReloadStopsTheSettleWaitWhenADialogOpensWhileCompiling(t *testing
 	assertPressGuidance(t, cliError.NextActions)
 }
 
-// Verifies a dialog without buttons stops the settle wait with the ask-the-user guidance, since
-// there is no button to press.
-func TestRunHotReloadStopsTheSettleWaitWithAskTheUserGuidanceForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without buttons stops the settle wait with the close-window guidance, since
+// there is no button to press but its window can be closed.
+func TestRunHotReloadStopsTheSettleWaitWithCloseWindowGuidanceForADialogWithoutButtons(t *testing.T) {
 	options := fastEditorReadyWaitOptions()
 	options.dialogWatch.canPressDialogs = true
 	useFastEditorReadyWait(t, options)
@@ -158,7 +168,7 @@ func TestRunHotReloadStopsTheSettleWaitWithAskTheUserGuidanceForADialogWithoutBu
 	assertSettleWaitStoppedOnDialog(t, run)
 	cliError := assertBlockedByDialogError(t, run.stderr,
 		[]statusDialog{{Title: "Build Settings", Message: "", Buttons: []string{}}})
-	assertAskTheUserGuidance(t, cliError.NextActions)
+	assertCloseWindowGuidance(t, cliError.NextActions)
 }
 
 // Verifies the busy wait stops at once when the Editor reports a dialog: stdout stays empty,

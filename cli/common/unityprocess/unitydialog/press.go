@@ -18,9 +18,9 @@ type PressResult struct {
 	Dialog      Dialog
 }
 
-// PressNotStartedError is a press that failed before anything reached the dialog: before
-// osascript started on macOS, before the click was sent on Windows. No click can have happened,
-// so pressing again is safe.
+// PressNotStartedError is a press that failed before anything reached the dialog: on macOS, before
+// osascript started or where the script reported that it stopped before pressing; on Windows,
+// before the click was sent. No click can have happened, so pressing again is safe.
 type PressNotStartedError struct {
 	Err error
 }
@@ -33,21 +33,38 @@ func (err PressNotStartedError) Unwrap() error {
 	return err.Err
 }
 
-// accessibilityPressScript finds the first modal dialog window of the given process, reads its
-// window title, static texts, and button names, presses the button whose name equals the label
-// exactly, and prints what it read as JSON.
-// Why it returns what it read before the press: once the dialog closes, the same window index
-// points at another window, and reading after the press returned the main window's title in a
-// real Editor.
-// Why the reading and the press are one script, and why it clicks by name: only one call separates
-// the reading from the press, and a click by name throws instead of pressing in a window that has
-// no button with that label, so a dialog that closed in between cannot turn the click into a press
-// of another window's button at the same index. It cannot tell apart a different dialog that
-// replaced the first one in that moment and has a button with the same label.
-// idx only decides whether to press at all.
-// Why it skips a window with no title and no named button: Unity's splash screen is such a modal
-// AXDialog while a project opens, and pressing must reach the real dialog listed after it.
-const accessibilityPressScript = `function run(argv){const pid=parseInt(argv[0],10);const label=argv[1];const se=Application("System Events");const ps=se.processes.whose({unixId:pid});if(ps.length===0){return JSON.stringify({processFound:false});}const p=ps[0];for(let i=0;i<p.windows.length;i++){const w=p.windows[i];if(w.subrole()!=="AXDialog"){continue;}let modal=false;try{modal=w.attributes.byName("AXModal").value()===true;}catch(e){}if(!modal){continue;}const seen={processFound:true,dialogFound:true,pressed:false,windowTitle:w.title(),texts:w.staticTexts.value(),buttons:w.buttons.name()};if(!seen.windowTitle&&!seen.buttons.some(function(b){return !!b;})){continue;}const idx=seen.buttons.indexOf(label);if(idx<0){return JSON.stringify(seen);}w.buttons.byName(label).click();seen.pressed=true;return JSON.stringify(seen);}return JSON.stringify({processFound:true,dialogFound:false});}`
+// accessibilityPressScript reads the modal dialogs of the given process through the
+// Accessibility API (see accessibilityScriptPrelude), presses the button whose title equals the
+// label exactly in the frontmost one, and prints what it read as JSON.
+// Why it returns what it read before the press: once the dialog closes, it cannot be read again.
+// Why the reading and the press are one script, and why it presses the button element the read
+// returned: an element reference is not resolved again when it is pressed, so a dialog that closed
+// in between fails the press with -25202 instead of turning it into a press of another window's
+// button. Only -25202 counts as nothing pressed; any other failure may come after Unity received the
+// press. Every call before the press only reads, so a failure there pressed nothing.
+const accessibilityPressScript = accessibilityScriptPrelude + `function run(argv){
+  const label = argv[1];
+  const opened = openApplication(parseInt(argv[0], 10));
+  if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
+  let dialogs;
+  try{ dialogs = readModalDialogs(opened.app); }
+  catch(e){
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(failure);
+  }
+  const front = frontmostDialog(dialogs);
+  if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
+  const seen = {processFound: true, dialogFound: true, pressed: false, pressTargetGone: false,
+                windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
+  const idx = front.buttons.indexOf(label);
+  if(idx < 0){ return JSON.stringify(seen); }
+  const code = $.AXUIElementPerformAction(front.buttonElements[idx], $("AXPress"));
+  if(code === 0){ seen.pressed = true; }
+  else if(code === AX_INVALID_ELEMENT){ seen.pressTargetGone = true; }
+  else{ seen.pressError = code; }
+  return JSON.stringify(seen);
+}`
 
 // canPress reports whether press works on this operating system.
 func (inspector Inspector) CanPress() bool {
@@ -82,24 +99,33 @@ func (inspector Inspector) Press(ctx context.Context, projectRoot string, label 
 }
 
 // pressResultFromAccessibilityOutput turns the press script's JSON into a result.
+// Why a failed read and a button gone before the press are PressNotStartedErrors: the script
+// reports them only when nothing was pressed. A failed press is a plain error, because Unity may
+// have received it.
 func pressResultFromAccessibilityOutput(output []byte) (PressResult, error) {
 	var raw struct {
-		ProcessFound bool `json:"processFound"`
-		DialogFound  bool `json:"dialogFound"`
-		Pressed      bool `json:"pressed"`
+		accessibilityScriptStatus
+		DialogFound     bool `json:"dialogFound"`
+		Pressed         bool `json:"pressed"`
+		PressTargetGone bool `json:"pressTargetGone"`
+		PressError      int  `json:"pressError"`
 		accessibilityWindow
 	}
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return PressResult{}, fmt.Errorf("unreadable osascript output: %w", err)
 	}
-	if !raw.ProcessFound {
-		// The script returns before its click when it finds no process, so nothing was pressed.
-		return PressResult{}, PressNotStartedError{
-			Err: errors.New("this project's Unity process is not listed by System Events"),
-		}
+	if err := raw.readError(); err != nil {
+		return PressResult{}, PressNotStartedError{Err: err}
 	}
 	if !raw.DialogFound {
 		return PressResult{DialogFound: false}, nil
+	}
+	if raw.PressTargetGone {
+		return PressResult{}, PressNotStartedError{Err: errors.New("the dialog closed before its button was pressed")}
+	}
+	if raw.PressError != 0 {
+		return PressResult{}, fmt.Errorf(
+			"pressing the dialog's button returned AXError %d; the dialog may have been answered anyway", raw.PressError)
 	}
 	return PressResult{DialogFound: true, Pressed: raw.Pressed, Dialog: raw.dialog()}, nil
 }

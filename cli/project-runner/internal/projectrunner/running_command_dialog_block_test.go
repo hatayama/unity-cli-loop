@@ -233,14 +233,15 @@ func TestDialogBlockWatchWithoutAProbeDoesNothing(t *testing.T) {
 
 // --- error forms ---
 
-// Verifies a dialog without buttons points at the user in the started form too.
-func TestStartedCommandBlockedByDialogAsksTheUserForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without buttons is offered to press-dialog-button --close-window in the started
+// form too.
+func TestStartedCommandBlockedByDialogOffersCloseWindowForADialogWithoutButtons(t *testing.T) {
 	err := startedCommandBlockedByDialog(clicore.RunTestsCommandName, []statusDialog{{Title: "Build Settings"}}, true, false)
 
 	cliError := classifyStartedDialogError(t, err, clicore.RunTestsCommandName)
 
-	if !strings.HasPrefix(cliError.NextActions[0], "uloop cannot press a button in this dialog") {
-		t.Fatalf("first NextAction = %q, want the ask-the-user guidance", cliError.NextActions[0])
+	if !strings.Contains(cliError.NextActions[0], "uloop press-dialog-button --close-window") {
+		t.Fatalf("first NextAction = %q, want the close-window guidance", cliError.NextActions[0])
 	}
 }
 

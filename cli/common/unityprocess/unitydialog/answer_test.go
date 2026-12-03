@@ -155,6 +155,31 @@ func TestAnswerResultFromAccessibilityOutputRefusesAContradictoryVerdict(t *test
 	}
 }
 
+// Verifies denied Accessibility, a read Unity did not answer, and a process that is not a running
+// application are errors naming the cause, instead of a result without dialogs.
+func TestAnswerResultFromOutputReportsAccessibilityAndReadFailures(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		output  string
+		wantErr string
+	}{
+		{name: "accessibility denied", output: `{"accessibilityDenied":true,"processFound":false,"dialogs":[]}`, wantErr: "Accessibility"},
+		{name: "accessibility api disabled", output: `{"processFound":true,"axError":-25211,"axStep":"windows","dialogs":[]}`, wantErr: "Accessibility"},
+		{name: "read not answered", output: `{"processFound":true,"axError":-25204,"axStep":"windows","dialogs":[]}`, wantErr: "AXError -25204 while reading windows"},
+		{name: "process missing", output: `{"processFound":false,"dialogs":[]}`, wantErr: "not running as an application"},
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false,"dialogs":[]}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication","dialogs":[]}`, wantErr: `role "AXApplication"`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := answerResultFromAccessibilityOutput([]byte(testCase.output), safeModePromptAnswerForTest())
+
+			if err == nil || !strings.Contains(err.Error(), testCase.wantErr) {
+				t.Fatalf("error = %v, want it to contain %q", err, testCase.wantErr)
+			}
+		})
+	}
+}
+
 // Verifies output from a script that did not find the Unity process, or that cannot be read, is an
 // error.
 func TestAnswerResultFromAccessibilityOutputRejectsAMissingProcessAndUnusableOutput(t *testing.T) {
