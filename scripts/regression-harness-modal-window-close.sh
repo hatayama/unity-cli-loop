@@ -63,11 +63,27 @@ MODAL_TITLE="uloop Harness Modal"
 MESSAGE_BOX_TITLE="uloop Harness Message Box"
 OUT_FILE="$(mktemp)"
 ERR_FILE="$(mktemp)"
-trap 'rm -f "$OUT_FILE" "$ERR_FILE"' EXIT
+# OPEN_DIALOG names the dialog a failed or interrupted run must close before it exits:
+# "modal" for Case A's window, "message-box" for Case C's, empty when none is open.
+OPEN_DIALOG=""
 
 run_uloop() {
     "$ULOOP_BIN" "$@" --project-path "$PROJECT_ROOT"
 }
+
+# cleanup closes a dialog this run left open, so a failure does not leave Unity blocked.
+cleanup() {
+    case "$OPEN_DIALOG" in
+        modal) run_uloop press-dialog-button --close-window > /dev/null 2>&1 || true ;;
+        message-box) run_uloop press-dialog-button --label Cancel > /dev/null 2>&1 || true ;;
+    esac
+    OPEN_DIALOG=""
+    rm -f "$OUT_FILE" "$ERR_FILE"
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 log() {
     printf "\033[36m[modal-window-close]\033[0m %s\n" "$1"
@@ -120,7 +136,9 @@ expect_blocked_by_dialog() {
 
 # leave_front puts another app in front, the condition --close-window first failed under.
 leave_front() {
-    open -a Finder
+    if ! open -a Finder; then
+        fail "could not put another app in front of Unity."
+    fi
     sleep 1
 }
 
@@ -132,14 +150,25 @@ expect_log() {
 }
 
 log "Preflight..."
+# Why the lock check: while the screen is locked macOS does not let Accessibility read Unity's
+# windows, so every dialog check fails and the run cannot tell anything about --close-window.
+SCREEN_LOCKED="$(osascript -l JavaScript -e 'ObjC.import("CoreGraphics");const d=$.CGSessionCopyCurrentDictionary();d&&ObjC.unwrap(ObjC.castRefToObject(d).objectForKey("CGSSessionScreenIsLocked"))===true' 2>/dev/null)"
+if [ "$SCREEN_LOCKED" = "true" ]; then
+    printf '%s\n' "screen is locked; unlock it and run again" >&2
+    exit 2
+fi
 if [ "$(run_uloop status 2>/dev/null | jq -r '.State // empty')" != "Ready" ]; then
     printf '%s\n' "Unity is not Ready for $PROJECT_ROOT; start it with uloop launch first." >&2
     exit 2
 fi
 # Why first: an earlier run or a manual check can leave the result lines this harness looks for.
-run_uloop clear-console > /dev/null
+if ! run_uloop clear-console > /dev/null; then
+    printf '%s\n' "uloop clear-console failed; stale probe logs could pass the log checks." >&2
+    exit 2
+fi
 
 log "Case A: close a modal Editor window that lists no Buttons..."
+OPEN_DIALOG="modal"
 expect_blocked_by_dialog "$PROBE.OpenButtonlessModal(); return \"returned\";"
 leave_front
 run_capture get-dialogs
@@ -154,6 +183,7 @@ if [ "$LAST_EXIT" -ne 0 ] || [ "$(jq -r '.ClosedWindow' "$OUT_FILE")" != "true" 
     [ "$(jq -r '.Title' "$OUT_FILE")" != "$MODAL_TITLE" ]; then
     fail "press-dialog-button --close-window did not close '$MODAL_TITLE'."
 fi
+OPEN_DIALOG=""
 log "close-window took $((CLOSE_END - CLOSE_START))s"
 wait_ready
 expect_log "\[ModalWindowCloseProbe\] modal result=Cancel"
@@ -169,6 +199,7 @@ if [ "$(run_uloop status 2>/dev/null | jq -r '.State // empty')" != "Ready" ]; t
 fi
 
 log "Case C: a dialog that lists buttons is refused..."
+OPEN_DIALOG="message-box"
 expect_blocked_by_dialog "$PROBE.OpenMessageBox(); return \"returned\";"
 leave_front
 run_capture press-dialog-button --close-window
@@ -184,6 +215,7 @@ run_capture press-dialog-button --label Cancel
 if [ "$LAST_EXIT" -ne 0 ]; then
     fail "press-dialog-button --label Cancel failed."
 fi
+OPEN_DIALOG=""
 wait_ready
 expect_log "\[ModalWindowCloseProbe\] message box result=False"
 
