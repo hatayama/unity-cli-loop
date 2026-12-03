@@ -27,19 +27,49 @@ func assertCloseResult(t *testing.T, got CloseResult, err error, want CloseResul
 	}
 }
 
-// Verifies the close script's JSON maps to each result the contract allows: no process, no dialog,
-// each refusal, a target gone before the click, and a closed window.
+// Verifies the close script's JSON maps to each result the contract allows: denied Accessibility, a
+// read Unity did not answer, no process, no dialog, each refusal, a target gone before the press, a
+// press whose outcome is unknown, and a closed window.
 func TestCloseResultFromOutput(t *testing.T) {
 	cases := []struct {
 		name       string
 		output     string
 		want       CloseResult
 		notStarted bool
+		// plainErr expects an error that does not claim nothing was pressed.
+		plainErr bool
+		// wantErr, when set, must be part of the error text.
+		wantErr string
 	}{
+		{
+			name:       "accessibility denied",
+			output:     `{"accessibilityDenied":true,"processFound":false}`,
+			notStarted: true,
+			wantErr:    "Accessibility",
+		},
+		{
+			name:       "accessibility api disabled",
+			output:     `{"processFound":true,"axError":-25211,"axStep":"windows"}`,
+			notStarted: true,
+			wantErr:    "Accessibility",
+		},
+		{
+			name:       "read not answered",
+			output:     `{"processFound":true,"axError":-25204,"axStep":"windows"}`,
+			notStarted: true,
+			wantErr:    "AXError -25204 while reading windows",
+		},
 		{
 			name:       "process not listed",
 			output:     `{"processFound":false}`,
 			notStarted: true,
+			wantErr:    "not running as an application",
+		},
+		{
+			name:     "press not answered",
+			output:   `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"","closeTargetGone":false,"pressError":-25204,"windowTitle":"T","texts":[],"buttons":[null]}`,
+			plainErr: true,
+			wantErr:  "returned AXError -25204",
 		},
 		{
 			name:   "no dialog",
@@ -88,8 +118,11 @@ func TestCloseResultFromOutput(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			got, err := closeResultFromAccessibilityOutput([]byte(testCase.output))
 
-			if testCase.notStarted {
-				assertPressNotStarted(t, err, true)
+			if testCase.notStarted || testCase.plainErr {
+				assertPressNotStarted(t, err, testCase.notStarted)
+				if !strings.Contains(err.Error(), testCase.wantErr) {
+					t.Fatalf("error = %q, want it to contain %q", err.Error(), testCase.wantErr)
+				}
 				return
 			}
 			assertCloseResult(t, got, err, testCase.want)

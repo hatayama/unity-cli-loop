@@ -37,29 +37,54 @@ type CloseResult struct {
 // ErrWindowCloseUnsupported is returned where closing a dialog's window is not implemented yet.
 var ErrWindowCloseUnsupported = errors.New("closing a dialog's window is not supported on Windows yet")
 
-// accessibilityCloseScript finds the first modal dialog window of the given process, reads it the
-// way accessibilityPressScript does, and clicks its window's close button only when the dialog
-// lists no named button. It prints what it read before the click as JSON.
-// Why the click goes through a specifier rebuilt from the subrole and the title, never through the
-// reading loop's window: a specifier is resolved again at the moment of the click, and once the
-// dialog has closed, the index the loop read points at the main window, whose first button is also
-// a close button; clicking through it closed the main window's specifier in a real Editor. A
-// specifier that asks for an AXDialog with the dialog's title cannot resolve to the main window,
-// which is an AXStandardWindow.
-// Why each candidate's AXModal is checked again: a non-modal utility window
-// (EditorWindow.ShowUtility) is also an AXDialog and can carry the same title; the click must reach
-// the same kind of window the reading chose.
-// Why only errors -1719 (invalid index) and -1728 (can't get object) count as nothing clicked: they
-// are what resolving a specifier that matches no window or button throws, before any click. Any
-// other error may come after the click reached the window, so the caller cannot know it is safe to
-// try again.
+// accessibilityCloseScript reads the modal dialogs of the given process through the
+// Accessibility API (see accessibilityScriptPrelude), takes the frontmost one, and presses its
+// window's close button only when the dialog lists no named button. It prints what it read before
+// the press as JSON.
+// Why the press goes to the close button element the read returned, never to a window looked up
+// again by index or title: an element reference is not resolved again when it is pressed. Once the
+// window has closed, pressing it fails with -25202 and reaches no other window, whereas a specifier
+// resolved at the press could name the main window, whose first button is also a close button.
+// Why only -25202 from the press counts as nothing pressed: it means the element no longer exists.
+// Any other failure may come after Unity received the press, so the caller cannot know it is safe
+// to try again. Every call before the press only reads, so a failure there pressed nothing.
+// Why it skips a window with no title and no named button: Unity's splash screen is such a modal
+// AXDialog while a project opens, and closing must reach the real dialog listed after it.
 // Why a dialog with named buttons is refused: what closing its window chooses differs by operating
 // system and dialog kind, so the agent should pick one of the buttons it can read instead.
-// Known limit: a different AXDialog with the same title that replaces the dialog between the AXModal
-// check and the click cannot be told apart, the same kind of limit accessibilityPressScript has.
-const accessibilityCloseScript = `function run(argv){const pid=parseInt(argv[0],10);const se=Application("System Events");const ps=se.processes.whose({unixId:pid});if(ps.length===0){return JSON.stringify({processFound:false});}const p=ps[0];for(let i=0;i<p.windows.length;i++){const w=p.windows[i];if(w.subrole()!=="AXDialog"){continue;}let modal=false;try{modal=w.attributes.byName("AXModal").value()===true;}catch(e){}if(!modal){continue;}const seen={processFound:true,dialogFound:true,closed:false,refusal:"",closeTargetGone:false,windowTitle:w.title(),texts:w.staticTexts.value(),buttons:w.buttons.name()};const named=seen.buttons.some(function(b){return !!b;});if(!seen.windowTitle&&!named){continue;}if(named){seen.refusal="hasButtons";return JSON.stringify(seen);}let closeEnabled=null;for(let j=0;j<w.buttons.length;j++){const b=w.buttons[j];if(b.subrole()==="AXCloseButton"){closeEnabled=b.enabled()===true;break;}}if(closeEnabled===null){seen.refusal="noCloseButton";return JSON.stringify(seen);}if(!closeEnabled){seen.refusal="closeButtonDisabled";return JSON.stringify(seen);}const cands=p.windows.whose({_and:[{subrole:"AXDialog"},{title:seen.windowTitle}]});try{const n=cands.length;for(let k=0;k<n;k++){const c=cands[k];let cModal=false;try{cModal=c.attributes.byName("AXModal").value()===true;}catch(e){}if(!cModal){continue;}c.buttons.whose({subrole:"AXCloseButton"}).at(0).click();seen.closed=true;return JSON.stringify(seen);}}catch(e){if(e.errorNumber===-1719||e.errorNumber===-1728){seen.closeTargetGone=true;return JSON.stringify(seen);}throw e;}seen.closeTargetGone=true;return JSON.stringify(seen);}return JSON.stringify({processFound:true,dialogFound:false});}`
+const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
+  const opened = openApplication(parseInt(argv[0], 10));
+  if(!opened.processFound){ return JSON.stringify({accessibilityDenied: !!opened.accessibilityDenied, processFound: false}); }
+  let dialogs;
+  try{ dialogs = readModalDialogs(opened.app); }
+  catch(e){
+    if(e.axError === undefined){ throw e; }
+    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
+  }
+  const named = function(d){ return d.buttons.some(function(b){ return !!b; }); };
+  let front = null;
+  for(let i = 0; i < dialogs.length; i++){ if(dialogs[i].windowTitle || named(dialogs[i])){ front = dialogs[i]; break; } }
+  if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
+  const seen = {processFound: true, dialogFound: true, closed: false, refusal: "", closeTargetGone: false,
+                windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
+  if(named(front)){ seen.refusal = "hasButtons"; return JSON.stringify(seen); }
+  if(front.closeButton === null){ seen.refusal = "noCloseButton"; return JSON.stringify(seen); }
+  let enabled;
+  try{ enabled = asBoolean(copyAttribute(front.closeButton, "AXEnabled", "the close button")); }
+  catch(e){
+    if(e.axError === AX_INVALID_ELEMENT){ seen.closeTargetGone = true; return JSON.stringify(seen); }
+    if(e.axError === undefined){ throw e; }
+    return JSON.stringify({processFound: true, axError: e.axError, axStep: e.axStep});
+  }
+  if(enabled !== true){ seen.refusal = "closeButtonDisabled"; return JSON.stringify(seen); }
+  const code = $.AXUIElementPerformAction(front.closeButton, $("AXPress"));
+  if(code === 0){ seen.closed = true; }
+  else if(code === AX_INVALID_ELEMENT){ seen.closeTargetGone = true; }
+  else{ seen.pressError = code; }
+  return JSON.stringify(seen);
+}`
 
-// CloseWindow clicks the window close button of the frontmost modal dialog of this project's
+// CloseWindow presses the window close button of the frontmost modal dialog of this project's
 // Editor when that dialog lists no named button, and returns the dialog as it was before the click.
 // A dialog that lists buttons, or whose window has no usable close button, is refused untouched.
 func (inspector Inspector) CloseWindow(ctx context.Context, projectRoot string) (CloseResult, error) {
@@ -89,26 +114,24 @@ func (inspector Inspector) CloseWindow(ctx context.Context, projectRoot string) 
 }
 
 // closeResultFromAccessibilityOutput turns the close script's JSON into a result.
-// Why output that breaks the CloseResult contract is an error: a result that is unclear about the
-// click must be reported neither as clicked nor as untouched. osascript has run by then, so it is
-// not a PressNotStartedError either.
+// Why a failed read is a PressNotStartedError: the script reports one only before its press.
+// Why a failed press and output that breaks the CloseResult contract are plain errors: a result
+// that is unclear about the press must be reported neither as pressed nor as untouched.
 func closeResultFromAccessibilityOutput(output []byte) (CloseResult, error) {
 	var raw struct {
-		ProcessFound    bool   `json:"processFound"`
+		accessibilityScriptStatus
 		DialogFound     bool   `json:"dialogFound"`
 		Closed          bool   `json:"closed"`
 		Refusal         string `json:"refusal"`
 		CloseTargetGone bool   `json:"closeTargetGone"`
+		PressError      int    `json:"pressError"`
 		accessibilityWindow
 	}
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return CloseResult{}, fmt.Errorf("unreadable osascript output: %w", err)
 	}
-	if !raw.ProcessFound {
-		// The script returns before its click when it finds no process, so nothing was clicked.
-		return CloseResult{}, PressNotStartedError{
-			Err: errors.New("this project's Unity process is not listed by System Events"),
-		}
+	if err := raw.readError(); err != nil {
+		return CloseResult{}, PressNotStartedError{Err: err}
 	}
 	if !raw.DialogFound {
 		return CloseResult{DialogFound: false}, nil
@@ -117,6 +140,10 @@ func closeResultFromAccessibilityOutput(output []byte) (CloseResult, error) {
 		return CloseResult{}, PressNotStartedError{
 			Err: errors.New("the dialog closed before its close button was pressed"),
 		}
+	}
+	if raw.PressError != 0 {
+		return CloseResult{}, fmt.Errorf(
+			"pressing the dialog's close button returned AXError %d; the window may have closed anyway", raw.PressError)
 	}
 	refusal, err := windowCloseRefusalFromScript(raw.Refusal)
 	if err != nil {

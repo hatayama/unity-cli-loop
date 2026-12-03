@@ -141,11 +141,36 @@ func TestDialogsFromAccessibilityOutputReturnsNoDialogs(t *testing.T) {
 	}
 }
 
-// Verifies output saying System Events does not list the process is an error, not "no dialog".
+// Verifies output saying the process is not a running application is an error, not "no dialog".
 func TestDialogsFromAccessibilityOutputFailsWhenProcessIsMissing(t *testing.T) {
 	_, err := dialogsFromAccessibilityOutput([]byte(`{"processFound":false,"dialogs":[]}`))
-	if err == nil || !strings.Contains(err.Error(), "not listed by System Events") {
-		t.Fatalf("error = %v, want one saying System Events does not list the process", err)
+	if err == nil || !strings.Contains(err.Error(), "not running as an application") {
+		t.Fatalf("error = %v, want one saying the process is not running as an application", err)
+	}
+}
+
+// Verifies denied Accessibility, reported before reading or as the API-disabled AXError, is an
+// error that names Accessibility instead of an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsDeniedAccessibility(t *testing.T) {
+	for name, output := range map[string]string{
+		"not trusted":  `{"accessibilityDenied":true,"processFound":false,"dialogs":[]}`,
+		"api disabled": `{"processFound":true,"axError":-25211,"axStep":"windows","dialogs":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := dialogsFromAccessibilityOutput([]byte(output))
+			if err == nil || !strings.Contains(err.Error(), "Accessibility") {
+				t.Fatalf("error = %v, want one naming Accessibility", err)
+			}
+		})
+	}
+}
+
+// Verifies a read that Unity did not answer is an error naming the AXError and the step, instead of
+// an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsUnansweredRead(t *testing.T) {
+	_, err := dialogsFromAccessibilityOutput([]byte(`{"processFound":true,"axError":-25204,"axStep":"windows","dialogs":[]}`))
+	if err == nil || !strings.Contains(err.Error(), "AXError -25204 while reading windows") {
+		t.Fatalf("error = %v, want one naming the AXError and the step", err)
 	}
 }
 
