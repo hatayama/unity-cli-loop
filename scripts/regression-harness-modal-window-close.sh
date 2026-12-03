@@ -75,9 +75,11 @@ run_uloop() {
 }
 
 # cleanup closes a dialog this run left open, so a failure does not leave Unity blocked.
-# Why it reads the frontmost dialog first: a dialog this run did not open, such as one the user
-# opened, must not be closed or answered. When the frontmost dialog is not this run's, cleanup
-# presses nothing, says so, and exits 2.
+# Why it reads the dialogs first: a dialog this run did not open, such as one the user opened,
+# must not be closed or answered. When the frontmost dialog is another one, or the dialogs cannot
+# be read, cleanup presses nothing and says so.
+# Why it never exits: it runs from the EXIT trap, where an exit would replace the code that fail
+# or the signal traps chose.
 cleanup() {
     case "$OPEN_DIALOG" in
         modal) expected_title="$MODAL_TITLE" ;;
@@ -89,10 +91,19 @@ cleanup() {
     if [ -z "$expected_title" ]; then
         return 0
     fi
-    front_title="$(run_uloop get-dialogs 2>/dev/null | jq -r '.Dialogs[0].Title // empty' 2>/dev/null)"
+    dialogs_json="$(run_uloop get-dialogs 2>/dev/null)"
+    dialogs_exit=$?
+    if [ "$dialogs_exit" -ne 0 ]; then
+        printf '%s\n' "cleanup: could not read Unity's dialogs; pressed nothing; close '$expected_title' in Unity if it is still open." >&2
+        return 0
+    fi
+    if [ "$(printf '%s' "$dialogs_json" | jq -r '.Dialogs | length' 2>/dev/null)" = "0" ]; then
+        return 0
+    fi
+    front_title="$(printf '%s' "$dialogs_json" | jq -r '.Dialogs[0].Title // empty' 2>/dev/null)"
     if [ "$front_title" != "$expected_title" ]; then
         printf '%s\n' "cleanup: the frontmost dialog is '$front_title', not '$expected_title'; pressed nothing." >&2
-        exit 2
+        return 0
     fi
     if [ "$expected_title" = "$MODAL_TITLE" ]; then
         run_uloop press-dialog-button --close-window > /dev/null 2>&1 || true
