@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.36.13](https://github.com/hatayama/unity-cli-loop/compare/v3.36.12...v3.36.13) (2026-12-03)
+
+
+### Bug Fixes
+
+* Tool Settings shows Show Details for built-in tools when the package is installed from a local tarball ([#3671](https://github.com/hatayama/unity-cli-loop/issues/3671)) ([c844a12](https://github.com/hatayama/unity-cli-loop/commit/c844a12c6e9a532d2a6ebbd3b8603ff5339be9c4))
+
 ## [3.36.12](https://github.com/hatayama/unity-cli-loop/compare/v3.36.11...v3.36.12) (2026-12-02)
 
 
