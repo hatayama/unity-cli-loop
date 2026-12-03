@@ -196,9 +196,15 @@ leave_front() {
 # close_when_in_front closes the modal window titled $1 with --close-window, trying again every
 # 2 seconds for up to 40 seconds while another Unity window is in front of it. Case D's inner window
 # closes itself after 15 seconds.
+# Why the dialogs are read before every attempt: the window may have been closed during the wait
+# and another one opened, which must not be closed.
 close_when_in_front() {
     attempt=0
     while [ "$attempt" -lt 20 ]; do
+        run_capture get-dialogs
+        if [ "$LAST_EXIT" -ne 0 ] || [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$1" ]; then
+            return 1
+        fi
         run_capture press-dialog-button --close-window
         if [ "$LAST_EXIT" -eq 0 ]; then
             [ "$(jq -r '.ClosedWindow' "$OUT_FILE")" = "true" ] && [ "$(jq -r '.Title' "$OUT_FILE")" = "$1" ]
