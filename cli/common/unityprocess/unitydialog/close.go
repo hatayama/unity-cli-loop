@@ -61,6 +61,9 @@ type CloseResult struct {
 // listed modal dialogs comes before it. In every case measured, a dialog that holds Unity on its
 // own was the first of Unity's windows; a real Editor has, however, listed its compile progress
 // window before the Safe Mode prompt, so such windows do not count as in front.
+// Why the front window's title is read from the first window that is not a listed dialog, not from
+// the first window: when a progress window comes first, the message must still name the window
+// that covers the dialog. The refusal guarantees one before the dialog.
 const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
   const opened = openApplication(parseInt(argv[0], 10));
   if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
@@ -77,7 +80,9 @@ const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv
                 windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
   if(front.windowIndex !== dialogs.indexOf(front)){
     seen.refusal = "notInFront";
-    try{ seen.frontWindowTitle = titleOfWindowAt(opened.app, 0); }
+    let coverIndex = 0;
+    while(dialogs.some(function(d){ return d.windowIndex === coverIndex; })){ coverIndex++; }
+    try{ seen.frontWindowTitle = titleOfWindowAt(opened.app, coverIndex); }
     catch(e){
       const failure = readFailure(e);
       if(failure === null){ throw e; }
