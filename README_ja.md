@@ -38,6 +38,8 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 
 [公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）と `uloop` は競合するものではありません。受け持つ作業が違うので、両方を使えます。公式 Unity CLI は、Editor のインストールやプロジェクトの作成からライセンス、CI でのビルドとテストまで、プロジェクトの周りの作業を受け持ちます。`uloop` は、AI エージェントがコードを書きながら開いている Editor の中で回すループのために作られていて、そこでは 公式 Unity CLI より踏み込んでいます。Unity 2022.3 以降で使え、同じ作業でもより細かく指定でき、うまくいかない原因を突き止める道具もそろっています。
 
+公式 Unity CLI は、実機を含む開発ビルドのプレイヤーの中まで届きます。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで面倒を見ます。
+
 ## 同じ作業を、より細かく
 
 | やりたいこと | 公式 Unity CLI（`unity`） | Unity CLI Loop（`uloop`） |

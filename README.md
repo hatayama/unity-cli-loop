@@ -38,6 +38,8 @@ Unity CLI Loop is built around three core ideas:
 
 The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside an open Editor while it writes code, and there it goes further: it supports Unity 2022.3 and later, gives finer options for the same tasks, and adds tools for finding out why something went wrong.
 
+The official Unity CLI also reaches into running development builds of the Player, including on devices. `uloop` works only in the Editor, and in exchange it takes care of the finer details there.
+
 ## Same task, finer control
 
 | What you want to do | Official Unity CLI (`unity`) | Unity CLI Loop (`uloop`) |
