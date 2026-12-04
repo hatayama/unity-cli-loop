@@ -109,6 +109,10 @@ Measured on macOS with a probe modal window built the same way (two UI Toolkit b
     - A lone modal window, a lone `DisplayDialog`, and the real "Missing Signature" dialog were each
       first in `AXWindows` with a utility window, a floating Editor window, and uloop's Setup window
       open, whether Unity was in front or not.
+    - With uloop's Setup window open and the real "Missing Signature" dialog shown, right after
+      `uloop launch` brought Unity to the front, `AXWindows` was [Missing Signature, Setup window,
+      main window]; the CG window level was 8 for the dialog and 3 for the Setup window. With Finder
+      then put in front, `--close-window` closed the dialog, and Finder stayed in front.
 
 What is known about the slowness is only that it depends on whether Unity is in front. Whether
 another session using System Events at the same time contributed was not ruled out.
@@ -134,10 +138,25 @@ destroyed itself while closing. The modal Editor window also closed with another
 app in front, and the front app did not change; two seconds later `get-dialogs` was empty and status was
 `Ready`. All three had `WS_SYSMENU` and no `CS_NOCLOSE`. After the probe had opened the first modal
 window and read the main window through `GetSystemMenu(h, FALSE)`, `GetMenuState(SC_CLOSE)` on the
-main window answered -1 (no such item) and did not recover. A `#32770` with an editable text box and
-Unity 6000.3's real "Missing Signature" dialog were not measured on Windows. Nested modal windows
-were not measured on Windows either; there the listing takes the enabled window whose owner is
-disabled, which for nested windows is expected to be the inner one.
+main window answered -1 (no such item) and did not recover. A `#32770` with an editable text box was
+not measured on Windows.
+
+On Windows 11 with Unity 6000.3.18f1, the real "Missing Signature" dialog listed empty `Buttons`.
+`uloop launch` returned `BLOCKED_BY_DIALOG` in 5.8 seconds, and the first of its `NextActions`
+offered `--close-window`. `--close-window`, sent with another app in front, returned `ClosedWindow:
+true` in 1.8 seconds, and the front app did not change. Two seconds later `get-dialogs` was empty and
+status was `Ready`, and `uloop launch` run again returned `Ready` with `AlreadyRunning: true`. The
+Package Manager window did not open. In the same run, uloop's Setup window (`ShowUtility`) was in
+front of "Missing Signature" in the Z order after `uloop launch`, and was disabled while the dialog
+was open; the listing took "Missing Signature", `--close-window` closed it, and the Setup window
+stayed. The package that had been added stayed in `Packages/manifest.json` after the close, as it did
+on macOS with Unity 6000.3.27f2: closing the dialog only dismisses it and does not undo the addition.
+
+On Windows 11 with Unity 2022.3.62f3, nested modal windows (the harness's `OpenNestedModals`) both had
+the disabled main window as their owner, and both were enabled. The inner window was in front of the
+outer one in the Z order. `get-dialogs` listed the inner window and then the outer one, and
+`--close-window` closed the inner window first and the outer one next; the log also showed the inner
+window closing before the outer one.
 
 ## Considered Options
 
