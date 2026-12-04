@@ -2,7 +2,7 @@
 
 English | [日本語](unity-cli-comparison_ja.md)
 
-This document backs the rows marked (measured) in the comparison tables of the README: it records the setup, the commands, and the raw results, so the same measurement can be repeated when either tool releases a new version. Last measured on 2026-12-04.
+This document backs the rows marked (measured) in the comparison tables of the README: it records the setup, the commands, and the raw results, so the same measurement can be repeated when either tool releases a new version. Last measured on 2026-12-05.
 
 ## Versions and setup
 
@@ -130,7 +130,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 - `unity command editor dialog` returned `No command named 'editor dialog' is available.` on Unity 6000.5.8f1. The official CLI release notes (1.0.0-beta.16, 2026-11-03) say "In Unity Editor versions that support it" and "needs an Editor that serves its own endpoint".
 - `unity open` in the official CLI 1.3.0 has `--until-ready`, which waits until the Editor can take commands.
 - The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference.
-- Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. `unity shell`, which runs many commands in one warm process, was not measured.
+- Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. Measured again on 2026-12-05, the official commands took 1.05 s and 1.08 s, and uloop took 0.10 s for both (0.17 s for `get-logs` in another set of five runs). The same two official commands sent through `unity shell --protocol ndjson`, where one process stays connected to the Editor, took 0.06 s and 0.16 s; the first answer came 0.31 s after the shell started. `unity --version` took 0.03 s, so starting the process accounts for little of the one-shot time.
 - While the EditMode probe run was in `TakesFiveSeconds`, `unity command scene list_open` sent 2 s and 4 s after the run started waited for the run, then returned the test's temporary scene (empty name and path, 2 root objects) both times. `uloop get-hierarchy`, sent the same way, waited for the run and returned SampleScene (8 GameObjects). The two commands differ, and this was seen in two attempts.
 - After the asynchronous PlayMode run, the last `unity command test status --result-only` returned "Unknown error" (exit 6), while `test status` without `--result-only` returned the results; `test results`, which the official documentation mentions, returned "No command named 'test results'". Each was seen once.
 
@@ -159,6 +159,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 10. Tests: add the probe tests below. With Unity in the background, run `unity command test run --mode editor` and `uloop run-tests --filter-type class --filter-value ProbeEditModeTests`. For the stale-code row, change `Fails` to expect 2 and save, then run the official command first: `uloop run-tests` compiles the edit, and both tools run the new code after that. For the unsaved-scene row, change the open scene without saving (for example move a GameObject), then run the PlayMode tests.
 11. Output sizes: pipe each command in the output-size table to `wc -c`.
 12. Skills: count the bytes of each SKILL.md that `unity skill show` prints, and of `Packages/src/Editor/FirstPartyTools/<Tool>/Skill/SKILL.md` and `Packages/src/Editor/CliOnlyTools~/<Tool>/Skill/SKILL.md` in this repository (skills marked `internal: true` are not installed).
+13. Command round trip through `unity shell`: start `unity shell --protocol ndjson`, send one JSON object per line, such as `{"id":1,"argv":["command","console","get","--tail","10"]}`, and time each request until the line with the same `id` comes back.
 
 ### Probe script
 
