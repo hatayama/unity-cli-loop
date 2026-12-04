@@ -263,7 +263,7 @@ Name: OpenUPM
 URL: https://package.openupm.com
 Scope(s): io.github.hatayama.uloopmcp
 ```
-2. `Window > Package Manager` で My Registries の OpenUPM を選び、Unity Loop Harness（v3.34.6 までは Unity CLI Loop と表示）をインストールします。
+2. `Window > Package Manager` で My Registries の OpenUPM を選び、Unity Loop Harness（以前の版では Unity CLI Loop と表示）をインストールします。
 
 </details>
 
