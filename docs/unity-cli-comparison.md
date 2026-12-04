@@ -41,12 +41,38 @@ Unity was in the background with Finder in front (`Application.isFocused` was fa
 | `simulate-keyboard --action Press --key W --duration 1` | Held for 1.004 to 1.013 seconds. (a), (b), and (c) all see it |
 | After the run | Finder stays in front; uloop did not bring Unity to the front |
 
+## Results: changing code in Play Mode
+
+The probe logs once a second `plain=<version>` from a private method without an attribute (`PlainVersion`) and `tagged=<version>` from a public `[MethodReload]` method (`TaggedVersion`). Unity was in the background during Play Mode.
+
+| Step | Official `script.methodreload reload <file>` | uloop `hot-reload` |
+|---|---|---|
+| Change the version string in both methods | Applied `TaggedVersion` only (the result listed `OfficialCliProbe.TaggedVersion`); `plain` kept the old version, with no error | Applied both (`PatchedTotal=2`) |
+| Add a public field `ExtraCounter` and increment it in `TaggedVersion` | Failed to compile: CS1061, `'OfficialCliProbe' does not contain a definition for 'ExtraCounter'`; nothing was applied | Applied; the field counted up in the log |
+
+## Results: a modal dialog in Edit Mode
+
+A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK", "Cancel")` through `EditorApplication.delayCall`, then each command was run while it stayed open.
+
+| Command | Result | Time |
+|---|---|---|
+| `unity status` | Reported the Editor as `unreachable` (exit 12); no mention of the dialog | 5.3 s |
+| `unity command console status` (does not need the main thread) | Answered | 1.1 s |
+| `unity command scene list_open` (needs the main thread) | Waited for its 60-second timeout, then exit 18: a modal dialog is open, no command can answer, close it in the Editor. The dialog's title and buttons were not shown | 61.1 s |
+| `unity command editor dialog` | `No command named 'editor dialog' is available.` | 0.7 s |
+| `uloop status` | `BlockedByDialog`, with the title, the message, and the buttons | 1.3 s |
+| `uloop get-dialogs` | The title, the message, and the buttons | 0.2 s |
+| `uloop get-hierarchy` | `BLOCKED_BY_DIALOG`: "was not run" | 1.2 s |
+| `uloop press-dialog-button --label Cancel` | Pressed Cancel; the dialog closed | 0.6 s |
+| `uloop status` (after the press) | `Ready` | 0.1 s |
+
 ## Other observations
 
 - Updating the Pipeline package from 0.8.0-exp.1 to 1.0.1 broke compilation of existing scripts, because 1.0 renamed `[CodeReload]` to `[MethodReload]` (namespace `Unity.Pipeline.MethodReload`), and the Editor stopped at the "Enter Safe Mode?" prompt. `unity status --until-ready --timeout 400` kept reporting `starting` and did not touch the dialog. `unity pipeline editors` showed `serverReachable=false` with an empty `safeMode` column.
 - `unity command editor dialog` returned `No command named 'editor dialog' is available.` on Unity 6000.5.8f1. The official CLI release notes (1.0.0-beta.16, 2026-11-03) say "In Unity Editor versions that support it" and "needs an Editor that serves its own endpoint".
 - `unity open` in the official CLI 1.3.0 has `--until-ready`, which waits until the Editor can take commands.
 - The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference.
+- Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. `unity shell`, which runs many commands in one warm process, was not measured.
 
 ## Not tested
 
@@ -55,6 +81,7 @@ Unity was in the background with Finder in front (`Application.isFocused` was fa
 - Input to UI Toolkit runtime panels
 - Projects on the legacy Input Manager
 - Games that receive input through the `PlayerInput` component's Send Messages or Unity Events behaviors
+- The dialog commands on Unity 6000.7 or later, where the official `editor dialog` is expected to work.
 
 ## How to measure again
 
@@ -64,6 +91,8 @@ Unity was in the background with Finder in front (`Application.isFocused` was fa
 4. Official CLI: focus the Game view first (`unity command editor focus`, then `unity command editor invoke_menu "Window/General/Game"`), then run `unity command runtime simulate_pointer` / `simulate_key` with those coordinates.
 5. uloop: get coordinates from `uloop screenshot --capture-mode rendering --annotate-elements --elements-only` (origin top-left), then run `uloop simulate-mouse-ui` / `uloop simulate-keyboard`.
 6. Read the `[PROBE]` lines with `uloop get-logs --search-text "[PROBE]"` or `unity command console get`.
+7. Code changes: in Play Mode, edit the version strings in `PlainVersion` and `TaggedVersion`, then run `unity command script.methodreload reload <absolute path of the probe file>` or `uloop hot-reload`, and read the `[PROBE] reload` lines.
+8. Dialogs: in Edit Mode, run `uloop execute-dynamic-code --code 'UnityEditor.EditorApplication.delayCall += () => UnityEditor.EditorUtility.DisplayDialog("Probe dialog", "A dialog opened by the comparison probe.", "OK", "Cancel"); return "scheduled";'`, then run the commands in the table above while the dialog is open.
 
 ### Probe script
 
@@ -168,13 +197,13 @@ public sealed class OfficialCliProbe : MonoBehaviour
 
     private string PlainVersion()
     {
-        return "v3";
+        return "v1";
     }
 
     [MethodReload]
     public void TaggedVersion()
     {
-        Debug.Log("[PROBE] reload tagged=v3");
+        Debug.Log("[PROBE] reload tagged=v1");
     }
 
     private void CreateActions()
