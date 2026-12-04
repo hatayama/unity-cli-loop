@@ -193,14 +193,30 @@ func TestRunLaunchWithRestartStoppedAtADialogIsNotSafeToRetry(t *testing.T) {
 	})
 }
 
-// Verifies a dialog without buttons is reported with steps that ask the user to close it (#10).
-func TestRunLaunchAsksTheUserToCloseADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without buttons is reported with steps that offer --close-window first, the step
+// for an old package second, and the care to take before closing third (#10).
+func TestRunLaunchOffersCloseWindowForADialogWithoutButtons(t *testing.T) {
 	projectRoot := createLaunchTestProject(t)
 	dialog := unitydialog.Dialog{Title: "Importing", Message: "Please wait", Buttons: []string{}}
 
 	run := runFreshLaunch(t, projectRoot, freshV3LaunchDeps(t, blockedReadiness(dialog)))
 
-	assertManualCloseGuidance(t, assertLaunchBlockedByDialog(t, run, 1))
+	cliError := assertLaunchBlockedByDialog(t, run, 1)
+	if len(cliError.NextActions) != 4 {
+		t.Fatalf("NextActions = %q, want 4 steps", cliError.NextActions)
+	}
+	if !strings.Contains(cliError.NextActions[0], "uloop press-dialog-button --close-window") {
+		t.Fatalf("NextActions = %q, want the first one to offer --close-window", cliError.NextActions)
+	}
+	if cliError.NextActions[1] != launchOldPackageNextAction {
+		t.Fatalf("NextActions = %q, want the second one to be %q", cliError.NextActions, launchOldPackageNextAction)
+	}
+	if !strings.HasPrefix(cliError.NextActions[2], "Close it only when cancelling fits") {
+		t.Fatalf("NextActions = %q, want the third one to say when closing fits", cliError.NextActions)
+	}
+	if cliError.NextActions[3] != launchDialogClosedNextAction {
+		t.Fatalf("NextActions = %q, want the last one to run uloop launch again", cliError.NextActions)
+	}
 }
 
 // Verifies a dialog with buttons is reported with steps that ask the user to close it where uloop

@@ -96,8 +96,55 @@ func TestPressResultFromAccessibilityOutputReportsAMissingProcessAsNotStarted(t 
 	if !errors.As(err, &notStarted) {
 		t.Fatalf("err = %v, want a press that did not start", err)
 	}
-	if err.Error() != "this project's Unity process is not listed by System Events" {
+	if err.Error() != "this project's Unity process is not running as an application" {
 		t.Fatalf("err = %q, want the missing process message", err.Error())
+	}
+}
+
+// Verifies denied Accessibility and a read Unity did not answer are presses that did not start,
+// with a message naming the cause, instead of a result without a dialog.
+func TestPressResultFromOutputReportsAccessibilityAndReadFailures(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		output  string
+		wantErr string
+	}{
+		{name: "accessibility denied", output: `{"accessibilityDenied":true,"processFound":false}`, wantErr: "Accessibility"},
+		{name: "accessibility api disabled", output: `{"processFound":true,"axError":-25211,"axStep":"windows"}`, wantErr: "Accessibility"},
+		{name: "read not answered", output: `{"processFound":true,"axError":-25204,"axStep":"windows"}`, wantErr: "AXError -25204 while reading windows"},
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication"}`, wantErr: `role "AXApplication"`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := pressResultFromAccessibilityOutput([]byte(testCase.output))
+
+			assertPressNotStarted(t, err, true)
+			if !strings.Contains(err.Error(), testCase.wantErr) {
+				t.Fatalf("error = %q, want it to contain %q", err.Error(), testCase.wantErr)
+			}
+		})
+	}
+}
+
+// Verifies a button whose element was gone when it was pressed is a press that did not start.
+func TestPressResultFromOutputTreatsAGoneButtonAsNotPressed(t *testing.T) {
+	output := `{"processFound":true,"dialogFound":true,"pressed":false,"pressTargetGone":true,"windowTitle":"","texts":["Probe title"],"buttons":["Yes"]}`
+
+	_, err := pressResultFromAccessibilityOutput([]byte(output))
+
+	assertPressNotStarted(t, err, true)
+}
+
+// Verifies a press that failed with another AXError is an error that does not claim nothing was
+// pressed, because Unity may have received it.
+func TestPressResultFromOutputReportsAnUnconfirmedPress(t *testing.T) {
+	output := `{"processFound":true,"dialogFound":true,"pressed":false,"pressTargetGone":false,"pressError":-25204,"windowTitle":"","texts":["Probe title"],"buttons":["Yes"]}`
+
+	_, err := pressResultFromAccessibilityOutput([]byte(output))
+
+	assertPressNotStarted(t, err, false)
+	if !strings.Contains(err.Error(), "AXError -25204") {
+		t.Fatalf("error = %q, want it to name the AXError", err.Error())
 	}
 }
 

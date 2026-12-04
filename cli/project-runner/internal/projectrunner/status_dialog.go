@@ -19,11 +19,10 @@ func defaultDialogInspector() unitydialog.Inspector {
 	return unitydialog.NewInspector(runtime.GOOS, unityProcessLookup)
 }
 
-// dialogMacPermissions names the macOS permissions that both looking at and pressing in another
-// process's windows need: Accessibility to read the windows, and Automation to ask System Events,
-// which runs the script that reads them.
-const dialogMacPermissions = "Accessibility and Automation (System Events) access for the app that runs uloop " +
-	"(System Settings > Privacy & Security)"
+// dialogMacPermissions names the macOS permission that both looking at and pressing in another
+// process's windows need: Accessibility, which the scripts use directly to read and press them.
+const dialogMacPermissions = "Accessibility access for the app that runs uloop " +
+	"(System Settings > Privacy & Security > Accessibility)"
 
 const dialogCheckFailedNextAction = "uloop could not look in Unity's windows for a modal dialog, so one may be " +
 	"open without being reported. If this state does not clear, ask the user to look at Unity"
