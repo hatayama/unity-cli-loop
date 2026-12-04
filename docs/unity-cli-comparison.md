@@ -127,7 +127,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 ## Other observations
 
 - Updating the Pipeline package from 0.8.0-exp.1 to 1.0.1 broke compilation of existing scripts, because 1.0 renamed `[CodeReload]` to `[MethodReload]` (namespace `Unity.Pipeline.MethodReload`), and the Editor stopped at the "Enter Safe Mode?" prompt. `unity status --until-ready --timeout 400` kept reporting `starting` and did not touch the dialog. `unity pipeline editors` showed `serverReachable=false` with an empty `safeMode` column.
-- `unity command editor dialog` returned `No command named 'editor dialog' is available.` on Unity 6000.5.8f1. The official CLI release notes (1.0.0-beta.16, 2026-11-03) say "In Unity Editor versions that support it" and "needs an Editor that serves its own endpoint".
+- `unity command editor dialog` returned `No command named 'editor dialog' is available.` on Unity 6000.5.8f1. The official CLI release notes (1.0.0-beta.16, 2026-11-03) say "In Unity Editor versions that support it" and "needs an Editor that serves its own endpoint". The CLI 1.3.0 release notes say "Only Unity 7.0 Editors answer these commands."
 - `unity open` in the official CLI 1.3.0 has `--until-ready`, which waits until the Editor can take commands.
 - The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference.
 - Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. Measured again on 2026-12-05, the official commands took 1.05 s and 1.08 s, and uloop took 0.10 s for both (0.17 s for `get-logs` in another set of five runs). The same two official commands sent through `unity shell --protocol ndjson`, where one process stays connected to the Editor, took 0.06 s and 0.16 s; the first answer came 0.31 s after the shell started. `unity --version` took 0.03 s, so starting the process accounts for little of the one-shot time.
@@ -141,7 +141,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 - Input to UI Toolkit runtime panels
 - Projects on the legacy Input Manager
 - Games that receive input through the `PlayerInput` component's Send Messages or Unity Events behaviors
-- The dialog commands on Unity 6000.7 or later, where the official `editor dialog` is expected to work.
+- The dialog commands on Unity 7.0 or later, the only Editors that answer the official `editor dialog` commands.
 - Running tests with Unity in front, where Auto Refresh imports edited scripts before the official `test run` starts
 - `run-tests --unsaved-changes save`, the default
 
