@@ -19,5 +19,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>Unique error code identifying the specific compilation error</summary>
         public string ErrorCode { get; set; }
+
+        /// <summary>
+        /// Source file the compiler mapped the diagnostic to: the user-snippet file name after the
+        /// wrapper's #line directive, the wrapper source path before it, or empty when the compiler
+        /// did not report one
+        /// </summary>
+        public string File { get; set; }
     }
 }

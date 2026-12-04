@@ -620,8 +620,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(response.Success, Is.False);
             Assert.That(runtime.Requests, Has.Count.EqualTo(2));
             Assert.That(response.Timings, Contains.Item("retry timing"));
-            Assert.That(response.Diagnostics, Has.Count.EqualTo(1));
-            Assert.That(response.Diagnostics[0].ErrorCode, Is.EqualTo("CS0029"));
+            Assert.That(response.CompilationErrors, Has.Count.EqualTo(1));
+            Assert.That(response.CompilationErrors[0].ErrorCode, Is.EqualTo("CS0029"));
         }
 
         [Test]
@@ -656,9 +656,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 },
                 CancellationToken.None);
 
-            Assert.That(response.Diagnostics, Has.Count.EqualTo(1));
+            Assert.That(response.CompilationErrors, Has.Count.EqualTo(1));
 
-            string[] contextLines = response.Diagnostics[0].Context
+            string[] contextLines = response.CompilationErrors[0].Context
                 .Split(new[] { '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
             int targetLineIndex = System.Array.FindIndex(contextLines, line => line.StartsWith("L10:"));
 

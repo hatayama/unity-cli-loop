@@ -55,7 +55,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Message = message.message,
                     ErrorCode = errorCode,
                     Line = message.line,
-                    Column = message.column
+                    Column = message.column,
+                    File = message.file
                 });
             }
 

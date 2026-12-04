@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.37.1](https://github.com/hatayama/unity-cli-loop/compare/v3.37.0...v3.37.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* Trim duplicated fields from execute-dynamic-code failure output ([#3690](https://github.com/hatayama/unity-cli-loop/issues/3690)) ([8f06542](https://github.com/hatayama/unity-cli-loop/commit/8f0654205596804ec97db0f2c0751948a5797d75))
+
 ## [3.37.0](https://github.com/hatayama/unity-cli-loop/compare/v3.36.13...v3.37.0) (2026-12-04)
 
 
