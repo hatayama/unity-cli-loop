@@ -2,7 +2,7 @@
 
 [English](unity-cli-comparison.md) | 日本語
 
-この文書は、[README](../README_ja.md) の比較表で（実測）と書いた行の裏付けです。環境、コマンド、生の結果を記録しているので、どちらかのツールが新しい版を出したときに同じ計測をやり直せます。最終計測日は 2026-12-04 です。
+この文書は、[README](../README_ja.md) の比較表で（実測）と書いた行の裏付けです。環境、コマンド、生の結果を記録しているので、どちらかのツールが新しい版を出したときに同じ計測をやり直せます。最終計測日は 2026-12-05 です。
 
 ## 版と環境
 
@@ -130,7 +130,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 - Unity 6000.5.8f1 では、`unity command editor dialog` は `No command named 'editor dialog' is available.` を返した。公式 CLI のリリースノート（1.0.0-beta.16、2026-11-03）には "In Unity Editor versions that support it" と "needs an Editor that serves its own endpoint" とある。
 - 公式 CLI 1.3.0 の `unity open` には、Editor がコマンドを受け付けられるようになるまで待つ `--until-ready` がある。
 - 公式の `test run`（`filter` は部分一致、`filter-type` は TestName、Assembly、Category のいずれか）、`console get`（`tail` / `level` / `since`）、`scene get_hierarchy`（シーン全体）、`editor.playmode start` / `pause` / `stop`（1 フレームずつ進める手段はない）は、Pipeline 1.0 のコマンドリファレンスでも既存の表の行のとおりだった。
-- コマンドの往復時間（ウォームアップを 1 回したあとの 5 回の中央値。Editor は Edit Mode で何もしておらず、背面）：`unity command console get --tail 10` は 0.71 s、`uloop get-logs --max-count 10` は 0.10 s。`unity command scene get_hierarchy` は 0.84 s、`uloop get-hierarchy` は 0.10 s。多くのコマンドを 1 つの温まったプロセスで実行する `unity shell` は計測していない。
+- コマンドの往復時間（ウォームアップを 1 回したあとの 5 回の中央値。Editor は Edit Mode で何もしておらず、背面）：`unity command console get --tail 10` は 0.71 s、`uloop get-logs --max-count 10` は 0.10 s。`unity command scene get_hierarchy` は 0.84 s、`uloop get-hierarchy` は 0.10 s。2026-12-05 に測り直すと、公式は 1.05 s と 1.08 s、uloop はどちらも 0.10 s だった（`get-logs` は別の 5 回で 0.17 s）。同じ 2 つの公式のコマンドを、1 つのプロセスが Editor につながったままになる `unity shell --protocol ndjson` で送ると、0.06 s と 0.16 s だった。shell の起動から最初の応答までは 0.31 s。`unity --version` は 0.03 s なので、1 回ずつ実行したときの時間のうち、プロセスの起動のぶんはわずかだった。
 - EditMode のプローブの実行が `TakesFiveSeconds` にある間、実行開始の 2 s 後と 4 s 後に送った `unity command scene list_open` は、実行を待ってから、2 回ともテストの一時シーン（名前とパスが空、ルートオブジェクト 2 個）を返した。同じように送った `uloop get-hierarchy` は、実行を待って SampleScene（GameObject 8 個）を返した。2 つは別のコマンドで、これは 2 回の試行で見たもの。
 - 非同期の PlayMode の実行のあと、最後の `unity command test status --result-only` は "Unknown error"（exit 6）を返し、`--result-only` なしの `test status` は結果を返した。公式ドキュメントに出てくる `test results` は "No command named 'test results'" を返した。どれも 1 回だけ見たもの。
 
@@ -159,6 +159,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 10. テスト：下のプローブのテストを足します。Unity が背面のまま、`unity command test run --mode editor` と `uloop run-tests --filter-type class --filter-value ProbeEditModeTests` を実行します。古いコードの行では、`Fails` を 2 を期待するように変えて保存し、公式のコマンドを先に実行します。`uloop run-tests` は編集をコンパイルし、それ以降はどちらのツールも新しいコードを実行するためです。未保存のシーンの行では、開いているシーンを保存せずに変え（たとえば GameObject を動かす）、PlayMode のテストを実行します。
 11. 出力量：出力量の表の各コマンドを `wc -c` にパイプします。
 12. スキル：`unity skill show` が出す各 SKILL.md と、このリポジトリの `Packages/src/Editor/FirstPartyTools/<Tool>/Skill/SKILL.md` と `Packages/src/Editor/CliOnlyTools~/<Tool>/Skill/SKILL.md` のバイト数を数えます（`internal: true` が付いたスキルはインストールされません）。
+13. `unity shell` での往復時間：`unity shell --protocol ndjson` を起動し、`{"id":1,"argv":["command","console","get","--tail","10"]}` のような JSON を 1 行に 1 つずつ送り、同じ `id` の行が返るまでの時間をリクエストごとに測ります。
 
 ### プローブのスクリプト
 
