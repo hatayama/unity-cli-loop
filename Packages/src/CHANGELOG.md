@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.37.0](https://github.com/hatayama/unity-cli-loop/compare/v3.36.13...v3.37.0) (2026-12-04)
+
+
+### Features
+
+* close dialogs whose buttons uloop cannot read, on macOS and Windows ([#3681](https://github.com/hatayama/unity-cli-loop/issues/3681)) ([1fccb31](https://github.com/hatayama/unity-cli-loop/commit/1fccb31c7f05f4d2d84ace3384569d962dc56462))
+
 ## [3.36.13](https://github.com/hatayama/unity-cli-loop/compare/v3.36.12...v3.36.13) (2026-12-03)
 
 
