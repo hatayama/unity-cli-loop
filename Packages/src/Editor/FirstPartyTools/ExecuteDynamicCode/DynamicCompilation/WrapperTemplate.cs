@@ -11,7 +11,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class WrapperTemplate
     {
-        internal const string UserCodeStartMarker = "#line 1 \"user-snippet.cs\"";
+        internal const string UserSnippetFileName = "user-snippet.cs";
+        internal const string UserCodeStartMarker = "#line 1 \"" + UserSnippetFileName + "\"";
         internal const string UserCodeEndMarker = "#line default";
         internal const int UserBodyIndentSpaces = 12;
 

@@ -106,21 +106,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
             Assert.That(response.Success, Is.False);
             Assert.That(
-                response.DiagnosticsSummary,
-                Is.EqualTo(
+                response.Logs,
+                Contains.Item(
                     "Errors: 1 unique (1 total). First at L1: CS0246 The type or namespace name 'MissingType' could not be found"));
-            Assert.That(response.Diagnostics, Has.Count.EqualTo(1));
-            Assert.That(response.CompilationErrors, Is.SameAs(response.Diagnostics));
+            Assert.That(response.CompilationErrors, Has.Count.EqualTo(1));
             Assert.That(
-                response.Diagnostics[0].Hint,
+                response.CompilationErrors[0].Hint,
                 Is.EqualTo(
                     "Auto-using resolution found multiple candidates for 'MissingType': Namespace.One, Namespace.Two. Use a fully-qualified name or add the correct using directive."));
             Assert.That(
-                response.Diagnostics[0].Suggestions,
+                response.CompilationErrors[0].Suggestions,
                 Is.EqualTo(new[] { "Use Namespace.One.MissingType", "Use Namespace.Two.MissingType" }));
-            Assert.That(response.Diagnostics[0].Context, Does.Contain("L1:return MissingType.Value;"));
-            Assert.That(response.Diagnostics[0].Context, Does.Contain("^"));
-            Assert.That(response.Logs, Contains.Item(response.DiagnosticsSummary));
+            Assert.That(response.CompilationErrors[0].Context, Does.Contain("L1:return MissingType.Value;"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Contain("^"));
         }
 
         /// <summary>
@@ -156,8 +154,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
             ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
-            Assert.That(response.Diagnostics, Has.Count.EqualTo(1));
-            Assert.That(response.DiagnosticsSummary, Does.StartWith("Errors: 1 unique (2 total)."));
+            Assert.That(response.CompilationErrors, Has.Count.EqualTo(1));
+            Assert.That(response.Logs, Has.Some.StartsWith("Errors: 1 unique (2 total)."));
         }
 
         /// <summary>
@@ -193,14 +191,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
             ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result, userCode);
 
-            Assert.That(response.Diagnostics[0].Column, Is.EqualTo(8));
-            Assert.That(response.Diagnostics[0].PointerColumn, Is.EqualTo(8));
-            Assert.That(response.Diagnostics[0].Context, Does.Contain("L5:int e= ;"));
-            Assert.That(response.Diagnostics[0].Context, Does.Contain("int b=2;"));
-            Assert.That(response.Diagnostics[0].Context, Does.Not.Contain("__uloop_literal"));
-            Assert.That(response.Diagnostics[0].Context, Does.Not.Contain("using System.Collections.Generic"));
-            Assert.That(response.Diagnostics[0].Context, Does.Not.Contain("L7:"));
-            string[] contextLines = response.Diagnostics[0].Context
+            Assert.That(response.CompilationErrors[0].Column, Is.EqualTo(8));
+            Assert.That(response.CompilationErrors[0].PointerColumn, Is.EqualTo(8));
+            Assert.That(response.CompilationErrors[0].Context, Does.Contain("L5:int e= ;"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Contain("int b=2;"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Not.Contain("__uloop_literal"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Not.Contain("using System.Collections.Generic"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Not.Contain("L7:"));
+            string[] contextLines = response.CompilationErrors[0].Context
                 .Split(new[] { '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
             int caretLineIndex = System.Array.FindIndex(contextLines, line => line.Contains('^'));
             Assert.That(caretLineIndex, Is.GreaterThanOrEqualTo(0));
@@ -446,11 +444,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
             ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result, userCode);
 
-            Assert.That(response.Diagnostics[0].Line, Is.EqualTo(2));
-            Assert.That(response.Diagnostics[0].Hint, Does.Contain("Color32"));
-            Assert.That(response.Diagnostics[0].Context, Does.Contain("L2:return new Color32(255, 0, 0, 255);"));
-            Assert.That(response.Diagnostics[0].Context, Does.Not.Contain("L1:using UnityEngine;\n                      ^"));
-            Assert.That(response.Diagnostics[0].Suggestions, Contains.Item(
+            Assert.That(response.CompilationErrors[0].Line, Is.EqualTo(2));
+            Assert.That(response.CompilationErrors[0].Hint, Does.Contain("Color32"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Contain("L2:return new Color32(255, 0, 0, 255);"));
+            Assert.That(response.CompilationErrors[0].Context, Does.Not.Contain("L1:using UnityEngine;\n                      ^"));
+            Assert.That(response.CompilationErrors[0].Suggestions, Contains.Item(
                 "Cast each component explicitly, for example: new Color32((byte)255, (byte)0, (byte)0, (byte)255)."));
         }
 
@@ -493,11 +491,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
                 Assert.That(
-                    response.Diagnostics[0].Hint,
+                    response.CompilationErrors[0].Hint,
                     Is.EqualTo(
                         "'Widget' is a hot-reload introduced type (Example.Widget), and the assembly holding it is referenced by this compilation while it stays active, so the name is what did not resolve. Write it as Example.Widget, or add a using for its namespace. Members that hot reload added to it are separate: those are not visible here at all, and not through reflection either; only code edited in the same reload sees them. If the name still does not resolve, reach the type through reflection (AppDomain.CurrentDomain.GetAssemblies), or run 'uloop compile' to make it a compiled type."));
                 Assert.That(
-                    response.Diagnostics[0].Suggestions,
+                    response.CompilationErrors[0].Suggestions,
                     Is.EqualTo(new[]
                     {
                         "Write it as Example.Widget, or add a using for its namespace",
@@ -549,11 +547,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
                 Assert.That(
-                    response.Diagnostics[0].Hint,
+                    response.CompilationErrors[0].Hint,
                     Is.EqualTo(
                         "'ComputeScore' matches a member hot reload added, which is active now. An added member is not visible to the compilation of a dynamic-code snippet, which compiles against the compiled assemblies only, and it is not visible through reflection either. Run 'uloop compile' to make the added member compiled, then rerun, or read the state through a member that was already compiled."));
                 Assert.That(
-                    response.Diagnostics[0].Suggestions,
+                    response.CompilationErrors[0].Suggestions,
                     Is.EqualTo(new[]
                     {
                         "Run 'uloop compile' to make the added member compiled, then rerun",
@@ -604,7 +602,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
                 Assert.That(
-                    response.Diagnostics[0].Hint,
+                    response.CompilationErrors[0].Hint,
                     Does.StartWith("'Badge' is a hot-reload introduced type (Example.Badge),"));
             }
             finally

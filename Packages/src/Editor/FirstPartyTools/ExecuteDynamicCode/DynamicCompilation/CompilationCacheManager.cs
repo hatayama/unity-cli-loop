@@ -155,7 +155,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Message = error.Message,
                     Line = error.Line,
                     Column = error.Column,
-                    ErrorCode = error.ErrorCode
+                    ErrorCode = error.ErrorCode,
+                    File = error.File
                 });
             }
 
