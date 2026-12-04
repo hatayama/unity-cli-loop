@@ -44,16 +44,18 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 | やりたいこと | 公式 Unity CLI（`unity`） | Unity Loop Harness（`uloop`） |
 |---|---|---|
 | 使える Unity のバージョン | Unity 6.0 以降（`com.unity.pipeline` パッケージが必要） | **Unity 2022.3 以降** |
-| Editor を再起動する | `unity close` のあと `unity open` | `launch -r`：**1 つのコマンドで再起動し、コマンドを受け付けられるようになるまで待つ** |
+| Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
+| コンパイルエラーのあるプロジェクトを開く | Unity の「Enter Safe Mode?」の確認で止まる。Safe Mode では Pipeline パッケージが読み込まれず、`unity status --until-ready` は `starting` のままだった（実測） | `launch` が **Safe Mode の確認で Ignore を押して**待ち続けるので、`compile` でエラーを一覧できる（macOS と Windows） |
+| Editor を止めているモーダルダイアログを確認して応答する | `unity command editor dialog`、`unity command editor dialog answer <id> <button>`：自前のダイアログ用エンドポイントを持つ Editor のみ。Unity 6000.5 では使えない（実測）。Unity 6000.5 では `unity status` が Editor を `unreachable` と報告し、メインスレッドで動くコマンドは 60 秒のタイムアウトまで待ってから、モーダルダイアログが開いているとだけ返した（タイトルもボタンも出ない）（実測） | `get-dialogs` で一覧、`press-dialog-button` でボタンを押す：macOS と Windows で **Unity 2022.3 以降**。`status` はそこでダイアログを報告し、Unity 6000.7 以降はすべての OS で報告する。`status` が約 1 秒でダイアログのタイトル・本文・ボタンを返し、ほかのコマンドも約 1 秒で `BLOCKED_BY_DIALOG` で止まり、`press-dialog-button` で閉じられた（実測） |
 | 開いている Editor でテストを実行する | `test run`：名前（部分一致）、アセンブリ、カテゴリで絞り込む | `run-tests`：完全一致の名前、**正規表現**、クラス、アセンブリで絞り込む。**前回失敗したテストと結論が出なかった（inconclusive）テストだけを再実行**できる。実行前に未保存のシーンの変更を保存するか、止めるか、破棄するかを選べる |
 | Console を読む | `console get`：最低の重要度、新しいほうからの件数、カーソルを使った新しいログの追いかけ | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**できる |
 | シーンを読む | `scene get_hierarchy`：シーン全体 | `get-hierarchy`：**指定した GameObject や選択中のオブジェクトを起点にし、深さを制限**できる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まない文だけを実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
-| Play Mode でキーを押す | `runtime simulate_key`：押す、離す、押して離す | `simulate-keyboard`：**指定した秒数だけ押し続ける**こともでき、押しっぱなしのキーをまとめて離せる |
-| Play Mode でマウスを使う | `runtime simulate_pointer`：指定した位置での移動、押す、離す、クリック | `simulate-mouse-input`：クリック、長押し、**スクロール**、移動量での移動、**クリックせずにその位置に当たる 3D オブジェクトを調べる**。`simulate-mouse-ui`：uGUI と UI Toolkit の要素のクリック、長押し、ドラッグ。**uGUI の要素なら、レイキャストを遮る重なりがあっても操作できる** |
+| Play Mode でキーを押す | `runtime simulate_key`：押す、離す、押して離す。Editor の Play Mode では Game ビューにフォーカスが必要で、押した瞬間が `Update` から見えない（実測）。`WasPressedThisFrame` は false のままで、`down` で押し続けたキーは `isPressed` に出て、InputAction のコールバックにも届く | `simulate-keyboard`：**指定した秒数だけ押し続ける**こともでき、押しっぱなしのキーをまとめて離せる。**Unity が背面にあってもゲームに届き**、押した状態が数フレーム続いたので、`WasPressedThisFrame` でも InputAction のコールバックでも受け取れた（実測）。背面のときに押した瞬間がゲームから見えなかった場合は、結果の `Warning` で知らせる |
+| Play Mode でマウスを使う | `runtime simulate_pointer`：指定した位置での移動、押す、離す、クリック。Editor の Play Mode では Game ビューにフォーカスが必要で、ボタンを押したまま `move` を送るとボタンが離されるため、ドラッグはできない（実測） | `simulate-mouse-input`：クリック、長押し、**スクロール**、移動量での移動、**クリックせずにその位置に当たる 3D オブジェクトを調べる**。`simulate-mouse-ui`：uGUI と UI Toolkit の要素のクリック、長押し、ドラッグ。**uGUI の要素なら、レイキャストを遮る重なりがあっても操作できる**。どちらも **Unity が背面にあっても届く** |
 | 画面をキャプチャする | `capture`：Game ビュー、Scene ビュー、開いている任意の Editor ウィンドウ。URP と HDRP ではカメラのキャプチャに Screen Space - Overlay の UI も入る。UI Toolkit の要素 1 つだけを撮るのは Unity 6000.7 以降のみ | `screenshot`：Game ビューや任意の Editor ウィンドウ（Console、Inspector など）。**クリックできる UI 要素や 3D コライダーに、クリックする座標付きのラベルを付けられる**。**Prefab だけを描画する**こともできる |
-| Play Mode を抜けずにコードを変える | あらかじめ `[MethodReload]` を付けたメソッド（public で、`void` か `IEnumerator` を返すもの）。新しく足したメソッドも呼べる。IL2CPP を含む開発ビルドのプレイヤーにも届く | `hot-reload`：**属性は不要**。メソッド本体、新しいメンバー、新しいクラス。Edit Mode でも Play Mode でも使える。コンストラクタなど一部のメンバーはコンパイルが必要。Editor のみ |
+| Play Mode を抜けずにコードを変える | あらかじめ `[MethodReload]` を付けたメソッド（public で、`void` か `IEnumerator` を返すもの）。新しく足したメソッドも呼べる。IL2CPP を含む開発ビルドのプレイヤーにも届く。属性の無いメソッドはエラーも出ずに変わらず、新しく足したフィールドを使う本体はコンパイルに失敗する（実測） | `hot-reload`：**属性は不要**。メソッド本体、新しいメンバー、新しいクラス。Edit Mode でも Play Mode でも使える。コンストラクタなど一部のメンバーはコンパイルが必要。Editor のみ。属性の有無にかかわらず反映し、新しく足したフィールドも使えた（実測） |
 
 ## uloop だけにあるもの
 
@@ -74,7 +76,6 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | CI でのプレイヤービルドとテスト | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | プロジェクトを開いている Editor でビルドする | `unity build --target` |
-| Editor を止めているモーダルダイアログを確認して応答する | `unity command editor dialog`、`unity command editor dialog answer <id> <button>` |
 | Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record`、`diagnostics memory_snapshot` |
 | 起動中のプレイヤービルドを操作する | `unity command --runtime` |
 
@@ -82,7 +83,7 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 
 よくある使い方は両方を組み合わせる形です。`unity install` と `unity open` で合う版の Editor を用意し、その Editor の中での編集・コンパイル・テスト・ゲームの確認というエージェントのループは `uloop` で回し、CI では `unity build` と `unity test` を使います。
 
-比較の対象は公式 Unity CLI 1.0.0-beta.17 と `com.unity.pipeline` 0.10.0-exp.1（2026 年 11 月時点）です。どちらもプレリリースで変更が速いので、手元の版でできることは `unity --help` と `unity command` で確認してください。
+比較の対象は公式 Unity CLI 1.3.0 と `com.unity.pipeline` 1.0.1（2026 年 12 月時点）です。（実測）と書いた行は、macOS の Unity 6000.5.8f1・Input System 1.20.0 の Editor で両方を実際に動かして確かめました。環境、数値、まだ試していないことは [docs/unity-cli-comparison.md](docs/unity-cli-comparison.md) にあります。どちらも変更が速いので、手元の版でできることは `unity --help` と `unity command` で確認してください。
 
 # デモ
 
