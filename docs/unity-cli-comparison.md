@@ -9,6 +9,7 @@ This document backs the rows marked (measured) in the comparison tables of the R
 - uloop: Unity package 3.37.0, dispatcher 3.18.4, project runner 3.15.0.
 - Measured in the Editor on macOS: Play Mode for input and code changes, Edit Mode for dialogs (not in a built Player). The Game view was 2361x826.
 - Test surface: when Play Mode starts, the probe script below creates a Screen Space - Overlay Canvas with a uGUI Button (logs the click count), a drag box (`IBeginDragHandler` / `IDragHandler` / `IEndDragHandler`; dragging moves the box), and a hold box (`IPointerDownHandler` / `IPointerUpHandler`; logs how many seconds it was held). Keys are logged through three readings at once: (a) reading the device directly, `Keyboard.current.spaceKey.wasPressedThisFrame` / `isPressed`; (b) polling an InputAction, `action.WasPressedThisFrame()` / `action.IsPressed()`; (c) InputAction callbacks, `started` / `performed` / `canceled`.
+- Compiling, tests, output sizes, and skills were measured in a second round on the same day, with the same versions, in Edit Mode unless a row says otherwise. Unity was in the background (another application in front) throughout. The tests are the probe tests at the end of this document.
 
 ## Results: official Unity CLI
 
@@ -66,6 +67,61 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 | `uloop press-dialog-button --label Cancel` | Pressed Cancel; the dialog closed | 0.6 s |
 | `uloop status` (after the press) | `Ready` | 0.1 s |
 
+## Results: compiling
+
+Official: `unity recompile`, which waits for the compile to finish. uloop: `uloop compile`. Before each run, the value of a constant in a probe script was changed.
+
+| Step | Official `unity recompile` | uloop `compile` |
+|---|---|---|
+| A change that compiles, three times | 6.4 s, 5.1 s, and 3.0 s; the next command then took 0.8 s, 1.4 s, and 3.1 s | 6.2 s, 6.5 s, and 5.2 s, of which the domain reload took about 3 s; the next command then took 0.2 to 0.8 s |
+| A change with a compile error | exit 6 in 3.2 s; `errors` with the file, line, column, code, and message of each error | exit 1 in 1.7 s; `Errors` with the message (including line and column), file, and line of each error |
+| The same command again, with the error still there and nothing changed | exit 6: "Scripts still have compile errors; nothing was recompiled. Read them with the console get command." The errors were not listed | The same errors as the first run |
+| Another command sent 1 second after a compile started | `unity command scene list_open` answered in 1.9 s, before the compile finished | `uloop get-hierarchy` waited for the compile and answered in 12.6 s |
+
+`unity command script recompile` is the asynchronous form: it starts a compile and returns, and `script recompile_status` is polled for the result.
+
+## Results: running tests
+
+The probe tests are at the end of this document: EditMode `Passes`, `Fails` (expects 3, gets 2), and `TakesFiveSeconds`; PlayMode `PassesAfterFrames` and `FailsAfterFrame`.
+
+| Step | Official `unity command test run` | uloop `run-tests` |
+|---|---|---|
+| EditMode, with one failing test | `--mode editor`: exit 6 in 15.0 s; a table of every test, with stack traces | exit 1 in 14.5 s; `FailedTests` with the message, file, and line |
+| Change `Fails` to expect 2, save, and run again without compiling | Ran the old code: still failed with "Expected: 3 But was: 2", exit 6 in 12.0 s, with no warning | Compiled first (`CompileNote` in the result), then passed: exit 0 in 20.3 s |
+| PlayMode, waiting for the results | `--mode playmode` without `--async-tests`: exit 2 in 1.2 s, "PlayMode tests cannot run synchronously over HTTP ... Re-run asynchronously (--async-tests) and poll the test status command" | `--test-mode PlayMode`: the results in one command, 9.6 s |
+| PlayMode, asynchronously | `--async-tests`, then `test status` polled five times, about 15 s in total | — |
+| PlayMode, with unsaved changes in the open scene | Unity showed "Scene(s) Have Been Modified" (Save / Don't Save / Cancel) and the run stopped there. `test status` kept reporting running, also for more than 8 s after Cancel was pressed; `test cancel` cancelled it | `--unsaved-changes fail`: stopped in 1.1 s with `ExecutionFailed` and the name of the unsaved scene. `--unsaved-changes discard`: discarded the changes and ran in 9.6 s, with no prompt. The default, `save`, was not measured |
+| Rerun only the tests that failed | Not available in `test run`. The top-level `unity test --rerun-failed` refused because the project was already open in the Editor (exit 6 in 1.3 s) | `--rerun-failed`: ran only the one test that failed in the previous EditMode run, in 8.7 s |
+
+Unity imports an edited script when it comes to the front with Auto Refresh on, or when a command compiles. `test run` does neither, so with Unity in the background it ran the code from the last compile. `unity recompile` compiled edits with Unity in the background in the compiling results above.
+
+## Results: output size
+
+Sizes are the bytes each command printed (stdout and stderr), counted with `wc -c`; they were not converted to tokens.
+
+| What was read | Official | uloop |
+|---|---|---|
+| The newest 20 logs, from `Debug.Log` in game code during Play Mode | `console get --tail 20 --result-only`: 9,796 bytes. Each entry came with its stack trace; no parameter leaves it out | `get-logs --max-count 20`: 2,240 bytes; 7,099 with `--include-stack-trace` |
+| The newest 20 logs, from `Debug.Log` in code run by `execute-dynamic-code`, which has deep stack traces | `console get --tail 20`: 50,674 bytes (52,115 with `--result-only`) | `get-logs --max-count 20`: 2,184 bytes |
+| The scene hierarchy, 8 GameObjects | `scene get_hierarchy --result-only`: 2,430 bytes | `get-hierarchy`: 208 bytes printed, plus a 2,931-byte JSON file with the hierarchy |
+| A Game view screenshot | `capture game_view --result-only`: 42,231 bytes, the PNG inline as base64 (with `--output-path`, only the path) | `screenshot`: 827 bytes; the PNG is saved to a file and the result has its path |
+| A C# snippet with a typo, `UnityEngine.GameObject.Fnd("Main Camera")` | `script eval`: 147 bytes | `execute-dynamic-code`: 2,163 bytes (package 3.37.0), most of it the wrapped code and fields repeated in the result |
+| A mistyped command, `scene get_hierarchyy` / `get-hierarchyy` | 90 bytes, one suggestion | 624 bytes, five suggestions and `NextActions` |
+| A mistyped option, `console get --tial 5` / `get-logs --max-cont 5` | 725 bytes, the full usage | 509 bytes, "Did you mean" |
+
+## Results: agent skills
+
+- Official Unity CLI 1.3.0 (`unity skill show`): 37 skills. The `unity-cli` SKILL.md is 20,433 bytes, and `unity-pipeline`, which covers the Editor commands, is 18,361 bytes. Its references include `playmode-verification-loop.md` (18,993 bytes) and `common-workflows.md` (29,064 bytes).
+- uloop (package 3.37.0): 21 skills, mostly one per command, each SKILL.md 8,000 bytes or less: `get-logs` 1,496 bytes, `compile` 7,991, `run-tests` 7,501, `screenshot` 7,665, and `simulate-keyboard` 7,505. A loop that compiles, runs tests, reads logs, and takes a screenshot loads four skills, 24,653 bytes in total.
+- Released Codex builds truncate a SKILL.md body over 8,000 bytes when they inject it into the prompt, which is why this repository caps its skills at that size. Whether the two official skills are truncated was not checked.
+
+## No difference found
+
+- Compile time (see the compiling results above).
+- Starting Play Mode: `editor.playmode start` returned in 1.2 s, and `isPlaying` was true right after.
+- EditMode test run time: 15.0 s and 14.5 s.
+- A mistyped command name: both suggested the right command.
+
 ## Other observations
 
 - Updating the Pipeline package from 0.8.0-exp.1 to 1.0.1 broke compilation of existing scripts, because 1.0 renamed `[CodeReload]` to `[MethodReload]` (namespace `Unity.Pipeline.MethodReload`), and the Editor stopped at the "Enter Safe Mode?" prompt. `unity status --until-ready --timeout 400` kept reporting `starting` and did not touch the dialog. `unity pipeline editors` showed `serverReachable=false` with an empty `safeMode` column.
@@ -73,6 +129,8 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 - `unity open` in the official CLI 1.3.0 has `--until-ready`, which waits until the Editor can take commands.
 - The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference.
 - Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. `unity shell`, which runs many commands in one warm process, was not measured.
+- While the EditMode probe run was in `TakesFiveSeconds`, `unity command scene list_open` sent 2 s and 4 s after the run started waited for the run, then returned the test's temporary scene (empty name and path, 2 root objects) both times. `uloop get-hierarchy`, sent the same way, waited for the run and returned SampleScene (8 GameObjects). The two commands differ, and this was seen in two attempts.
+- After the asynchronous PlayMode run, the last `unity command test status --result-only` returned "Unknown error" (exit 6), while `test status` without `--result-only` returned the results; `test results`, which the official documentation mentions, returned "No command named 'test results'". Each was seen once.
 
 ## Not tested
 
@@ -82,6 +140,8 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 - Projects on the legacy Input Manager
 - Games that receive input through the `PlayerInput` component's Send Messages or Unity Events behaviors
 - The dialog commands on Unity 6000.7 or later, where the official `editor dialog` is expected to work.
+- Running tests with Unity in front, where Auto Refresh imports edited scripts before the official `test run` starts
+- `run-tests --unsaved-changes save`, the default
 
 ## How to measure again
 
@@ -93,6 +153,10 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 6. Read the `[PROBE]` lines with `uloop get-logs --search-text "[PROBE]"` or `unity command console get`.
 7. Code changes: in Play Mode, edit the version strings in `PlainVersion` and `TaggedVersion`, then run `unity command script.methodreload reload <absolute path of the probe file>` or `uloop hot-reload`, and read the `[PROBE] reload` lines. To check a new field, add `public int ExtraCounter;`, increment it in `TaggedVersion` and include it in the log line, then run `unity command script.methodreload reload` and `uloop hot-reload` in that order. Edit the file with Unity in the background and keep it there until both commands have run: when Unity comes to the front with Auto Refresh on, it compiles the change itself, and the result no longer shows what either tool applied.
 8. Dialogs: in Edit Mode, run `uloop execute-dynamic-code --code 'UnityEditor.EditorApplication.delayCall += () => UnityEditor.EditorUtility.DisplayDialog("Probe dialog", "A dialog opened by the comparison probe.", "OK", "Cancel"); return "scheduled";'`, then run the commands in the table above while the dialog is open.
+9. Compiling: add a script that holds a constant, such as `public static class CompileProbe { public const string Version = "c1"; }`. Change the value before each run of `unity recompile` and `uloop compile`; for the error rows, make it refer to a name that does not exist.
+10. Tests: add the probe tests below. With Unity in the background, run `unity command test run --mode editor` and `uloop run-tests --filter-type class --filter-value ProbeEditModeTests`. For the stale-code row, change `Fails` to expect 2 and save, then run the official command first: `uloop run-tests` compiles the edit, and both tools run the new code after that. For the unsaved-scene row, change the open scene without saving (for example move a GameObject), then run the PlayMode tests.
+11. Output sizes: pipe each command in the output-size table to `wc -c`.
+12. Skills: count the bytes of each SKILL.md that `unity skill show` prints, and of `Packages/src/Editor/FirstPartyTools/<Tool>/Skill/SKILL.md` and `Packages/src/Editor/CliOnlyTools~/<Tool>/Skill/SKILL.md` in this repository (skills marked `internal: true` are not installed).
 
 ### Probe script
 
@@ -391,6 +455,104 @@ public sealed class OfficialCliHoldProbe : MonoBehaviour, IPointerDownHandler, I
     public void OnPointerUp(PointerEventData eventData)
     {
         Debug.Log($"[PROBE] hold up heldFrames={Time.frameCount - _downFrame} heldSeconds={Time.realtimeSinceStartup - _downAt:F3}");
+    }
+}
+```
+
+### Probe tests
+
+`Assets/OfficialCliProbe/Tests/EditMode/ProbeEditModeTests.asmdef`:
+
+```json
+{
+    "name": "ProbeEditModeTests",
+    "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "autoReferenced": false
+}
+```
+
+`Assets/OfficialCliProbe/Tests/EditMode/ProbeEditModeTests.cs`:
+
+```csharp
+using System.Collections;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine.TestTools;
+
+// EditMode tests for comparing how each tool runs tests and reports results.
+public sealed class ProbeEditModeTests
+{
+    /// <summary>Always passes.</summary>
+    [Test]
+    public void Passes()
+    {
+        Assert.That(1 + 1, Is.EqualTo(2));
+    }
+
+    /// <summary>Always fails, so the report shows a failure.</summary>
+    [Test]
+    public void Fails()
+    {
+        Assert.That(1 + 1, Is.EqualTo(3));
+    }
+
+    /// <summary>Yields Editor frames for about five seconds, so another command can be sent while it runs.</summary>
+    [UnityTest]
+    public IEnumerator TakesFiveSeconds()
+    {
+        double end = EditorApplication.timeSinceStartup + 5.0;
+        while (EditorApplication.timeSinceStartup < end)
+        {
+            yield return null;
+        }
+
+        Assert.Pass();
+    }
+}
+```
+
+`Assets/OfficialCliProbe/Tests/PlayMode/ProbePlayModeTests.asmdef`:
+
+```json
+{
+    "name": "ProbePlayModeTests",
+    "references": ["UnityEngine.TestRunner"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "autoReferenced": false
+}
+```
+
+`Assets/OfficialCliProbe/Tests/PlayMode/ProbePlayModeTests.cs`:
+
+```csharp
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine.TestTools;
+
+// PlayMode tests for comparing how each tool runs tests and reports results.
+public sealed class ProbePlayModeTests
+{
+    /// <summary>Passes after a few frames.</summary>
+    [UnityTest]
+    public IEnumerator PassesAfterFrames()
+    {
+        yield return null;
+        yield return null;
+        Assert.Pass();
+    }
+
+    /// <summary>Fails after a frame, so the report shows a failure.</summary>
+    [UnityTest]
+    public IEnumerator FailsAfterFrame()
+    {
+        yield return null;
+        Assert.That(1 + 1, Is.EqualTo(3));
     }
 }
 ```
