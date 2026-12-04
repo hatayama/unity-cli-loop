@@ -26,6 +26,24 @@ const (
 		`"Message":"Do you want to restart it?","Buttons":["No","Yes"]}]}`
 )
 
+// Verifies the status probe of the dialog watches looks behind a running command stalled from the
+// started-command threshold, below status's own Busy threshold, so the heartbeat wait's early look at a
+// started command finds the dialog instead of a Busy answer.
+func TestDialogWatchStatusLooksBehindAStartedCommandsShortStall(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t,
+		busyEditorStatusOverrides(startedCommandDialogStallThresholdSeconds, []any{})))
+	inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
+
+	report, err := probeEditorStatus(context.Background(), server.connection,
+		withDialogInspector(dialogWatchStatusDeps(), inspector))
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	assertProbeState(t, report, statusStateBlockedByDialog, 1)
+	assertDialogInspections(t, inspector, 1)
+}
+
 func commandDialogPlayerStoppedDialog() statusDialog {
 	return statusDialog{
 		Title:   "Player 2 unexpectedly stopped",
@@ -116,16 +134,28 @@ func TestExplainBlockedByDialogReportsTheDialogThatKeptTheCommandFromRunning(t *
 	}
 }
 
-// Verifies a dialog without buttons, or a system where uloop cannot press one, points at the user
-// instead of press-dialog-button.
-func TestExplainBlockedByDialogAsksTheUserWhenNoButtonCanBePressed(t *testing.T) {
+// Verifies the guidance when no button can be pressed: a dialog without buttons where uloop can
+// press is offered to press-dialog-button --close-window, and a system where uloop cannot press
+// points at the user.
+func TestExplainBlockedByDialogGuidanceWhenNoButtonCanBePressed(t *testing.T) {
 	cases := []struct {
-		name     string
-		dialog   statusDialog
-		canPress bool
+		name      string
+		dialog    statusDialog
+		canPress  bool
+		wantFirst string
 	}{
-		{name: "dialog without buttons", dialog: statusDialog{Title: "Build Settings"}, canPress: true},
-		{name: "system where uloop cannot press", dialog: commandDialogPlayerStoppedDialog(), canPress: false},
+		{
+			name:      "dialog without buttons",
+			dialog:    statusDialog{Title: "Build Settings"},
+			canPress:  true,
+			wantFirst: "uloop cannot read this dialog's buttons. Closing its window with uloop press-dialog-button --close-window",
+		},
+		{
+			name:      "system where uloop cannot press",
+			dialog:    commandDialogPlayerStoppedDialog(),
+			canPress:  false,
+			wantFirst: "uloop cannot press a button in this dialog",
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -134,8 +164,8 @@ func TestExplainBlockedByDialogAsksTheUserWhenNoButtonCanBePressed(t *testing.T)
 			cliError := classifyCommandDialogError(explainCommandDialogBlock(commandDialogMainThreadBlockedRPCError(commandDialogBlockCommand), probe.deps(testCase.canPress)))
 
 			assertCommandBlockedByDialog(t, cliError, testCase.dialog.Title)
-			if !strings.HasPrefix(cliError.NextActions[0], "uloop cannot press a button in this dialog") {
-				t.Fatalf("first NextAction = %q, want the ask-the-user guidance", cliError.NextActions[0])
+			if !strings.HasPrefix(cliError.NextActions[0], testCase.wantFirst) {
+				t.Fatalf("first NextAction = %q, want it to start with %q", cliError.NextActions[0], testCase.wantFirst)
 			}
 		})
 	}

@@ -1,6 +1,6 @@
 ---
 name: uloop-launch
-description: "Launch or restart Unity Editor. Use only when Unity is not running or stays frozen after retries — not as a health check after a failed command; it brings the Unity window to the foreground as a side effect."
+description: "Launch or restart Unity Editor. Use only when Unity is not running, stays frozen after retries, or a compile result recommends a restart — not as a health check after a failed command; it brings the Unity window to the foreground as a side effect."
 ---
 
 # uloop launch
@@ -55,7 +55,9 @@ The final JSON payload includes:
 A single failed, cancelled, or busy command (e.g. right after a domain reload) is not a reason
 to launch — retry the command instead. Running launch while the Editor is up brings the Unity
 window to the foreground, which disrupts the user. Reach for launch only when Unity is not
-running, or still does not respond after retries.
+running, still does not respond after retries, or a `uloop compile` result's `Warning` recommends
+`uloop launch -r` because domain reloads have slowed down. That restart discards unsaved scene
+changes, so ask the user before running it.
 
 ## Notes
 
@@ -67,5 +69,5 @@ running, or still does not respond after retries.
 - Without `--log-file`, every Editor on the machine uses the same log: each start renames it to `Editor-prev.log` and deletes the older one. Starting one Editor moves another running Editor's log away from `Editor.log`, and the next start deletes it. When several Editors run at once, pass `--log-file` on every launch
 - `--log-file` only affects new Unity processes; use it with `--restart` to replace an already-running Editor. A start overwrites that file and keeps no previous copy, so read it first after a crash. The step other commands print after an abnormal exit, which names this Editor's log, only looks at the shared log: it does not know this path, and can name an older log of the same project
 - The command waits until Unity finishes startup and the CLI can connect before returning
-- If a modal dialog holds Unity while launch waits (such as a package prompt while a project opens), launch stops after about 5 seconds with `BLOCKED_BY_DIALOG` instead of waiting out its timeout; the Editor keeps running. Read `Details.Dialogs`, answer it as `NextActions` say, then run `uloop launch` again. macOS and Windows only
+- If a modal dialog holds Unity while launch waits (such as a package prompt while a project opens), launch stops within a few seconds with `BLOCKED_BY_DIALOG` instead of waiting out its timeout; the Editor keeps running. Read `Details.Dialogs`, answer it as `NextActions` say, then run `uloop launch` again. macOS and Windows only
 - When Unity offers Safe Mode because the project has compile errors, launch presses Ignore on that prompt itself (macOS and Windows), keeps waiting, and returns `SafeModePromptIgnored: true`; if launch still stops with `BLOCKED_BY_DIALOG` or `UNITY_STARTUP_TIMEOUT`, the error's `Details` carries it instead. The compile errors remain: run `uloop compile` to list them. Any other dialog still stops launch as above

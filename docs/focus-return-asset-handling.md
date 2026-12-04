@@ -1,89 +1,68 @@
-# Focus-return handling of open Scenes and the Prefab Stage
+# Focus return and open Scenes
 
-The Unity package runs a preflight on `EditorApplication.focusChanged(true)`. The preflight
-exists so that files replaced outside Unity while it was unfocused — a `git checkout`, a
-revert, an agent editing a Scene file — do not surface as native "changed on disk" dialogs
-that block `uloop` commands. Implementation: `ExternalSceneChangeTracker.ResolveForFocusReturn`
-and `ExternalPrefabStageChangeTracker` under `Packages/src/Editor/FirstPartyTools/Compile/`.
+The Unity package does nothing to open Scenes or the Prefab Stage when the Editor regains
+focus. Files replaced outside Unity while it was unfocused (a `git checkout`, a revert, a tool
+that writes or deletes a Scene) are Unity's to handle: Auto Refresh imports them, and Unity
+raises its native "The open scene(s) have been modified externally" dialog for an open Scene
+whose file changed. While that dialog holds the Editor, `uloop` commands stop with
+`BLOCKED_BY_DIALOG`, `uloop status` lists the dialog with its buttons, and
+`uloop press-dialog-button --label Reload` (or `Ignore`) answers it.
 
-## What the preflight does, per open asset
+## Why there is no focus-return preflight
 
-The package keeps a file fingerprint (`Exists`, `LastWriteTimeUtc`, `Length`) for every open
-Scene and for the current Prefab Stage, recorded when the asset is opened or saved. On focus
-return each asset falls into exactly one of these cases:
+Package versions up to 3.36.10 ran a preflight on `EditorApplication.focusChanged(true)` and on
+every return to Edit Mode. It saved dirty open Scenes and the dirty Prefab Stage when their file
+had changed on disk, wrote missing Scene and Prefab files back from memory, and reloaded clean
+changed ones, all so that native dialogs would not block `uloop` commands. It was removed because:
 
-| In-memory state | File on disk vs. fingerprint | Action |
-|---|---|---|
-| clean | unchanged | nothing |
-| clean | changed | reload the Scene setup / reopen the Prefab Stage from disk |
-| clean | missing | write the asset back from memory |
-| dirty | unchanged | **nothing — unsaved edits stay unsaved** |
-| dirty | changed or missing | save the in-memory state over the file, then continue |
-| any | no fingerprint recorded | record one, nothing else |
+- It wrote files on every focus return with no `uloop` command running. A tool that creates and
+  deletes a temporary Scene while that Scene is open had the Scene written back behind its back.
+  When the Scene's folder was gone too, `EditorSceneManager.SaveScene` opened a Save Scene panel,
+  and every later focus return opened it again.
+- It treated the in-memory state as authoritative, so a `git checkout` of a dirty open Scene was
+  overwritten with the unsaved edits — the very conflict the native dialog exists to ask about.
+- The dialogs it avoided are now detected and answerable through `uloop status` and
+  `uloop press-dialog-button`, which did not exist when the preflight was written.
 
-The `dirty + changed` row is the only place where the package writes a user's unsaved edits
-to disk on its own, with one multi-Scene exception: when a *clean* open Scene changed on disk,
-the reload goes through `EditorSceneManager.RestoreSceneManagerSetup`, which reloads every
-open Scene, so the resolver saves all dirty Scenes first rather than lose their edits. That
-still requires an external change to some open Scene; with nothing changed on disk, nothing
-is saved. It does so because the alternative is a modal conflict dialog, and the
-in-memory state is treated as authoritative there. The decision is isolated in
-`ExternalAssetFocusReturnSavePolicy` so it can be unit-tested without Unity Scene APIs
-(`Assets/Tests/Editor/ExternalAssetFocusReturnSavePolicyTests.cs`).
+What came back with the removal: a Scene file changed during Play Mode raises the native dialog
+when Unity imports it after Play ends, and that dialog also holds `control-play-mode --action Stop`
+until it is answered (#3047).
 
-## Why the preflight is deferred during Play Mode
+Do not reintroduce a focus-return step unless an Editor and platform that agents rely on cannot
+report or answer the native dialog (Linux before Unity 6000.7 is the known gap). Even then, never
+write an asset file on focus return; reloading a clean Scene from disk is the most such a step may do.
 
-While Play Mode is running (or about to change), a focus return records that the preflight
-was skipped and does nothing else. Two things make the table above inapplicable there:
-the open-Scene list comes from `SceneManager` and also contains Scenes loaded at runtime
-(for example additive loads), which are not open in the Editor at all, and
-`EditorSceneManager.RestoreSceneManagerSetup` throws `InvalidOperationException` in Play Mode,
-so the `clean + changed` row cannot be applied. Before this deferral existed the throw
-happened before the fingerprints were persisted, so the stale fingerprint of a runtime-loaded
-Scene kept the exception firing on every later focus return.
+## What still resolves external Scene changes
 
-On `PlayModeStateChange.EnteredEditMode` the tracker first drops fingerprints for Scenes that
-are no longer open in the Editor (runtime-loaded Scenes never get a lasting baseline), then
-runs the preflight once. It does so after every Play session, not only when a focus return
-was deferred, and whether or not the Editor is focused: `ExitingEditMode` schedules it. A
-Scene file changed during Play Mode, or while the Editor stayed focused, is followed by no
-focus return. With Auto Refresh enabled, Unity imports it right after Play Mode ends and
-raises the "modified externally" dialog, which also blocks `control-play-mode --action Stop`.
-The preflight's import-then-reload keeps the dialog away. This was confirmed on Unity
-2022.3.62f3 with domain reload on Play both disabled and enabled (#3047).
+- `uloop compile` compares each open Scene against a file fingerprint (`Exists`,
+  `LastWriteTimeUtc`, `Length`) before it refreshes assets (`ExternalSceneChangeTracker` and
+  `ExternalSceneChangeResolver` under `Packages/src/Editor/FirstPartyTools/Compile/`). A clean
+  Scene that changed on disk is imported and reloaded; a dirty Scene that changed, or a Scene
+  whose file is missing, is reported and never overwritten; dirty Scenes are saved first only when
+  a reload of the whole Scene setup is required. `--stop-on-external-scene-changes` turns the
+  reload into a hard stop. The changed Scene assets are imported synchronously before the reload:
+  reloading first leaves the loaded Scene tied to the stale import, so the following
+  `AssetDatabase.Refresh` raises the native dialog.
+- The hot-reload Auto Refresh hold runs the same check before the refresh it starts on release
+  (`ExternalSceneChangeCoordination.ResolveBeforeRefresh`).
+- Fingerprints are recorded when a Scene is opened or saved, and Unity's native reload counts as an
+  open, so a Scene reloaded through the dialog is not reported again. They survive domain reloads
+  in `SessionState`, because a domain reload keeps the loaded Scenes in memory; only a new Editor
+  session, which loads Scenes from disk, records a fresh baseline. A compile during Play (allowed
+  when Script Changes While Playing is Recompile And Continue Playing) also records Scenes loaded
+  only at runtime; returning to Edit Mode drops every fingerprint whose Scene is no longer open
+  (`ExternalSceneSnapshotPruner`), so a later Play does not compare against them.
+- `uloop run-tests` saves unsaved Scene and Prefab Stage changes before starting by default,
+  and `uloop control-play-mode --action Play --unsaved-changes save` does so on request (its
+  default `keep` saves nothing); that is an explicit, documented step in those tools.
 
-The deferral flag lives in `SessionState` because entering and leaving Play Mode can trigger a
-domain reload. While it is set, `Initialize` keeps the restored fingerprints instead of
-recording the current disk state, so a change made before or during Play is still detected. The decision is isolated in
-`ExternalSceneFocusReturnDeferral` and `ExternalSceneSnapshotPruner`
-(`Assets/Tests/Editor/ExternalSceneFocusReturnDeferralTests.cs`).
-
-## Why dirty-but-unchanged assets are never saved
-
-Through package 3.0.0 the preflight saved every dirty Scene and the dirty Prefab Stage on every focus
-return, regardless of whether anything changed on disk. Because an agent-driven workflow
-switches focus between the terminal and Unity constantly, that silently committed in-progress
-editor work to disk within seconds of making it — the user saw a Scene they had not saved
-become saved, and `run-tests --unsaved-changes fail` had nothing left to detect. Saving is
-now gated on an actual external change, which is the only case the dialog-avoidance rationale
-covers.
-
-## Why focus-return preflight does not hold Auto Refresh
+## Why focus return does not hold Auto Refresh
 
 Through 3.2.1 the package called `AssetDatabase.DisallowAutoRefresh` on focus loss and released
-it only after the preflight ran. That hold is what caused issue #2575: Unity evaluates its own
-focus-return Auto Refresh while the hold is still active, skips it, and does not reschedule it
-after `AllowAutoRefresh`, so `.cs` files added or edited outside Unity stayed unimported until
-an explicit `uloop compile`.
-
-A/B checks on Unity 2022.3.62f3 and 6000.3.15f1 showed the same Editor order every time:
-native refresh (import) → C# `EditorApplication.focusChanged(true)` (preflight) → Unity's
-scene-change check (the tick that would raise the dialog). With that order the preflight
-alone prevents the native dialog; a focus-loss hold did not contribute.
-
-Do not reintroduce a hold for the focus-return preflight unless a Unity version is found
-where the native dialog appears before the preflight runs. Even then, prefer a
-version-specific workaround over holding Auto Refresh for every Editor.
+it only after the focus-return preflight ran. That hold is what caused issue #2575: Unity
+evaluates its own focus-return Auto Refresh while the hold is still active, skips it, and does not
+reschedule it after `AllowAutoRefresh`, so `.cs` files added or edited outside Unity stayed
+unimported until an explicit `uloop compile`. Do not hold Auto Refresh across focus changes.
 
 A different hold exists for live hot-reload patches. `HotReloadAutoRefreshHold` calls
 `DisallowAutoRefresh` only while `HotReloadPatcher.ActiveChangeCount > 0`, so a
@@ -93,17 +72,3 @@ compile, or domain reload). Release then calls `AssetDatabase.Refresh` when the 
 focused and not playing; during Play the refresh is deferred to the next focus return or
 `uloop compile`. Explicit `AssetDatabase.Refresh` from `uloop compile` still runs while
 the hold is active.
-
-## Related but separate paths
-
-- `uloop compile` runs the same fingerprint comparison before compiling (`ExternalSceneChangeResolver`).
-  There, a dirty Scene that changed externally is reported and never overwritten; clean changed
-  Scenes are reloaded, and dirty Scenes are saved first only when a reload of the whole Scene
-  setup is required. `--stop-on-external-scene-changes` turns the reload into a hard stop.
-  The compile preflight imports those changed Scene assets synchronously before reloading them.
-  Reloading first leaves the loaded Scene tied to the stale import, so the following
-  `AssetDatabase.Refresh` raises Unity's "modified externally" dialog.
-- `uloop run-tests` saves unsaved Scene and Prefab Stage changes before starting by default,
-  and `uloop control-play-mode --action Play --unsaved-changes save` does so on request (its
-  default `keep` saves nothing); that is an explicit, documented step in those tools, not part
-  of focus return.

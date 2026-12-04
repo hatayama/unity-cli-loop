@@ -2,9 +2,11 @@ package unityipc
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"runtime"
@@ -170,6 +172,138 @@ func TestSendReportsMainThreadStallToHandler(t *testing.T) {
 	}
 	if len(stallReports) != 1 || stallReports[0] != 31 {
 		t.Fatalf("stall reports mismatch: %#v", stallReports)
+	}
+}
+
+// Verifies every heartbeat reaches the heartbeat handler with its stall and whether the request's tool
+// code has started, reading a heartbeat without that field (an older Unity package) as not started.
+func TestSendReportsEveryHeartbeatToTheHeartbeatHandler(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	olderPackageHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":4}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		writeFrame(t, conn, heartbeatAck)
+		writeFrame(t, conn, startedHeartbeat)
+		writeFrame(t, conn, olderPackageHeartbeat)
+		writeFrame(t, conn, `{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`)
+	})
+
+	heartbeats := []Heartbeat{}
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(heartbeat Heartbeat) {
+			heartbeats = append(heartbeats, heartbeat)
+		}),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	if _, err := client.SendWithProgressOutcome(context.Background(), "get-logs", map[string]any{}, nil); err != nil {
+		t.Fatalf("expected success after heartbeats, got %v", err)
+	}
+	want := []Heartbeat{
+		{MainThreadStallSeconds: 3, ToolCodeStarted: true},
+		{MainThreadStallSeconds: 4, ToolCodeStarted: false},
+	}
+	if len(heartbeats) != len(want) || heartbeats[0] != want[0] || heartbeats[1] != want[1] {
+		t.Fatalf("heartbeats = %#v, want %#v", heartbeats, want)
+	}
+}
+
+// Verifies a send stops as soon as a heartbeat handler cancels its context from elsewhere, even when the
+// handler returns after the cancellation cut the read short, instead of waiting for the next frame.
+// Without that, the deadline the heartbeat sets after its handler undoes the one the cancellation set.
+func TestSendStopsAtOnceWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		writeFrame(t, conn, heartbeatAck)
+		writeFrame(t, conn, startedHeartbeat)
+		_, _ = io.Copy(io.Discard, conn)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(Heartbeat) {
+			cancel()
+			// Lets the cancellation set its deadline before the heartbeat sets its own.
+			time.Sleep(100 * time.Millisecond)
+		}),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	startedAt := time.Now()
+	_, err := client.SendWithProgressOutcome(ctx, "get-logs", map[string]any{}, nil)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed > 2*time.Second {
+		t.Fatalf("the send stopped after %v, want at once", elapsed)
+	}
+}
+
+// Verifies an answer that arrived with a heartbeat comes back even when the heartbeat's handler cancels
+// the send, since an answer already read must win over a cancellation that came after it.
+func TestSendReturnsABufferedAnswerWhenAHeartbeatHandlerCancelsItsContext(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		// Why one write with the ack: a single small write on loopback reaches the client's read
+		// buffer whole, so the answer is already read when the handler cancels.
+		var together bytes.Buffer
+		_ = Write(&together, []byte(heartbeatAck))
+		_ = Write(&together, []byte(startedHeartbeat))
+		_ = Write(&together, []byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
+		_, _ = conn.Write(together.Bytes())
+		_, _ = io.Copy(io.Discard, conn)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(Heartbeat) { cancel() }),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	if _, err := client.SendWithProgressOutcome(ctx, "get-logs", map[string]any{}, nil); err != nil {
+		t.Fatalf("err = %v, want the answer that arrived with the heartbeat", err)
+	}
+}
+
+// Verifies an answer read into the buffer behind more than one heartbeat still comes back after a
+// handler cancels the send: the cancellation must not end the wait while buffered frames remain.
+func TestSendReturnsAnAnswerBufferedBehindTwoHeartbeatsAfterACancellation(t *testing.T) {
+	startedHeartbeat := `{"jsonrpc":"2.0","id":1,"result":{"alive":true},"uloop":{"phase":"heartbeat","mainThreadStallSeconds":3,"toolCodeStarted":true}}`
+	connection := startHeartbeatTestServer(t, func(conn net.Conn) {
+		// Why one write with the ack: a single small write on loopback reaches the client's read
+		// buffer whole, so both heartbeats and the answer are already read when the handler cancels.
+		var together bytes.Buffer
+		_ = Write(&together, []byte(heartbeatAck))
+		_ = Write(&together, []byte(startedHeartbeat))
+		_ = Write(&together, []byte(startedHeartbeat))
+		_ = Write(&together, []byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
+		_, _ = conn.Write(together.Bytes())
+		_, _ = io.Copy(io.Discard, conn)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	handled := 0
+	client := NewClient(
+		connection,
+		"9.9.9",
+		WithHeartbeatHandler(func(Heartbeat) {
+			handled++
+			cancel()
+		}),
+		withHeartbeatSilenceOverrideForTest(5*time.Second),
+	)
+
+	if _, err := client.SendWithProgressOutcome(ctx, "get-logs", map[string]any{}, nil); err != nil {
+		t.Fatalf("err = %v, want the answer buffered behind the heartbeats", err)
+	}
+	if handled != 1 {
+		t.Fatalf("handled %d heartbeats, want only the one before the cancellation", handled)
 	}
 }
 

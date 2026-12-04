@@ -50,6 +50,10 @@ type dialogBlockWatch struct {
 	deps                  dialogWatchDeps
 	interval              time.Duration
 	stallThresholdSeconds float64
+	// newStallLiftsInterval lets a stall that began after the last look be looked behind within the
+	// interval. Only for a watch fed the time since the main thread last ran, as heartbeats report it:
+	// a stall shorter than the time since the last look then means the main thread ran in between.
+	newStallLiftsInterval bool
 	probed                bool
 	lastProbeAt           time.Time
 	unanswered            bool
@@ -79,7 +83,9 @@ func (watch *dialogBlockWatch) observeStall(ctx context.Context, stallSeconds fl
 		return nil
 	}
 	now := watch.deps.now()
-	if watch.probed && now.Sub(watch.lastProbeAt) < watch.interval {
+	sinceLastProbe := now.Sub(watch.lastProbeAt)
+	newStall := watch.newStallLiftsInterval && stallSeconds < sinceLastProbe.Seconds()
+	if watch.probed && sinceLastProbe < watch.interval && !newStall {
 		return nil
 	}
 	watch.probed = true

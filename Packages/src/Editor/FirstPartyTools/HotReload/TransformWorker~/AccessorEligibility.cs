@@ -27,6 +27,8 @@ internal static class AccessorEligibility
     // accessRoots limits which accesses are registered (null registers the whole body). The type
     // visibility and property increment checks still look at the whole body: a closure that
     // captures an outer local carries its type into the display class.
+    // targetAssembly is the compiled patch target read with every member visible, or null when the
+    // run could not read it; an accessor may name a non-public class only by finding it there.
     public static bool TryBuildPlan(
         SemanticModel semanticModel,
         IMethodSymbol methodSymbol,
@@ -34,6 +36,7 @@ internal static class AccessorEligibility
         SyntaxNode bodyNode,
         AddedMemberAccessLookup addedMemberAccess,
         IReadOnlyList<SyntaxNode> accessRoots,
+        IAssemblySymbol targetAssembly,
         out AccessorPlan plan,
         out WorkerReason rejectReason)
     {
@@ -44,6 +47,7 @@ internal static class AccessorEligibility
             bodyNode,
             addedMemberAccess,
             accessRoots,
+            targetAssembly,
             out AccessorPlan entries,
             out rejectReason);
 
@@ -68,6 +72,7 @@ internal static class AccessorEligibility
         SyntaxNode bodyNode,
         AddedMemberAccessLookup addedMemberAccess,
         IReadOnlyList<SyntaxNode> accessRoots,
+        IAssemblySymbol targetAssembly,
         out AccessorPlan plan,
         out WorkerReason rejectReason)
     {
@@ -79,24 +84,40 @@ internal static class AccessorEligibility
             return false;
         }
 
-        if (!AreBodyTypeUsagesVisible(semanticModel, bodyNode, out rejectReason))
+        List<ClassNamedByCall> classesNamedByCalls = new List<ClassNamedByCall>();
+        if (!AreBodyTypeUsagesVisible(semanticModel, bodyNode, classesNamedByCalls, out rejectReason))
         {
             return false;
         }
 
         AccessorPlan built = new AccessorPlan();
+        HashSet<SyntaxNode> registeredCalls = new HashSet<SyntaxNode>();
         IReadOnlyList<SyntaxNode> roots = accessRoots ?? new[] { bodyNode };
         foreach (SyntaxNode root in roots)
         {
-            if (!TryRegisterAccesses(semanticModel, root, built, addedMemberAccess, out rejectReason))
+            if (!TryRegisterAccesses(semanticModel, root, built, addedMemberAccess, registeredCalls, out rejectReason))
             {
+                return false;
+            }
+        }
+
+        // Why after registration: a class named only by a static-form call stays out of the shim only
+        // when the call is rewritten, by an accessor or by the added-method rewrite, which is what
+        // registering it means. A call outside the roots, such as a statement beside the closures of
+        // a transplanted body, is not registered, so it would keep calling the non-public class as
+        // written, and it stays refused.
+        foreach (ClassNamedByCall classNamedByCall in classesNamedByCalls)
+        {
+            if (!registeredCalls.Contains(classNamedByCall.Call))
+            {
+                rejectReason = DescribeBodyTypeNotVisible(classNamedByCall.Class);
                 return false;
             }
         }
 
         foreach (AccessorEntry entry in built.Entries)
         {
-            if (entry.TryGetVisibilityFailure(out rejectReason))
+            if (entry.TryGetVisibilityFailure(targetAssembly, out rejectReason))
             {
                 return false;
             }
@@ -119,6 +140,7 @@ internal static class AccessorEligibility
         SyntaxNode root,
         AccessorPlan built,
         AddedMemberAccessLookup addedMemberAccess,
+        HashSet<SyntaxNode> registeredCalls,
         out WorkerReason rejectReason)
     {
         foreach (SyntaxNode node in root.DescendantNodesAndSelf())
@@ -128,22 +150,50 @@ internal static class AccessorEligibility
                 continue;
             }
 
-            if (!AccessorAccessRegistrar.TryRegisterInaccessibleAccess(
+            if (AccessorAccessRegistrar.TryRegisterInaccessibleAccess(
                     semanticModel,
                     node,
                     built,
                     addedMemberAccess,
                     out rejectReason))
             {
-                if (rejectReason != null)
+                if (node is InvocationExpressionSyntax)
                 {
-                    return false;
+                    registeredCalls.Add(node);
                 }
+            }
+            else if (rejectReason != null)
+            {
+                return false;
+            }
+            else if (node is InvocationExpressionSyntax invocation
+                && CallsAMethodThisReloadAdds(semanticModel, invocation, addedMemberAccess))
+            {
+                registeredCalls.Add(node);
             }
         }
 
         rejectReason = null;
         return true;
+    }
+
+    // Why a call the registrar declines can count as rewritten: a call to a method this reload adds,
+    // to the edited type or as an extension method of a static class the edit declares, takes no
+    // accessor because the added-method rewrite replaces it with a call to the shim, so the class
+    // name it is written with does not reach the shim either.
+    private static bool CallsAMethodThisReloadAdds(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax invocation,
+        AddedMemberAccessLookup addedMemberAccess)
+    {
+        if (addedMemberAccess == null
+            || AccessibilityRules.ResolvedSymbolOrNull(semanticModel, invocation) is not IMethodSymbol method)
+        {
+            return false;
+        }
+
+        IMethodSymbol unreduced = AccessibilityRules.UnreducedMethod(method);
+        return addedMemberAccess.IsAddedMethod(unreduced) || addedMemberAccess.IsAddedExtensionMethod(unreduced);
     }
 
     private static bool AreMethodSignatureTypesVisible(IMethodSymbol methodSymbol, out WorkerReason rejectReason)
@@ -236,11 +286,16 @@ internal static class AccessorEligibility
         return false;
     }
 
+    // classesNamedByCalls receives each non-public class the body names only as the class of a
+    // static-form call; the caller refuses it unless that call is registered. Whether an accessor may
+    // then name the class is AccessorEntry's decision.
     private static bool AreBodyTypeUsagesVisible(
         SemanticModel semanticModel,
         SyntaxNode bodyNode,
+        List<ClassNamedByCall> classesNamedByCalls,
         out WorkerReason rejectReason)
     {
+        SemanticModel enforcingModel = null;
         foreach (SyntaxNode node in bodyNode.DescendantNodesAndSelf())
         {
             if (NameofRules.IsInsideNameofArgument(node))
@@ -248,38 +303,92 @@ internal static class AccessorEligibility
                 continue;
             }
 
-            ITypeSymbol typeSymbol = null;
-            if (node is TypeSyntax typeSyntax)
+            ITypeSymbol typeSymbol = FindUsedTypeOrNull(semanticModel, node);
+            if (typeSymbol != null && AccessibilityRules.IsExternallyVisibleType(typeSymbol))
             {
-                typeSymbol = semanticModel.GetTypeInfo(typeSyntax).Type
-                    ?? semanticModel.GetSymbolInfo(typeSyntax).Symbol as ITypeSymbol;
-            }
-            else if (node is VariableDeclarationSyntax variableDeclaration
-                && variableDeclaration.Type.IsVar)
-            {
-                typeSymbol = semanticModel.GetTypeInfo(variableDeclaration.Type).Type;
-            }
-            else if (node is ImplicitObjectCreationExpressionSyntax implicitObjectCreation)
-            {
-                typeSymbol = semanticModel.GetTypeInfo(implicitObjectCreation).Type;
+                continue;
             }
 
+            // Why bind again with accessibility enforced when the lenient binding sees an error or an
+            // invisible type: a referenced assembly carries internal copies of BCL types (Memory<T>,
+            // ReadOnlySpan<T>), so with accessibility ignored their names are ambiguous, and
+            // 'Func<Memory<int>, int>' read as a delegate over an error type the shim cannot see.
+            // The enforcing binding resolves the name as Unity's compiler does.
+            enforcingModel = enforcingModel ?? AccessibilityRules.EnforcingModel(semanticModel);
+            ITypeSymbol enforcedType = FindUsedTypeOrNull(enforcingModel, node);
+            if (enforcedType != null && enforcedType.TypeKind != TypeKind.Error)
+            {
+                typeSymbol = enforcedType;
+            }
+
+            // Why a type neither binding resolves is let through: the edited source must compile
+            // before the reload runs, and the compiler reports it.
             if (typeSymbol == null || typeSymbol.TypeKind == TypeKind.Error)
             {
                 continue;
             }
 
-            if (!AccessibilityRules.IsExternallyVisibleType(typeSymbol))
+            if (AccessibilityRules.IsExternallyVisibleType(typeSymbol))
             {
-                rejectReason = WorkerReason.Of(
-                    HotReloadWorkerReasonCode.AccessorBodyTypeNotVisible,
-                    typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
-                return false;
+                continue;
             }
+
+            InvocationExpressionSyntax call = StaticFormCall.FindCallNamingTheClassOrNull(semanticModel, node);
+            if (call != null)
+            {
+                classesNamedByCalls.Add(new ClassNamedByCall(call, typeSymbol));
+                continue;
+            }
+
+            rejectReason = DescribeBodyTypeNotVisible(typeSymbol);
+            return false;
         }
 
         rejectReason = null;
         return true;
+    }
+
+    private static WorkerReason DescribeBodyTypeNotVisible(ITypeSymbol typeSymbol)
+    {
+        return WorkerReason.Of(
+            HotReloadWorkerReasonCode.AccessorBodyTypeNotVisible,
+            typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+    }
+
+    // A non-public class a body names only as the class of a static-form call.
+    private sealed class ClassNamedByCall
+    {
+        internal ClassNamedByCall(InvocationExpressionSyntax call, ITypeSymbol @class)
+        {
+            Call = call;
+            Class = @class;
+        }
+
+        internal InvocationExpressionSyntax Call { get; }
+
+        internal ITypeSymbol Class { get; }
+    }
+
+    // What: the type a body node names or creates, or null when the node names none.
+    private static ITypeSymbol FindUsedTypeOrNull(SemanticModel semanticModel, SyntaxNode node)
+    {
+        if (node is TypeSyntax typeSyntax)
+        {
+            return semanticModel.GetTypeInfo(typeSyntax).Type
+                ?? semanticModel.GetSymbolInfo(typeSyntax).Symbol as ITypeSymbol;
+        }
+
+        if (node is VariableDeclarationSyntax variableDeclaration && variableDeclaration.Type.IsVar)
+        {
+            return semanticModel.GetTypeInfo(variableDeclaration.Type).Type;
+        }
+
+        if (node is ImplicitObjectCreationExpressionSyntax implicitObjectCreation)
+        {
+            return semanticModel.GetTypeInfo(implicitObjectCreation).Type;
+        }
+
+        return null;
     }
 
     // What: the reason an increment or decrement of an inaccessible property in the body cannot be

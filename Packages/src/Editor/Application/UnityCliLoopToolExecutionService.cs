@@ -30,12 +30,15 @@ namespace io.github.hatayama.UnityCliLoop.Application
             _watchdog = watchdog ?? NoMainThreadEntryWatchdog.Instance;
         }
 
+        // toolCodeEntry is marked just before the tool code runs; null when nobody reads it, as for
+        // callers inside the Editor, which get no heartbeats.
         internal async Task<UnityCliLoopToolResponse> ExecuteToolAsync(
             UnityCliLoopToolRegistry registry,
             string toolName,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser = true)
+            bool cancellableByUser = true,
+            ToolCodeEntrySignal toolCodeEntry = null)
         {
             Debug.Assert(registry != null, "registry must not be null");
             Debug.Assert(!string.IsNullOrWhiteSpace(toolName), "toolName must not be null or whitespace");
@@ -85,6 +88,10 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 {
                     throw CreateNotEnteredException(lease, toolName, ct);
                 }
+
+                // Why mark here and not after the editor-state check: a dialog opened by the tool's first
+                // line must already be seen as inside a started command, which Unity will not fail.
+                toolCodeEntry?.MarkEntered();
 
                 executionToken.ThrowIfCancellationRequested();
                 UnityCliLoopEditorStateGuard.Validate(toolName, _editorRuntimeStatePort);

@@ -1,5 +1,192 @@
 # Changelog
 
+## [3.37.0](https://github.com/hatayama/unity-cli-loop/compare/v3.36.13...v3.37.0) (2026-12-04)
+
+
+### Features
+
+* close dialogs whose buttons uloop cannot read, on macOS and Windows ([#3681](https://github.com/hatayama/unity-cli-loop/issues/3681)) ([1fccb31](https://github.com/hatayama/unity-cli-loop/commit/1fccb31c7f05f4d2d84ace3384569d962dc56462))
+
+## [3.36.13](https://github.com/hatayama/unity-cli-loop/compare/v3.36.12...v3.36.13) (2026-12-03)
+
+
+### Bug Fixes
+
+* Tool Settings shows Show Details for built-in tools when the package is installed from a local tarball ([#3671](https://github.com/hatayama/unity-cli-loop/issues/3671)) ([c844a12](https://github.com/hatayama/unity-cli-loop/commit/c844a12c6e9a532d2a6ebbd3b8603ff5339be9c4))
+
+## [3.36.12](https://github.com/hatayama/unity-cli-loop/compare/v3.36.11...v3.36.12) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
+## [3.36.11](https://github.com/hatayama/unity-cli-loop/compare/v3.36.10...v3.36.11) (2026-12-02)
+
+
+### Bug Fixes
+
+* Unity no longer opens a Save Scene prompt or rewrites open Scenes when the Editor regains focus ([#3665](https://github.com/hatayama/unity-cli-loop/issues/3665)) ([4cfd1cc](https://github.com/hatayama/unity-cli-loop/commit/4cfd1cc25422ce69318b437626edf3453f10657d))
+
+## [3.36.10](https://github.com/hatayama/unity-cli-loop/compare/v3.36.9...v3.36.10) (2026-11-28)
+
+
+### Bug Fixes
+
+* Hot reload patches an internal extension call in a partial type's own statements when the extension class is in another file ([#3655](https://github.com/hatayama/unity-cli-loop/issues/3655)) ([bb07f6c](https://github.com/hatayama/unity-cli-loop/commit/bb07f6c1f1463c2b8d1558dff6ce0ec1936e6831))
+
+## [3.36.9](https://github.com/hatayama/unity-cli-loop/compare/v3.36.8...v3.36.9) (2026-11-28)
+
+
+### Bug Fixes
+
+* Hot reload patches a derived type's call to a private protected base member again ([#3656](https://github.com/hatayama/unity-cli-loop/issues/3656)) ([964a01c](https://github.com/hatayama/unity-cli-loop/commit/964a01cf8928af1ba81af93764cb9535e042c41c))
+
+## [3.36.8](https://github.com/hatayama/unity-cli-loop/compare/v3.36.7...v3.36.8) (2026-11-28)
+
+
+### Bug Fixes
+
+* Hot reload treats renaming a type parameter of a generic method as an edit instead of an added method ([#3644](https://github.com/hatayama/unity-cli-loop/issues/3644)) ([095614c](https://github.com/hatayama/unity-cli-loop/commit/095614c48dea5ac76e4d0538e47629d6405e9b4a))
+
+## [3.36.7](https://github.com/hatayama/unity-cli-loop/compare/v3.36.6...v3.36.7) (2026-11-28)
+
+
+### Bug Fixes
+
+* Hot reload no longer reports an internal extension call as patched and then throws when a public extension of the same name exists ([#3643](https://github.com/hatayama/unity-cli-loop/issues/3643)) ([bd7c967](https://github.com/hatayama/unity-cli-loop/commit/bd7c967088d0fe44d69a3805f4c665b2e7c3f6c0))
+
+## [3.36.6](https://github.com/hatayama/unity-cli-loop/compare/v3.36.5...v3.36.6) (2026-11-26)
+
+
+### Performance Improvements
+
+* uloop launch presses Ignore on the Safe Mode prompt sooner ([#3634](https://github.com/hatayama/unity-cli-loop/issues/3634)) ([e591437](https://github.com/hatayama/unity-cli-loop/commit/e5914379b8381fee8a92eb3eebb5ee99e6ec41a8))
+
+## [3.36.5](https://github.com/hatayama/unity-cli-loop/compare/v3.36.4...v3.36.5) (2026-11-23)
+
+
+### Bug Fixes
+
+* Hot reload skips a body the patch would bind to a private overload of a type the reload was not given ([#3622](https://github.com/hatayama/unity-cli-loop/issues/3622)) ([8ad6bdf](https://github.com/hatayama/unity-cli-loop/commit/8ad6bdf8f24a703097e846b84b281c08231e96c0))
+
+## [3.36.4](https://github.com/hatayama/unity-cli-loop/compare/v3.36.3...v3.36.4) (2026-11-23)
+
+
+### Bug Fixes
+
+* Hot reload patches types in a namespace with a keyword-named segment such as [@event](https://github.com/event) ([#3620](https://github.com/hatayama/unity-cli-loop/issues/3620)) ([8354255](https://github.com/hatayama/unity-cli-loop/commit/8354255a88de17602e0df3257f18dd620d034dd5))
+
+## [3.36.3](https://github.com/hatayama/unity-cli-loop/compare/v3.36.2...v3.36.3) (2026-11-23)
+
+
+### Bug Fixes
+
+* Hot reload no longer skips or reports drift for explicit implementations of an internal interface from a file the reload was not given ([#3629](https://github.com/hatayama/unity-cli-loop/issues/3629)) ([4576bfb](https://github.com/hatayama/unity-cli-loop/commit/4576bfb425eb980d71a2ea1afd8e9f07aa65825c))
+
+## [3.36.2](https://github.com/hatayama/unity-cli-loop/compare/v3.36.1...v3.36.2) (2026-11-23)
+
+
+### Bug Fixes
+
+* Hot reload applies lambda and async calls to an added extension method with a ref parameter ([#3626](https://github.com/hatayama/unity-cli-loop/issues/3626)) ([37f978d](https://github.com/hatayama/unity-cli-loop/commit/37f978de522ebd3eea2da6ff08b3e0a8aa8e3a5a))
+
+## [3.36.1](https://github.com/hatayama/unity-cli-loop/compare/v3.36.0...v3.36.1) (2026-11-23)
+
+
+### Bug Fixes
+
+* Hot reload skips a method whose own statements call an added generic extension method instead of failing the whole file ([#3623](https://github.com/hatayama/unity-cli-loop/issues/3623)) ([42f59b0](https://github.com/hatayama/unity-cli-loop/commit/42f59b01a810f8d17bb136a89d793492cd8a03be))
+
+## [3.36.0](https://github.com/hatayama/unity-cli-loop/compare/v3.35.5...v3.36.0) (2026-11-22)
+
+
+### Features
+
+* Compile reports the domain reload time and recommends a restart once reloads slow down ([#3619](https://github.com/hatayama/unity-cli-loop/issues/3619)) ([5f78f6a](https://github.com/hatayama/unity-cli-loop/commit/5f78f6aaff85c35ca455e47ee590b03d93f02a44))
+
+
+### Performance Improvements
+
+* Domain reloads write the tools cache off the main thread ([#3616](https://github.com/hatayama/unity-cli-loop/issues/3616)) ([79273f9](https://github.com/hatayama/unity-cli-loop/commit/79273f990dd5730e974d035f9ec4b7d3687170d3))
+
+## [3.35.5](https://github.com/hatayama/unity-cli-loop/compare/v3.35.4...v3.35.5) (2026-11-22)
+
+
+### Performance Improvements
+
+* Domain reloads no longer install the Script Updating Consent patch ([#3613](https://github.com/hatayama/unity-cli-loop/issues/3613)) ([c3ff48c](https://github.com/hatayama/unity-cli-loop/commit/c3ff48c6b2bddbbc0a7d45c93b1471ccc3abfa94))
+
+## [3.35.4](https://github.com/hatayama/unity-cli-loop/compare/v3.35.3...v3.35.4) (2026-11-22)
+
+
+### Bug Fixes
+
+* Compile skips the domain reload when no script changed ([#3611](https://github.com/hatayama/unity-cli-loop/issues/3611)) ([ea46977](https://github.com/hatayama/unity-cli-loop/commit/ea4697702e48e9aba87178736392893f073c6e52))
+
+## [3.35.3](https://github.com/hatayama/unity-cli-loop/compare/v3.35.2...v3.35.3) (2026-11-21)
+
+
+### Bug Fixes
+
+* Hot reload applies calls to an added extension method written on a receiver like the static form ([#3609](https://github.com/hatayama/unity-cli-loop/issues/3609)) ([b756efb](https://github.com/hatayama/unity-cli-loop/commit/b756efb458b94e6d00ec4a53b1730db6cd2ba4f7))
+
+## [3.35.2](https://github.com/hatayama/unity-cli-loop/compare/v3.35.1...v3.35.2) (2026-11-21)
+
+
+### Bug Fixes
+
+* Hot reload skips a body the patch would bind to a private member instead of the one Unity's compiler uses ([#3605](https://github.com/hatayama/unity-cli-loop/issues/3605)) ([78ef19a](https://github.com/hatayama/unity-cli-loop/commit/78ef19ac867b81e3b00603994235267bd1bc2511))
+
+## [3.35.1](https://github.com/hatayama/unity-cli-loop/compare/v3.35.0...v3.35.1) (2026-11-21)
+
+
+### Bug Fixes
+
+* Hot reload skips lambda and async calls to an internal extension method of a file the reload was not given ([#3601](https://github.com/hatayama/unity-cli-loop/issues/3601)) ([a54c382](https://github.com/hatayama/unity-cli-loop/commit/a54c38233bb0c2b04f951139841ca9ed8f5c5ddc))
+
+## [3.35.0](https://github.com/hatayama/unity-cli-loop/compare/v3.34.11...v3.35.0) (2026-11-21)
+
+
+### Features
+
+* Hot reload applies lambda and async calls to extension methods of an internal static class ([#3597](https://github.com/hatayama/unity-cli-loop/issues/3597)) ([6f1ec11](https://github.com/hatayama/unity-cli-loop/commit/6f1ec1133d4ab4451050f469607b83170639e9fc))
+
+## [3.34.11](https://github.com/hatayama/unity-cli-loop/compare/v3.34.10...v3.34.11) (2026-11-20)
+
+
+### Bug Fixes
+
+* Hot reload names the internal generic extension the compiler calls when two constraints differ only in type arguments ([#3593](https://github.com/hatayama/unity-cli-loop/issues/3593)) ([ab538f2](https://github.com/hatayama/unity-cli-loop/commit/ab538f26de82f73e88712c3e9f6902cd8b6cdcf4))
+
+## [3.34.10](https://github.com/hatayama/unity-cli-loop/compare/v3.34.9...v3.34.10) (2026-11-20)
+
+
+### Bug Fixes
+
+* Hot reload no longer reports drift or removed members when an edit only respells an explicit interface specifier ([#3590](https://github.com/hatayama/unity-cli-loop/issues/3590)) ([afad650](https://github.com/hatayama/unity-cli-loop/commit/afad650a572019ef541b18dcc27743ebbb5ed520))
+
+## [3.34.9](https://github.com/hatayama/unity-cli-loop/compare/v3.34.8...v3.34.9) (2026-11-20)
+
+
+### Bug Fixes
+
+* Hot reload binds Memory and ReadOnlySpan uses as the compiler does when it checks delegate types, method groups, added members and retained types, instead of failing the file or patching a body that throws ([#3587](https://github.com/hatayama/unity-cli-loop/issues/3587)) ([9f072bb](https://github.com/hatayama/unity-cli-loop/commit/9f072bb81fb8a936912134f18407d7ea053d08fa))
+
+## [3.34.8](https://github.com/hatayama/unity-cli-loop/compare/v3.34.7...v3.34.8) (2026-11-20)
+
+
+### Bug Fixes
+
+* Hot reload keeps property pattern member names as written and skips a body whose pattern names a private member or an added field instead of failing the whole file ([#3584](https://github.com/hatayama/unity-cli-loop/issues/3584)) ([6388af9](https://github.com/hatayama/unity-cli-loop/commit/6388af914629d7685be5cdca4aa4d02d8caf7ba6))
+
+## [3.34.7](https://github.com/hatayama/unity-cli-loop/compare/v3.34.6...v3.34.7) (2026-11-20)
+
+
+### Bug Fixes
+
+* Hot reload skips a lambda or async body whose Index or Range access reaches an internal indexer of a file the reload was not given instead of failing at run time ([#3582](https://github.com/hatayama/unity-cli-loop/issues/3582)) ([67e141d](https://github.com/hatayama/unity-cli-loop/commit/67e141d3d7abed7f18c68b003d26f99694bd9dee))
+
 ## [3.34.6](https://github.com/hatayama/unity-cli-loop/compare/v3.34.5...v3.34.6) (2026-11-20)
 
 

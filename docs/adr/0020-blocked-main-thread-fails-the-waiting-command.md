@@ -63,3 +63,6 @@ Both are the single constant `MainThreadEntryWatchdog.BlockedStallSeconds`.
 
 The 30 seconds is the answer when no dialog is reported. ADR 0024 fails the waiting command within
 seconds once the CLI finds a dialog and reports it to Unity.
+
+A command whose tool code has started is never failed this way; ADR 0025 has the CLI stop waiting
+for it once a dialog is found behind a stall of 2 seconds or more.

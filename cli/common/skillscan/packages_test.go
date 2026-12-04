@@ -81,6 +81,77 @@ func TestEnumeratePackageSearchResultsExcludesStaleCacheForLocalDependencies(t *
 	}
 }
 
+// Tests that a local tarball dependency, which Unity extracts into PackageCache, contributes its cache root.
+func TestEnumeratePackageSearchResultsIncludesPackageCacheForTarballDependencies(t *testing.T) {
+	testCases := []struct {
+		name     string
+		prefix   string
+		relative bool
+	}{
+		{name: "file-absolute", prefix: "file:", relative: false},
+		{name: "file-relative", prefix: "file:", relative: true},
+		{name: "path-absolute", prefix: "path:", relative: false},
+		{name: "path-relative", prefix: "path:", relative: true},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			projectRoot := t.TempDir()
+			tarballPath := filepath.Join(t.TempDir(), "com.example.tarball-1.0.0.tgz")
+			dependencyPath := filepath.ToSlash(tarballPath)
+			if testCase.relative {
+				tarballPath = filepath.Join(projectRoot, "TgzPackages", "com.example.tarball-1.0.0.tgz")
+				dependencyPath = "../TgzPackages/com.example.tarball-1.0.0.tgz"
+			}
+			if err := os.MkdirAll(filepath.Dir(tarballPath), 0o755); err != nil {
+				t.Fatalf("failed to create tarball dir: %v", err)
+			}
+			// The scanner never reads the tarball; it only needs an existing file at the dependency path.
+			if err := os.WriteFile(tarballPath, nil, 0o644); err != nil {
+				t.Fatalf("failed to write tarball: %v", err)
+			}
+			cacheRoot := filepath.Join(projectRoot, "Library", "PackageCache", "com.example.tarball@0123abcd")
+			if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
+				t.Fatalf("failed to create cache package: %v", err)
+			}
+			writeManifest(
+				t,
+				projectRoot,
+				`{"dependencies":{"com.example.tarball":"`+testCase.prefix+dependencyPath+`"}}`)
+
+			actual := packageResultSummaries(EnumeratePackageSearchResults(projectRoot))
+
+			expected := []string{
+				"com.example.tarball|" + filepath.Clean(tarballPath),
+				"com.example.tarball|" + filepath.Clean(cacheRoot),
+			}
+			if !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("package results mismatch:\nactual:   %#v\nexpected: %#v", actual, expected)
+			}
+		})
+	}
+}
+
+// Tests that a local dependency whose path does not exist does not fall back to a stale PackageCache copy.
+func TestEnumeratePackageSearchResultsExcludesPackageCacheForMissingLocalDependency(t *testing.T) {
+	projectRoot := t.TempDir()
+	cacheRoot := filepath.Join(projectRoot, "Library", "PackageCache", "com.example.missing@1.0.0")
+	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
+		t.Fatalf("failed to create cache package: %v", err)
+	}
+	// <projectRoot>/Missing is deliberately never created.
+	writeManifest(
+		t,
+		projectRoot,
+		`{"dependencies":{"com.example.missing":"file:../Missing/com.example.missing"}}`)
+
+	actual := packageResultSummaries(EnumeratePackageSearchResults(projectRoot))
+
+	expected := []string{"com.example.missing|" + filepath.Join(projectRoot, "Missing", "com.example.missing")}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("package results mismatch:\nactual:   %#v\nexpected: %#v", actual, expected)
+	}
+}
+
 // Tests that package search results expose stable package identities for direct, manifest, and cached roots.
 func TestEnumeratePackageSearchResultsCapturesPackageIdentities(t *testing.T) {
 	projectRoot := t.TempDir()

@@ -2,9 +2,10 @@ using System;
 using Microsoft.CodeAnalysis;
 
 /// <summary>
-/// Tells the accessor plan which private members of one edited type this reload adds, so a
-/// shape the accessor rewrite cannot express does not refuse a member the added-member
-/// rewrite reaches directly.
+/// Tells the accessor plan which members reached from one edited type this reload adds (its own
+/// private members, and extension methods added to a static class the edit declares), so a shape
+/// the accessor rewrite cannot express does not refuse a member the added-member rewrite reaches
+/// directly.
 /// </summary>
 internal sealed class AddedMemberAccessLookup
 {
@@ -12,7 +13,6 @@ internal sealed class AddedMemberAccessLookup
     private readonly INamedTypeSymbol _compiledType;
     private readonly AddedPropertyCatalog _addedPropertyCatalog;
     private readonly AddedEventLookup _addedEvents;
-    private readonly bool _answersAddedExtensionsOnly;
 
     public AddedMemberAccessLookup(
         INamedTypeSymbol typeSymbol,
@@ -41,35 +41,11 @@ internal sealed class AddedMemberAccessLookup
         _addedPropertyCatalog = addedPropertyCatalog;
     }
 
-    private AddedMemberAccessLookup(AddedEventLookup addedEvents)
-    {
-        _addedEvents = addedEvents;
-        _answersAddedExtensionsOnly = true;
-    }
-
-    /// <summary>
-    /// A lookup for a property or indexer accessor body that answers only whether an extension
-    /// method is added in this reload; every other question answers false.
-    /// </summary>
-    // Why accessor bodies get the extension answer and nothing else: they reach no added member
-    // directly, so the other answers stay as without a lookup. A receiver call to an added
-    // extension fails at accessor binding in any body, so that refusal must reach them too.
-    internal static AddedMemberAccessLookup ForAccessorBody(AddedEventLookup addedEvents)
-    {
-        if (addedEvents == null)
-        {
-            throw new ArgumentNullException(nameof(addedEvents));
-        }
-
-        return new AddedMemberAccessLookup(addedEvents);
-    }
-
     // Why the compiled match and not the added-method catalog: the catalog fills in declaration
     // order, so a caller declared above its added callee would not find the callee yet.
     public bool IsAddedMethod(IMethodSymbol methodSymbol)
     {
-        if (_answersAddedExtensionsOnly
-            || _compiledType == null
+        if (_compiledType == null
             || methodSymbol == null
             || methodSymbol.MethodKind != MethodKind.Ordinary
             || !SymbolEqualityComparer.Default.Equals(methodSymbol.ContainingType, _typeSymbol))
@@ -81,10 +57,15 @@ internal sealed class AddedMemberAccessLookup
             != CompiledMethodMatch.Matched;
     }
 
-    // Why any declaring type, unlike IsAddedMethod: an extension method lives in its own static
-    // class, and whether that class's compiled counterpart holds it is answered from that class
-    // alone. A class new to the Editor is left to the introduced-type paths. A generic one is
-    // left to the generic-method reason, which a static-form call would meet as well.
+    /// <summary>
+    /// Whether an extension method is one this reload adds to a static class the edit declares, so a
+    /// call to it is rewritten to the added method directly, whatever its arguments, as a call to a
+    /// method added to the edited type is.
+    /// </summary>
+    // Why the compiled counterpart of the method's own class: an extension method is declared
+    // outside the edited type, and the catalog cannot answer for a class classified later in the
+    // run. A class new to the Editor has no counterpart and is left to the introduced-type paths;
+    // a generic method is left to the generic-method reason, which every call form meets.
     public bool IsAddedExtensionMethod(IMethodSymbol methodSymbol)
     {
         if (methodSymbol == null
@@ -98,17 +79,18 @@ internal sealed class AddedMemberAccessLookup
 
         INamedTypeSymbol compiledType =
             _addedEvents.FindCompiledDeclaringTypeOrNull(methodSymbol.ContainingType.OriginalDefinition);
+        // Why NotFound and not "anything but Matched": a method whose return type changed is a
+        // signature change, which keeps its own refusal; it is not added, and no shim method holds it.
         return compiledType != null
             && CompiledMemberMatcher.MatchCompiledOrdinaryMethod(compiledType, methodSymbol)
-                != CompiledMethodMatch.Matched;
+                == CompiledMethodMatch.NotFound;
     }
 
     // Why the catalog is enough here: a type's properties are classified before any of its
     // method bodies is decided. Another type's may not be yet, so only this type is asked.
     public bool IsAddedProperty(IPropertySymbol propertySymbol)
     {
-        if (_answersAddedExtensionsOnly
-            || propertySymbol == null
+        if (propertySymbol == null
             || !SymbolEqualityComparer.Default.Equals(propertySymbol.ContainingType, _typeSymbol))
         {
             return false;
@@ -121,6 +103,6 @@ internal sealed class AddedMemberAccessLookup
     // compiled declaring type alone, which every type can ask regardless of classification order.
     public bool IsStoreBackedEvent(IEventSymbol eventSymbol)
     {
-        return !_answersAddedExtensionsOnly && eventSymbol != null && _addedEvents.IsStoreBacked(eventSymbol);
+        return eventSymbol != null && _addedEvents.IsStoreBacked(eventSymbol);
     }
 }

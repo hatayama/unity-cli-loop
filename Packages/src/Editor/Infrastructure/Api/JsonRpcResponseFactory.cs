@@ -141,7 +141,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             return JsonConvert.SerializeObject(response, Formatting.None, ResponseSerializerSettings);
         }
 
-        internal static string CreateHeartbeatResponse(object id, double mainThreadStallSeconds)
+        // toolCodeStarted tells the CLI that a stall from now on is inside the command, which Unity does
+        // not fail by itself, so a dialog found behind it ends the CLI's wait.
+        internal static string CreateHeartbeatResponse(object id, double mainThreadStallSeconds, bool toolCodeStarted)
         {
             object response = new
             {
@@ -154,7 +156,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 uloop = new
                 {
                     phase = JsonRpcResponsePhases.Heartbeat,
-                    mainThreadStallSeconds
+                    mainThreadStallSeconds,
+                    toolCodeStarted
                 }
             };
 

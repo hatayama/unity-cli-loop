@@ -141,11 +141,57 @@ func TestDialogsFromAccessibilityOutputReturnsNoDialogs(t *testing.T) {
 	}
 }
 
-// Verifies output saying System Events does not list the process is an error, not "no dialog".
+// Verifies output saying the process is not a running application is an error, not "no dialog".
 func TestDialogsFromAccessibilityOutputFailsWhenProcessIsMissing(t *testing.T) {
 	_, err := dialogsFromAccessibilityOutput([]byte(`{"processFound":false,"dialogs":[]}`))
-	if err == nil || !strings.Contains(err.Error(), "not listed by System Events") {
-		t.Fatalf("error = %v, want one saying System Events does not list the process", err)
+	if err == nil || !strings.Contains(err.Error(), "not running as an application") {
+		t.Fatalf("error = %v, want one saying the process is not running as an application", err)
+	}
+}
+
+// Verifies denied Accessibility, reported before reading or as the API-disabled AXError, is an
+// error that names Accessibility instead of an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsDeniedAccessibility(t *testing.T) {
+	for name, output := range map[string]string{
+		"not trusted":  `{"accessibilityDenied":true,"processFound":false,"dialogs":[]}`,
+		"api disabled": `{"processFound":true,"axError":-25211,"axStep":"windows","dialogs":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := dialogsFromAccessibilityOutput([]byte(output))
+			if err == nil || !strings.Contains(err.Error(), "Accessibility") {
+				t.Fatalf("error = %v, want one naming Accessibility", err)
+			}
+		})
+	}
+}
+
+// Verifies a read that Unity did not answer is an error naming the AXError and the step, instead of
+// an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsUnansweredRead(t *testing.T) {
+	_, err := dialogsFromAccessibilityOutput([]byte(`{"processFound":true,"axError":-25204,"axStep":"windows","dialogs":[]}`))
+	if err == nil || !strings.Contains(err.Error(), "AXError -25204 while reading windows") {
+		t.Fatalf("error = %v, want one naming the AXError and the step", err)
+	}
+}
+
+// Verifies a locked screen, and a window that Accessibility returned as something other than a
+// window (including one with no role), are errors instead of an empty dialog list.
+func TestDialogsFromAccessibilityOutputReportsWindowsItCannotRead(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		output  string
+		wantErr string
+	}{
+		{name: "screen locked", output: `{"screenLocked":true,"processFound":false,"dialogs":[]}`, wantErr: "screen is locked"},
+		{name: "window read as the application", output: `{"processFound":true,"unreadableWindowRole":"AXApplication","dialogs":[]}`, wantErr: `role "AXApplication"`},
+		{name: "window without a role", output: `{"processFound":true,"unreadableWindowRole":"","dialogs":[]}`, wantErr: `role ""`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			dialogs, err := dialogsFromAccessibilityOutput([]byte(testCase.output))
+			if err == nil || !strings.Contains(err.Error(), testCase.wantErr) {
+				t.Fatalf("dialogs = %v, error = %v, want an error containing %q", dialogs, err, testCase.wantErr)
+			}
+		})
 	}
 }
 
@@ -303,6 +349,8 @@ func dialogInspectorForTest(
 		listWindows:   failingWindowList(t),
 		// Only a test of the press on Windows replaces this.
 		pressWindowButton: failingWindowButtonPress(t),
+		// Only a test of the close on Windows replaces this.
+		pressCloseButton: failingCloseButtonPress(t),
 	}
 }
 
@@ -323,6 +371,13 @@ func failingWindowList(t *testing.T) func(context.Context, int) ([]win32Window, 
 	return func(context.Context, int) ([]win32Window, error) {
 		t.Error("the inspector must not list windows here")
 		return nil, errors.New("unexpected window listing")
+	}
+}
+
+func failingCloseButtonPress(t *testing.T) func(context.Context, win32CloseTargetResult) error {
+	return func(context.Context, win32CloseTargetResult) error {
+		t.Error("the inspector must not close a window here")
+		return errors.New("unexpected window close")
 	}
 }
 

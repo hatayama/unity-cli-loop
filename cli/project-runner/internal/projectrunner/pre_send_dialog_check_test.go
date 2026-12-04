@@ -113,9 +113,9 @@ func TestRunProjectCommandRefusesACommandWhileADialogIsOpen(t *testing.T) {
 	}
 }
 
-// Verifies a dialog without a button uloop can press is refused with the step that asks the user to
-// close it, not the press-dialog-button step.
-func TestRunProjectCommandRefusesWithTheUserStepForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without a button uloop can press is refused with the step that offers
+// press-dialog-button --close-window, not the --label step.
+func TestRunProjectCommandRefusesWithTheCloseWindowStepForADialogWithoutButtons(t *testing.T) {
 	projectRoot := t.TempDir()
 	server := startFakeUnityResultServer(t, projectRoot, commandDialogBlockCommand, preSendGetLogsResult)
 	probe := &commandDialogProbe{report: blockedByDialogStatusReport(preSendDialogWithoutButtons())}
@@ -125,8 +125,8 @@ func TestRunProjectCommandRefusesWithTheUserStepForADialogWithoutButtons(t *test
 	assertNoRequestReached(t, server)
 	assertRefusedBeforeSend(t, run, commandDialogBlockCommand, preSendDialogWithoutButtons().Title)
 	cliError := run.cliError(t)
-	if !strings.Contains(cliError.NextActions[0], "uloop cannot press a button in this dialog") {
-		t.Fatalf("first NextAction = %q, want the step that asks the user", cliError.NextActions[0])
+	if !strings.Contains(cliError.NextActions[0], "uloop press-dialog-button --close-window") {
+		t.Fatalf("first NextAction = %q, want the step that offers --close-window", cliError.NextActions[0])
 	}
 }
 
@@ -328,6 +328,7 @@ func (counter *statusLookCounter) deps() statusCommandDeps {
 			counter.windowLooks++
 			return nil, nil
 		},
+		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}
 }
 

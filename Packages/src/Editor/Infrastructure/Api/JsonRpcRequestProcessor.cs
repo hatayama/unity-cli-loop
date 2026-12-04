@@ -7,6 +7,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 using io.github.hatayama.UnityCliLoop.Application;
 using io.github.hatayama.UnityCliLoop.Domain;
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
@@ -34,7 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         internal delegate Task JsonRpcEarlyResponseWriter(
             string responseJson,
             bool cancelOnClientDisconnect,
-            Func<string> createHeartbeatJson);
+            RequestHeartbeat heartbeat);
 
         internal JsonRpcRequestProcessor(UnityCliLoopExecutionRouter executionRouter)
         {
@@ -146,20 +147,24 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 // Why computed for every request: the same policy decides whether uloop cancel may stop
                 // the request, and that holds whether or not the CLI asked for a dispatch ack.
                 bool cancellableByUser = ShouldCancelAcceptedRequestOnClientDisconnect(request);
+                ToolCodeEntrySignal toolCodeEntry = new ToolCodeEntrySignal();
                 if (request.AcceptsDispatchAck && earlyResponseWriter != null)
                 {
                     int heartbeatIntervalSeconds = request.AcceptsHeartbeat
                         ? UnityCliLoopServerConfig.HEARTBEAT_INTERVAL_SECONDS
                         : 0;
-                    Func<string> createHeartbeatJson = request.AcceptsHeartbeat
-                        ? () => JsonRpcResponseFactory.CreateHeartbeatResponse(
+                    RequestHeartbeat heartbeat = request.AcceptsHeartbeat
+                        ? new RequestHeartbeat(
                             request.Id,
-                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick())
+                            toolCodeEntry,
+                            EditorMainThreadLivenessTracker.SecondsSinceLastMainThreadTick,
+                            EditorMainThreadLivenessTracker.LastMainThreadTickUtcTicks,
+                            EditorApplicationTickBridge.SignalTick)
                         : null;
                     await earlyResponseWriter(
                         JsonRpcResponseFactory.CreateDispatchAcceptedResponse(request.Id, heartbeatIntervalSeconds),
                         cancellableByUser,
-                        createHeartbeatJson);
+                        heartbeat);
                 }
 
                 Stopwatch requestStopwatch = Stopwatch.StartNew();
@@ -169,7 +174,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     request.Method,
                     request.Params,
                     ct,
-                    cancellableByUser);
+                    cancellableByUser,
+                    toolCodeEntry);
                 executeMethodStopwatch.Stop();
 
                 JsonRpcResponseFactory.AppendTimingIfRequested(
@@ -251,9 +257,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             string method,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            ToolCodeEntrySignal toolCodeEntry)
         {
-            return await _executionRouter.ExecuteAsync(method, paramsToken, ct, cancellableByUser);
+            return await _executionRouter.ExecuteAsync(method, paramsToken, ct, cancellableByUser, toolCodeEntry);
         }
     }
 }
