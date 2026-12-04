@@ -116,6 +116,34 @@ func TestCloseResultFromOutput(t *testing.T) {
 			},
 		},
 		{
+			name:   "another window in front of a buttonless dialog",
+			output: `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"notInFront","closeTargetGone":false,"frontWindowTitle":"Inner modal","windowTitle":"Probe modal","texts":["Body text"],"buttons":[]}`,
+			want: CloseResult{
+				DialogFound:      true,
+				Refusal:          WindowCloseRefusedNotInFront,
+				Dialog:           accessibilityCloseProbeDialog,
+				FrontWindowTitle: "Inner modal",
+			},
+		},
+		{
+			name:   "notInFront refusal for a dialog with named buttons and an empty front title",
+			output: `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"notInFront","closeTargetGone":false,"frontWindowTitle":"","windowTitle":"","texts":["Probe title","Body text"],"buttons":["OK","Cancel"]}`,
+			want: CloseResult{
+				DialogFound: true,
+				Refusal:     WindowCloseRefusedNotInFront,
+				Dialog:      Dialog{Title: "Probe title", Message: "Body text", Buttons: []string{"OK", "Cancel"}},
+			},
+		},
+		{
+			name:   "a front window title with another refusal is dropped",
+			output: `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"noCloseButton","closeTargetGone":false,"frontWindowTitle":"Inner modal","windowTitle":"Probe modal","texts":["Body text"],"buttons":[]}`,
+			want: CloseResult{
+				DialogFound: true,
+				Refusal:     WindowCloseRefusedNoCloseButton,
+				Dialog:      accessibilityCloseProbeDialog,
+			},
+		},
+		{
 			name:       "close target gone",
 			output:     `{"processFound":true,"dialogFound":true,"closed":false,"refusal":"","closeTargetGone":true,"windowTitle":"Probe modal","texts":[],"buttons":[null]}`,
 			notStarted: true,

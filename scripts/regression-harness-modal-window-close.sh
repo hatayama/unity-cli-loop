@@ -4,7 +4,8 @@ set -u
 # window whose buttons are UI Toolkit elements lists no Buttons, and closing its
 # window must cancel it even while Unity is not the frontmost app. With no dialog
 # open, --close-window must press nothing (the main window survives). A message
-# box that lists buttons must be refused and stay open for --label.
+# box that lists buttons must be refused and stay open for --label. A modal window with another
+# modal window opened over it must not be closed while the inner one is in front.
 # See docs/regression-harness.md.
 #
 # Usage: sh scripts/regression-harness-modal-window-close.sh [--project-path <path>]
@@ -64,10 +65,13 @@ fi
 PROBE="io.github.hatayama.UnityCliLoop.RegressionHarness.ModalWindowCloseProbe"
 MODAL_TITLE="uloop Harness Modal"
 MESSAGE_BOX_TITLE="uloop Harness Message Box"
+NESTED_OUTER_TITLE="uloop Harness Outer Modal"
+NESTED_INNER_TITLE="uloop Harness Inner Modal"
 OUT_FILE="$(mktemp)"
 ERR_FILE="$(mktemp)"
 # OPEN_DIALOG names the dialog a failed or interrupted run must close before it exits:
-# "modal" for Case A's window, "message-box" for Case C's, empty when none is open.
+# "modal" for Case A's window, "message-box" for Case C's, "nested" for Case D's outer window,
+# empty when none is open.
 OPEN_DIALOG=""
 
 run_uloop() {
@@ -75,19 +79,25 @@ run_uloop() {
 }
 
 # cleanup closes a dialog this run left open, so a failure does not leave Unity blocked.
-# Why it reads the dialogs first: a dialog this run did not open, such as one the user opened,
-# must not be closed or answered. When the frontmost dialog is another one, or the dialogs cannot
-# be read, cleanup presses nothing and says so.
 # Why it never exits: it runs from the EXIT trap, where an exit would replace the code that fail
 # or the signal traps chose.
 cleanup() {
+    close_left_dialog
+    rm -f "$OUT_FILE" "$ERR_FILE"
+}
+
+# close_left_dialog closes or cancels the dialog named by OPEN_DIALOG.
+# Why it reads the dialogs first: a dialog this run did not open, such as one the user opened,
+# must not be closed or answered. When the frontmost dialog is another one, or the dialogs cannot
+# be read, it presses nothing and says so.
+close_left_dialog() {
     case "$OPEN_DIALOG" in
         modal) expected_title="$MODAL_TITLE" ;;
         message-box) expected_title="$MESSAGE_BOX_TITLE" ;;
+        nested) expected_title="$NESTED_OUTER_TITLE" ;;
         *) expected_title="" ;;
     esac
     OPEN_DIALOG=""
-    rm -f "$OUT_FILE" "$ERR_FILE"
     if [ -z "$expected_title" ]; then
         return 0
     fi
@@ -105,12 +115,15 @@ cleanup() {
         printf '%s\n' "cleanup: the frontmost dialog is '$front_title', not '$expected_title'; pressed nothing." >&2
         return 0
     fi
-    if [ "$expected_title" = "$MODAL_TITLE" ]; then
-        run_uloop press-dialog-button --close-window > /dev/null 2>&1 || true
-    else
+    if [ "$expected_title" = "$MESSAGE_BOX_TITLE" ]; then
         run_uloop press-dialog-button --label Cancel > /dev/null 2>&1 || true
+        return 0
+    fi
+    if ! close_when_in_front "$expected_title" > /dev/null 2>&1; then
+        printf '%s\n' "cleanup: could not close '$expected_title'; close it in Unity if it is still open." >&2
     fi
 }
+
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
@@ -178,6 +191,32 @@ leave_front() {
         fail "could not put another app in front of Unity."
     fi
     sleep 1
+}
+
+# close_when_in_front closes the modal window titled $1 with --close-window, trying again every
+# 2 seconds for up to 40 seconds while another Unity window is in front of it. Case D's inner window
+# closes itself after 15 seconds.
+# Why the dialogs are read before every attempt: the window may have been closed during the wait
+# and another one opened, which must not be closed.
+close_when_in_front() {
+    attempt=0
+    while [ "$attempt" -lt 20 ]; do
+        run_capture get-dialogs
+        if [ "$LAST_EXIT" -ne 0 ] || [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$1" ]; then
+            return 1
+        fi
+        run_capture press-dialog-button --close-window
+        if [ "$LAST_EXIT" -eq 0 ]; then
+            [ "$(jq -r '.ClosedWindow' "$OUT_FILE")" = "true" ] && [ "$(jq -r '.Title' "$OUT_FILE")" = "$1" ]
+            return
+        fi
+        if [ "$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE")" != "DIALOG_NOT_ANSWERABLE" ]; then
+            return 1
+        fi
+        attempt=$((attempt + 1))
+        sleep 2
+    done
+    return 1
 }
 
 expect_log() {
@@ -256,6 +295,32 @@ fi
 OPEN_DIALOG=""
 wait_ready
 expect_log "\[ModalWindowCloseProbe\] message box result=False"
+
+log "Case D: a modal window with another modal window in front of it is not closed..."
+OPEN_DIALOG="nested"
+expect_blocked_by_dialog "$PROBE.OpenNestedModals(); return \"returned\";" "$NESTED_OUTER_TITLE"
+# Why the wait: the inner window opens half a second after the outer one.
+sleep 2
+run_capture get-dialogs
+if [ "$(jq -c '[.Dialogs[].Title]' "$OUT_FILE")" != "[\"$NESTED_OUTER_TITLE\"]" ]; then
+    fail "get-dialogs must list only '$NESTED_OUTER_TITLE'; the inner window is not a listed dialog."
+fi
+run_capture press-dialog-button --close-window
+if [ "$LAST_EXIT" -eq 0 ] || [ "$(jq -r '.Error.ErrorCode // empty' "$ERR_FILE")" != "DIALOG_NOT_ANSWERABLE" ] ||
+    ! jq -r '.Error.Message // empty' "$ERR_FILE" | grep -qF "$NESTED_INNER_TITLE"; then
+    fail "press-dialog-button --close-window must refuse '$NESTED_OUTER_TITLE' with DIALOG_NOT_ANSWERABLE naming '$NESTED_INNER_TITLE'."
+fi
+run_capture get-dialogs
+if [ "$(jq -r '.Dialogs[0].Title // empty' "$OUT_FILE")" != "$NESTED_OUTER_TITLE" ]; then
+    fail "'$NESTED_OUTER_TITLE' is no longer open after the refused close."
+fi
+if ! close_when_in_front "$NESTED_OUTER_TITLE"; then
+    fail "press-dialog-button --close-window did not close '$NESTED_OUTER_TITLE' after its inner window closed."
+fi
+OPEN_DIALOG=""
+wait_ready
+expect_log "\[ModalWindowCloseProbe\] nested inner closed"
+expect_log "\[ModalWindowCloseProbe\] nested outer closed"
 
 printf '%s\n' "PASS"
 exit 0

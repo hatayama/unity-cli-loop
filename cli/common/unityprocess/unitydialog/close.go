@@ -20,6 +20,9 @@ const (
 	WindowCloseRefusedNoCloseButton
 	// WindowCloseRefusedCloseButtonDisabled means the close button is disabled.
 	WindowCloseRefusedCloseButtonDisabled
+	// WindowCloseRefusedNotInFront means another Unity window is in front of the dialog, such as a
+	// modal window opened over it that is not listed as a dialog.
+	WindowCloseRefusedNotInFront
 )
 
 // CloseResult is what one close attempt saw. Dialog is read before the click.
@@ -32,6 +35,9 @@ type CloseResult struct {
 	Closed      bool
 	Refusal     WindowCloseRefusal
 	Dialog      Dialog
+	// FrontWindowTitle is the title of the Unity window in front of the dialog. It means something
+	// only when Refusal is WindowCloseRefusedNotInFront, and is empty when that title is empty.
+	FrontWindowTitle string
 }
 
 // accessibilityCloseScript reads the modal dialogs of the given process through the
@@ -47,6 +53,17 @@ type CloseResult struct {
 // to try again. Every call before the press only reads, so a failure there pressed nothing.
 // Why a dialog with named buttons is refused: what closing its window chooses differs by operating
 // system and dialog kind, so the agent should pick one of the buttons it can read instead.
+// Why a dialog with any other Unity window in front of it is refused, before anything else is said
+// about it: a modal Editor window opened from another one is not listed as a modal dialog, so the
+// dialog found is then the one behind it, and closing that one would leave the window in front open.
+// The untitled modal dialogs without named buttons that frontmostDialog skips, such as a progress
+// window, do not count as in front; a dialog is refused only when a window that is not one of the
+// listed modal dialogs comes before it. In every case measured, a dialog that holds Unity on its
+// own was the first of Unity's windows; a real Editor has, however, listed its compile progress
+// window before the Safe Mode prompt, so such windows do not count as in front.
+// Why the front window's title is read from the first window that is not a listed dialog, not from
+// the first window: when a progress window comes first, the message must still name the window
+// that covers the dialog. The refusal guarantees one before the dialog.
 const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv){
   const opened = openApplication(parseInt(argv[0], 10));
   if(!opened.processFound){ return JSON.stringify(notOpened(opened)); }
@@ -61,6 +78,18 @@ const accessibilityCloseScript = accessibilityScriptPrelude + `function run(argv
   if(front === null){ return JSON.stringify({processFound: true, dialogFound: false}); }
   const seen = {processFound: true, dialogFound: true, closed: false, refusal: "", closeTargetGone: false,
                 windowTitle: front.windowTitle, texts: front.texts, buttons: front.buttons};
+  if(front.windowIndex !== dialogs.indexOf(front)){
+    seen.refusal = "notInFront";
+    let coverIndex = 0;
+    while(dialogs.some(function(d){ return d.windowIndex === coverIndex; })){ coverIndex++; }
+    try{ seen.frontWindowTitle = titleOfWindowAt(opened.app, coverIndex); }
+    catch(e){
+      const failure = readFailure(e);
+      if(failure === null){ throw e; }
+      return JSON.stringify(failure);
+    }
+    return JSON.stringify(seen);
+  }
   if(hasNamedButton(front)){ seen.refusal = "hasButtons"; return JSON.stringify(seen); }
   if(front.closeButton === null){ seen.refusal = "noCloseButton"; return JSON.stringify(seen); }
   let enabled;
@@ -114,11 +143,12 @@ func (inspector Inspector) CloseWindow(ctx context.Context, projectRoot string) 
 func closeResultFromAccessibilityOutput(output []byte) (CloseResult, error) {
 	var raw struct {
 		accessibilityScriptStatus
-		DialogFound     bool   `json:"dialogFound"`
-		Closed          bool   `json:"closed"`
-		Refusal         string `json:"refusal"`
-		CloseTargetGone bool   `json:"closeTargetGone"`
-		PressError      int    `json:"pressError"`
+		DialogFound      bool   `json:"dialogFound"`
+		Closed           bool   `json:"closed"`
+		Refusal          string `json:"refusal"`
+		CloseTargetGone  bool   `json:"closeTargetGone"`
+		PressError       int    `json:"pressError"`
+		FrontWindowTitle string `json:"frontWindowTitle"`
 		accessibilityWindow
 	}
 	if err := json.Unmarshal(output, &raw); err != nil {
@@ -147,7 +177,11 @@ func closeResultFromAccessibilityOutput(output []byte) (CloseResult, error) {
 		return CloseResult{}, fmt.Errorf(
 			"unreadable osascript output: closed=%v with refusal %q", raw.Closed, raw.Refusal)
 	}
-	return CloseResult{DialogFound: true, Closed: raw.Closed, Refusal: refusal, Dialog: raw.dialog()}, nil
+	result := CloseResult{DialogFound: true, Closed: raw.Closed, Refusal: refusal, Dialog: raw.dialog()}
+	if refusal == WindowCloseRefusedNotInFront {
+		result.FrontWindowTitle = raw.FrontWindowTitle
+	}
+	return result, nil
 }
 
 // windowCloseRefusalFromScript maps the close script's refusal word to a WindowCloseRefusal.
@@ -161,6 +195,8 @@ func windowCloseRefusalFromScript(refusal string) (WindowCloseRefusal, error) {
 		return WindowCloseRefusedNoCloseButton, nil
 	case "closeButtonDisabled":
 		return WindowCloseRefusedCloseButtonDisabled, nil
+	case "notInFront":
+		return WindowCloseRefusedNotInFront, nil
 	default:
 		return WindowCloseNotRefused, fmt.Errorf("unreadable osascript output: unknown refusal %q", refusal)
 	}

@@ -104,7 +104,7 @@ function readModalDialogs(app){
   const dialogs = [];
   for(let i = 0; i < windows.count; i++){
     const dialog = readModalDialog(windows.objectAtIndex(i));
-    if(dialog){ dialogs.push(dialog); }
+    if(dialog){ dialog.windowIndex = i; dialogs.push(dialog); }
   }
   return dialogs;
 }
@@ -130,6 +130,11 @@ function readModalDialog(window){
   }
   return {windowTitle: asString(v[2]), texts: texts, buttons: buttons, buttonElements: buttonElements,
           closeButton: isElement(v[4]) ? v[4] : null};
+}
+function titleOfWindowAt(app, index){
+  const windows = copyAttribute(app, "AXWindows", "windows");
+  if(index >= windows.count){ return ""; }
+  return asString(copyAttributes(windows.objectAtIndex(index), ["AXTitle"], "the front window")[0]) || "";
 }
 function hasNamedButton(dialog){ return dialog.buttons.some(function(b){ return !!b; }); }
 function frontmostDialog(dialogs){

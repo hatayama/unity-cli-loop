@@ -9,6 +9,8 @@ namespace io.github.hatayama.UnityCliLoop.RegressionHarness
     {
         public const string ButtonlessModalTitle = "uloop Harness Modal";
         public const string MessageBoxTitle = "uloop Harness Message Box";
+        public const string NestedOuterModalTitle = "uloop Harness Outer Modal";
+        public const string NestedInnerModalTitle = "uloop Harness Inner Modal";
 
         // Opens a modal EditorWindow whose buttons are UI Toolkit elements, which the OS cannot read,
         // and logs which way it closed once ShowModal returns.
@@ -26,6 +28,16 @@ namespace io.github.hatayama.UnityCliLoop.RegressionHarness
             open.Focus();
             window.ShowModal();
             Debug.Log("[ModalWindowCloseProbe] modal result=" + result);
+        }
+
+        // Opens a modal Editor window that opens a second modal Editor window over itself, and logs
+        // that the outer one closed once its ShowModal returns.
+        public static void OpenNestedModals()
+        {
+            NestedOuterModalWindow outer = ScriptableObject.CreateInstance<NestedOuterModalWindow>();
+            outer.titleContent = new GUIContent(NestedOuterModalTitle);
+            outer.ShowModal();
+            Debug.Log("[ModalWindowCloseProbe] nested outer closed");
         }
 
         // Opens a native message box whose buttons the OS can read.
