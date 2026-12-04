@@ -127,7 +127,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 ## そのほかに見たこと
 
 - Pipeline パッケージを 0.8.0-exp.1 から 1.0.1 に上げると、1.0 で `[CodeReload]` が `[MethodReload]`（名前空間 `Unity.Pipeline.MethodReload`）に改名されたため、既存のスクリプトがコンパイルできなくなり、Editor は「Enter Safe Mode?」の確認で止まった。`unity status --until-ready --timeout 400` は `starting` を報告し続け、ダイアログには触れなかった。`unity pipeline editors` は `serverReachable=false` を示し、`safeMode` の列は空だった。
-- Unity 6000.5.8f1 では、`unity command editor dialog` は `No command named 'editor dialog' is available.` を返した。公式 CLI のリリースノート（1.0.0-beta.16、2026-11-03）には "In Unity Editor versions that support it" と "needs an Editor that serves its own endpoint" とある。
+- Unity 6000.5.8f1 では、`unity command editor dialog` は `No command named 'editor dialog' is available.` を返した。公式 CLI のリリースノート（1.0.0-beta.16、2026-11-03）には "In Unity Editor versions that support it" と "needs an Editor that serves its own endpoint" とある。CLI 1.3.0 のリリースノートには "Only Unity 7.0 Editors answer these commands." とある。
 - 公式 CLI 1.3.0 の `unity open` には、Editor がコマンドを受け付けられるようになるまで待つ `--until-ready` がある。
 - 公式の `test run`（`filter` は部分一致、`filter-type` は TestName、Assembly、Category のいずれか）、`console get`（`tail` / `level` / `since`）、`scene get_hierarchy`（シーン全体）、`editor.playmode start` / `pause` / `stop`（1 フレームずつ進める手段はない）は、Pipeline 1.0 のコマンドリファレンスでも既存の表の行のとおりだった。
 - コマンドの往復時間（ウォームアップを 1 回したあとの 5 回の中央値。Editor は Edit Mode で何もしておらず、背面）：`unity command console get --tail 10` は 0.71 s、`uloop get-logs --max-count 10` は 0.10 s。`unity command scene get_hierarchy` は 0.84 s、`uloop get-hierarchy` は 0.10 s。2026-12-05 に測り直すと、公式は 1.05 s と 1.08 s、uloop はどちらも 0.10 s だった（`get-logs` は別の 5 回で 0.17 s）。同じ 2 つの公式のコマンドを、1 つのプロセスが Editor につながったままになる `unity shell --protocol ndjson` で送ると、0.06 s と 0.16 s だった。shell の起動から最初の応答までは 0.31 s。`unity --version` は 0.03 s なので、1 回ずつ実行したときの時間のうち、プロセスの起動のぶんはわずかだった。
@@ -141,7 +141,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 - UI Toolkit のランタイムパネルへの入力
 - 従来の Input Manager を使うプロジェクト
 - `PlayerInput` コンポーネントの Send Messages または Unity Events の動作で入力を受け取るゲーム
-- Unity 6000.7 以降でのダイアログのコマンド。そこでは公式の `editor dialog` が動くと見込まれる。
+- Unity 7.0 以降でのダイアログのコマンド。公式の `editor dialog` のコマンドに応答するのは、この版以降の Editor だけ。
 - Unity が前面のときのテストの実行。この場合、公式の `test run` が始まる前に、Auto Refresh が編集されたスクリプトを取り込む
 - 既定の `run-tests --unsaved-changes save`
 
