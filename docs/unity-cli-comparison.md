@@ -1,5 +1,7 @@
 # Measured comparison with the official Unity CLI
 
+English | [日本語](unity-cli-comparison_ja.md)
+
 This document backs the rows marked (measured) in the comparison tables of the README: it records the setup, the commands, and the raw results, so the same measurement can be repeated when either tool releases a new version. Last measured on 2026-12-04.
 
 ## Versions and setup
