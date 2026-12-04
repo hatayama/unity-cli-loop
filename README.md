@@ -28,12 +28,61 @@ Designed to keep AI-driven development loops running autonomously inside your ex
 Unity CLI Loop is a Unity integration tool designed so that **AI can drive your Unity project forward with minimal human intervention**.
 Tasks that humans typically handle manually — compiling, running the Test Runner, checking logs, editing scenes, capturing windows to verify UI layouts, and even operating a freshly implemented feature to confirm it actually works — can all be carried out from LLM tools.
 
-Unity CLI Loop is built around four core ideas:
+Unity CLI Loop is built around three core ideas:
 
 1. **A self-hosted development loop where AI autonomously compiles, tests, inspects logs, and fixes issues** — it can even pause execution at any source line without editing code and read the variables at that moment to pin down a cause. Method-body fixes can be applied instantly to the running game without waiting for a recompile. Uses `compile`, `run-tests`, `get-logs`, `clear-console`, `pause-point`, `hot-reload`.
 2. **AI-driven Unity Editor operation — scene building, object manipulation, menu execution, and UI refinement from screenshots.** Uses `execute-dynamic-code`, `screenshot`.
 3. **PlayMode automated testing — AI clicks buttons, drags elements, presses keys, replays recorded input, and verifies game behavior.** Uses `simulate-mouse-ui`, `simulate-mouse-input`, `simulate-keyboard`, `replay-input`, `execute-dynamic-code`, `screenshot`.
-4. **Achieving the above with a minimal set of tools.** See [Design Philosophy](#design-philosophy).
+
+# Official Unity CLI and uloop
+
+The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside an open Editor while it writes code, and there it goes further: it supports Unity 2022.3 and later, gives finer options for the same tasks, and adds tools for finding out why something went wrong.
+
+## Same task, finer control
+
+| What you want to do | Official Unity CLI (`unity`) | Unity CLI Loop (`uloop`) |
+|---|---|---|
+| Use it on your Unity version | Unity 6.0+ (with the `com.unity.pipeline` package) | **Unity 2022.3+** |
+| Restart the Editor | `unity close`, then `unity open --until-ready` | `launch -r`: **one command**, and it waits until the Editor can take commands |
+| Open a project that has compile errors | The Editor stops at Unity's "Enter Safe Mode?" prompt, where the Pipeline package does not load; `unity status --until-ready` kept reporting `starting` (measured) | `launch` **presses Ignore on the Safe Mode prompt** (macOS and Windows) and keeps waiting, so `compile` can list the errors |
+| See and answer a modal dialog that blocks the Editor | `unity command editor dialog`, `unity command editor dialog answer <id> <button>`: only on Editors that serve their own dialog endpoint; not available on Unity 6000.5 (measured). On Unity 6000.5, `unity status` reported the Editor as `unreachable`, and a command that needs the main thread waited for its 60-second timeout before saying that a modal dialog is open, without its title or buttons (measured) | `get-dialogs` lists it and `press-dialog-button` presses a button: **Unity 2022.3+** on macOS and Windows; `status` reports the dialog there, and on every OS from Unity 6000.7; `status` returned the dialog's title, message, and buttons in about a second, another command stopped with `BLOCKED_BY_DIALOG` in about a second, and `press-dialog-button` closed it (measured) |
+| Run tests in the open Editor | `test run`: filter by name (partial match), assembly, or category | `run-tests`: filter by exact name, **regex**, class, or assembly; **rerun only the tests that failed or were inconclusive last time**; choose to save unsaved scene changes, stop, or discard them before the run |
+| Read the Console | `console get`: a minimum severity, the newest entries, and following new entries with a cursor | `get-logs`: filter by type, and **search the text or a regex, including stack traces** |
+| Read the scene | `scene get_hierarchy`: a whole scene | `get-hierarchy`: **start from a GameObject or the current selection, and limit the depth** |
+| Run C# in the Editor | `script eval`: whole scripts with `using` lines, top-level methods and types, and `await`; `--file` runs a `.cs` file and `--dry-run` only compiles; `script run` runs a project `.cs` file with JSON arguments | `execute-dynamic-code`: statements only, with no class or method wrappers, plus JSON parameters and `await`, and **waits through a domain reload the code triggers** |
+| Control Play Mode | `editor.playmode start` / `pause` / `stop` | `control-play-mode`: also **step one frame at a time**, and choose what happens to unsaved scene changes |
+| Press keys in Play Mode | `runtime simulate_key`: down, up, or press. In Editor Play Mode the Game view must have focus, and code in `Update` never sees the moment of a press (measured): `WasPressedThisFrame` stays false, while a key held with `down` shows in `isPressed` and input action callbacks fire | `simulate-keyboard`: also **hold a key for a set time**, and release every held key at once; **reached the game with the Editor in the background**, and the game saw the press for several frames, so `WasPressedThisFrame` and action callbacks both saw it (measured); when a press is not seen while the Editor is in the background, the result says so in `Warning` |
+| Use the mouse in Play Mode | `runtime simulate_pointer`: move, down, up, or click at a point. In Editor Play Mode the Game view must have focus, and a `move` while the button is down releases it, so it cannot drag (measured) | `simulate-mouse-input`: click, long-press, **scroll**, move by a delta, and **check which 3D object a point hits without clicking**; `simulate-mouse-ui`: click, long-press, and drag uGUI and UI Toolkit elements, and **uGUI elements even behind an overlay that blocks raycasts**; both **work with the Editor in the background** |
+| Capture the screen | `capture`: the Game view, the Scene view, or any open Editor window; camera captures include Screen Space - Overlay UI on URP and HDRP; a single UI Toolkit element only on Unity 6000.7+ | `screenshot`: the Game view or any Editor window (Console, Inspector, and so on), **labeling clickable UI elements and 3D colliders with the coordinates to click**, or **a prefab rendered on its own** |
+| Change code without leaving Play Mode | Methods marked `[MethodReload]` beforehand (public, returning `void` or `IEnumerator`), which can call newly added methods; also reaches development Players, including IL2CPP; a method without the attribute is left unchanged with no error, and a body that uses a newly added field fails to compile (measured) | `hot-reload`: **no attributes**; method bodies, new members, and new classes, in Edit Mode and Play Mode; some members, such as constructors, still need a compile; Editor only; it applied both a tagged and an untagged method, and a newly added field (measured) |
+
+## Only in uloop
+
+| What you want to do | Unity CLI Loop (`uloop`) |
+|---|---|
+| Stop at a source line without editing code, and read the variables | `pause-point` |
+| Record the Game view or any Editor window as video, and read it as frame sheets instead of watching it | `record-video` |
+| Replay input recorded in Play Mode (recorded from the Editor's Recordings window) | `replay-input` |
+| Set the Game view resolution | `set-game-view-size` |
+| Show the Game view in the Device Simulator and pick the device | `game-view-mode` |
+
+## Where the official Unity CLI leads
+
+| What you want to do | Official Unity CLI (`unity`) |
+|---|---|
+| Install and manage Unity Editors and modules | `unity install`, `unity editors`, `unity install-modules` |
+| Create a project | `unity projects create` |
+| Sign in and check licenses | `unity auth`, `unity license` |
+| Build players and run tests in CI | `unity build`, `unity test` (JUnit reports, sharding, retries, code coverage) |
+| Build through the Editor that already has the project open | `unity build --target` |
+| Record Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` |
+| Drive a running Player build | `unity command --runtime` |
+
+Commands without the `unity` prefix are Editor-side commands of the `com.unity.pipeline` package, run with `unity command`.
+
+A typical setup uses both: `unity install` and `unity open` to get the right Editor, `uloop` for the agent's loop of editing, compiling, testing, and checking the game in that Editor, and `unity build` / `unity test` in CI.
+
+Compared against the official Unity CLI 1.3.0 and `com.unity.pipeline` 1.0.1 (December 2026). Rows marked (measured) were checked by running both tools in the Editor on macOS with Unity 6000.5.8f1 and Input System 1.20.0; the setup, the numbers, and what was not tested are in [docs/unity-cli-comparison.md](docs/unity-cli-comparison.md). Both tools change quickly; `unity --help` and `unity command` list what your version has.
 
 # Demos
 
