@@ -72,11 +72,9 @@ Returns JSON:
 - `Result`: string — value of the snippet's `return` statement (empty when omitted)
 - `Logs`: string[] — execution messages from the dynamic-code tool; read Unity Console `Debug.Log` output with `get-logs`
 - `PartialResults` (object, optional): values that a snippet explicitly saves before it completes or fails
-- `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, optional `Hint` and `Suggestions`
-- `Error` / `ErrorMessage`: string — top-level failure summary (empty on success)
-- `UpdatedCode`: string|null — the wrapped form actually compiled (handy when debugging using-statement reordering)
-- `DiagnosticsSummary`: string|null — compact summary when diagnostics are available
-- `Diagnostics`: object[] — structured diagnostics; same shape as `CompilationErrors`, usually populated with it
+- `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, `Context` (your line with a ^ under the error), optional `Hint` and `Suggestions`
+- `ErrorMessage`: string — top-level failure summary (empty on success)
+- `UpdatedCode` (string, optional): the wrapped form actually compiled; present only when a compilation error points outside your snippet (for example at a hoisted using directive)
 - `Warning` (string, optional): Set when Play Mode is running while the Unity Editor is unfocused. Progress may be throttled; run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress.
 
 To retain an intermediate value across a later exception, opt in before the risky code:
