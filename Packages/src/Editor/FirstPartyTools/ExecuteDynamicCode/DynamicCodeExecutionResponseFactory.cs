@@ -133,30 +133,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             response.ErrorMessage = friendlyError.FriendlyMessage;
             response.Logs = result.Logs != null ? new List<string>(result.Logs) : new List<string>();
             AddFriendlyFailureDetails(response.Logs, friendlyError);
-            ApplyCompilationDiagnostics(response, result, originalUserSnippet);
-            response.UpdatedCode = result.UpdatedCode ?? response.UpdatedCode;
+            bool hasDiagnosticOutsideUserSnippet = ApplyCompilationDiagnostics(response, result, originalUserSnippet);
+            // The wrapped code only helps when a diagnostic points into it; for errors in the
+            // caller's own lines it repeats their snippet inside boilerplate.
+            response.UpdatedCode = hasDiagnosticOutsideUserSnippet ? result.UpdatedCode : null;
         }
 
-        private static void ApplyCompilationDiagnostics(
+        // Returns whether any diagnostic points outside the user snippet.
+        private static bool ApplyCompilationDiagnostics(
             ExecuteDynamicCodeResponse response,
             ExecutionResult result,
             string originalUserSnippet)
         {
             if (result.CompilationErrors?.Any() != true)
             {
-                return;
+                return false;
             }
 
-            response.Diagnostics = BuildDiagnostics(
+            BuiltDiagnostics built = BuildDiagnostics(
                 result.CompilationErrors,
                 result.UpdatedCode,
                 originalUserSnippet,
                 result.AmbiguousTypeCandidates);
-            response.CompilationErrors = response.Diagnostics;
-            response.DiagnosticsSummary = CreateDiagnosticsSummary(
-                response.Diagnostics,
-                result.CompilationErrors.Count);
-            response.Logs.Add(response.DiagnosticsSummary);
+            response.CompilationErrors = built.Items;
+            response.Logs.Add(CreateDiagnosticsSummary(built.Items, result.CompilationErrors.Count));
+            return built.HasDiagnosticOutsideUserSnippet;
         }
 
         // Why totalBeforeDeduplication is a parameter: BuildDiagnostics already deduplicated the
@@ -168,7 +169,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             int unique = diagnostics.Count;
             CompilationErrorDto first = diagnostics.First();
-            return $"Errors: {unique} unique ({totalBeforeDeduplication} total). First at L{first.Line}: {first.ErrorCode} {first.Message}";
+            // Compiler messages often already start with "CS0117:", and repeating the code reads as two errors.
+            string firstText = first.Message != null
+                && first.Message.StartsWith(first.ErrorCode + ":", StringComparison.Ordinal)
+                    ? first.Message
+                    : $"{first.ErrorCode} {first.Message}";
+            return $"Errors: {unique} unique ({totalBeforeDeduplication} total). First at L{first.Line}: {firstText}";
         }
 
         private static void ApplyExceptionResponseDetails(
@@ -281,13 +287,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             logs.Add(prefix + value);
         }
 
-        private static List<CompilationErrorDto> BuildDiagnostics(
+        private static BuiltDiagnostics BuildDiagnostics(
             List<CompilationError> errors,
             string updatedCode,
             string originalUserSnippet,
             Dictionary<string, List<string>> ambiguousCandidates = null)
         {
             List<CompilationErrorDto> list = new();
+            bool hasDiagnosticOutsideUserSnippet = false;
             bool hasUserSnippetRegion = WrappedDynamicCodeUserSnippetExtractor.TryExtract(updatedCode, out _);
             string[] originalUserLines = DynamicCodeUserSnippetLines.Split(originalUserSnippet);
             string[] fallbackLines = string.IsNullOrEmpty(updatedCode)
@@ -297,8 +304,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (CompilationError error in errors)
             {
                 (string hint, List<string> suggestions) = GetHintAndSuggestions(error, ambiguousCandidates);
+                // Why the file too: the caller's using directives and hoisted literals sit before the
+                // #line directive, so their diagnostics keep physical line numbers that can fall in range.
                 bool useOriginalUserContext = hasUserSnippetRegion
+                    && IsUserSnippetFile(error.File)
                     && DynamicCodeDiagnosticContextBuilder.IsUserSnippetLineInRange(originalUserLines, error.Line);
+                if (!useOriginalUserContext)
+                {
+                    hasDiagnosticOutsideUserSnippet = true;
+                }
+
                 string[] contextLines = useOriginalUserContext ? originalUserLines : fallbackLines;
                 // why: compiler column is measured on hoisted wrapped source while Context shows original
                 // user text; literals hoisted on the same line before the error site can shift column a few
@@ -326,7 +341,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 });
             }
 
-            return list
+            List<CompilationErrorDto> unique = list
                 .GroupBy(diagnostic => new
                 {
                     diagnostic.Line,
@@ -336,6 +351,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 })
                 .Select(group => group.First())
                 .ToList();
+            return new BuiltDiagnostics(unique, hasDiagnosticOutsideUserSnippet);
+        }
+
+        // An empty file keeps the line-only check, so a compiler path that reports no file
+        // behaves as before. Both separators count because Path.GetFileName on macOS ignores backslashes.
+        private static bool IsUserSnippetFile(string file)
+        {
+            if (string.IsNullOrEmpty(file))
+            {
+                return true;
+            }
+
+            int separator = file.LastIndexOfAny(new[] { '/', '\\' });
+            string name = separator < 0 ? file : file.Substring(separator + 1);
+            return string.Equals(name, WrapperTemplate.UserSnippetFileName, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Deduplicated diagnostics together with whether any of them points outside the user snippet.
+        /// </summary>
+        private sealed class BuiltDiagnostics
+        {
+            internal BuiltDiagnostics(List<CompilationErrorDto> items, bool hasDiagnosticOutsideUserSnippet)
+            {
+                Items = items;
+                HasDiagnosticOutsideUserSnippet = hasDiagnosticOutsideUserSnippet;
+            }
+
+            internal List<CompilationErrorDto> Items { get; }
+
+            internal bool HasDiagnosticOutsideUserSnippet { get; }
         }
 
         private static string AppendWrapperOriginHint(string hint)
