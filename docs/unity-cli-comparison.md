@@ -7,7 +7,7 @@ This document backs the rows marked (measured) in the comparison tables of the R
 - macOS, Unity 6000.5.8f1, Input System 1.20.0 (Active Input Handling: Input System only), uGUI 2.5.0; the EventSystem uses `InputSystemUIInputModule`.
 - Official: Unity CLI 1.3.0, `com.unity.pipeline` 1.0.1.
 - uloop: Unity package 3.37.0, dispatcher 3.18.4, project runner 3.15.0.
-- Measured in Editor Play Mode (not in a built Player). The Game view was 2361x826.
+- Measured in the Editor on macOS: Play Mode for input and code changes, Edit Mode for dialogs (not in a built Player). The Game view was 2361x826.
 - Test surface: when Play Mode starts, the probe script below creates a Screen Space - Overlay Canvas with a uGUI Button (logs the click count), a drag box (`IBeginDragHandler` / `IDragHandler` / `IEndDragHandler`; dragging moves the box), and a hold box (`IPointerDownHandler` / `IPointerUpHandler`; logs how many seconds it was held). Keys are logged through three readings at once: (a) reading the device directly, `Keyboard.current.spaceKey.wasPressedThisFrame` / `isPressed`; (b) polling an InputAction, `action.WasPressedThisFrame()` / `action.IsPressed()`; (c) InputAction callbacks, `started` / `performed` / `canceled`.
 
 ## Results: official Unity CLI
@@ -91,7 +91,7 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 4. Official CLI: focus the Game view first (`unity command editor focus`, then `unity command editor invoke_menu "Window/General/Game"`), then run `unity command runtime simulate_pointer` / `simulate_key` with those coordinates.
 5. uloop: get coordinates from `uloop screenshot --capture-mode rendering --annotate-elements --elements-only` (origin top-left), then run `uloop simulate-mouse-ui` / `uloop simulate-keyboard`.
 6. Read the `[PROBE]` lines with `uloop get-logs --search-text "[PROBE]"` or `unity command console get`.
-7. Code changes: in Play Mode, edit the version strings in `PlainVersion` and `TaggedVersion`, then run `unity command script.methodreload reload <absolute path of the probe file>` or `uloop hot-reload`, and read the `[PROBE] reload` lines.
+7. Code changes: in Play Mode, edit the version strings in `PlainVersion` and `TaggedVersion`, then run `unity command script.methodreload reload <absolute path of the probe file>` or `uloop hot-reload`, and read the `[PROBE] reload` lines. To check a new field, add `public int ExtraCounter;`, increment it in `TaggedVersion` and include it in the log line, then run `unity command script.methodreload reload` and `uloop hot-reload` in that order.
 8. Dialogs: in Edit Mode, run `uloop execute-dynamic-code --code 'UnityEditor.EditorApplication.delayCall += () => UnityEditor.EditorUtility.DisplayDialog("Probe dialog", "A dialog opened by the comparison probe.", "OK", "Cancel"); return "scheduled";'`, then run the commands in the table above while the dialog is open.
 
 ### Probe script

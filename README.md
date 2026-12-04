@@ -83,7 +83,7 @@ Commands without the `unity` prefix are Editor-side commands of the `com.unity.p
 
 A typical setup uses both: `unity install` and `unity open` to get the right Editor, `uloop` for the agent's loop of editing, compiling, testing, and checking the game in that Editor, and `unity build` / `unity test` in CI.
 
-Compared against the official Unity CLI 1.3.0 and `com.unity.pipeline` 1.0.1 (December 2026). Rows marked (measured) were checked by running both tools in Editor Play Mode on Unity 6000.5.8f1 with Input System 1.20.0; the setup, the numbers, and what was not tested are in [docs/unity-cli-comparison.md](docs/unity-cli-comparison.md). Both tools change quickly; `unity --help` and `unity command` list what your version has.
+Compared against the official Unity CLI 1.3.0 and `com.unity.pipeline` 1.0.1 (December 2026). Rows marked (measured) were checked by running both tools in the Editor on macOS with Unity 6000.5.8f1 and Input System 1.20.0; the setup, the numbers, and what was not tested are in [docs/unity-cli-comparison.md](docs/unity-cli-comparison.md). Both tools change quickly; `unity --help` and `unity command` list what your version has.
 
 # Demos
 
