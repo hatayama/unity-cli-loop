@@ -73,31 +73,33 @@ func TestWriteInstallCompletionForWindowsMentionsPathAndLegacyCleanup(t *testing
 	}
 }
 
-func TestWriteInstallCompletionForMacMentionsPathAndLegacyCleanup(t *testing.T) {
-	// Verifies macOS install output explains both native setup responsibilities.
+func TestWriteInstallCompletionForMacMentionsLegacyCleanupOnly(t *testing.T) {
+	// Verifies macOS install output leaves PATH reporting to the setup script, which says what it actually did to the shell profile.
 	var stdout bytes.Buffer
 
 	writeInstallCompletion(&stdout, "darwin")
 
 	output := stdout.String()
-	for _, expected := range []string{"shell PATH", "Legacy npm uloop-cli"} {
-		if !strings.Contains(output, expected) {
-			t.Fatalf("install completion missing %q:\n%s", expected, output)
-		}
+	if !strings.Contains(output, "Legacy npm uloop-cli") {
+		t.Fatalf("install completion missing legacy cleanup line:\n%s", output)
+	}
+	if strings.Contains(output, "shell PATH") {
+		t.Fatalf("install completion should not claim a shell PATH change:\n%s", output)
 	}
 }
 
-func TestWriteInstallCompletionForLinuxMentionsPathAndLegacyCleanup(t *testing.T) {
-	// Verifies Linux install output explains both native setup responsibilities.
+func TestWriteInstallCompletionForLinuxMentionsLegacyCleanupOnly(t *testing.T) {
+	// Verifies Linux install output leaves PATH reporting to the setup script, which says what it actually did to the shell profile.
 	var stdout bytes.Buffer
 
 	writeInstallCompletion(&stdout, "linux")
 
 	output := stdout.String()
-	for _, expected := range []string{"shell PATH", "Legacy npm uloop-cli"} {
-		if !strings.Contains(output, expected) {
-			t.Fatalf("install completion missing %q:\n%s", expected, output)
-		}
+	if !strings.Contains(output, "Legacy npm uloop-cli") {
+		t.Fatalf("install completion missing legacy cleanup line:\n%s", output)
+	}
+	if strings.Contains(output, "shell PATH") {
+		t.Fatalf("install completion should not claim a shell PATH change:\n%s", output)
 	}
 }
 
