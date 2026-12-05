@@ -27,6 +27,41 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public List<UIElementInfo> AnnotatedElements { get; set; } = new List<UIElementInfo>();
         public List<RaycastLayerSummaryInfo> RaycastLayerSummaries { get; set; } = new List<RaycastLayerSummaryInfo>();
         public List<string> RaycastLayerNamesChecked { get; set; } = new List<string>();
+
+        // Why omit the rendering formula: it is a constant the skill documents, so repeating it in
+        // every rendering response only costs tokens. Window and prefab captures carry a warning
+        // that their pixels cannot be used as input, which is specific to them and stays.
+        public bool ShouldSerializeScreenshotToInputFormula()
+        {
+            return !string.IsNullOrEmpty(ScreenshotToInputFormula)
+                && ScreenshotToInputFormula != UnityCliLoopConstants.SCREENSHOT_RENDERING_TO_INPUT_FORMULA;
+        }
+
+        // Why omit the Game View formula: it is the same constant for every rendering capture and
+        // the skill documents it; window captures leave it empty.
+        public bool ShouldSerializeUnityInputFormula()
+        {
+            return !string.IsNullOrEmpty(UnityInputFormula)
+                && UnityInputFormula != UnityCliLoopConstants.COORDINATE_CONVERSION_FORMULA_GAME_VIEW_INPUT_TO_UNITY;
+        }
+
+        // Why omit when empty: elements exist only when an annotation option found something.
+        public bool ShouldSerializeAnnotatedElements()
+        {
+            return AnnotatedElements != null && AnnotatedElements.Count > 0;
+        }
+
+        // Why omit when empty: summaries exist only for --annotate-raycast-grid captures.
+        public bool ShouldSerializeRaycastLayerSummaries()
+        {
+            return RaycastLayerSummaries != null && RaycastLayerSummaries.Count > 0;
+        }
+
+        // Why omit when empty: checked layer names exist only for --annotate-raycast-grid captures.
+        public bool ShouldSerializeRaycastLayerNamesChecked()
+        {
+            return RaycastLayerNamesChecked != null && RaycastLayerNamesChecked.Count > 0;
+        }
     }
 
     /// <summary>
@@ -47,6 +82,24 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public bool ShouldSerializeWarning()
         {
             return !string.IsNullOrEmpty(Warning);
+        }
+
+        // Why omit false: only a capture that timed out needs to say so.
+        public bool ShouldSerializeTimedOut()
+        {
+            return TimedOut;
+        }
+
+        // Why omit empty: a successful capture has nothing to add beyond its fields.
+        public bool ShouldSerializeMessage()
+        {
+            return !string.IsNullOrEmpty(Message);
+        }
+
+        // Why omit empty: an empty list tells the agent nothing.
+        public bool ShouldSerializeNextActions()
+        {
+            return NextActions != null && NextActions.Length > 0;
         }
     }
 }

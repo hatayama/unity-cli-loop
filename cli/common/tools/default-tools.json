@@ -283,7 +283,7 @@
           },
           "CaptureMode": {
             "type": "string",
-            "description": "auto - rendering in PlayMode and window otherwise, window - capture EditorWindow including toolbar, rendering - capture game rendering only (PlayMode required), GameView - alias for rendering. Rendering screenshots return ScreenshotToInputFormula for converting raw image pixels before calling simulate-mouse-input (including --dry-run) or simulate-mouse-ui.",
+            "description": "auto - rendering in PlayMode and window otherwise, window - capture EditorWindow including toolbar, rendering - capture game rendering only (PlayMode required), GameView - alias for rendering. Before passing raw rendering pixels to simulate-mouse-input (including --dry-run) or simulate-mouse-ui, divide them by ResolutionScale and add ImageToInputOffsetY to y.",
             "enum": [
               "window",
               "rendering",
@@ -631,12 +631,12 @@
           },
           "X": {
             "type": "number",
-            "description": "Target X position in Game View pixels (origin: top-left). Used by Click, LongPress, and --dry-run. Use AnnotatedElements[].SimX, or raw image pixels converted with ScreenshotToInputFormula.",
+            "description": "Target X position in Game View pixels (origin: top-left). Used by Click, LongPress, and --dry-run. Use AnnotatedElements[].SimX, or raw rendering-screenshot pixels: x / ResolutionScale.",
             "default": 0
           },
           "Y": {
             "type": "number",
-            "description": "Target Y position in Game View pixels (origin: top-left). Used by Click, LongPress, and --dry-run. Use AnnotatedElements[].SimY, or raw image pixels converted with ScreenshotToInputFormula.",
+            "description": "Target Y position in Game View pixels (origin: top-left). Used by Click, LongPress, and --dry-run. Use AnnotatedElements[].SimY, or raw rendering-screenshot pixels: y / ResolutionScale + ImageToInputOffsetY.",
             "default": 0
           },
           "Button": {

@@ -167,10 +167,10 @@ capture_annotated_elements() {
 
 get_element_json() {
     name=$1
-    count=$(jq --arg name "$name" '[.Screenshots[0].AnnotatedElements[] | select(.Name == $name)] | length' "$ELEMENTS_JSON")
+    count=$(jq --arg name "$name" '[.Screenshots[0].AnnotatedElements[]? | select(.Name == $name)] | length' "$ELEMENTS_JSON")
     [ "$count" = "1" ] || fail "Expected exactly one annotated element named '$name', found $count"
 
-    jq -c --arg name "$name" '.Screenshots[0].AnnotatedElements[] | select(.Name == $name)' "$ELEMENTS_JSON"
+    jq -c --arg name "$name" '.Screenshots[0].AnnotatedElements[]? | select(.Name == $name)' "$ELEMENTS_JSON"
 }
 
 element_field() {
