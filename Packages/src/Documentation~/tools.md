@@ -95,7 +95,7 @@ Retrieve objects and examine component parameters. Also retrieve information abo
 
 ### 8. get-hierarchy - Analyze Scene Structure
 Retrieve information about the currently active Hierarchy in nested JSON format. Works at runtime as well.
-**Automatic File Export**: Retrieved hierarchy data is always saved as JSON in `{project_root}/.uloop/outputs/HierarchyResults/` directory. The response only returns the file path, minimizing token consumption even for large datasets.
+**Inline or File Output**: A hierarchy of 16 KB or less as one-line JSON comes back in the response as `Context` and `Hierarchy`. A larger one is saved as JSON in the `{project_root}/.uloop/outputs/HierarchyResults/` directory and the response returns only the file path, keeping token use low for large scenes.
 **Selection Mode**: Use `uloop get-hierarchy --use-selection` to get hierarchy starting from currently selected GameObject(s) in Unity Editor. Supports multiple selection - when parent and child are both selected, only the parent is used as root to avoid duplicate traversal.
 ```text
 → Understand parent-child relationships between GameObjects, discover and fix structural issues
