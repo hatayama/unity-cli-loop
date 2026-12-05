@@ -533,7 +533,7 @@ func TestPackageInstallFailsWithMultipleChildProjects(t *testing.T) {
 	if !strings.Contains(stderr.String(), "--project-path") {
 		t.Fatalf("error must guide toward --project-path:\n%s", stderr.String())
 	}
-	if !strings.Contains(stderr.String(), `"ErrorCode": "PROJECT_NOT_FOUND"`) {
+	if !strings.Contains(stderr.String(), `"ErrorCode":"PROJECT_NOT_FOUND"`) {
 		t.Fatalf("ambiguous resolution must classify as PROJECT_NOT_FOUND, not an internal error:\n%s", stderr.String())
 	}
 }

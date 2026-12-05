@@ -138,13 +138,13 @@ func TestRunResolvedProjectCommandRoutesNativeCommandsToTheirOwnParsers(t *testi
 		args        []string
 		wantMessage string
 	}{
-		{command: clicore.PausePointAwaitCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message": "--bogus-flag requires a value"`},
-		{command: clicore.PausePointStatusUserCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message": "--bogus-flag requires a value"`},
+		{command: clicore.PausePointAwaitCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message":"--bogus-flag requires a value"`},
+		{command: clicore.PausePointStatusUserCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message":"--bogus-flag requires a value"`},
 		{command: pausePointEnableCommandName, args: []string{"--resume-play"}, wantMessage: "require --await"},
-		{command: clicore.StatusCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message": "status takes no options: --bogus-flag"`},
-		{command: clicore.CancelCommandName, args: []string{"--foo"}, wantMessage: `"Message": "cancel takes no options: --foo"`},
-		{command: clicore.GetDialogsCommandName, args: []string{"--foo"}, wantMessage: `"Message": "get-dialogs takes no options: --foo"`},
-		{command: clicore.PressDialogButtonCommandName, args: []string{"--foo"}, wantMessage: `"Message": "press-dialog-button does not accept --foo"`},
+		{command: clicore.StatusCommandName, args: []string{"--bogus-flag"}, wantMessage: `"Message":"status takes no options: --bogus-flag"`},
+		{command: clicore.CancelCommandName, args: []string{"--foo"}, wantMessage: `"Message":"cancel takes no options: --foo"`},
+		{command: clicore.GetDialogsCommandName, args: []string{"--foo"}, wantMessage: `"Message":"get-dialogs takes no options: --foo"`},
+		{command: clicore.PressDialogButtonCommandName, args: []string{"--foo"}, wantMessage: `"Message":"press-dialog-button does not accept --foo"`},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.command, func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestRunResolvedProjectCommandSendsDynamicToolToUnity(t *testing.T) {
 	if request["MaxCount"] != float64(5) || request["IncludeStackTrace"] != true {
 		t.Fatalf("unexpected params sent to Unity: %#v", request)
 	}
-	if !strings.Contains(stdout.String(), `"TotalCount": 0`) {
+	if !strings.Contains(stdout.String(), `"TotalCount":0`) {
 		t.Fatalf("stdout must carry Unity's result:\n%s", stdout.String())
 	}
 }
@@ -347,7 +347,7 @@ func TestRunDynamicProjectToolRejectsUnknownCommand(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), `"Message": "Unknown command: no-such-tool"`) {
+	if !strings.Contains(stderr.String(), `"Message":"Unknown command: no-such-tool"`) {
 		t.Fatalf("stderr must report the unknown command:\n%s", stderr.String())
 	}
 }

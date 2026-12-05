@@ -41,8 +41,8 @@ func TestRunStatusCommandRejectsExtraArguments(t *testing.T) {
 	// on Windows, closing a named-pipe listener whose Accept still waits can hang forever.
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), []string{"--bogus"}, statusTestDeps(t))
 
-	assertStatusError(t, run, `"Message": "status takes no options: --bogus"`)
-	if !strings.Contains(run.stderr, `"ErrorCode": "INVALID_ARGUMENT"`) {
+	assertStatusError(t, run, `"Message":"status takes no options: --bogus"`)
+	if !strings.Contains(run.stderr, `"ErrorCode":"INVALID_ARGUMENT"`) {
 		t.Fatalf("stderr must be an argument error:\n%s", run.stderr)
 	}
 }
@@ -61,7 +61,7 @@ func TestRunStatusCommandReportsReady(t *testing.T) {
 	assertStatusFields(t, report, statusTestEditorStateFields...)
 	assertStatusMessage(t, report, "Unity is idle and can take a command now.")
 	assertDialogInspections(t, inspector, 0)
-	if !strings.Contains(run.stdout, `"NextActions": []`) {
+	if !strings.Contains(run.stdout, `"NextActions":[]`) {
 		t.Fatalf("Ready must print NextActions as an empty array, not null:\n%s", run.stdout)
 	}
 	assertStatusValue(t, report, "SecondsSinceLastMainThreadTick", 0.1)

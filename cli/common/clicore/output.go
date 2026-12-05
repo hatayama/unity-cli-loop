@@ -1,10 +1,11 @@
 package clicore
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/hatayama/unity-cli-loop/common/jsonoutput"
 )
 
 func WriteLine(writer io.Writer, values ...any) {
@@ -18,13 +19,8 @@ func WriteFormat(writer io.Writer, format string, values ...any) {
 }
 
 func WriteJSON(stdout io.Writer, result json.RawMessage) {
-	// Why json.Indent instead of unmarshal/re-encode: decoding into any turns
-	// integers above float64 precision into corrupted values, while Indent
-	// reformats the raw bytes without touching them.
-	var indented bytes.Buffer
-	if json.Indent(&indented, result, "", "  ") != nil {
-		WriteLine(stdout, string(result))
-		return
-	}
-	WriteLine(stdout, indented.String())
+	// jsonoutput.Format only re-spaces the raw bytes instead of unmarshalling and re-encoding
+	// them, because decoding into any turns integers above float64 precision into corrupted
+	// values. It also returns invalid JSON unchanged, so such a result is still printed as is.
+	WriteLine(stdout, string(jsonoutput.FormatFor(stdout, result)))
 }

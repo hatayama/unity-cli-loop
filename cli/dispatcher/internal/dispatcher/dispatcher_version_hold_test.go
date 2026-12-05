@@ -369,7 +369,7 @@ func TestManualUpdateWaitsForAnotherProcessHoldingTheLock(t *testing.T) {
 		t.Fatalf("expected exit 1 without installing: code=%d installer=%d", code, fixture.installerCalls)
 	}
 	fixture.assertNoHold()
-	for _, expected := range []string{"Another uloop command is updating the dispatcher.", `"Retryable": true`, "Retry `uloop update` when it finishes."} {
+	for _, expected := range []string{"Another uloop command is updating the dispatcher.", `"Retryable":true`, "Retry `uloop update` when it finishes."} {
 		if !strings.Contains(stderr, expected) {
 			t.Fatalf("missing %q in: %s", expected, stderr)
 		}
