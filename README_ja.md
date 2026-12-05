@@ -130,7 +130,7 @@ https://github.com/user-attachments/assets/6af6c20d-8ea5-49d9-b913-6e5bc124ff58
 
 ## シーンの構造を読む：`get-hierarchy`、`find-game-objects`
 
-`get-hierarchy` が実行中のシーンのツリーをファイルに保存し、`find-game-objects` がプレイヤーのコンポーネントを読みます。
+`get-hierarchy` が実行中のシーンのツリーを返し（大きいときはファイルに保存し）、`find-game-objects` がプレイヤーのコンポーネントを読みます。
 
 https://github.com/user-attachments/assets/c836df71-d66c-4bf1-8bc4-afc7f69969cb
 

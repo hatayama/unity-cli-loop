@@ -81,8 +81,8 @@ func assertReadyAfterIgnoringThePrompt(t *testing.T, run launchRun) {
 		t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
 	}
 	for _, expected := range []string{
-		`"Ready": true`,
-		`"SafeModePromptIgnored": true`,
+		`"Ready":true`,
+		`"SafeModePromptIgnored":true`,
 		`uloop pressed Ignore on Unity's \"Enter Safe Mode?\" prompt`,
 		"run uloop compile to list them.",
 	} {
@@ -102,7 +102,7 @@ func TestLaunchStartsEditorAndIgnoresTheSafeModePrompt(t *testing.T) {
 
 	assertReadyAfterIgnoringThePrompt(t, run)
 	assertOneIgnorePressOnThePrompt(t, presses)
-	if !strings.Contains(run.stdout, `"Launched": true`) || !strings.Contains(run.stdout, "Unity Loop Harness is ready. uloop pressed") {
+	if !strings.Contains(run.stdout, `"Launched":true`) || !strings.Contains(run.stdout, "Unity Loop Harness is ready. uloop pressed") {
 		t.Fatalf("launch output is not a fresh launch's:\n%s", run.stdout)
 	}
 }
@@ -120,7 +120,7 @@ func TestLaunchWaitsForRunningEditorAndIgnoresTheSafeModePrompt(t *testing.T) {
 
 	assertReadyAfterIgnoringThePrompt(t, run)
 	assertOneIgnorePressOnThePrompt(t, presses)
-	if !strings.Contains(run.stdout, `"AlreadyRunning": true`) {
+	if !strings.Contains(run.stdout, `"AlreadyRunning":true`) {
 		t.Fatalf("launch output is not an already-running launch's:\n%s", run.stdout)
 	}
 }
@@ -136,7 +136,7 @@ func TestLaunchWithoutTheSafeModePromptLeavesTheResponseUnchanged(t *testing.T) 
 	if run.code != 0 || presses.pressed != 0 {
 		t.Fatalf("exit code = %d, presses = %+v, want 0 and no press\nstderr=%s", run.code, presses, run.stderr)
 	}
-	if strings.Contains(run.stdout, "SafeModePromptIgnored") || !strings.Contains(run.stdout, `"Message": "Unity Loop Harness is ready."`) {
+	if strings.Contains(run.stdout, "SafeModePromptIgnored") || !strings.Contains(run.stdout, `"Message":"Unity Loop Harness is ready."`) {
 		t.Fatalf("launch output changed:\n%s", run.stdout)
 	}
 }

@@ -21,18 +21,14 @@ func TestWriteJSONPreservesLargeIntegerPrecision(t *testing.T) {
 	}
 }
 
-// Tests that WriteJSON indents nested objects for readable CLI output.
-func TestWriteJSONIndentsNestedObjects(t *testing.T) {
+// Tests that WriteJSON prints indented JSON on one line when stdout is not a terminal.
+func TestWriteJSONCompactsForNonTerminal(t *testing.T) {
 	var stdout bytes.Buffer
 
-	WriteJSON(&stdout, []byte(`{"result":{"success":true}}`))
+	WriteJSON(&stdout, []byte("{\n  \"result\": {\n    \"success\": true\n  }\n}"))
 
-	output := stdout.String()
-	if !strings.Contains(output, "\n  \"result\": {\n    \"success\": true\n  }\n") {
-		t.Fatalf("WriteJSON did not indent nested objects:\n%s", output)
-	}
-	if !strings.HasSuffix(output, "\n") {
-		t.Fatalf("WriteJSON output must end with a newline:\n%q", output)
+	if stdout.String() != "{\"result\":{\"success\":true}}\n" {
+		t.Fatalf("WriteJSON did not compact JSON for a non-terminal writer:\n%q", stdout.String())
 	}
 }
 

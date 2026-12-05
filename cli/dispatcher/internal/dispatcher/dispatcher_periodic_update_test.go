@@ -650,7 +650,7 @@ func TestRequiredUpdateWaitsForAnotherProcessHoldingTheLock(t *testing.T) {
 	if code != 1 || fixture.requiredCalls != 0 {
 		t.Fatalf("expected no install while the lock is held: code=%d required=%d", code, fixture.requiredCalls)
 	}
-	for _, expected := range []string{clierrors.ErrorCodeCLIUpdateRequired, "Another uloop command is updating the dispatcher", `"Retryable": true`} {
+	for _, expected := range []string{clierrors.ErrorCodeCLIUpdateRequired, "Another uloop command is updating the dispatcher", `"Retryable":true`} {
 		if !strings.Contains(stderr.String(), expected) {
 			t.Fatalf("missing %q in: %s", expected, stderr.String())
 		}

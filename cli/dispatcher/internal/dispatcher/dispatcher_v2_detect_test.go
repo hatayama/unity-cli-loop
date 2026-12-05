@@ -576,7 +576,7 @@ func TestRunDispatcherKeepsV2LaunchInNativeDispatcher(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("V2 launch quit exit code = %d", code)
 	}
-	if !strings.Contains(stdout.String(), `"Quit": true`) {
+	if !strings.Contains(stdout.String(), `"Quit":true`) {
 		t.Fatalf("native V2 launch response missing quit result: %s", stdout.String())
 	}
 }

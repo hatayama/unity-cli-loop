@@ -15,7 +15,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         protected override async Task<GetHierarchyResponse> ExecuteAsync(GetHierarchySchema parameters, CancellationToken ct)
         {
-            GetHierarchyUseCase useCase = new(new HierarchyService(), new HierarchySerializer());
+            GetHierarchyUseCase useCase = new(
+                new HierarchyService(),
+                new HierarchySerializer(),
+                GetHierarchyUseCase.DEFAULT_INLINE_BYTE_LIMIT);
             return await useCase.ExecuteAsync(parameters, ct).ConfigureAwait(false);
         }
     }

@@ -158,7 +158,7 @@ func TestRunWaitForPausePointWarnsWhenTheTriggerWasRefusedByThisMarker(t *testin
 	}
 	// Asserted on the raw stdout, not only through the decoded struct: callers read this by its wire
 	// name, so a renamed json tag must fail here rather than pass a struct round trip.
-	if !strings.Contains(output, `"TriggerFailed": true`) {
+	if !strings.Contains(output, `"TriggerFailed":true`) {
 		t.Errorf("TriggerFailed must appear at the top level under that exact name: %s", output)
 	}
 	result := decodePausePointWaitResult(t, output)

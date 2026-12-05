@@ -1306,7 +1306,7 @@ func TestRunEnablePausePointCommandRejectsBeforeSending(t *testing.T) {
 		wantStderr  string
 	}{
 		{name: "invalid CLI-only flag", projectRoot: t.TempDir(), args: []string{"--await", "--resume-play=no"}, wantStderr: "boolean flag (pass with no value, or =true)"},
-		{name: "tool missing from project cache", projectRoot: cacheWithoutEnable, args: []string{"--await", "--id", "jump"}, wantStderr: `"ErrorCode": "UNKNOWN_COMMAND"`},
+		{name: "tool missing from project cache", projectRoot: cacheWithoutEnable, args: []string{"--await", "--id", "jump"}, wantStderr: `"ErrorCode":"UNKNOWN_COMMAND"`},
 		{name: "unknown schema option", projectRoot: t.TempDir(), args: []string{"--await", "--bogus-flag"}, wantStderr: "Unknown option for enable-pause-point: --bogus-flag"},
 		{name: "nested project path for another project", projectRoot: writeFakeUnityProject(t), args: []string{"--await", "--project-path", otherProject}, wantStderr: "--project-path must target the same Unity project"},
 	}

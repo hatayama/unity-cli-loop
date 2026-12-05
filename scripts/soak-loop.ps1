@@ -852,7 +852,7 @@ function Restore-CodeOptimization {
             "--code",
             "UnityEditor.Compilation.CompilationPipeline.codeOptimization = UnityEditor.Compilation.CodeOptimization.$previous; return UnityEditor.Compilation.CompilationPipeline.codeOptimization.ToString();"
         )
-        if ($result.ExitCode -eq 0 -and $result.Text.Contains('"Result": "' + $previous + '"')) {
+        if ($result.ExitCode -eq 0 -and $result.Text -cmatch ('"Result": ?"' + [regex]::Escape([string]$previous) + '"')) {
             Write-SoakLog -Message "code optimization: restored $previous (the editor recompiles once more in the background)"
             return
         }
@@ -1004,7 +1004,7 @@ function Invoke-PauseCycle {
         if ($clickResult.ExitCode -ne 0) {
             $failed = $true
         }
-        elseif (-not $clickResult.Text.Contains('"HitGameObjectName": "SoakButton"')) {
+        elseif (-not ($clickResult.Text -cmatch '"HitGameObjectName": ?"SoakButton"')) {
             Write-SoakLog -Message "iter=$Iteration click did not hit SoakButton"
             $failed = $true
         }
@@ -1013,7 +1013,7 @@ function Invoke-PauseCycle {
         if ($verifyResult.ExitCode -ne 0) {
             $failed = $true
         }
-        elseif (-not $verifyResult.Text.Contains('"Result": "1"')) {
+        elseif (-not ($verifyResult.Text -cmatch '"Result": ?"1"')) {
             Write-SoakLog -Message "iter=$Iteration button click was not registered by the probe"
             $failed = $true
         }
