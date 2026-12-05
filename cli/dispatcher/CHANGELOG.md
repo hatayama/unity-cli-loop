@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.20.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.19.0...dispatcher-v3.20.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
 ## [3.19.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.18.4...dispatcher-v3.19.0) (2026-12-04)
 
 
