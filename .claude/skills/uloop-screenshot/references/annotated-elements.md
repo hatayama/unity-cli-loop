@@ -82,7 +82,7 @@ This is a different mask than `RaycastLayerSummaries`, which always reports agai
 
 ## Coordinate Conversion
 
-When `ImageCoordinateSystem` is `"top-left-game-view"`, convert raw image pixel coordinates from `screenshot --capture-mode rendering` with the formula returned in `ScreenshotToInputFormula`:
+When `ImageCoordinateSystem` is `"top-left-game-view"`, convert raw image pixel coordinates from `screenshot --capture-mode rendering` with this formula (rendering captures do not repeat it in the response):
 
 ```text
 simulate_mouse_x = image_x / resolutionScale
