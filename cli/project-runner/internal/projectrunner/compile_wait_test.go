@@ -499,8 +499,7 @@ func TestRunCompileWithDomainReloadWaitUsesConfiguredTimeout(t *testing.T) {
 	if !strings.Contains(stderr.String(), "Compile status wait timed out after 1000ms") {
 		t.Fatalf("timeout message missing configured duration: %s", stderr.String())
 	}
-	if !strings.Contains(stderr.String(), `"ErrorCode": "COMPILE_WAIT_TIMEOUT"`) &&
-		!strings.Contains(stderr.String(), `"ErrorCode":"COMPILE_WAIT_TIMEOUT"`) {
+	if !strings.Contains(stderr.String(), `"ErrorCode":"COMPILE_WAIT_TIMEOUT"`) {
 		t.Fatalf("expected COMPILE_WAIT_TIMEOUT envelope: %s", stderr.String())
 	}
 	assertCompileWaitTimeoutEnvelopeDetails(t, stderr.Bytes(), true)

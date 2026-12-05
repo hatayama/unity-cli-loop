@@ -273,7 +273,7 @@ func TestRunDispatcherLaunchQuitDoesNotRequireProjectPin(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("dispatcher launch failed: code=%d stderr=%s", code, stderr.String())
 	}
-	if !bytes.Contains(stdout.Bytes(), []byte(`"Quit": true`)) {
+	if !bytes.Contains(stdout.Bytes(), []byte(`"Quit":true`)) {
 		t.Fatalf("dispatcher launch output mismatch: %s", stdout.String())
 	}
 }
@@ -301,7 +301,7 @@ func TestRunDispatcherLaunchOptionsDoNotRequireProjectPin(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("dispatcher launch failed: code=%d stderr=%s", code, stderr.String())
 	}
-	if !bytes.Contains(stdout.Bytes(), []byte(`"Quit": true`)) {
+	if !bytes.Contains(stdout.Bytes(), []byte(`"Quit":true`)) {
 		t.Fatalf("dispatcher launch output mismatch: %s", stdout.String())
 	}
 }

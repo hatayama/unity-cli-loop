@@ -20,7 +20,7 @@ func startEarlyStallStatusServer(t *testing.T, projectRoot string, firstTick flo
 
 func assertReadyNextActionsAreEmpty(t *testing.T, run statusRun) {
 	t.Helper()
-	if !strings.Contains(run.stdout, `"NextActions": []`) {
+	if !strings.Contains(run.stdout, `"NextActions":[]`) {
 		t.Fatalf("Ready must print NextActions as an empty array:\n%s", run.stdout)
 	}
 }

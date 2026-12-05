@@ -72,7 +72,7 @@ func TestRunSetCodeOptimizationCommandWithoutStartupUsesSessionBridge(t *testing
 		[]string{"debug"},
 		setCodeOptimizationDebugCommandName,
 		`{"Success":true,"Previous":"Release","Current":"Debug"}`,
-		"{\n  \"Success\": true,\n  \"Previous\": \"Release\",\n  \"Current\": \"Debug\"\n}\n")
+		`{"Success":true,"Previous":"Release","Current":"Debug"}`+"\n")
 }
 
 // Verifies --startup selects the persistent Debug bridge and preserves its verification fields.
@@ -82,7 +82,7 @@ func TestRunSetCodeOptimizationCommandWithStartupUsesPersistentBridge(t *testing
 		[]string{"debug", "--startup"},
 		setCodeOptimizationDebugStartupCommandName,
 		`{"Success":true,"Previous":"Release","Current":"Debug","StartupPrevious":false,"StartupCurrent":true,"StartupVerified":true}`,
-		"{\n  \"Success\": true,\n  \"Previous\": \"Release\",\n  \"Current\": \"Debug\",\n  \"StartupPrevious\": false,\n  \"StartupCurrent\": true,\n  \"StartupVerified\": true\n}\n")
+		`{"Success":true,"Previous":"Release","Current":"Debug","StartupPrevious":false,"StartupCurrent":true,"StartupVerified":true}`+"\n")
 }
 
 func assertSetCodeOptimizationBridgeSelection(

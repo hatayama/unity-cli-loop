@@ -71,7 +71,8 @@ const successfulEnableJSON = `{"Success":true,"Id":"jump","Status":"Enabled","Is
 
 // Verifies a non-matching enable failure is written byte-identically and recovery is not started.
 func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_PassesThroughUnchanged(t *testing.T) {
-	raw := []byte(unrelatedEnableFailureJSON)
+	// The trailing newline matches what WriteJSON prints, so compact JSON relayed to a non-terminal is unchanged.
+	raw := []byte(unrelatedEnableFailureJSON + "\n")
 	sendCount := 0
 	var stdout bytes.Buffer
 	code := completeEnableWithReleaseRecovery(
@@ -233,7 +234,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 		return 0
 	}
 
-	resend := []byte(`{"Success":false,"ErrorCode":"PAUSE_POINT_RESOLVE_FAILED","Message":"still failed"}`)
+	resend := []byte(`{"Success":false,"ErrorCode":"PAUSE_POINT_RESOLVE_FAILED","Message":"still failed"}` + "\n")
 	sendCount := 0
 	var stdout bytes.Buffer
 	code := completeEnableWithReleaseRecovery(
@@ -424,7 +425,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	compileFailure := []byte(`{"Success":false,"ErrorCount":1,"Message":"compile failed"}`)
+	compileFailure := []byte(`{"Success":false,"ErrorCount":1,"Message":"compile failed"}` + "\n")
 	runFreshCompileForPausePointRecovery = func(
 		ctx context.Context,
 		connection unityipc.Connection,
@@ -1047,5 +1048,41 @@ func TestSendEnablePausePointAndDecodeReportsFailures(t *testing.T) {
 				t.Fatalf("stderr must contain %q:\n%s", testCase.wantStderr, stderr.String())
 			}
 		})
+	}
+}
+
+// Verifies captured output that is not JSON passes through to stdout byte for byte.
+func TestRelayCapturedOutput_PassesNonJSONThrough(t *testing.T) {
+	var stdout bytes.Buffer
+	captured := []byte("plain text\n  not json\n")
+
+	relayCapturedOutput(&stdout, captured)
+
+	if stdout.String() != string(captured) {
+		t.Fatalf("relayed = %q, want %q", stdout.String(), string(captured))
+	}
+}
+
+// Verifies indented JSON captured in a buffer is re-formatted for a non-terminal stdout as one line and one newline.
+func TestRelayCapturedOutput_CompactsIndentedJSONForNonTerminal(t *testing.T) {
+	var stdout bytes.Buffer
+	captured := []byte("{\n  \"Success\": true,\n  \"Message\": \"armed\"\n}\n")
+
+	relayCapturedOutput(&stdout, captured)
+
+	want := "{\"Success\":true,\"Message\":\"armed\"}\n"
+	if stdout.String() != want {
+		t.Fatalf("relayed = %q, want %q", stdout.String(), want)
+	}
+}
+
+// Verifies an empty capture writes nothing to stdout.
+func TestRelayCapturedOutput_WritesNothingForEmptyCapture(t *testing.T) {
+	var stdout bytes.Buffer
+
+	relayCapturedOutput(&stdout, nil)
+
+	if stdout.Len() != 0 {
+		t.Fatalf("relayed = %q, want nothing", stdout.String())
 	}
 }

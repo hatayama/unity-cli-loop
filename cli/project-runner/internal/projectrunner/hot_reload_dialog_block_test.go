@@ -34,7 +34,7 @@ func hotReloadMessageBoxDialogs() []statusDialog {
 // hotReloadErrorEnvelope reads the error envelope that follows the waiting line on stderr.
 func hotReloadErrorEnvelope(t *testing.T, stderr string) clierrors.CLIErrorEnvelope {
 	t.Helper()
-	start := strings.Index(stderr, "{\n")
+	start := strings.Index(stderr, `{"Success"`)
 	if start < 0 {
 		t.Fatalf("stderr carries no error envelope: %q", stderr)
 	}
