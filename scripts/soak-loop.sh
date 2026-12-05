@@ -408,7 +408,7 @@ while [ "$i" -le "$ITERATIONS" ]; do
             # screenshot element annotation, which this also soaks.
             BUTTON_XY=""
             if timed "$i" ui-annotate screenshot --capture-mode rendering --annotate-elements --elements-only; then
-                BUTTON_XY="$(jq -r '.Screenshots[0].AnnotatedElements[] | select(.Path == "SoakCanvas/SoakButton") | "\(.SimX) \(.SimY)"' "$CAPTURE_FILE" 2>/dev/null | head -1)"
+                BUTTON_XY="$(jq -r '.Screenshots[0].AnnotatedElements[]? | select(.Path == "SoakCanvas/SoakButton") | "\(.SimX) \(.SimY)"' "$CAPTURE_FILE" 2>/dev/null | head -1)"
             fi
             if [ -z "$BUTTON_XY" ]; then
                 log "iter=$i SoakButton missing from annotated elements"
