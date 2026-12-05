@@ -155,7 +155,7 @@ func TestRunProjectCommandSendsTheCommandWhenNoDialogIsReported(t *testing.T) {
 				t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
 			}
 			server.receivedRequest(t)
-			if !strings.Contains(run.stdout, `"TotalCount": 0`) {
+			if !strings.Contains(run.stdout, `"TotalCount":0`) {
 				t.Fatalf("stdout must carry Unity's answer:\n%s", run.stdout)
 			}
 			if testCase.probe.calls != 1 {

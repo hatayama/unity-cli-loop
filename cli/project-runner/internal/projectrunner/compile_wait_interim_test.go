@@ -311,7 +311,7 @@ func TestRunCompileSuccessUnderSixtySecondsWritesOnlyStdoutJSON(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("expected completed compile envelope exit 1: code=%d stderr=%s", code, stderr.String())
 	}
-	expectedStdout := "{\n  \"Success\": false,\n  \"ErrorCount\": 0\n}\n"
+	expectedStdout := "{\"Success\":false,\"ErrorCount\":0}\n"
 	if stdout.String() != expectedStdout {
 		t.Fatalf("stdout must be the single compile JSON:\n got: %q\nwant: %q", stdout.String(), expectedStdout)
 	}

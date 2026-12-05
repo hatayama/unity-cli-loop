@@ -7,8 +7,9 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Response structure for GetHierarchy tool
-    /// Always returns the JSON file path of exported hierarchy data.
+    /// Response structure for GetHierarchy tool.
+    /// Carries the hierarchy either inline (Context and Hierarchy) or as the path of a JSON file
+    /// holding it (HierarchyFilePath and Message), never both and never neither.
     /// </summary>
     [Serializable]
     public class GetHierarchyResponse : UnityCliLoopToolResponse
@@ -25,12 +26,84 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         [JsonProperty(Order = -1)]
         public string HierarchyFilePath { get; }
 
-        public GetHierarchyResponse(string filePath, string message = null)
+        /// <summary>
+        /// Scene context of an inline hierarchy
+        /// </summary>
+        public HierarchyContext Context { get; }
+
+        /// <summary>
+        /// Scene-grouped hierarchy returned inline
+        /// </summary>
+        public List<SceneHierarchyGroup> Hierarchy { get; }
+
+        private GetHierarchyResponse(
+            string message,
+            string hierarchyFilePath,
+            HierarchyContext context,
+            List<SceneHierarchyGroup> hierarchy)
         {
-            HierarchyFilePath = filePath ?? string.Empty;
-            Message = string.IsNullOrEmpty(message)
-                ? "Hierarchy data saved below. Open the JSON to read 'Context' and 'Hierarchy'."
-                : message;
+            Message = message;
+            HierarchyFilePath = hierarchyFilePath;
+            Context = context;
+            Hierarchy = hierarchy;
+        }
+
+        /// <summary>
+        /// Creates a response that carries the hierarchy itself.
+        /// </summary>
+        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            if (groups == null)
+            {
+                throw new ArgumentNullException(nameof(groups));
+            }
+
+            return new GetHierarchyResponse(string.Empty, string.Empty, context, groups);
+        }
+
+        /// <summary>
+        /// Creates a response that points at the JSON file holding the hierarchy.
+        /// </summary>
+        public static GetHierarchyResponse SavedToFile(string filePath, string message)
+        {
+            if (string.IsNullOrEmpty(filePath))
+            {
+                throw new ArgumentException("A saved hierarchy needs the path of its file.", nameof(filePath));
+            }
+
+            if (string.IsNullOrEmpty(message))
+            {
+                throw new ArgumentException("A saved hierarchy needs a message telling how to read the file.", nameof(message));
+            }
+
+            return new GetHierarchyResponse(message, filePath, null, null);
+        }
+
+        // Why each pair is omitted when unset: an inline response has no file to point at and a
+        // file response carries no hierarchy, so the absent pair would only add empty keys.
+        public bool ShouldSerializeMessage()
+        {
+            return !string.IsNullOrEmpty(Message);
+        }
+
+        public bool ShouldSerializeHierarchyFilePath()
+        {
+            return !string.IsNullOrEmpty(HierarchyFilePath);
+        }
+
+        public bool ShouldSerializeContext()
+        {
+            return Context != null;
+        }
+
+        public bool ShouldSerializeHierarchy()
+        {
+            return Hierarchy != null;
         }
     }
 }

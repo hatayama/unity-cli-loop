@@ -129,7 +129,7 @@ https://github.com/user-attachments/assets/da9302a6-7785-4b21-affa-e6f814094c48
 
 ## Read the scene: `get-hierarchy`, `find-game-objects`
 
-`get-hierarchy` saves the running scene's tree to a file, and `find-game-objects` reads the Player's components.
+`get-hierarchy` returns the running scene's tree (saving it to a file when it is large), and `find-game-objects` reads the Player's components.
 
 https://github.com/user-attachments/assets/ccb960a9-fa8a-40d8-b72c-7e24e11d32c8
 

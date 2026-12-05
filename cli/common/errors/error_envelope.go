@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 
+	"github.com/hatayama/unity-cli-loop/common/jsonoutput"
 	"github.com/hatayama/unity-cli-loop/common/product"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
@@ -109,12 +110,16 @@ type ErrorContext struct {
 }
 
 func WriteErrorEnvelope(writer io.Writer, err CLIError) {
-	encoder := json.NewEncoder(writer)
-	encoder.SetIndent("", "  ")
-	_ = encoder.Encode(CLIErrorEnvelope{
+	encoded, marshalErr := json.Marshal(CLIErrorEnvelope{
 		Success: false,
 		Error:   err,
 	})
+	// The envelope is the last thing a failing command prints, so a marshal failure has no
+	// better channel to be reported on; it was discarded the same way before.
+	if marshalErr != nil {
+		return
+	}
+	_, _ = writer.Write(append(jsonoutput.FormatFor(writer, encoded), '\n'))
 }
 
 func WriteClassifiedError(writer io.Writer, err error, context ErrorContext) {

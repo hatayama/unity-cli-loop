@@ -397,11 +397,11 @@ func TestRunLaunchWritesReadyResponseAfterToolReadiness(t *testing.T) {
 	output := stdout.String()
 	for _, expected := range []string{
 		"Waiting for Unity CLI Loop server readiness...",
-		`"Success": true`,
-		`"Ready": true`,
-		`"ServerReady": true`,
-		`"ProjectIpcReady": true`,
-		`"Message": "Unity CLI Loop is ready."`,
+		`"Success":true`,
+		`"Ready":true`,
+		`"ServerReady":true`,
+		`"ProjectIpcReady":true`,
+		`"Message":"Unity CLI Loop is ready."`,
 	} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("launch output missing %q:\n%s", expected, output)

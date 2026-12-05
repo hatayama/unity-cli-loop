@@ -57,7 +57,7 @@ func TestTryHandleCommandHelpReportsUnknownCommandInProject(t *testing.T) {
 	if !handled || code != 1 || stdout.Len() != 0 {
 		t.Fatalf("result mismatch: handled=%t code=%d stdout=%s", handled, code, stdout.String())
 	}
-	if !strings.Contains(stderr.String(), `"ErrorCode": "UNKNOWN_COMMAND"`) {
+	if !strings.Contains(stderr.String(), `"ErrorCode":"UNKNOWN_COMMAND"`) {
 		t.Fatalf("expected UNKNOWN_COMMAND: %s", stderr.String())
 	}
 }

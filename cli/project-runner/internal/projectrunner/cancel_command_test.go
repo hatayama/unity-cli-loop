@@ -57,7 +57,7 @@ func TestRunCancelCommandPrintsOutcomeAndExitsBySuccess(t *testing.T) {
 			if run.code != testCase.wantCode {
 				t.Fatalf("exit code = %d, want %d; stdout=%s stderr=%s", run.code, testCase.wantCode, run.stdout, run.stderr)
 			}
-			if !strings.Contains(run.stdout, `"Outcome": "`+testCase.name+`"`) {
+			if !strings.Contains(run.stdout, `"Outcome":"`+testCase.name+`"`) {
 				t.Fatalf("stdout must carry the Editor's outcome:\n%s", run.stdout)
 			}
 			if run.stderr != "" {
@@ -82,7 +82,7 @@ func TestRunCancelCommandReportsUnreachableEditor(t *testing.T) {
 	if run.stdout != "" {
 		t.Fatalf("stdout must stay empty on a send error: %s", run.stdout)
 	}
-	if !strings.Contains(run.stderr, `"ErrorCode": "UNITY_NOT_REACHABLE"`) || !strings.Contains(run.stderr, `"Command": "cancel"`) {
+	if !strings.Contains(run.stderr, `"ErrorCode":"UNITY_NOT_REACHABLE"`) || !strings.Contains(run.stderr, `"Command":"cancel"`) {
 		t.Fatalf("stderr must be a classified connection error for cancel:\n%s", run.stderr)
 	}
 }
@@ -102,7 +102,7 @@ func TestRunCancelCommandReportsPackageWithoutCancelCommand(t *testing.T) {
 	if run.stdout != "" {
 		t.Fatalf("stdout must stay empty on an RPC error: %s", run.stdout)
 	}
-	if !strings.Contains(run.stderr, `"ErrorCode": "UNITY_RPC_ERROR"`) ||
+	if !strings.Contains(run.stderr, `"ErrorCode":"UNITY_RPC_ERROR"`) ||
 		!strings.Contains(run.stderr, "Unknown tool: cancel-running-tool") {
 		t.Fatalf("stderr must be the classified RPC error naming the unknown command:\n%s", run.stderr)
 	}

@@ -144,30 +144,10 @@ func TestRunPausePointStatusCommandWithoutTargetWritesListResponse(t *testing.T)
 	if code != 0 {
 		t.Fatalf("expected success, got %d with stderr %s", code, stderr.String())
 	}
-	const want = "{\n" +
-		"  \"Success\": true,\n" +
-		"  \"Message\": \"2 pause point(s) registered.\",\n" +
-		"  \"Count\": 2,\n" +
-		"  \"PausePoints\": [\n" +
-		"    {\n" +
-		"      \"Id\": \"alpha\",\n" +
-		"      \"Status\": \"Enabled\",\n" +
-		"      \"Mode\": \"single-shot\",\n" +
-		"      \"HitCount\": 0,\n" +
-		"      \"RemainingMilliseconds\": 30000\n" +
-		"    },\n" +
-		"    {\n" +
-		"      \"Id\": \"zulu\",\n" +
-		"      \"Status\": \"Expired\",\n" +
-		"      \"Mode\": \"trace\",\n" +
-		"      \"HitCount\": 4,\n" +
-		"      \"RemainingMilliseconds\": 0\n" +
-		"    }\n" +
-		"  ],\n" +
-		"  \"NextActions\": [\n" +
-		"    \"Pass --id \\u003cmarker-id\\u003e to inspect one pause point in detail.\"\n" +
-		"  ]\n" +
-		"}\n"
+	const want = `{"Success":true,"Message":"2 pause point(s) registered.","Count":2,"PausePoints":[` +
+		`{"Id":"alpha","Status":"Enabled","Mode":"single-shot","HitCount":0,"RemainingMilliseconds":30000},` +
+		`{"Id":"zulu","Status":"Expired","Mode":"trace","HitCount":4,"RemainingMilliseconds":0}],` +
+		`"NextActions":["Pass --id \u003cmarker-id\u003e to inspect one pause point in detail."]}` + "\n"
 	if stdout.String() != want {
 		t.Fatalf("stdout = %s, want %s", stdout.String(), want)
 	}

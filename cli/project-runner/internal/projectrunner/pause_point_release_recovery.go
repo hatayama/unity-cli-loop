@@ -11,6 +11,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/ui"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	"github.com/hatayama/unity-cli-loop/common/jsonoutput"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
@@ -257,7 +258,7 @@ func recoverReleaseCodeOptimization(
 	var compileOut bytes.Buffer
 	code := runFreshCompileForPausePointRecovery(ctx, connection, map[string]any{}, &compileOut, stderr)
 	if code != 0 {
-		_, _ = stdout.Write(compileOut.Bytes())
+		relayCapturedOutput(stdout, compileOut.Bytes())
 		return code
 	}
 	return 0
@@ -273,7 +274,7 @@ func completeEnableWithReleaseRecovery(
 	var captured bytes.Buffer
 	code := sendEnable(&captured)
 	if !isReleaseCodeOptimizationEnableFailure(captured.Bytes()) {
-		_, _ = stdout.Write(captured.Bytes())
+		relayCapturedOutput(stdout, captured.Bytes())
 		return code
 	}
 
@@ -284,7 +285,7 @@ func completeEnableWithReleaseRecovery(
 	captured.Reset()
 	code = sendEnable(&captured)
 	if !isSuccessfulEnableResponse(captured.Bytes()) {
-		_, _ = stdout.Write(captured.Bytes())
+		relayCapturedOutput(stdout, captured.Bytes())
 		return code
 	}
 
@@ -298,6 +299,18 @@ func completeEnableWithReleaseRecovery(
 	}
 	clicore.WriteJSON(stdout, rewritten)
 	return code
+}
+
+// relayCapturedOutput writes output captured in a buffer to stdout, re-formatting a single JSON
+// document for stdout because the buffer was not a terminal when the output was written.
+func relayCapturedOutput(stdout io.Writer, captured []byte) {
+	trimmed := bytes.TrimSpace(captured)
+	if len(trimmed) == 0 || !json.Valid(trimmed) {
+		// Empty or non-JSON output has no layout to restore, so it passes through as before.
+		_, _ = stdout.Write(captured)
+		return
+	}
+	_, _ = stdout.Write(append(jsonoutput.FormatFor(stdout, trimmed), '\n'))
 }
 
 var sendEnablePausePointIPC = sendEnablePausePointIPCDefault

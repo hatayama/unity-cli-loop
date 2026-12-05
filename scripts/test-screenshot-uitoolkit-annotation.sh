@@ -197,10 +197,10 @@ assert_single_uitoolkit_element() {
     interaction=$4
 
     count=$(jq --arg name "$name" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit" and .Name == $name)] | length' "$file")
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit" and .Name == $name)] | length' "$file")
     [ "$count" = "1" ] || fail "Expected exactly one UI Toolkit element named '$name', found $count"
     assert_jq "$file" \
-        "[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == \"UIToolkit\" and .Name == \"$name\")][0]
+        "[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == \"UIToolkit\" and .Name == \"$name\")][0]
             | .Type == \"$type\" and .Interaction == \"$interaction\"" \
         "UI Toolkit element '$name' should be $type / $interaction"
 }
@@ -219,35 +219,35 @@ verify_annotated_capture() {
     assert_single_uitoolkit_element "$E1_JSON" "quality" "Dropdown" "Click"
     assert_single_uitoolkit_element "$E1_JSON" "partly-covered" "Button" "Click"
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit" and .Type == "Scrollbar")] | length == 1' \
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit" and .Type == "Scrollbar")] | length == 1' \
         "Expected exactly one UI Toolkit Scrollbar"
     # The six named controls plus the list's vertical Scroller; parts inside a control would add more.
-    count=$(jq '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit")] | length' "$E1_JSON")
+    count=$(jq '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit")] | length' "$E1_JSON")
     assert_text_equals "$count" "7" "UI Toolkit element count"
-    play_path=$(jq -r '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit" and .Name == "play")][0].Path' "$E1_JSON")
+    play_path=$(jq -r '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit" and .Name == "play")][0].Path' "$E1_JSON")
     assert_text_equals "$play_path" "UIToolkitAnnotationDemo/BackDocument#play" "UI Toolkit element 'play' path"
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.Name == "locked" or .Name == "ghost")] | length == 0' \
+        '[.Screenshots[0].AnnotatedElements[]? | select(.Name == "locked" or .Name == "ghost")] | length == 0' \
         "Disabled or hidden UI Toolkit buttons were annotated"
 
     # Top-left Game View coordinates: a wrong Y flip moves these away from the layout in the demo.
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit" and .Name == "play")][0]
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit" and .Name == "play")][0]
             | ((.BoundsMinX - 100) | fabs) <= 1 and ((.BoundsMaxX - 300) | fabs) <= 1
               and ((.BoundsMinY - 100) | fabs) <= 1 and ((.BoundsMaxY - 150) | fabs) <= 1' \
         "UI Toolkit element 'play' bounds should be 100,100 to 300,150"
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit" and .Name == "partly-covered")][0]
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit" and .Name == "partly-covered")][0]
             | .SimX > .BoundsMinX + 0.6 * (.BoundsMaxX - .BoundsMinX)' \
         "UI Toolkit element 'partly-covered' should be clicked right of the panel covering its left 60%"
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit")]
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit")]
             | all((.Path | contains("#"))
                   and .BoundsMinX <= .SimX and .SimX <= .BoundsMaxX
                   and .BoundsMinY <= .SimY and .SimY <= .BoundsMaxY)' \
         "Every UI Toolkit element needs a '#' path and a click point inside its bounds"
     assert_jq "$E1_JSON" \
-        '[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UGUI" and .Name == "ugui-button")] | length == 1' \
+        '[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UGUI" and .Name == "ugui-button")] | length == 1' \
         "Expected exactly one uGUI element named 'ugui-button'"
 
     image_path=$(jq -r '.Screenshots[0].ImagePath' "$E1_JSON")
@@ -259,13 +259,13 @@ verify_elements_only_capture() {
     run_uloop_json screenshot --capture-mode rendering --annotate-elements --elements-only >"$E2_JSON"
     assert_jq "$E2_JSON" '.Success == true and .ScreenshotCount == 1' "Elements-only capture failed"
 
-    paths_filter='[.Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit") | .Path] | sort'
+    paths_filter='[.Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit") | .Path] | sort'
     e1_paths=$(jq -c "$paths_filter" "$E1_JSON")
     e2_paths=$(jq -c "$paths_filter" "$E2_JSON")
     assert_text_equals "$e2_paths" "$e1_paths" "UI Toolkit element paths in the elements-only capture"
 
     jq -e -n --slurpfile e1 "$E1_JSON" --slurpfile e2 "$E2_JSON" '
-        def uitk($doc): [$doc[0].Screenshots[0].AnnotatedElements[] | select(.UiSystem == "UIToolkit")];
+        def uitk($doc): [$doc[0].Screenshots[0].AnnotatedElements[]? | select(.UiSystem == "UIToolkit")];
         def close($a; $b): (($a - $b) | fabs) <= 1;
         uitk($e1) as $first
         | uitk($e2)
@@ -298,7 +298,7 @@ return demo.GetClickCount(\"$name\");
 annotated_field() {
     selector=$1
     field=$2
-    jq -r "[.Screenshots[0].AnnotatedElements[] | select($selector)][0].$field" "$E2_JSON"
+    jq -r "[.Screenshots[0].AnnotatedElements[]? | select($selector)][0].$field" "$E2_JSON"
 }
 
 assert_response_field() {
