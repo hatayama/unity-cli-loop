@@ -244,6 +244,20 @@ return SceneManager.GetActiveScene().path;
     Assert-EqualText -Actual $scene -Expected $ScenePath -Context "Active scene"
 }
 
+# A successful screenshot response leaves Message out, and StrictMode throws on a missing
+# property even inside a failure message that is built before the condition is checked.
+function Get-ResponseMessage {
+    param(
+        [pscustomobject]$Response
+    )
+
+    if ($Response.PSObject.Properties.Name -notcontains "Message") {
+        return ""
+    }
+
+    return [string]$Response.Message
+}
+
 # The screenshot response leaves AnnotatedElements out when nothing was found, and StrictMode
 # throws on a missing property, so every read goes through this helper.
 function Get-ScreenshotAnnotatedElements {
@@ -277,7 +291,7 @@ function Invoke-ElementsOnlyCapture {
     )
 
     if ($response.Success -ne $true -or $response.ScreenshotCount -ne 1) {
-        throw "Elements-only capture failed: $($response.Message)"
+        throw "Elements-only capture failed: $(Get-ResponseMessage -Response $response)"
     }
 
     return $response
@@ -344,7 +358,7 @@ function Test-AnnotatedCapture {
         "--output-directory",
         $TempDirectory
     )
-    Assert-Condition -Condition ($response.Success -eq $true -and $response.ScreenshotCount -eq 1) -Message "Annotated capture failed: $($response.Message)"
+    Assert-Condition -Condition ($response.Success -eq $true -and $response.ScreenshotCount -eq 1) -Message "Annotated capture failed: $(Get-ResponseMessage -Response $response)"
 
     [object[]]$elements = Get-UiToolkitElements -Response $response
     [pscustomobject]$play = Get-SingleUiToolkitElement -Elements $elements -Name "play" -Type "Button" -Interaction "Click"
