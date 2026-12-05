@@ -177,6 +177,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a non-empty Message appears in the JSON with the same text.
+        /// </summary>
+        [Test]
+        public void ScreenshotResponse_WhenMessageIsSet_SerializesMessage()
+        {
+            JObject parsed = Serialize(new ScreenshotResponse { Message = "Capture failed." });
+
+            Assert.That(parsed.Value<string>("Message"), Is.EqualTo("Capture failed."));
+        }
+
+        /// <summary>
+        /// What: NextActions with one entry appears in the JSON with that entry.
+        /// </summary>
+        [Test]
+        public void ScreenshotResponse_WhenNextActionsHasOneEntry_SerializesNextActions()
+        {
+            JObject parsed = Serialize(new ScreenshotResponse { NextActions = new[] { "Enter Play Mode first." } });
+
+            Assert.That(parsed["NextActions"], Has.Count.EqualTo(1));
+            Assert.That(parsed["NextActions"][0].Value<string>(), Is.EqualTo("Enter Play Mode first."));
+        }
+
+        /// <summary>
         /// What: Success, ScreenshotCount, and ResolvedCaptureMode are always in the JSON.
         /// </summary>
         [Test]
