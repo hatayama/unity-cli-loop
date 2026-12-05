@@ -531,7 +531,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 JObject parsedHierarchy = JObject.Parse(hierarchyResponse);
 
                 Assert.That(parsedHierarchy["error"], Is.Null);
-                Assert.That(parsedHierarchy["result"]?["HierarchyFilePath"]?.ToString(), Is.Not.Empty);
+                JObject hierarchyResult = (JObject)parsedHierarchy["result"];
+                // The hierarchy comes back inline or as a file depending on the open scenes; either is a success.
+                Assert.That(hierarchyResult.ContainsKey("Hierarchy"), Is.Not.EqualTo(hierarchyResult.ContainsKey("HierarchyFilePath")));
 
                 logsResponseTask = processor.ProcessRequestWithEarlyResponseAsync(
                     BuildToolRequestWithParams(

@@ -363,8 +363,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 components: componentNames,
                 sceneName: obj.scene.name,
                 siblingIndex: obj.transform.GetSiblingIndex(),
-                tag: obj.tag,
-                layer: obj.layer
+                // Unity's defaults are left out to save tokens; a missing tag means Untagged and a missing layer means 0.
+                tag: obj.tag == "Untagged" ? null : obj.tag,
+                layer: obj.layer == 0 ? (int?)null : obj.layer
             );
             
             nodes.Add(node);
