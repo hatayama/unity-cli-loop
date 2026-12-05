@@ -99,7 +99,7 @@ Retrieve information about the currently active Hierarchy in nested JSON format.
 **Selection Mode**: Use `uloop get-hierarchy --use-selection` to get hierarchy starting from currently selected GameObject(s) in Unity Editor. Supports multiple selection - when parent and child are both selected, only the parent is used as root to avoid duplicate traversal.
 ```text
 → Understand parent-child relationships between GameObjects, discover and fix structural issues
-→ Regardless of scene size, hierarchy data is saved to a file and the path is returned instead of raw JSON
+→ A small hierarchy comes back in the response; a large one is saved to a file and only its path is returned
 → uloop get-hierarchy --use-selection
 → Get hierarchy of currently selected GameObjects without specifying paths manually
 ```
