@@ -135,3 +135,4 @@ See [HelloWorld sample](../../../Assets/Editor/CustomCommandSamples/HelloWorld/S
 
 > [!IMPORTANT]
 > **If you built custom tools or custom skills on V2**, upgrading to V3 *will* produce compile errors, because the extension API moved to a new namespace with new type names. This is expected — the built-in migration wizard rewrites the affected files for you. Before fixing anything by hand, see [Migrating Custom Tools and Skills to V3](migration-v2-to-v3.md).
+
