@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.0](https://github.com/hatayama/unity-cli-loop/compare/v3.37.1...v3.38.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
 ## [3.37.1](https://github.com/hatayama/unity-cli-loop/compare/v3.37.0...v3.37.1) (2026-12-04)
 
 
