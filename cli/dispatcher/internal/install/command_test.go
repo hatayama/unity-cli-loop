@@ -793,6 +793,61 @@ func TestPosixInstallScriptRefusesUnterminatedPathBlock(t *testing.T) {
 	assertProfileUntouchedForTest(t, profilePath, existingProfile, before)
 }
 
+func TestPosixInstallScriptRefusesPathBlockInterruptedByAnotherStart(t *testing.T) {
+	// Verifies setup fails without touching the profile when a uloop block's start line is followed by another start line before any end line, instead of deleting the user's lines between them.
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell setup is not available on Windows")
+	}
+
+	home := t.TempDir()
+	installDir := filepath.Join(home, ".local", "bin")
+	profilePath := filepath.Join(home, ".zshrc")
+	oldLine := zshPathLineForTest(filepath.Join(home, "old-bin"))
+	existingProfile := "export BEFORE=1\n" +
+		"# >>> uloop PATH >>>\n" + oldLine + "\n" +
+		"export USER_LINE=1\n" +
+		"# >>> uloop PATH >>>\n" + oldLine + "\n# <<< uloop PATH <<<\n" +
+		"export AFTER=1\n"
+	before := writeProfileForTest(t, profilePath, existingProfile, 0o644)
+
+	output, err := runPosixZshInstallForTest(t, home, installDir, posixSystemPathForTest)
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != 1 {
+		t.Fatalf("expected exit code 1, got %v:\n%s", err, output)
+	}
+
+	if !strings.Contains(output, "has no end line") {
+		t.Fatalf("setup output should explain the missing end line:\n%s", output)
+	}
+	assertProfileUntouchedForTest(t, profilePath, existingProfile, before)
+}
+
+func TestPosixInstallScriptRefusesNonRegularProfile(t *testing.T) {
+	// Verifies setup fails instead of reporting a PATH entry it never persisted when the profile resolves to something other than a regular file.
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell setup is not available on Windows")
+	}
+
+	home := t.TempDir()
+	installDir := filepath.Join(home, ".local", "bin")
+	if err := os.Symlink(filepath.Join(string(os.PathSeparator), "dev", "null"), filepath.Join(home, ".zshrc")); err != nil {
+		t.Fatalf("failed to create profile symlink: %v", err)
+	}
+
+	output, err := runPosixZshInstallForTest(t, home, installDir, posixSystemPathForTest)
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != 1 {
+		t.Fatalf("expected exit code 1, got %v:\n%s", err, output)
+	}
+
+	if !strings.Contains(output, "is not a regular file") {
+		t.Fatalf("setup output should explain the non-regular profile:\n%s", output)
+	}
+	if strings.Contains(output, "Added") {
+		t.Fatalf("setup output should not claim the PATH entry was added:\n%s", output)
+	}
+}
+
 func TestPosixInstallScriptKeepsProfileModeWhenAppending(t *testing.T) {
 	// Verifies adding a block to an existing profile appends in place, keeping its permissions and inode.
 	if runtime.GOOS == "windows" {

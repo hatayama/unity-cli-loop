@@ -198,6 +198,14 @@ write_path_block() {
         fi
     fi
 
+    # Without this check a profile resolving to a device such as /dev/null would
+    # count as missing, and appending to it would report a PATH entry that never
+    # persisted.
+    if [ -e "$profile_write_path" ] && [ ! -f "$profile_write_path" ]; then
+        echo "Shell profile is not a regular file: $profile_path" >&2
+        return 1
+    fi
+
     if [ -f "$profile_write_path" ]; then
         if ! block_state=$(uloop_path_block_state "$profile_write_path" "$path_line"); then
             echo "Could not read existing shell profile: $profile_path" >&2
