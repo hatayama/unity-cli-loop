@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.16.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.15.0...uloop-project-runner-v3.16.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
 ## [3.15.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.3...uloop-project-runner-v3.15.0) (2026-12-04)
 
 
