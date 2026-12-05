@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.20.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.0...dispatcher-v3.20.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* Leave the shell profile alone when uloop is already on PATH ([#3704](https://github.com/hatayama/unity-cli-loop/issues/3704)) ([8394759](https://github.com/hatayama/unity-cli-loop/commit/83947592f67e185a7fd0982ddf06653625f25777))
+
 ## [3.20.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.19.0...dispatcher-v3.20.0) (2026-12-05)
 
 
