@@ -57,6 +57,8 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まない文だけを実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
+| プレイヤーをビルドする | `unity build --target`：開いている Editor でビルドする | `execute-dynamic-code` で `BuildPipeline.BuildPlayer` を呼ぶ。専用のコマンドは無い |
+| Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ。専用のコマンドは無い |
 | シーンを読む | `scene get_hierarchy`：シーン全体 | `get-hierarchy`：**指定した GameObject や選択中のオブジェクトを起点にし、深さを制限**できる |
 
 ## uloop だけにあるもの
@@ -76,9 +78,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Unity Editor とモジュールのインストール・管理 | `unity install`、`unity editors`、`unity install-modules` |
 | プロジェクトの作成 | `unity projects create` |
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
-| CI でのプレイヤービルドとテスト | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
-| プロジェクトを開いている Editor でビルドする | `unity build --target` |
-| Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record`、`diagnostics memory_snapshot` |
+| Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | 起動中のプレイヤービルドを操作する | `unity command --runtime` |
 
 `unity` が付いていないコマンドは `com.unity.pipeline` パッケージの Editor 側のコマンドで、`unity command` で実行します。
