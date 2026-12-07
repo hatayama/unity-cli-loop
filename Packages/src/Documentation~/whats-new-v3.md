@@ -24,7 +24,7 @@ You only need the migration guide if you wrote your own integrations: C# custom 
 
 `hot-reload` applies edited `.cs` files directly to the running Editor (EditMode / PlayMode) without a recompile or a Domain Reload in between. No attributes or source markers are required, and access to private / internal members, static methods, async methods, and iterators all work. You can fix game logic without leaving PlayMode and see the new behavior on the spot.
 
-Beyond method bodies, it applies added methods, fields, properties, and field-like events, and introduces new top-level classes, structs, enums, and interfaces. One reload can span several files of the same assembly: added members are visible to the other files edited in that reload, so pass the declaring file and its callers together. Using a new type from another assembly or from files outside the reload, reflection, serialization, and Unity message discovery still need `uloop compile`. Edits it cannot apply, such as constructors, operators, and struct methods, are reported as `Skipped` with the reason. A `Failed` method leaves its whole file unapplied, and a `Failed` type leaves every file of its assembly unapplied; files in other assemblies still apply.
+Beyond method bodies, it applies added methods, fields, properties, and field-like events, and introduces new top-level classes, structs, enums, and interfaces. One reload can span several files of the same assembly: added members are visible to the other files edited in that reload, so pass the declaring file and its callers together. Unity messages you add, such as `Update` and `OnTriggerEnter`, are called while PlayMode runs. Using a new type from another assembly or from files outside the reload, reflection, and serialization still need `uloop compile`. So do an added `Awake`, `OnEnable`, `OnDisable`, or `OnDestroy`, Editor-only messages such as `OnDrawGizmos`, and messages with a return value or a `ref` or `out` parameter. Edits it cannot apply, such as constructors, operators, and struct methods, are reported as `Skipped` with the reason. A `Failed` method leaves its whole file unapplied, and a `Failed` type leaves every file of its assembly unapplied; files in other assemblies still apply.
 
 ```bash
 # Apply the method bodies of the given files to the running Editor
@@ -80,7 +80,19 @@ uloop game-view-mode --to GameView
 
 ### `uloop status` and `uloop cancel` — know whether Unity can take a command
 
-`uloop status` reports, without side effects, whether the project's Editor can take a command now, or whether it is starting, compiling, importing assets, busy with another command, or not running. When a running command does not finish, `uloop cancel` asks the tool the Editor is running to stop, and the command that was waiting on it fails with `TOOL_CANCELLED` (`execute-dynamic-code` returns its usual cancelled result instead). A few commands, such as a `compile` that waits for the Domain Reload (the default), cannot be cancelled and report `NotCancellable`.
+`uloop status` reports, without side effects, whether the project's Editor can take a command now, or whether it is starting, compiling, importing assets, busy with another command, blocked by a modal dialog, or not running. When a running command does not finish, `uloop cancel` asks the tool the Editor is running to stop, and the command that was waiting on it fails with `TOOL_CANCELLED` (`execute-dynamic-code` returns its usual cancelled result instead). A few commands, such as a `compile` that waits for the Domain Reload (the default), cannot be cancelled and report `NotCancellable`.
+
+### `uloop press-dialog-button` — get past the dialog that blocks Unity
+
+When a modal dialog such as a save prompt blocks Unity, `uloop status` reports `BlockedByDialog` with the dialog's title, message, and buttons, and other commands fail with `BLOCKED_BY_DIALOG` instead of waiting for it. `uloop press-dialog-button --label` presses one of the buttons, and `--close-window` closes a dialog whose buttons cannot be read. When compile errors make Unity ask "Enter Safe Mode?" at startup, `uloop launch` presses Ignore and keeps waiting for the Editor.
+
+Reading and pressing dialogs works on macOS and Windows. On macOS, allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility.
+
+```bash
+# List the dialogs that block Unity, then press a button
+uloop get-dialogs
+uloop press-dialog-button --label "Save"
+```
 
 > `set-game-view-size` also arrives in V3: it reads and sets the Game View custom rendering resolution (`uloop set-game-view-size --width 1920 --height 1080`), which is useful for keeping the coordinate space of `screenshot --capture-mode rendering` stable across runs.
 >
@@ -88,19 +100,23 @@ uloop game-view-mode --to GameView
 
 ## Improvements to Existing Tools
 
+- **`compile`** — outside PlayMode, it skips the Domain Reload when nothing has changed since the last successful compile. It also reports how long the Domain Reload took, and recommends restarting Unity once reloads have become slow.
 - **`run-tests`** — `--filter-type class` runs the tests of one class, and `--rerun-failed` reruns only the tests that failed in the last run. `--unsaved-changes` chooses what happens to unsaved Scene and Prefab Stage changes before the run: save them (the default), fail the run, or discard them. For PlayMode tests, `--respect-enter-play-mode-settings` keeps the project's Enter Play Mode settings instead of forcing Domain Reload off.
 - **`screenshot` and `simulate-mouse-ui`** — `--annotate-elements` labels UI Toolkit controls as well as uGUI elements, and `simulate-mouse-ui` clicks and drags UI Toolkit controls at the labeled coordinates. `screenshot --prefab-path` renders a prefab or model asset alone in an isolated preview scene, without opening it and without touching the open scenes.
-- **`launch`** — `uloop launch -r` (restart) and `-q` (quit) ask Unity to quit by itself first, so it keeps its window layout. Unsaved scene changes are discarded without a save dialog. Unity is force-killed only when it cannot take the request or does not exit within 30 seconds.
+- **`launch`** — `uloop launch -r` (restart) and `-q` (quit) ask Unity to quit by itself first, so it keeps its window layout. Unsaved scene changes are discarded without a save dialog. Unity is force-killed only when it cannot take the request or does not exit within 30 seconds. When several Editors run at once, `--log-file` gives each one its own log.
+- **Smaller output** — agents spend fewer tokens reading results. JSON is printed on one line unless it goes to a terminal, and repeated explanations and empty fields are left out. `get-hierarchy` returns a hierarchy of up to 16 KB in the response itself instead of writing it to a file.
 
 ## CLI and Distribution Changes
 
 - **npm package to native binary** — the CLI is distributed as platform-native binaries rather than through npm. Node.js 22+ is no longer a requirement for running V3 projects. The V2 `uloop-cli` npm package is obsolete; remove it with `npm uninstall -g uloop-cli` if the installer could not.
 - **Linux support** — installing, self-updating, and downloading the project runner work on Linux (x86_64). `focus-window` is not supported there.
+- **Automatic updates** — while you use it, the CLI checks for a newer release at most once a day and installs it; the new version takes effect from the next command. `uloop update --to-version <version>` holds one version, and `uloop update` resumes automatic updates. Set `ULOOP_DISABLE_SELF_UPDATE=1` to turn them off.
 - **Homebrew and winget** — besides the install scripts, the CLI installs with `brew install hatayama/tap/uloop` on macOS and `winget install --id hatayama.uloop` on Windows. An install managed by either updates through that package manager (`brew upgrade uloop` / `winget upgrade --id hatayama.uloop`) instead of updating itself.
-- **Skills at the Git repository root** — `uloop skills install --claude --root git` installs the skills at the root of the Git repository that contains the Unity project, for repositories where the Unity project sits in a subfolder.
+- **Skills at the Git repository root** — `uloop skills install --claude --root git` installs the skills at the root of the Git repository that contains the Unity project, for repositories where the Unity project sits in a subfolder. Commands run from that root find the Unity project in the subfolder.
 - **No more port management** — the CLI reaches Unity over a Unix domain socket (macOS/Linux) or a named pipe (Windows). There is no port to configure, and no port to collide with another Editor instance.
 - **Two-layer architecture, with the runner tracking the Unity package automatically** — a single global `uloop` command (the dispatcher) lives on your `PATH` and delegates to a per-project `uloop-project-runner`. The runner version comes from `.uloop/project-runner-pin.json` in each project and is downloaded into a per-version user cache automatically. Because the runner follows Unity package updates on its own, there is no per-project CLI version to manage, and projects on different versions coexist on one machine.
 - **Installer authenticity verification** — release assets carry sigstore attestations, and the installer verifies the downloaded archive against the digests pinned in the repository before running anything.
+- **Signed Unity package** — the package distributed through OpenUPM is signed, so the Package Manager in Unity 6.3 and later does not warn about a missing signature.
 - **Bounded runtime output** — each subfolder under `.uloop/outputs/` is capped at 20 files, with the oldest removed first, so screenshots, test results, and hierarchy dumps no longer accumulate without limit.
 - **Automatic delegation to V2 projects** — when the V3 dispatcher detects that a project still resolves to the V2 package, it installs the matching V2 `uloop-cli` release into a per-version cache and forwards the command. Keeping the V3 dispatcher installed is the supported way to work across V2 and V3 projects at the same time. Note that Node.js 22+ is needed **only if you keep using V2 projects**, because delegation goes through npm; once everything is on V3, Node.js is not needed at all.
 

@@ -24,7 +24,7 @@ MCP対応は削除され、CLIとSkillsが唯一の連携方法になりまし�
 
 `hot-reload` は、編集した `.cs` ファイルを、再コンパイルもDomain Reloadも挟まずに実行中のEditor（EditMode / PlayMode）へ直接反映します。属性やソースマーカーは不要で、private / internalメンバーへのアクセス、staticメソッド、asyncメソッド、イテレータも動作します。PlayModeを止めずにゲームロジックを修正して、その場で挙動を確かめられます。
 
-メソッド本体だけでなく、追加したメソッド・フィールド・プロパティ・フィールド形式のイベントも適用でき、トップレベルの新しいクラス・構造体・enum・インターフェースも導入できます。1回のリロードで同じアセンブリの複数ファイルを扱え、追加したメンバーはそのリロードで編集した他のファイルから参照できます。宣言したファイルと呼び出し側のファイルをまとめて渡してください。新しい型を他のアセンブリやリロード対象外のファイルから使うこと、リフレクション、シリアライズ、Unityメッセージの検出には、従来どおり `uloop compile` が必要です。コンストラクタ・演算子・構造体のメソッドなど反映できない編集は、理由とともに `Skipped` として報告されます。`Failed` のメソッドがあるとそのファイル全体が、`Failed` の型があるとそのアセンブリの全ファイルが反映されません。他のアセンブリのファイルは反映されます。
+メソッド本体だけでなく、追加したメソッド・フィールド・プロパティ・フィールド形式のイベントも適用でき、トップレベルの新しいクラス・構造体・enum・インターフェースも導入できます。1回のリロードで同じアセンブリの複数ファイルを扱え、追加したメンバーはそのリロードで編集した他のファイルから参照できます。宣言したファイルと呼び出し側のファイルをまとめて渡してください。追加した `Update` や `OnTriggerEnter` などのUnityメッセージも、PlayMode中に呼ばれます。新しい型を他のアセンブリやリロード対象外のファイルから使うこと、リフレクション、シリアライズには、従来どおり `uloop compile` が必要です。追加した `Awake`・`OnEnable`・`OnDisable`・`OnDestroy`、`OnDrawGizmos` などのEditor専用のメッセージ、戻り値や `ref`・`out` 引数のあるメッセージも、`uloop compile` を実行するまで呼ばれません。コンストラクタ・演算子・構造体のメソッドなど反映できない編集は、理由とともに `Skipped` として報告されます。`Failed` のメソッドがあるとそのファイル全体が、`Failed` の型があるとそのアセンブリの全ファイルが反映されません。他のアセンブリのファイルは反映されます。
 
 ```bash
 # 指定したファイルのメソッド本体を実行中のEditorへ適用
@@ -80,7 +80,19 @@ uloop game-view-mode --to GameView
 
 ### `uloop status` と `uloop cancel` — Unityがコマンドを受け付けられるかを知る
 
-`uloop status` は、副作用なしで、プロジェクトのEditorが今コマンドを受け付けられるか、それとも起動中・コンパイル中・アセットのインポート中・別のコマンドを実行中・起動していないのかを返します。実行中のコマンドが終わらないときは、`uloop cancel` でEditorが実行中のツールに停止を依頼できます。そのツールを待っていたコマンドは `TOOL_CANCELLED` で失敗します（`execute-dynamic-code` は代わりに通常のキャンセル結果を返します）。Domain Reloadを待つ `compile`（デフォルト）など一部のコマンドは止められず、`NotCancellable` が返ります。
+`uloop status` は、副作用なしで、プロジェクトのEditorが今コマンドを受け付けられるか、それとも起動中・コンパイル中・アセットのインポート中・別のコマンドを実行中・モーダルダイアログで停止中・起動していないのかを返します。実行中のコマンドが終わらないときは、`uloop cancel` でEditorが実行中のツールに停止を依頼できます。そのツールを待っていたコマンドは `TOOL_CANCELLED` で失敗します（`execute-dynamic-code` は代わりに通常のキャンセル結果を返します）。Domain Reloadを待つ `compile`（デフォルト）など一部のコマンドは止められず、`NotCancellable` が返ります。
+
+### `uloop press-dialog-button` — Unityを止めているダイアログに答える
+
+保存の確認のようなモーダルダイアログがUnityを止めていると、`uloop status` は `BlockedByDialog` と、ダイアログのタイトル・本文・ボタンを返します。ほかのコマンドは、ダイアログが閉じるのを待ち続けずに `BLOCKED_BY_DIALOG` で失敗します。`uloop press-dialog-button --label` でボタンを押せます。ボタンを読み取れないダイアログは、`--close-window` で閉じられます。コンパイルエラーがあるプロジェクトの起動時にUnityが出す「Enter Safe Mode?」には、`uloop launch` がIgnoreを押し、そのままEditorの起動を待ちます。
+
+ダイアログの読み取りとボタンの操作は、macOSとWindowsで使えます。macOSでは、uloopを実行するアプリ（ターミナルやLLMツール）を、システム設定 > プライバシーとセキュリティ > アクセシビリティで許可してください。
+
+```bash
+# Unityを止めているダイアログを確認し、ボタンを押す
+uloop get-dialogs
+uloop press-dialog-button --label "Save"
+```
 
 > `set-game-view-size` もV3で追加されました。Game Viewのカスタム解像度を取得・設定でき（`uloop set-game-view-size --width 1920 --height 1080`）、`screenshot --capture-mode rendering` の座標系を実行ごとに安定させたいときに使えます。
 >
@@ -88,19 +100,23 @@ uloop game-view-mode --to GameView
 
 ## 既存ツールの改善
 
+- **`compile`** — PlayMode中でなければ、前回成功したコンパイルから何も変わっていないときにDomain Reloadを省きます。Domain Reloadにかかった時間も返し、遅くなってきたらUnityの再起動を勧めます。
 - **`run-tests`** — `--filter-type class` で1つのクラスのテストだけを実行でき、`--rerun-failed` で前回失敗したテストだけを再実行できます。`--unsaved-changes` で、実行前に未保存のSceneとPrefab Stageの変更をどう扱うかを選べます。保存する（デフォルト）、実行を失敗させる、破棄する、の3つです。PlayModeテストでは、`--respect-enter-play-mode-settings` を付けると、Domain Reloadを強制的にオフにせず、プロジェクトのEnter Play Mode設定のまま実行します。
 - **`screenshot` と `simulate-mouse-ui`** — `--annotate-elements` がuGUI要素に加えてUI Toolkitのコントロールにもラベルを付けるようになり、`simulate-mouse-ui` でそのラベルの座標にあるUI Toolkitのコントロールをクリック・ドラッグできます。`screenshot --prefab-path` は、PrefabやモデルのアセットをPrefab Modeで開かずに、隔離したプレビューシーンに単体で描画します。開いているシーンには触れません。
-- **`launch`** — `uloop launch -r`（再起動）と `-q`（終了）は、まずUnity自身に終了を依頼するので、ウィンドウレイアウトが保たれます。未保存のシーンの変更は保存ダイアログを出さずに破棄されます。Unityを強制終了するのは、依頼を受け付けられないときと、30秒以内に終了しなかったときだけです。
+- **`launch`** — `uloop launch -r`（再起動）と `-q`（終了）は、まずUnity自身に終了を依頼するので、ウィンドウレイアウトが保たれます。未保存のシーンの変更は保存ダイアログを出さずに破棄されます。Unityを強制終了するのは、依頼を受け付けられないときと、30秒以内に終了しなかったときだけです。複数のEditorを同時に動かすときは、`--log-file` でEditorごとに別のログファイルへ書き出せます。
+- **出力の軽量化** — エージェントが結果を読むのに使うトークンが減りました。JSONは、ターミナルに表示するとき以外は1行で出力します。毎回同じ説明や空の項目は省きます。`get-hierarchy` は、16KBまでの階層をファイルに書き出さず、レスポンスの中で返します。
 
 ## CLI・配布方法の変更
 
 - **npmパッケージからネイティブバイナリへ** — CLIはnpm経由ではなく、プラットフォーム別のネイティブバイナリとして配布されます。V3プロジェクトを動かすのにNode.js 22以降は不要になりました。V2の `uloop-cli` npmパッケージは不要になったので、インストーラが削除できなかった場合は `npm uninstall -g uloop-cli` で削除してください。
 - **Linux対応** — Linux（x86_64）でも、インストール・自動更新・project runnerのダウンロードが動作します。Linuxでは `focus-window` は使えません。
+- **自動更新** — CLIは、使っている間に1日1回まで新しいリリースを確認してインストールします。新しいバージョンは次のコマンドから使われます。`uloop update --to-version <バージョン>` でバージョンを固定でき、`uloop update` で自動更新に戻ります。止めるときは、環境変数 `ULOOP_DISABLE_SELF_UPDATE=1` を設定します。
 - **Homebrewとwinget** — インストールスクリプトのほかに、macOSでは `brew install hatayama/tap/uloop`、Windowsでは `winget install --id hatayama.uloop` でもCLIを入れられます。どちらかで入れたCLIは、自分で更新せず、そのパッケージマネージャー経由で更新します（`brew upgrade uloop` / `winget upgrade --id hatayama.uloop`）。
-- **Gitリポジトリのルートへのスキル導入** — `uloop skills install --claude --root git` は、Unityプロジェクトを含むGitリポジトリのルートにスキルを入れます。Unityプロジェクトがリポジトリのサブフォルダにある場合に使います。
+- **Gitリポジトリのルートへのスキル導入** — `uloop skills install --claude --root git` は、Unityプロジェクトを含むGitリポジトリのルートにスキルを入れます。Unityプロジェクトがリポジトリのサブフォルダにある場合に使います。リポジトリのルートから実行したコマンドも、サブフォルダのUnityプロジェクトを見つけます。
 - **ポート管理の廃止** — CLIはUnixドメインソケット（macOS/Linux）または名前付きパイプ（Windows）でUnityに接続します。設定すべきポートは存在せず、他のEditorインスタンスとポートが衝突することもありません。
 - **2層構成、runnerはUnityパッケージに自動追随** — `PATH` 上に置かれるグローバルな `uloop` コマンド（dispatcher）が1つあり、プロジェクトごとの `uloop-project-runner` に処理を委譲します。runnerのバージョンは各プロジェクトの `.uloop/project-runner-pin.json` から決まり、バージョン別のユーザーキャッシュへ自動的にダウンロードされます。Unityパッケージの更新にrunnerが自動で追随するため、プロジェクトごとにCLIのバージョンを合わせる作業は不要で、バージョンの異なる複数プロジェクトも1台のマシンで共存できます。
 - **インストーラの真正性検証** — リリース成果物にはsigstoreのattestationが付いています。インストーラは、ダウンロードしたアーカイブをリポジトリに固定されたダイジェストと照合してから実行します。
+- **署名付きのUnityパッケージ** — OpenUPMで配布するパッケージは署名付きです。Unity 6.3以降のPackage Managerで、署名がないという警告は出ません。
 - **ランタイム出力の上限** — `.uloop/outputs/` の各サブフォルダは20ファイルまでに制限され、古いものから削除されます。スクリーンショット・テスト結果・ヒエラルキーダンプが無制限に溜まり続けることはなくなりました。
 - **V2プロジェクトへの自動委譲** — V3 dispatcherは、プロジェクトがまだV2パッケージに解決されていることを検出すると、対応するV2 `uloop-cli` リリースをバージョン別キャッシュへ導入し、コマンドを転送します。V2とV3のプロジェクトを併用する場合は、V3 dispatcherをインストールしたままにしておくのが正しい運用です。ただし、**V2プロジェクトを使い続ける場合に限り**、委譲がnpmを経由するためNode.js 22以降が必要です。V3プロジェクトだけになれば、Node.jsは一切不要です。
 
