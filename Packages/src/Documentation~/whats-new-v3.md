@@ -61,7 +61,7 @@ uloop clear-pause-point --id "Assets/Scripts/Enemy.cs:42"
 `record-video` records the Game View during PlayMode, or any Editor window such as Scene, Inspector, or Console, to `.mp4` (`.webm` on Linux). An agent cannot watch a video, so the response also points to what it can read: a sheet of up to 32 consecutive frames around the moment you marked (or around the biggest change when nothing was marked), a timeline sheet of the whole recording, and per-frame change numbers. Use it for flicker, stutter, one-frame glitches, fades, and transitions. With `--seconds`, one command starts the recording, runs the `--trigger` command, marks that moment, waits, and stops.
 
 ```bash
-# Record 3 seconds of the Game View around one key press
+# Press a key, and record the Game View until 3 seconds after it
 uloop record-video --seconds 3 --trigger "simulate-keyboard --action Press --key Space"
 
 # Record an Editor window instead (no PlayMode needed)
@@ -101,7 +101,7 @@ uloop press-dialog-button --label "Save"
 ## Improvements to Existing Tools
 
 - **`compile`** — outside PlayMode, it skips the Domain Reload when nothing has changed since the last successful compile. It also reports how long the Domain Reload took, and recommends restarting Unity once reloads have become slow.
-- **`run-tests`** — `--filter-type class` runs the tests of one class, and `--rerun-failed` reruns only the tests that failed in the last run. `--unsaved-changes` chooses what happens to unsaved Scene and Prefab Stage changes before the run: save them (the default), fail the run, or discard them. For PlayMode tests, `--respect-enter-play-mode-settings` keeps the project's Enter Play Mode settings instead of forcing Domain Reload off.
+- **`run-tests`** — `--filter-type class` runs the tests of one class, and `--rerun-failed` reruns only the tests that failed or were inconclusive in the last run. `--unsaved-changes` chooses what happens to unsaved Scene and Prefab Stage changes before the run: save them (the default), fail the run, or discard them. For PlayMode tests, `--respect-enter-play-mode-settings` keeps the project's Enter Play Mode settings instead of forcing Domain Reload off.
 - **`screenshot` and `simulate-mouse-ui`** — `--annotate-elements` labels UI Toolkit controls as well as uGUI elements, and `simulate-mouse-ui` clicks and drags UI Toolkit controls at the labeled coordinates. `screenshot --prefab-path` renders a prefab or model asset alone in an isolated preview scene, without opening it and without touching the open scenes.
 - **`launch`** — `uloop launch -r` (restart) and `-q` (quit) ask Unity to quit by itself first, so it keeps its window layout. Unsaved scene changes are discarded without a save dialog. Unity is force-killed only when it cannot take the request or does not exit within 30 seconds. When several Editors run at once, `--log-file` gives each one its own log.
 - **Smaller output** — agents spend fewer tokens reading results. JSON is printed on one line unless it goes to a terminal, and repeated explanations and empty fields are left out. `get-hierarchy` returns a hierarchy of up to 16 KB in the response itself instead of writing it to a file.

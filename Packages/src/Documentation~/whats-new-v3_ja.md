@@ -61,7 +61,7 @@ uloop clear-pause-point --id "Assets/Scripts/Enemy.cs:42"
 `record-video` は、PlayMode中のGame View、またはScene・Inspector・Consoleなど任意のEditorウィンドウを `.mp4`（Linuxでは `.webm`）に録画します。エージェントは動画を見られないため、レスポンスでは読める形の成果物も示します。印を付けた瞬間（印が無ければ最も大きく変化した箇所）の前後最大32フレームを並べた画像、録画全体のタイムライン画像、フレームごとの変化量です。ちらつき、カクつき、1フレームだけの表示崩れ、フェード、画面遷移の確認に使えます。`--seconds` を付けると、録画開始・`--trigger` のコマンド実行・その瞬間への印付け・待機・録画停止までを1コマンドで行います。
 
 ```bash
-# キー入力1回の前後3秒のGame Viewを録画
+# キーを1回押し、その3秒後までGame Viewを録画
 uloop record-video --seconds 3 --trigger "simulate-keyboard --action Press --key Space"
 
 # Editorウィンドウを録画（PlayModeは不要）
@@ -101,7 +101,7 @@ uloop press-dialog-button --label "Save"
 ## 既存ツールの改善
 
 - **`compile`** — PlayMode中でなければ、前回成功したコンパイルから何も変わっていないときにDomain Reloadを省きます。Domain Reloadにかかった時間も返し、遅くなってきたらUnityの再起動を勧めます。
-- **`run-tests`** — `--filter-type class` で1つのクラスのテストだけを実行でき、`--rerun-failed` で前回失敗したテストだけを再実行できます。`--unsaved-changes` で、実行前に未保存のSceneとPrefab Stageの変更をどう扱うかを選べます。保存する（デフォルト）、実行を失敗させる、破棄する、の3つです。PlayModeテストでは、`--respect-enter-play-mode-settings` を付けると、Domain Reloadを強制的にオフにせず、プロジェクトのEnter Play Mode設定のまま実行します。
+- **`run-tests`** — `--filter-type class` で1つのクラスのテストだけを実行でき、`--rerun-failed` で前回失敗したテストと結果が不確定だったテストだけを再実行できます。`--unsaved-changes` で、実行前に未保存のSceneとPrefab Stageの変更をどう扱うかを選べます。保存する（デフォルト）、実行を失敗させる、破棄する、の3つです。PlayModeテストでは、`--respect-enter-play-mode-settings` を付けると、Domain Reloadを強制的にオフにせず、プロジェクトのEnter Play Mode設定のまま実行します。
 - **`screenshot` と `simulate-mouse-ui`** — `--annotate-elements` がuGUI要素に加えてUI Toolkitのコントロールにもラベルを付けるようになり、`simulate-mouse-ui` でそのラベルの座標にあるUI Toolkitのコントロールをクリック・ドラッグできます。`screenshot --prefab-path` は、PrefabやモデルのアセットをPrefab Modeで開かずに、隔離したプレビューシーンに単体で描画します。開いているシーンには触れません。
 - **`launch`** — `uloop launch -r`（再起動）と `-q`（終了）は、まずUnity自身に終了を依頼するので、ウィンドウレイアウトが保たれます。未保存のシーンの変更は保存ダイアログを出さずに破棄されます。Unityを強制終了するのは、依頼を受け付けられないときと、30秒以内に終了しなかったときだけです。複数のEditorを同時に動かすときは、`--log-file` でEditorごとに別のログファイルへ書き出せます。
 - **出力の軽量化** — エージェントが結果を読むのに使うトークンが減りました。JSONは、ターミナルに表示するとき以外は1行で出力します。毎回同じ説明や空の項目は省きます。`get-hierarchy` は、16KBまでの階層をファイルに書き出さず、レスポンスの中で返します。
