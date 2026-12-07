@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.2](https://github.com/hatayama/unity-cli-loop/compare/v3.38.1...v3.38.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* Failed internal checks now show up in the Unity Console ([#3710](https://github.com/hatayama/unity-cli-loop/issues/3710)) ([359a9b1](https://github.com/hatayama/unity-cli-loop/commit/359a9b173b077cc0f0623f7d16401ad57545cd06))
+
 ## [3.38.1](https://github.com/hatayama/unity-cli-loop/compare/v3.38.0...v3.38.1) (2026-12-05)
 
 
