@@ -238,13 +238,13 @@
       }
     },
     "io.github.hatayama.unimutation": {
-      "version": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.2.0",
+      "version": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.3.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.test-framework": "1.4.6"
       },
-      "hash": "95bb6b85bf6514013e286610e33ff60999c7faff"
+      "hash": "ff74eb398e376744c614045d58b80202dc8c1f47"
     },
     "com.unity.modules.animation": {
       "version": "1.0.0",
