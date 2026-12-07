@@ -37,7 +37,8 @@ internal static class UnresolvedBodyNameGuard
         MethodDeclarationSyntax methodDeclarationOrNull,
         MethodTransformDecision decision,
         INamedTypeSymbol typeSymbol,
-        IAssemblySymbol targetAssembly)
+        IAssemblySymbol targetAssembly,
+        PatchBindingCompilation patchBindingOrNull)
     {
         if (bodyNode == null)
         {
@@ -55,12 +56,79 @@ internal static class UnresolvedBodyNameGuard
                 continue;
             }
 
+            string diagnosticText = diagnostic.Id + ": " + diagnostic.GetMessage(CultureInfo.InvariantCulture);
+
+            // Why before the name check: a call the compiler generates has no name in the source,
+            // and the error its missing method raises varies with what else is in scope.
+            WorkerReason implicitCallSkip = DescribeOutOfReachOrNull(
+                UnpassedImplicitCallLookup.FindUseOrNull(
+                    diagnostic,
+                    semanticModel,
+                    bodyNode,
+                    methodDeclarationOrNull,
+                    decision,
+                    targetAssembly),
+                isPartial,
+                diagnosticText);
+            if (implicitCallSkip != null)
+            {
+                return implicitCallSkip;
+            }
+
+            // Why apart from the missing-name IDs: a missing accessor is either an internal accessor
+            // of a compiled member, or a genuine error the shim compile reports as before, never a
+            // part the worker cannot see.
+            if (UnpassedInternalAccessorLookup.IsMissingAccessorDiagnostic(diagnostic))
+            {
+                WorkerReason accessorCallSkip = DescribeOutOfReachOrNull(
+                    UnpassedInternalAccessorLookup.FindOrNull(
+                        diagnostic,
+                        semanticModel,
+                        bodyNode,
+                        methodDeclarationOrNull,
+                        decision,
+                        targetAssembly),
+                    isPartial,
+                    diagnosticText);
+                if (accessorCallSkip != null)
+                {
+                    return accessorCallSkip;
+                }
+
+                continue;
+            }
+
+            // Why apart from the missing-name IDs: a same-named public extension method turns the
+            // missing internal extension into an inapplicable call, which on a partial type is still
+            // not a part the worker cannot see, so one with no internal extension behind it goes on
+            // to the shim compile as before.
+            if (InapplicableCallName.IsInapplicableCallDiagnostic(diagnostic))
+            {
+                WorkerReason inapplicableCallSkip = DescribeOutOfReachOrNull(
+                    UnpassedInternalMemberUse.FindOrNull(
+                        diagnostic,
+                        semanticModel,
+                        bodyNode,
+                        methodDeclarationOrNull,
+                        decision,
+                        typeSymbol,
+                        targetAssembly,
+                        patchBindingOrNull),
+                    isPartial,
+                    diagnosticText);
+                if (inapplicableCallSkip != null)
+                {
+                    return inapplicableCallSkip;
+                }
+
+                continue;
+            }
+
             if (!UnresolvedNameDiagnosticIds.Contains(diagnostic.Id))
             {
                 continue;
             }
 
-            string diagnosticText = diagnostic.Id + ": " + diagnostic.GetMessage(CultureInfo.InvariantCulture);
             UnpassedInternalMemberUse use = UnpassedInternalMemberUse.FindOrNull(
                 diagnostic,
                 semanticModel,
@@ -68,7 +136,8 @@ internal static class UnresolvedBodyNameGuard
                 methodDeclarationOrNull,
                 decision,
                 typeSymbol,
-                targetAssembly);
+                targetAssembly,
+                patchBindingOrNull);
             if (use == null)
             {
                 if (isPartial)
@@ -87,14 +156,44 @@ internal static class UnresolvedBodyNameGuard
                 continue;
             }
 
-            return WorkerReason.Of(
-                ChooseReasonCode(use, isPartial),
-                diagnosticText,
-                "'" + use.DeclaringType.Name + "'",
-                "'" + use.MemberName + "'");
+            return Describe(use, isPartial, diagnosticText);
+        }
+
+        // Why after the errors and without one: the worker binds such an access through the implicit
+        // Index or Range support without an error, while the shim compile calls an indexer of the
+        // compiled type that the worker's public-only import leaves out.
+        foreach ((UnpassedInternalMemberUse hiddenIndexer, string evidence) in UnpassedExplicitIndexerLookup.FindAll(
+            semanticModel,
+            bodyNode,
+            methodDeclarationOrNull,
+            decision,
+            targetAssembly))
+        {
+            if (!IsWithinReach(hiddenIndexer, isPartial))
+            {
+                return Describe(hiddenIndexer, isPartial, evidence);
+            }
         }
 
         return null;
+    }
+
+    // The skip reason for 'useOrNull' when there is such a use and the patched method cannot reach
+    // it; null otherwise.
+    private static WorkerReason DescribeOutOfReachOrNull(UnpassedInternalMemberUse useOrNull, bool isPartial, string diagnosticText)
+    {
+        return useOrNull != null && !IsWithinReach(useOrNull, isPartial)
+            ? Describe(useOrNull, isPartial, diagnosticText)
+            : null;
+    }
+
+    private static WorkerReason Describe(UnpassedInternalMemberUse use, bool isPartial, string diagnosticText)
+    {
+        return WorkerReason.Of(
+            ChooseReasonCode(use, isPartial),
+            diagnosticText,
+            "'" + use.DeclaringType.Name + "'",
+            use.MemberArgument);
     }
 
     // The reason whose last sentence names the change that brings this use within reach. Why only a

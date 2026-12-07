@@ -569,13 +569,14 @@ func TestRunDispatcherKeepsV2LaunchInNativeDispatcher(t *testing.T) {
 	deps.launch.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
 		return nil, nil
 	}
+	deps.launch.findRunningUnityProcessDefinitively = deps.launch.findRunningUnityProcess
 
 	var stdout bytes.Buffer
 	code := runDispatcherWithDeps(context.Background(), []string{"launch", "--quit", projectRoot}, &stdout, io.Discard, deps)
 	if code != 0 {
 		t.Fatalf("V2 launch quit exit code = %d", code)
 	}
-	if !strings.Contains(stdout.String(), `"Quit": true`) {
+	if !strings.Contains(stdout.String(), `"Quit":true`) {
 		t.Fatalf("native V2 launch response missing quit result: %s", stdout.String())
 	}
 }

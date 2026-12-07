@@ -9,6 +9,7 @@ type ClientOptions struct {
 	heartbeatSilenceOverride time.Duration
 	mainThreadStallLimit     time.Duration
 	mainThreadStallHandler   func(float64)
+	heartbeatHandler         func(Heartbeat)
 	selfInducedStallTolerant bool
 }
 
@@ -26,6 +27,14 @@ func WithResponseTimeout(timeout time.Duration) ClientOption {
 func WithMainThreadStallHandler(handler func(float64)) ClientOption {
 	return func(options *ClientOptions) {
 		options.mainThreadStallHandler = handler
+	}
+}
+
+// WithHeartbeatHandler configures a callback that receives every heartbeat of the request, whatever
+// its stall, before the client acts on the stall itself.
+func WithHeartbeatHandler(handler func(Heartbeat)) ClientOption {
+	return func(options *ClientOptions) {
+		options.heartbeatHandler = handler
 	}
 }
 

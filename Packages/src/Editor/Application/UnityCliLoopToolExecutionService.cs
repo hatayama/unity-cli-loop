@@ -1,8 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -30,12 +30,15 @@ namespace io.github.hatayama.UnityCliLoop.Application
             _watchdog = watchdog ?? NoMainThreadEntryWatchdog.Instance;
         }
 
+        // toolCodeEntry is marked just before the tool code runs; null when nobody reads it, as for
+        // callers inside the Editor, which get no heartbeats.
         internal async Task<UnityCliLoopToolResponse> ExecuteToolAsync(
             UnityCliLoopToolRegistry registry,
             string toolName,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser = true)
+            bool cancellableByUser = true,
+            ToolCodeEntrySignal toolCodeEntry = null)
         {
             Debug.Assert(registry != null, "registry must not be null");
             Debug.Assert(!string.IsNullOrWhiteSpace(toolName), "toolName must not be null or whitespace");
@@ -86,6 +89,10 @@ namespace io.github.hatayama.UnityCliLoop.Application
                     throw CreateNotEnteredException(lease, toolName, ct);
                 }
 
+                // Why mark here and not after the editor-state check: a dialog opened by the tool's first
+                // line must already be seen as inside a started command, which Unity will not fail.
+                toolCodeEntry?.MarkEntered();
+
                 executionToken.ThrowIfCancellationRequested();
                 UnityCliLoopEditorStateGuard.Validate(toolName, _editorRuntimeStatePort);
 
@@ -129,6 +136,12 @@ namespace io.github.hatayama.UnityCliLoop.Application
             }
 
             return new UnityCliLoopToolCancelledException(toolName);
+        }
+
+        // Passes the CLI's dialog sighting to the guard of the requests still waiting for the main thread.
+        internal void ReportBlockingDialog(string toolName)
+        {
+            _watchdog.ReportBlockingDialog(toolName);
         }
 
         // Why convert here: Infrastructure cannot see the Domain result type, so the outcome leaves

@@ -44,7 +44,7 @@ func TestRunResolvedProjectCommandListNamesWritesNativeAndLiveToolNames(t *testi
 		t.Fatalf("list --names failed: code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 
-	const expected = "launch\nlist\nsync\nfocus-window\nawait-pause-point\npause-point-status\nset-code-optimization\nstatus\ncancel\nskills\npackage\ninstall\nupdate\nuninstall\nversion\nenable-watch\nclear-watch\nget-watch-values\n"
+	const expected = "launch\nlist\nsync\nfocus-window\nawait-pause-point\npause-point-status\nset-code-optimization\nstatus\ncancel\nget-dialogs\npress-dialog-button\nskills\npackage\ninstall\nupdate\nuninstall\nversion\nenable-watch\nclear-watch\nget-watch-values\n"
 	if stdout.String() != expected {
 		t.Fatalf("list --names output mismatch:\n got:\n%s\nwant:\n%s", stdout.String(), expected)
 	}
@@ -58,43 +58,9 @@ func TestRunResolvedProjectCommandListNamesWritesNativeAndLiveToolNames(t *testi
 // Verifies list accepts repeated names selectors but rejects value assignment and positional
 // arguments with the complete stable INVALID_ARGUMENT envelope.
 func TestRunListOptionBoundaries(t *testing.T) {
-	const namesOutput = "launch\nlist\nsync\nfocus-window\nawait-pause-point\npause-point-status\nset-code-optimization\nstatus\ncancel\nskills\npackage\ninstall\nupdate\nuninstall\nversion\n"
-	const namesAssignmentError = "{\n" +
-		"  \"Success\": false,\n" +
-		"  \"Error\": {\n" +
-		"    \"ErrorCode\": \"INVALID_ARGUMENT\",\n" +
-		"    \"Phase\": \"argument_parsing\",\n" +
-		"    \"Message\": \"Unknown option for list: --names=true\",\n" +
-		"    \"Retryable\": false,\n" +
-		"    \"SafeToRetry\": false,\n" +
-		"    \"ProjectRoot\": \"/project\",\n" +
-		"    \"Command\": \"list\",\n" +
-		"    \"NextActions\": [\n" +
-		"      \"Run \x60uloop list --help\x60 to inspect supported options.\"\n" +
-		"    ],\n" +
-		"    \"Details\": {\n" +
-		"      \"Option\": \"--names=true\"\n" +
-		"    }\n" +
-		"  }\n" +
-		"}\n"
-	const positionalArgumentError = "{\n" +
-		"  \"Success\": false,\n" +
-		"  \"Error\": {\n" +
-		"    \"ErrorCode\": \"INVALID_ARGUMENT\",\n" +
-		"    \"Phase\": \"argument_parsing\",\n" +
-		"    \"Message\": \"Unknown option for list: marker\",\n" +
-		"    \"Retryable\": false,\n" +
-		"    \"SafeToRetry\": false,\n" +
-		"    \"ProjectRoot\": \"/project\",\n" +
-		"    \"Command\": \"list\",\n" +
-		"    \"NextActions\": [\n" +
-		"      \"Run \x60uloop list --help\x60 to inspect supported options.\"\n" +
-		"    ],\n" +
-		"    \"Details\": {\n" +
-		"      \"Option\": \"marker\"\n" +
-		"    }\n" +
-		"  }\n" +
-		"}\n"
+	const namesOutput = "launch\nlist\nsync\nfocus-window\nawait-pause-point\npause-point-status\nset-code-optimization\nstatus\ncancel\nget-dialogs\npress-dialog-button\nskills\npackage\ninstall\nupdate\nuninstall\nversion\n"
+	const namesAssignmentError = `{"Success":false,"Error":{"ErrorCode":"INVALID_ARGUMENT","Phase":"argument_parsing","Message":"Unknown option for list: --names=true","Retryable":false,"SafeToRetry":false,"ProjectRoot":"/project","Command":"list","NextActions":["Run ` + "`uloop list --help`" + ` to inspect supported options."],"Details":{"Option":"--names=true"}}}` + "\n"
+	const positionalArgumentError = `{"Success":false,"Error":{"ErrorCode":"INVALID_ARGUMENT","Phase":"argument_parsing","Message":"Unknown option for list: marker","Retryable":false,"SafeToRetry":false,"ProjectRoot":"/project","Command":"list","NextActions":["Run ` + "`uloop list --help`" + ` to inspect supported options."],"Details":{"Option":"marker"}}}` + "\n"
 	tests := []struct {
 		name           string
 		args           []string

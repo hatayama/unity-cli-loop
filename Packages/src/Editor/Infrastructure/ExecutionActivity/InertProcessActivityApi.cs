@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     {
         public IntPtr Begin(string reason)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrEmpty(reason), "reason must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrEmpty(reason), "reason must not be empty");
 
             return IntPtr.Zero;
         }

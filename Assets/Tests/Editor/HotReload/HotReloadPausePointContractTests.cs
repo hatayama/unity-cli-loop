@@ -1041,7 +1041,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             UloopPausePointRegistry.Enable(id, 30);
             Assert.That(
-                SourcePausePointPatcher.Patch(id, BuildSyntheticResolution(original, instructionIndex: 10)).Success,
+                SourcePausePointPatcher.Patch(
+                    id,
+                    BuildSyntheticResolution(original, instructionIndex: 10),
+                    normalizedFile: "Assets/Tests/Fixture.cs",
+                    requestedLine: 1).Success,
                 Is.True);
 
             HotReloadPatchResult applyResult = new HotReloadDomainTestAccess().ApplyPatch(

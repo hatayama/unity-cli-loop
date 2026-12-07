@@ -50,6 +50,11 @@ internal static class InaccessibleAccessScanner
     /// </summary>
     internal static bool HasInaccessibleAccessAtNode(SemanticModel semanticModel, SyntaxNode node)
     {
+        if (ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null)
+        {
+            return true;
+        }
+
         if (node is AssignmentExpressionSyntax assignment)
         {
             return IsInaccessibleAssignment(semanticModel, assignment);
@@ -105,7 +110,7 @@ internal static class InaccessibleAccessScanner
         if (assignment.Parent is InitializerExpressionSyntax)
         {
             // Initializer assignments are always writes (including ImplicitElementAccess indexers).
-            ISymbol initializerSymbol = semanticModel.GetSymbolInfo(assignment.Left).Symbol;
+            ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
             if (initializerSymbol is IPropertySymbol initializerProperty)
             {
                 return AccessibilityRules.IsInaccessibleAccessor(
@@ -115,7 +120,7 @@ internal static class InaccessibleAccessScanner
             return IsInaccessibleNonConstSymbol(initializerSymbol);
         }
 
-        ISymbol leftSymbol = semanticModel.GetSymbolInfo(assignment.Left).Symbol;
+        ISymbol leftSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
         if (leftSymbol is IPropertySymbol propertySymbol)
         {
             bool needsGetter = !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression);
@@ -158,7 +163,7 @@ internal static class InaccessibleAccessScanner
 
     internal static bool IsInaccessibleObjectCreation(SemanticModel semanticModel, SyntaxNode node)
     {
-        ISymbol ctorSymbol = semanticModel.GetSymbolInfo(node).Symbol;
+        ISymbol ctorSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, node);
         return ctorSymbol != null
             && AccessibilityRules.IsInaccessibleFromExternalAssembly(ctorSymbol);
     }
@@ -172,9 +177,15 @@ internal static class InaccessibleAccessScanner
             return false;
         }
 
-        ISymbol symbol = semanticModel.GetSymbolInfo(invocation).Symbol;
-        return symbol is IMethodSymbol methodSymbol
-            && methodSymbol.MethodKind == MethodKind.Ordinary
+        // Why unreduce: a reduced extension call (x.M()) is not MethodKind.Ordinary, so an
+        // inaccessible one was never counted and its body was transplanted unchanged.
+        if (AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation) is not IMethodSymbol invokedMethod)
+        {
+            return false;
+        }
+
+        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
+        return methodSymbol.MethodKind == MethodKind.Ordinary
             && AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol);
     }
 
@@ -188,7 +199,7 @@ internal static class InaccessibleAccessScanner
             return false;
         }
 
-        ISymbol symbol = semanticModel.GetSymbolInfo(elementAccess).Symbol;
+        ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, elementAccess);
         if (symbol is IPropertySymbol indexer)
         {
             return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledOutsideAssignment(indexer, elementAccess));
@@ -226,19 +237,21 @@ internal static class InaccessibleAccessScanner
             return false;
         }
 
+        // Why the bound symbol: a method group converted to a delegate type over a BCL type a
+        // referenced assembly also declares internally ('Func<Memory<int>, int> f = M;') binds to
+        // no symbol when accessibility is ignored, and a body whose only private use it is would
+        // reach the shim without an accessor plan.
+        ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, name);
+
         // Invocation-target exclusion applies only to method groups; delegate-typed fields
         // invoked as `_cb()` must be detected as field reads.
         if (name.Parent is InvocationExpressionSyntax parentInvocation
-            && parentInvocation.Expression == name)
+            && parentInvocation.Expression == name
+            && symbol is IMethodSymbol)
         {
-            ISymbol invocationTarget = semanticModel.GetSymbolInfo(name).Symbol;
-            if (invocationTarget is IMethodSymbol)
-            {
-                return false;
-            }
+            return false;
         }
 
-        ISymbol symbol = semanticModel.GetSymbolInfo(name).Symbol;
         if (symbol is IPropertySymbol propertySymbol)
         {
             return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledOutsideAssignment(propertySymbol, name));
@@ -267,7 +280,8 @@ internal static class InaccessibleAccessScanner
             return false;
         }
 
-        ISymbol symbol = semanticModel.GetSymbolInfo(memberAccess).Symbol
+        // Why the bound-symbol helper: a method group of a method offered twice binds ambiguously.
+        ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, memberAccess)
             ?? semanticModel.GetSymbolInfo(memberAccess.Name).Symbol;
         if (symbol is IPropertySymbol propertySymbol)
         {

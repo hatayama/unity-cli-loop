@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Reflection;
 
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Collections.Generic;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 

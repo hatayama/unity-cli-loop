@@ -123,22 +123,33 @@ internal static class WorkerGroupPipeline
             syntaxTrees: WorkerGlobalUsingBindingTree.Append(bindingTrees, globalUsingTree),
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        compilation = WorkerHandlerAttributeBindingTree.AddWhenOnlyTheTargetDeclaresIt(
+            compilation,
+            targetTypesReference,
+            parseOptions,
+            out IAssemblySymbol targetAssemblyWithAllMembers);
         Dictionary<SyntaxTree, string> projectRelativePathsByBindingTree = new Dictionary<SyntaxTree, string>();
         foreach (WorkerSourceUnit transformUnit in transformUnits)
         {
             projectRelativePathsByBindingTree[transformUnit.BindingSyntaxTree] = transformUnit.Input.ProjectRelativePath;
         }
 
+        PatchBindingCompilation patchBinding = new PatchBindingCompilation(compilation);
+        // Why every tree of the compilation: a partial type's explicit implementation can sit in a
+        // part another file declares, and the type's members are read across all of its parts.
+        ExplicitImplementationMatcher explicitImplementations = new ExplicitImplementationMatcher(
+            ExplicitInterfaceMemberResolver.Resolve(compilation.SyntaxTrees.Select(tree =>
+                compilation.GetSemanticModel(tree, ignoreAccessibility: true))));
         foreach (WorkerSourceUnit unit in transformUnits)
         {
             unit.SemanticModel = compilation.GetSemanticModel(unit.BindingSyntaxTree, ignoreAccessibility: true);
+            unit.PatchBinding = patchBinding;
             unit.RunProjectRelativePathsByBindingTree = projectRelativePathsByBindingTree;
             unit.PartialTypeParts = partialTypeParts;
+            unit.ExplicitImplementations = explicitImplementations;
         }
 
-        WorkerTypeHome home = new WorkerTypeHome(
-            input.TargetAssemblyName,
-            WorkerCompiledAssemblySymbols.ResolveWithAllMembers(compilation, targetTypesReference));
+        WorkerTypeHome home = new WorkerTypeHome(input.TargetAssemblyName, targetAssemblyWithAllMembers);
         timings.Lap("create_compilation");
         List<string> siblingConstDriftWarnings = SiblingConstDriftCollector.CollectConstDriftWarnings(
             input.ChangedSiblingSourcePaths,
@@ -333,6 +344,7 @@ internal static class WorkerGroupPipeline
         // touched body, so the generic outside-body warning would bury the name.
         unit.KindChangeSyntaxKeys =
             CompiledMemberKindChangeWarnings.AppendCompiledPropertyOrEventKindChangeWarnings(
+                unit.ExplicitImplementations,
                 unit.BindingRoot,
                 unit.SemanticModel,
                 home,
@@ -340,7 +352,8 @@ internal static class WorkerGroupPipeline
         unit.Baseline = BaselineSnapshotBuilder.BuildBaselineSnapshotState(
             unit.Input.SnapshotSource,
             parseOptions,
-            unit.PlainRoot);
+            unit.PlainRoot,
+            unit.SemanticModel);
 
         List<TypeEmitState> typeEmitStates = TypeEmitPlanner.QueueAllTypeEmitStates(
             unit,

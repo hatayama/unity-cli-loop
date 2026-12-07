@@ -38,26 +38,64 @@ internal static class WorkerMethodKeys
 
     internal static string BuildMethodKeyFromSymbol(IMethodSymbol methodSymbol)
     {
+        return BuildMethodKeyNamed(methodSymbol, methodSymbol.Name);
+    }
+
+    /// <summary>
+    /// The key of a source method as the Editor builds it from the compiled method: an explicit
+    /// implementation the compiled type holds is keyed by its compiled metadata name.
+    /// </summary>
+    internal static string BuildRowMethodKey(ExplicitImplementationMatcher explicitImplementations, INamedTypeSymbol compiledType, IMethodSymbol methodSymbol)
+    {
+        return BuildMethodKeyNamed(methodSymbol, explicitImplementations.RowMethodName(compiledType, methodSymbol));
+    }
+
+    private static string BuildMethodKeyNamed(IMethodSymbol methodSymbol, string methodName)
+    {
         string[] parameterTypeFullNames = methodSymbol.Parameters
             .Select(CecilTypeNames.ToParameterTypeFullName)
             .ToArray();
         return BuildMethodKey(
             CecilTypeNames.ToMetadataName(methodSymbol.ContainingType),
-            methodSymbol.Name,
+            methodName,
             parameterTypeFullNames,
             methodSymbol.Arity);
     }
 
-    internal static string FormatMethodLabel(IMethodSymbol methodSymbol)
+    /// <summary>
+    /// The label of a source method as the Editor builds it from the compiled method: an explicit
+    /// implementation the compiled type holds is named by its compiled metadata name.
+    /// </summary>
+    internal static string FormatRowLabel(ExplicitImplementationMatcher explicitImplementations, INamedTypeSymbol compiledType, IMethodSymbol methodSymbol)
+    {
+        return FormatMethodLabelNamed(methodSymbol, explicitImplementations.RowMethodName(compiledType, methodSymbol));
+    }
+
+    /// <summary>The label of <paramref name="methodSymbol"/> under <paramref name="methodName"/>.</summary>
+    internal static string FormatMethodLabelNamed(IMethodSymbol methodSymbol, string methodName)
     {
         string[] parameterTypeFullNames = methodSymbol.Parameters
             .Select(CecilTypeNames.ToParameterTypeFullName)
             .ToArray();
         return FormatMethodLabelParts(
             CecilTypeNames.ToMetadataName(methodSymbol.ContainingType),
-            methodSymbol.Name,
+            methodName,
             parameterTypeFullNames,
             methodSymbol.Arity);
+    }
+
+    internal static string FormatMethodLabel(IMethodSymbol methodSymbol)
+    {
+        return FormatMethodLabelNamed(methodSymbol, methodSymbol.Name);
+    }
+
+    /// <summary>
+    /// The label of a source method named as the compiler names it when its interface is
+    /// accessible, for a row that has no compiled counterpart to take the name from.
+    /// </summary>
+    internal static string FormatSourceLabel(ExplicitImplementationMatcher explicitImplementations, IMethodSymbol methodSymbol)
+    {
+        return FormatMethodLabelNamed(methodSymbol, explicitImplementations.SourceMethodName(methodSymbol));
     }
 
     // Keep in sync with HotReloadMethodKeys.FormatMethodLabelParts (Unity package side).

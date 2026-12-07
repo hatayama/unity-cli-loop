@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         internal static List<RaycastClusterInfo> CreateClusters(List<RaycastClusterSample> samples)
         {
-            System.Diagnostics.Debug.Assert(samples != null, "Raycast samples must not be null.");
+            UnityEngine.Debug.Assert(samples != null, "Raycast samples must not be null.");
             List<RaycastClusterSample> validSamples = samples!;
 
             Dictionary<int, List<RaycastClusterSample>> samplesByClusterKey =
@@ -45,9 +45,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal static RaycastClusterSample SelectRepresentativeSample(List<RaycastClusterSample> samples)
         {
-            System.Diagnostics.Debug.Assert(samples != null, "Raycast samples must not be null.");
+            UnityEngine.Debug.Assert(samples != null, "Raycast samples must not be null.");
             List<RaycastClusterSample> validSamples = samples!;
-            System.Diagnostics.Debug.Assert(validSamples.Count > 0, "At least one raycast sample is required.");
+            UnityEngine.Debug.Assert(validSamples.Count > 0, "At least one raycast sample is required.");
 
             Vector2Like centroid = CalculateCentroid(validSamples);
             RaycastClusterSample representative = validSamples[0];
@@ -76,7 +76,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static List<List<RaycastClusterSample>> SplitIntoConnectedComponents(
             List<RaycastClusterSample> reachableSamples)
         {
-            System.Diagnostics.Debug.Assert(reachableSamples != null, "Reachable samples must not be null.");
+            UnityEngine.Debug.Assert(reachableSamples != null, "Reachable samples must not be null.");
             List<RaycastClusterSample> validSamples = reachableSamples!;
 
             List<List<RaycastClusterSample>> components = new List<List<RaycastClusterSample>>();
@@ -89,7 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (sample.Row > 0 && sample.Column > 0)
                 {
                     (int, int) cell = (sample.Row, sample.Column);
-                    System.Diagnostics.Debug.Assert(
+                    UnityEngine.Debug.Assert(
                         !cellToSample.ContainsKey(cell),
                         "Reachable samples must not contain duplicate (Row, Column) cells.");
                     cellToSample.Add(cell, sample);
@@ -155,11 +155,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<RaycastClusterSample> samples,
             RaycastClusterSampleOcclusionCheck isOccluded)
         {
-            System.Diagnostics.Debug.Assert(samples != null, "Raycast samples must not be null.");
-            System.Diagnostics.Debug.Assert(isOccluded != null, "Raycast sample occlusion check must not be null.");
+            UnityEngine.Debug.Assert(samples != null, "Raycast samples must not be null.");
+            UnityEngine.Debug.Assert(isOccluded != null, "Raycast sample occlusion check must not be null.");
             List<RaycastClusterSample> validSamples = samples!;
             RaycastClusterSampleOcclusionCheck validIsOccluded = isOccluded!;
-            System.Diagnostics.Debug.Assert(validSamples.Count > 0, "At least one raycast sample is required.");
+            UnityEngine.Debug.Assert(validSamples.Count > 0, "At least one raycast sample is required.");
 
             List<RaycastClusterSample> reachableSamples = new List<RaycastClusterSample>();
             foreach (RaycastClusterSample sample in validSamples)

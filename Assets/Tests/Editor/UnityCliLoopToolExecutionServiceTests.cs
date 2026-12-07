@@ -622,6 +622,72 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a request's entry signal stays unmarked while it waits for the main thread and is marked before its tool code runs.
+        /// </summary>
+        [Test]
+        public void ExecuteToolAsync_WhenToolCodeStarts_MarksTheEntrySignalBeforeTheToolRuns()
+        {
+            ToolExecutionSession session = new ToolExecutionSession();
+            UnityCliLoopToolRegistry registry = ToolRegistryTestFactory.Create();
+            ToolCodeEntrySignal entrySignal = new ToolCodeEntrySignal();
+            EntrySignalReadingTool tool = new EntrySignalReadingTool(entrySignal);
+            registry.RegisterTool(tool);
+            UnityCliLoopToolExecutionService executionService =
+                new UnityCliLoopToolExecutionService(new NoOpEditorRuntimeStatePort(), session);
+
+            RunWithQueueingDispatcherAndNoContext(dispatcher =>
+            {
+                Task<UnityCliLoopToolResponse> task = executionService.ExecuteToolAsync(
+                    registry,
+                    EntrySignalReadingTool.ToolNameValue,
+                    null,
+                    CancellationToken.None,
+                    toolCodeEntry: entrySignal);
+
+                Assert.That(entrySignal.HasEntered, Is.False);
+
+                dispatcher.RunQueued();
+
+                Assert.That(task.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+                Assert.That(tool.SawEntered, Is.True);
+            });
+        }
+
+        /// <summary>
+        /// Verifies a request failed for a blocked main thread before its tool code ran leaves its entry signal unmarked.
+        /// </summary>
+        [Test]
+        public void ExecuteToolAsync_WhenWatchdogClaimsTheLeaseBeforeEntry_LeavesTheEntrySignalUnmarked()
+        {
+            ToolExecutionSession session = new ToolExecutionSession();
+            UnityCliLoopToolRegistry registry = ToolRegistryTestFactory.Create();
+            ImmediateTool tool = new ImmediateTool(ImmediateTool.HolderName);
+            registry.RegisterTool(tool);
+            CapturingWatchdog capturing = new CapturingWatchdog(null);
+            UnityCliLoopToolExecutionService executionService =
+                new UnityCliLoopToolExecutionService(new NoOpEditorRuntimeStatePort(), session, capturing);
+            ToolCodeEntrySignal entrySignal = new ToolCodeEntrySignal();
+
+            RunWithQueueingDispatcherAndNoContext(dispatcher =>
+            {
+                Task<UnityCliLoopToolResponse> task = executionService.ExecuteToolAsync(
+                    registry,
+                    ImmediateTool.HolderName,
+                    null,
+                    CancellationToken.None,
+                    toolCodeEntry: entrySignal);
+
+                Assert.That(capturing.Lease.TryClaimBlockedMainThread(45), Is.True);
+
+                dispatcher.RunQueued();
+
+                Assert.That(task.IsFaulted, Is.True);
+                Assert.That(tool.ExecutionCount, Is.EqualTo(0));
+                Assert.That(entrySignal.HasEntered, Is.False);
+            });
+        }
+
+        /// <summary>
         /// Verifies a main thread that resumes while the watchdog is deciding wins, so the tool runs and is not failed as blocked.
         /// </summary>
         [Test]
@@ -652,6 +718,41 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.That(tool.ExecutionCount, Is.EqualTo(1));
                 Assert.That(liveness.Reads, Is.EqualTo(1));
                 Assert.That(capturing.Lease.WasCancelledForBlockedMainThread, Is.False);
+            });
+        }
+
+        /// <summary>
+        /// Verifies a reported dialog fails a waiting request as blocked before its tool runs.
+        /// </summary>
+        [Test]
+        public void ExecuteToolAsync_WhenADialogIsReportedWhileWaiting_ThrowsMainThreadBlockedWithoutRunningTheTool()
+        {
+            ToolExecutionSession session = new ToolExecutionSession();
+            UnityCliLoopToolRegistry registry = ToolRegistryTestFactory.Create();
+            ImmediateTool tool = new ImmediateTool(ImmediateTool.HolderName);
+            registry.RegisterTool(tool);
+            ManualPolls polls = new ManualPolls();
+            UnityCliLoopToolExecutionService executionService = CreateServiceWithWatchdog(session, new ScriptedLiveness(3), polls);
+
+            RunWithQueueingDispatcherAndNoContext(dispatcher =>
+            {
+                Task<UnityCliLoopToolResponse> task = executionService.ExecuteToolAsync(
+                    registry,
+                    ImmediateTool.HolderName,
+                    null,
+                    CancellationToken.None,
+                    cancellableByUser: true);
+
+                executionService.ReportBlockingDialog(ImmediateTool.HolderName);
+                polls.CompleteLatest();
+
+                // Checked first: ThrowsAsync waits on a pending task and would freeze the Editor.
+                Assert.That(task.IsFaulted, Is.True);
+                UnityCliLoopMainThreadBlockedException exception =
+                    Assert.ThrowsAsync<UnityCliLoopMainThreadBlockedException>(() => task);
+                Assert.That(exception.StallSeconds, Is.EqualTo(3));
+                dispatcher.RunQueued();
+                Assert.That(tool.ExecutionCount, Is.EqualTo(0));
             });
         }
 
@@ -885,6 +986,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
+        // Records what the request's entry signal said when the tool code began, the moment a dialog
+        // its first line opens would be seen from.
+        private sealed class EntrySignalReadingTool : IUnityCliLoopTool
+        {
+            public const string ToolNameValue = "entry-signal-reading-tool";
+
+            private readonly ToolCodeEntrySignal _entrySignal;
+
+            public EntrySignalReadingTool(ToolCodeEntrySignal entrySignal)
+            {
+                _entrySignal = entrySignal;
+            }
+
+            public string ToolName => ToolNameValue;
+
+            public ToolParameterSchema ParameterSchema => new();
+
+            public bool SawEntered { get; private set; }
+
+            public Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
+            {
+                SawEntered = _entrySignal.HasEntered;
+                return Task.FromResult<UnityCliLoopToolResponse>(new PendingTypedResponse());
+            }
+        }
+
         // Awaits the Editor main thread inside its own code, as execute-dynamic-code does after the snippet.
         private sealed class MainThreadSwitchingTool : IUnityCliLoopTool
         {
@@ -933,6 +1060,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 Lease = lease;
                 return _inner == null ? Task.CompletedTask : _inner.GuardAsync(lease, stop);
+            }
+
+            public void ReportBlockingDialog(string toolName)
+            {
+                _inner?.ReportBlockingDialog(toolName);
             }
         }
 

@@ -63,7 +63,7 @@ internal static class AddedCallSiteGuard
                         skipped.Add(new WorkerSkipped
                         {
                             SourceProjectRelativePath = typeState.SourceUnit.Input.ProjectRelativePath,
-                            Method = WorkerMethodKeys.FormatMethodLabel(queued.MethodSymbol),
+                            Method = WorkerMethodKeys.FormatMethodLabelNamed(queued.MethodSymbol, queued.EntryMethodName),
                             Reason = skipReason,
                             CalledAddedMethodKey = calledAddedMethodKey,
                             MethodKey = calledAddedMethodKey == null ? null : queued.MethodKey
@@ -109,12 +109,15 @@ internal static class AddedCallSiteGuard
                 continue;
             }
 
-            ISymbol symbol = semanticModel.GetSymbolInfo(invocation).Symbol;
-            if (symbol is not IMethodSymbol methodSymbol)
+            // Why resolved: see AddedMethodCallResolver; an unbound call to a skipped added method
+            // would otherwise be let through.
+            ISymbol symbol = AccessibilityRules.ResolvedSymbolOrNull(semanticModel, invocation);
+            if (symbol is not IMethodSymbol resolvedMethod)
             {
                 continue;
             }
 
+            IMethodSymbol methodSymbol = DeclarationOf(resolvedMethod);
             string calledKey = WorkerMethodKeys.BuildMethodKeyFromSymbol(methodSymbol);
             // Why the receiver spine (not a WhenNotNull ancestor walk): other?.Inner.AddedPing()
             // and other?.Get().AddedPing() walk left to a MemberBinding. An ancestor walk also
@@ -172,7 +175,11 @@ internal static class AddedCallSiteGuard
         HotReloadWorkerReasonCode code = handlerAssignmentKind == SyntaxKind.AddAssignmentExpression
             ? HotReloadWorkerReasonCode.AddedMethodMethodGroupSubscription
             : HotReloadWorkerReasonCode.AddedMethodMethodGroupReference;
-        return WorkerReason.Of(code, groupMethod.Name, MethodGroupLambdaExample.BuildSuffix(groupMethod));
+        string example = groupMethod.MethodKind == MethodKind.ReducedExtension
+            && methodGroup is MemberAccessExpressionSyntax receiverAccess
+                ? MethodGroupLambdaExample.BuildSuffixOnReceiver(groupMethod, receiverAccess)
+                : MethodGroupLambdaExample.BuildSuffix(groupMethod);
+        return WorkerReason.Of(code, groupMethod.Name, example);
     }
 
     /// <summary>
@@ -184,7 +191,9 @@ internal static class AddedCallSiteGuard
         SemanticModel semanticModel,
         AddedMethodCatalog addedMethodCatalog)
     {
-        foreach (IdentifierNameSyntax name in bodyNode.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+        // Why simple names and not only identifiers: a group with type arguments and no receiver
+        // ('M<int>') is a GenericName, and missing it let the body reach the shim compile.
+        foreach (SimpleNameSyntax name in bodyNode.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
         {
             if (IsInvocationCalleeName(name) || NameofRules.IsInsideNameofArgument(name))
             {
@@ -227,16 +236,34 @@ internal static class AddedCallSiteGuard
         SemanticModel semanticModel,
         AddedMethodCatalog addedMethodCatalog)
     {
-        if (semanticModel.GetSymbolInfo(expression).Symbol is IMethodSymbol methodSymbol
-            && addedMethodCatalog.IsClassifiedAdded(WorkerMethodKeys.BuildMethodKeyFromSymbol(methodSymbol)))
+        // Why resolved: a method group converted to a delegate over a BCL twin type
+        // ('Func<Memory<int>, int> f = AddedM;') binds to nothing with accessibility ignored.
+        if (AccessibilityRules.ResolvedSymbolOrNull(semanticModel, expression) is not IMethodSymbol resolvedMethod)
         {
-            return methodSymbol;
+            return null;
         }
 
-        return null;
+        // Why the declaration for the key: a method group is keyed like a call. The group's own form
+        // is returned, since the reason's example lambda takes the parameters the delegate takes.
+        return addedMethodCatalog.IsClassifiedAdded(WorkerMethodKeys.BuildMethodKeyFromSymbol(DeclarationOf(resolvedMethod)))
+            ? resolvedMethod
+            : null;
     }
 
-    internal static bool IsInvocationCalleeName(IdentifierNameSyntax name)
+    /// <summary>
+    /// The declaration a resolved call or method group names, which is what an added method is
+    /// classified under: an extension method written on a receiver in its static form, and a
+    /// constructed generic method, or a method of a constructed generic type, as declared.
+    /// </summary>
+    private static IMethodSymbol DeclarationOf(IMethodSymbol resolvedMethod)
+    {
+        // Why the original definition: 'AddedEcho<int>(int, int)' and the declared
+        // 'AddedEcho<T>(T, int)' build different keys once a parameter type names a type
+        // parameter, so a call to a skipped generic method would not be seen as skipped.
+        return AddedMethodCallResolver.StaticFormOf(resolvedMethod).OriginalDefinition;
+    }
+
+    internal static bool IsInvocationCalleeName(SimpleNameSyntax name)
     {
         if (name.Parent is InvocationExpressionSyntax invocation && invocation.Expression == name)
         {

@@ -1,19 +1,21 @@
 #!/bin/sh
 set -e
-# Regression harness for focus-return Auto Refresh: a .cs file and an open-scene
-# rename made while the Editor is unfocused must import, compile, and reload
-# after focus returns, without a native modal dialog. The Auto Refresh hold
-# removed for issue #2575 used to leave the .cs unimported until an explicit
-# compile. A second pass then edits the open scene while focused and checks
-# that uloop compile imports and reloads it without the native dialog.
+# Regression harness for focus-return Auto Refresh: a .cs file written while
+# the Editor is unfocused must import and compile after focus returns. The Auto
+# Refresh hold removed for issue #2575 used to leave the .cs unimported until an
+# explicit compile. A second pass then edits the open scene and checks that
+# uloop compile imports and reloads it without the native dialog. The first pass
+# leaves the scene alone: focus return does not resolve external scene changes,
+# so Unity's own reload dialog would answer such an edit.
 # See docs/regression-harness.md.
 #
 # Usage: sh scripts/regression-harness-focus-return-auto-refresh.sh [--project-path <path>]
 #
 # Prerequisites:
 #   - Unity Editor must already be running for this project and unfocused
-#   - uloop CLI must be installed
+#   - dist/<platform>/uloop must be built (this checkout's development binary)
 #   - jq must be installed
+#   - Auto Refresh must be enabled
 #   - the harness scene must be clean in git
 
 PROJECT_PATH=""
@@ -26,23 +28,45 @@ else
     exit 2
 fi
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+# Why no Linux arm: scripts/build-go-cli.sh only emits darwin-arm64, darwin-amd64, and
+# windows-amd64 — advertising dist/linux-* would be an unreachable fiction.
+case "$(uname -s)" in
+    Darwin)
+        case "$(uname -m)" in
+            arm64) ULOOP_BIN="$REPO_ROOT/dist/darwin-arm64/uloop" ;;
+            *) ULOOP_BIN="$REPO_ROOT/dist/darwin-amd64/uloop" ;;
+        esac
+        ;;
+    MINGW*|MSYS*|CYGWIN*)
+        ULOOP_BIN="$REPO_ROOT/dist/windows-amd64/uloop.exe"
+        ;;
+    *)
+        printf '%s\n' "Unsupported platform: $(uname -s)" >&2
+        exit 2
+        ;;
+esac
+
+if [ ! -x "$ULOOP_BIN" ]; then
+    printf '%s\n' "uloop binary not found or not executable: $ULOOP_BIN" >&2
+    printf '%s\n' "Build with scripts/build-go-cli.sh first." >&2
+    exit 2
+fi
+
+if [ -n "$PROJECT_PATH" ]; then
+    PROJECT_ROOT=$(CDPATH= cd -- "$PROJECT_PATH" && pwd)
+else
+    PROJECT_ROOT="$REPO_ROOT"
+fi
+
 SCENE_REL="Assets/RegressionHarness/FocusReturnAutoRefresh/FocusReturnAutoRefresh.unity"
 PROBE_REL="Assets/RegressionHarness/FocusReturnAutoRefresh/FocusReturnProbe.cs"
 CODE_FILE="$(mktemp)"
 RESULT_FILE="$(mktemp)"
 
-if [ -n "$PROJECT_PATH" ]; then
-    PROJECT_ROOT="$PROJECT_PATH"
-else
-    PROJECT_ROOT="."
-fi
-
 run_uloop() {
-    if [ -n "$PROJECT_PATH" ]; then
-        uloop "$@" --project-path "$PROJECT_PATH"
-    else
-        uloop "$@"
-    fi
+    "$ULOOP_BIN" "$@" --project-path "$PROJECT_ROOT"
 }
 
 log() {
@@ -61,7 +85,7 @@ cleanup() {
     fi
     CLEANED_UP="1"
     # Close the harness scene before restoring the file. A focused Editor that
-    # still has MarkerExternal loaded will raise Unity's native reload dialog
+    # still has MarkerCompiled loaded will raise Unity's native reload dialog
     # when git checkout writes Marker back and compile refreshes assets.
     cat > "$CODE_FILE" <<'EOF'
 using UnityEditor.SceneManagement;
@@ -88,6 +112,22 @@ fi
 
 if [ -e "$PROJECT_ROOT/$PROBE_REL" ]; then
     log "FAIL: $PROBE_REL already exists. Remove the leftover probe from a previous run, then rerun."
+    exit 1
+fi
+
+# A previous run whose cleanup compile failed leaves FocusReturnProbe loaded,
+# and the success check below would then pass without this run's .cs compiling.
+cat > "$CODE_FILE" <<'EOF'
+return (System.Type.GetType("FocusReturnProbe, Assembly-CSharp") != null).ToString();
+EOF
+if ! run_uloop execute-dynamic-code --code-file "$CODE_FILE" > "$RESULT_FILE"; then
+    log "FAIL: could not check whether FocusReturnProbe is still loaded."
+    cat "$RESULT_FILE"
+    exit 1
+fi
+STALE_PROBE="$(jq -r '.Result // empty' "$RESULT_FILE")"
+if [ "$STALE_PROBE" != "False" ]; then
+    log "FAIL: FocusReturnProbe from a previous run is still loaded. Run uloop compile so it unloads, then rerun."
     exit 1
 fi
 
@@ -133,11 +173,8 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
-log "Writing external .cs and scene changes while unfocused..."
+log "Writing an external .cs change while unfocused..."
 printf '%s\n' 'public class FocusReturnProbe { }' > "$PROJECT_ROOT/$PROBE_REL"
-SCENE_TMP="$PROJECT_ROOT/${SCENE_REL}.tmp"
-sed 's/m_Name: Marker$/m_Name: MarkerExternal/' "$PROJECT_ROOT/$SCENE_REL" > "$SCENE_TMP"
-mv "$SCENE_TMP" "$PROJECT_ROOT/$SCENE_REL"
 
 log "Returning focus to the Unity Editor..."
 run_uloop focus-window > /dev/null
@@ -165,19 +202,13 @@ if [ "$FOCUSED" != "True" ]; then
     exit 1
 fi
 
-log "Waiting for import, compile, and scene reload..."
+log "Waiting for import and compile..."
 cat > "$CODE_FILE" <<'EOF'
 using UnityEditor;
-using UnityEngine;
-using UnityEngine.SceneManagement;
 string guid = AssetDatabase.AssetPathToGUID("Assets/RegressionHarness/FocusReturnAutoRefresh/FocusReturnProbe.cs");
 bool typeLoaded = System.Type.GetType("FocusReturnProbe, Assembly-CSharp") != null;
-bool markerRenamed = GameObject.Find("MarkerExternal") != null;
-bool sceneClean = SceneManager.GetActiveScene().isDirty == false;
 return "guidNonEmpty=" + (!string.IsNullOrEmpty(guid)).ToString()
-    + " typeLoaded=" + typeLoaded.ToString()
-    + " markerRenamed=" + markerRenamed.ToString()
-    + " sceneClean=" + sceneClean.ToString();
+    + " typeLoaded=" + typeLoaded.ToString();
 EOF
 
 WAIT_START="$(date +%s)"
@@ -189,11 +220,11 @@ while :; do
     fi
     if run_uloop execute-dynamic-code --code-file "$CODE_FILE" > "$RESULT_FILE"; then
         LAST_STATE="$(jq -r '.Result // empty' "$RESULT_FILE")"
-        if [ "$LAST_STATE" = "guidNonEmpty=True typeLoaded=True markerRenamed=True sceneClean=True" ]; then
-            log "PASS: external .cs imported and compiled, and the open scene reloaded without a modal dialog."
-            log "Editing the open scene while focused and compiling..."
+        if [ "$LAST_STATE" = "guidNonEmpty=True typeLoaded=True" ]; then
+            log "PASS: external .cs imported and compiled after focus returned."
+            log "Editing the open scene and compiling..."
             SCENE_TMP="$PROJECT_ROOT/${SCENE_REL}.tmp"
-            sed 's/m_Name: MarkerExternal$/m_Name: MarkerCompiled/' "$PROJECT_ROOT/$SCENE_REL" > "$SCENE_TMP"
+            sed 's/m_Name: Marker$/m_Name: MarkerCompiled/' "$PROJECT_ROOT/$SCENE_REL" > "$SCENE_TMP"
             mv "$SCENE_TMP" "$PROJECT_ROOT/$SCENE_REL"
             if ! run_uloop compile --timeout-seconds 120 > /dev/null; then
                 log "FAIL: compile did not return; Unity may be blocked by a modal dialog"
@@ -216,14 +247,14 @@ EOF
                 log "FAIL: focused compile did not reload the external scene change. State: $COMPILE_STATE"
                 exit 1
             fi
-            log "PASS: external scene change made while focused was imported and reloaded by uloop compile without a modal dialog"
+            log "PASS: external scene change was imported and reloaded by uloop compile without a modal dialog"
             exit 0
         fi
     fi
     sleep 3
 done
 
-log "Timed out: the external changes were not imported. Either Auto Refresh did not run on focus return, or Unity is blocked by a modal dialog. Check the Editor window."
+log "Timed out: the external .cs was not imported. Either Auto Refresh did not run on focus return (also the case when Auto Refresh is off in Preferences), or Unity is blocked by a modal dialog. Check the Editor window."
 if [ -n "$LAST_STATE" ]; then
     log "Last state: $LAST_STATE"
 fi

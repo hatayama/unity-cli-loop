@@ -13,13 +13,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.UnsupportedMemberExplicitAccessor,
                 Plain(
-                    "Property setter, init, or indexer accessors are skipped; "
+                    "Getters, setters, property init accessors, and indexer accessors with no matching accessor on the compiled type, and explicit interface or indexer init accessors, are skipped; "
                     + "run 'uloop compile' to apply accessor edits.",
                     0));
             templates.Add(
                 HotReloadWorkerReasonCode.UnsupportedMemberUnsupportedKind,
                 Plain(
-                    "Constructors, operators, and event accessors are skipped; "
+                    "Constructors, finalizers, operators, and event accessors are skipped; "
                     + "run 'uloop compile' to apply these edits.",
                     0));
 
@@ -126,11 +126,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.AccessorIndexerNoShape,
                 Plain("inaccessible indexer access has no accessor rewrite shape.", 0));
             templates.Add(
+                HotReloadWorkerReasonCode.AccessorStructMemberNoShape,
+                Plain("inaccessible instance member of a struct has no accessor rewrite shape.", 0));
+            // Why its own shape: a field accessor returns a reference, so a use that keeps that reference
+            // while a later await in the same expression runs does not compile in the shim (CS8178).
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorFieldReferenceAcrossAwaitNoShape,
+                Plain(
+                    "inaccessible field '{0}' is used by reference (passed as ref, out or in, used as the receiver "
+                    + "of a call that takes it by reference, or assigned to) in an expression that awaits after "
+                    + "that use, and its accessor returns a reference that cannot be kept across an await. Await "
+                    + "into a local first, such as 'int value = await ...;', and use the local in that expression; "
+                    + "that reads the field after the await, so when the original order matters, read the field "
+                    + "into a local before the await as well.",
+                    1));
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorImplicitCallNoShape,
+                Plain(
+                    "inaccessible method '{0}' that the compiler calls for {1} has no accessor rewrite shape.",
+                    2));
+            templates.Add(
                 HotReloadWorkerReasonCode.AccessorEventCompoundAssignmentNoShape,
                 Plain("compound assignment to an event has no accessor rewrite shape.", 0));
             templates.Add(
-                HotReloadWorkerReasonCode.AccessorExtensionMethodNotRewritten,
-                Plain("inaccessible extension method calls are not rewritten.", 0));
+                HotReloadWorkerReasonCode.AccessorExtensionMethodGroupNoShape,
+                Plain("inaccessible extension method used as a method group (not called) has no accessor rewrite shape.", 0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorGenericMethodNotRewritten,
                 Plain("inaccessible generic method calls are not rewritten.", 0));
@@ -188,8 +208,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,
                 Plain("inaccessible member access via conditional access has no rewrite shape.", 0));
             templates.Add(
+                HotReloadWorkerReasonCode.AccessorPropertyPatternNoShape,
+                // Why the member access: the accessor rewrite reads an inaccessible member through
+                // one, so the same test written outside the pattern applies.
+                Plain(
+                    "inaccessible member '{0}' named in a property pattern has no accessor rewrite shape; "
+                    + "read '{1}' from the matched value with a member access outside the pattern instead "
+                    + "('value.{1}').",
+                    2));
+            templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefReturningMethodNoShape,
                 Plain("inaccessible methods that return by ref have no accessor rewrite shape.", 0));
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten,
+                Plain(
+                    "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them "
+                    + "when the condition symbol is not defined.",
+                    0));
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
+                Plain("inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.", 0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefOutInParameterNotRewritten,
                 Plain(

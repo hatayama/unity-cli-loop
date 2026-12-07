@@ -39,6 +39,19 @@ func runnerNativeCLIOnlyOptions(command string) []tooldocs.PausePointCLIOnlyOpti
 				Description: "Also set the machine-wide startup preference to Debug",
 			},
 		}
+	case clicore.PressDialogButtonCommandName:
+		return []tooldocs.PausePointCLIOnlyOption{
+			{
+				FlagName:    "label",
+				Type:        "string",
+				Description: "Press the button with this exact label in the frontmost dialog",
+			},
+			{
+				FlagName:    "close-window",
+				Type:        "boolean",
+				Description: "Press the close button of the frontmost dialog's window, when the dialog lists no Buttons",
+			},
+		}
 	default:
 		return nil
 	}

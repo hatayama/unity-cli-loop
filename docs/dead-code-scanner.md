@@ -69,7 +69,6 @@ and do not add scanner-silencing machinery that changes the public API surface.
 | `UnityCliLoopToolRegistrar.GetDebugInfo` | Same public extension API. |
 | `UnityCliLoopToolRegistrar.NotifyToolChanges` | Same public extension API. |
 | `ToolContracts.EditorWindowCaptureUtility.CaptureGameRenderingAsync` | Migration target: `ThirdPartyToolMigrationRuleCatalog` rewrites third-party tool code to call this façade, so user code outside this repository is the caller. |
-| `ExecuteDynamicCodeResponse.Error` | Documented tool response field (`ExecuteDynamicCode` Skill). Outbound JSON shape, not an in-repo read. |
 
 These groups stay `PublicCandidate` for the same reason repeatedly, so triage them
 by category instead of symbol by symbol.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -14,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public readonly SceneHierarchyStats stats;
 
         // Optional: lookup table for component names to reduce redundancy
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public readonly List<string> componentsLut;
 
         public readonly List<HierarchyNodeNested> roots;

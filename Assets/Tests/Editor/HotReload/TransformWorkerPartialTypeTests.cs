@@ -233,6 +233,278 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: an unchanged part sent alone while the list of changed files may be incomplete gets
+        /// no declaration-drift warning (the part holds a field typed from the other part, too), and its
+        /// method whose parameter type lives in the other part is skipped with the reason that the
+        /// parts were not checked, not as an added method.
+        /// </summary>
+        [Test]
+        public async Task Run_UnchangedPartAloneWithIncompleteScan_SkipsOtherPartTypedMethodAsUncheckedWithoutDrift()
+        {
+            string onDisk = File.ReadAllText(ResolveFixturePath(FixtureFileName));
+
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                WriteEdited("PartialUnchangedIncompleteScan.cs", onDisk),
+                FixtureProjectRelativePath,
+                onDisk,
+                changedSiblingScanComplete: false);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertNoDriftWarnings(result, FixtureProjectRelativePath);
+            TransformWorkerSkippedDto skipped = FindSkipped(result, "TakesOtherPartNested");
+            Assert.That(skipped, Is.Not.Null, FormatSkipped(result));
+            Assert.That(
+                skipped.reason.code,
+                Is.EqualTo(HotReloadWorkerReasonCode.MethodTransformPartialOtherPartsUnverified),
+                FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: a method newly added to a part, whose parameter type lives in the other part, is
+        /// skipped with the partial-parts reason under an incomplete scan, and the addition itself is
+        /// not reported again as an edit outside method bodies.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedOtherPartTypedMethodWithIncompleteScan_SkipsAsUncheckedWithoutDrift()
+        {
+            string onDisk = File.ReadAllText(ResolveFixturePath(FixtureFileName));
+            string edited = ReplaceOnce(
+                onDisk,
+                "        public int TakesOtherPartNested(OtherPartNested value)",
+                "        public int TakesOtherPartNestedAdded(OtherPartNested value) { return 1; }\n\n"
+                + "        [MethodImpl(MethodImplOptions.NoInlining)]\n"
+                + "        public int TakesOtherPartNested(OtherPartNested value)");
+
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                WriteEdited("PartialAddedIncompleteScan.cs", edited),
+                FixtureProjectRelativePath,
+                onDisk,
+                changedSiblingScanComplete: false);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertNoDriftWarnings(result, FixtureProjectRelativePath);
+            TransformWorkerSkippedDto skipped = FindSkipped(result, "TakesOtherPartNestedAdded");
+            Assert.That(skipped, Is.Not.Null, FormatSkipped(result));
+            Assert.That(
+                skipped.reason.code,
+                Is.EqualTo(HotReloadWorkerReasonCode.MethodTransformPartialOtherPartsUnverified),
+                FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: a caller in another file of the run that calls a method newly added to a part with
+        /// unscanned siblings is skipped, not emitted, because that method does not exist at run time.
+        /// </summary>
+        [Test]
+        public async Task Run_CallerOfOtherPartTypedAddedMethodWithIncompleteScan_IsNotEmitted()
+        {
+            string fixtureOnDisk = File.ReadAllText(ResolveFixturePath(FixtureFileName));
+            string fixtureEdited = ReplaceOnce(
+                fixtureOnDisk,
+                "        public int TakesOtherPartNested(OtherPartNested value)",
+                "        public int TakesOtherPartNestedAdded(OtherPartNested value) { return 1; }\n\n"
+                + "        [MethodImpl(MethodImplOptions.NoInlining)]\n"
+                + "        public int TakesOtherPartNested(OtherPartNested value)");
+            const string callerFileName = "HotReloadPausePointAdjacentMethodsFixture.cs";
+            string callerOnDisk = File.ReadAllText(ResolveFixturePath(callerFileName));
+            string callerEdited = ReplaceOnce(
+                callerOnDisk,
+                "public int Second() { return 4102; }",
+                "public int Second() { return new HotReloadPartialTypeFixture().TakesOtherPartNestedAdded(null); }");
+
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(
+                new[]
+                {
+                    new TransformWorkerSourceDto
+                    {
+                        sourcePath = WriteEdited("PartialAddedCalleeIncompleteScan.cs", fixtureEdited),
+                        projectRelativePath = FixtureProjectRelativePath,
+                        snapshotSource = fixtureOnDisk
+                    },
+                    new TransformWorkerSourceDto
+                    {
+                        sourcePath = WriteEdited("PartialAddedCallerIncompleteScan.cs", callerEdited),
+                        projectRelativePath = "Assets/Tests/Editor/HotReload/" + callerFileName,
+                        snapshotSource = callerOnDisk
+                    }
+                },
+                changedSiblingScanComplete: false);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(FindEntry(result, "Second"), Is.Null, "The caller of a method that does not exist yet must not be applied.");
+            Assert.That(FindSkipped(result, "Second"), Is.Not.Null, FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: a method whose return type really changed to a type from the unscanned part keeps the
+        /// added classification, so a caller in another file of the run is skipped as calling an
+        /// unavailable added method.
+        /// </summary>
+        [Test]
+        public async Task Run_ReturnTypeChangedToOtherPartTypeWithIncompleteScan_SkipsCallerInAnotherFile()
+        {
+            TransformWorkerClientResult result = await RunOtherPartEditWithCallerAsync(
+                "PartialReturnTypeChanged",
+                fixture => ReplaceOnce(
+                    ReplaceOnce(
+                        fixture,
+                        "public int TakesOtherPartNested(OtherPartNested value)",
+                        "public OtherPartNested TakesOtherPartNested(OtherPartNested value)"),
+                    "return value.Number;",
+                    "return value;"),
+                "public int Second() { return new HotReloadPartialTypeFixture().TakesOtherPartNested(null) == null ? 1 : 0; }");
+
+            AssertCallerSkippedWith(result, HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall);
+        }
+
+        /// <summary>
+        /// What: a method made static whose signature names a type from the unscanned part keeps the
+        /// added classification, so a caller in another file of the run is skipped.
+        /// </summary>
+        [Test]
+        public async Task Run_MethodMadeStaticWithIncompleteScan_SkipsCallerInAnotherFile()
+        {
+            TransformWorkerClientResult result = await RunOtherPartEditWithCallerAsync(
+                "PartialMadeStatic",
+                fixture => ReplaceOnce(
+                    fixture,
+                    "public int TakesOtherPartNested(OtherPartNested value)",
+                    "public static int TakesOtherPartNested(OtherPartNested value)"),
+                "public int Second() { return HotReloadPartialTypeFixture.TakesOtherPartNested(null); }");
+
+            AssertCallerSkippedWith(result, HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall);
+        }
+
+        /// <summary>
+        /// What: a field whose declared type really changed to another type from the unscanned part
+        /// stays an unavailable added field, so a method of a non-partial type in another file of the
+        /// run that uses it is skipped.
+        /// </summary>
+        [Test]
+        public async Task Run_FieldTypeChangedToOtherPartTypeWithIncompleteScan_SkipsUserInAnotherFile()
+        {
+            TransformWorkerClientResult result = await RunOtherPartEditWithCallerAsync(
+                "PartialFieldTypeChanged",
+                fixture => ReplaceOnce(
+                    fixture,
+                    "public OtherPartNested OtherPartTypedField;",
+                    "public OtherPartNested[] OtherPartTypedField;"),
+                "public int Second() { return new HotReloadPartialTypeFixture().OtherPartTypedField == null ? 1 : 0; }");
+
+            AssertCallerSkippedWith(result, HotReloadWorkerReasonCode.AddedFieldFieldTypeChanged);
+        }
+
+        /// <summary>
+        /// What: an unchanged field typed from the unscanned part under an escaped identifier is found
+        /// in the snapshot, so a user of it in another file of the run is not skipped as using a field
+        /// whose type changed.
+        /// </summary>
+        [Test]
+        public async Task Run_UnchangedEscapedFieldWithIncompleteScan_DoesNotSkipUserAsFieldTypeChanged()
+        {
+            TransformWorkerClientResult result = await RunOtherPartEditWithCallerAsync(
+                "PartialEscapedField",
+                fixture => fixture,
+                "public int Second() { return new HotReloadPartialTypeFixture().@event == null ? 1 : 0; }");
+
+            TransformWorkerSkippedDto skipped = FindSkipped(result, "Second");
+            Assert.That(
+                skipped == null ? null : (HotReloadWorkerReasonCode?)skipped.reason.code,
+                Is.Not.EqualTo(HotReloadWorkerReasonCode.AddedFieldFieldTypeChanged),
+                FormatSkipped(result));
+        }
+
+        // What: runs an edit of the partial fixture under an incomplete scan, together with an edit of
+        // the adjacent-methods fixture whose Second body is replaced by callerBody.
+        private static async Task<TransformWorkerClientResult> RunOtherPartEditWithCallerAsync(
+            string scenarioName,
+            Func<string, string> editFixture,
+            string callerBody)
+        {
+            string fixtureOnDisk = File.ReadAllText(ResolveFixturePath(FixtureFileName));
+            const string callerFileName = "HotReloadPausePointAdjacentMethodsFixture.cs";
+            string callerOnDisk = File.ReadAllText(ResolveFixturePath(callerFileName));
+            string callerEdited = ReplaceOnce(callerOnDisk, "public int Second() { return 4102; }", callerBody);
+
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(
+                new[]
+                {
+                    new TransformWorkerSourceDto
+                    {
+                        sourcePath = WriteEdited(scenarioName + "Callee.cs", editFixture(fixtureOnDisk)),
+                        projectRelativePath = FixtureProjectRelativePath,
+                        snapshotSource = fixtureOnDisk
+                    },
+                    new TransformWorkerSourceDto
+                    {
+                        sourcePath = WriteEdited(scenarioName + "Caller.cs", callerEdited),
+                        projectRelativePath = "Assets/Tests/Editor/HotReload/" + callerFileName,
+                        snapshotSource = callerOnDisk
+                    }
+                },
+                changedSiblingScanComplete: false);
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            return result;
+        }
+
+        private static void AssertCallerSkippedWith(TransformWorkerClientResult result, HotReloadWorkerReasonCode code)
+        {
+            Assert.That(FindEntry(result, "Second"), Is.Null, "The caller must not be applied. " + FormatSkipped(result));
+            TransformWorkerSkippedDto skipped = FindSkipped(result, "Second");
+            Assert.That(skipped, Is.Not.Null, FormatSkipped(result));
+            Assert.That(skipped.reason.code, Is.EqualTo(code), FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: the same unchanged part with a complete scan reports no drift warning and no row for
+        /// the method whose parameter type lives in the other part.
+        /// </summary>
+        [Test]
+        public async Task Run_UnchangedPartAloneWithCompleteScan_ReportsNoRowForOtherPartTypedMethod()
+        {
+            string onDisk = File.ReadAllText(ResolveFixturePath(FixtureFileName));
+
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                WriteEdited("PartialUnchangedCompleteScan.cs", onDisk),
+                FixtureProjectRelativePath,
+                onDisk);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertNoDriftWarnings(result, FixtureProjectRelativePath);
+            Assert.That(FindSkipped(result, "TakesOtherPartNested"), Is.Null, FormatSkipped(result));
+            Assert.That(FindEntry(result, "TakesOtherPartNested"), Is.Null);
+        }
+
+        /// <summary>
+        /// What: a method added to a type that is not partial, whose parameter type resolves nowhere,
+        /// keeps the added-method unresolved-signature reason.
+        /// </summary>
+        [Test]
+        public async Task Skip_AddedMethodOnNonPartialTypeWithUnresolvedParameter_KeepsUnresolvedSignatureReason()
+        {
+            const string projectRelativePath = "Assets/Tests/Editor/HotReload/HotReloadPausePointAdjacentMethodsFixture.cs";
+            string onDisk = File.ReadAllText(ResolveFixturePath("HotReloadPausePointAdjacentMethodsFixture.cs"));
+            string edited = ReplaceOnce(
+                onDisk,
+                "public int Second() { return 4102; }",
+                "public int Second() { return 4102; } public int TakesMissing(NoSuchTypeAnywhere value) { return 1; }");
+
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                WriteEdited("NonPartialAddedUnresolved.cs", edited),
+                projectRelativePath,
+                onDisk,
+                changedSiblingScanComplete: false);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            TransformWorkerSkippedDto skipped = FindSkipped(result, "TakesMissing");
+            Assert.That(skipped, Is.Not.Null, FormatSkipped(result));
+            Assert.That(
+                skipped.reason.code,
+                Is.EqualTo(HotReloadWorkerReasonCode.AddedMethodSignatureTypeUnresolved),
+                FormatSkipped(result));
+        }
+
+        /// <summary>
         /// What: when a part of the type is in no source file the run can see (the stand-in for a part
         /// generated at compile time), only the body that names that part's member is skipped, with
         /// the unresolved-name diagnostic, and the other edited method of the file is still emitted.
@@ -674,6 +946,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase("Protected", "ProtectedValue()")]
         [TestCase("PrivateProtected", "PrivateProtectedValue()")]
+        [TestCase("ProtectedInternal", "ProtectedInternalValue()")]
         [TestCase("InheritedInternalThroughThis", "this.InternalInstanceValue()")]
         public async Task Run_DerivedPartialTypeBodyUsingBaseMemberOfUnpassedType_Binds(string memberKind, string expression)
         {
@@ -695,6 +968,88 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             });
 
             AssertControlAndReproEmitted(control, "DerivedValue", repro, "DerivedValue");
+        }
+
+        /// <summary>
+        /// What: a derived type's body that calls a private protected member of its compiled base on
+        /// a value typed as the base, which C# refuses because the receiver is not the derived type,
+        /// is not applied and keeps the hidden-member reason: reaching the member through derivation
+        /// does not extend to another receiver, and no unresolved-name reason applies to the call.
+        /// </summary>
+        [TestCase(PlainDerivedFileName, PlainDerivedValueBody)]
+        [TestCase(PartialDerivedFileName, PartialDerivedValueBody)]
+        public async Task Skip_DerivedTypeBodyCallingPrivateProtectedBaseMemberOnABaseTypedValue_IsNotApplied(
+            string fileName,
+            string valueBody)
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    fileName,
+                    "BaseTypedPrivateProtected" + fileName,
+                    valueBody,
+                    "return new HotReloadInternalMemberHost().PrivateProtectedValue();")
+            });
+
+            Assert.That(
+                AssertSkipped(result, "DerivedValue"),
+                Does.Contain("instead of the member Unity's compiler uses"),
+                FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: a derived type's body that calls a private protected member of its compiled base on
+        /// a value of its own type, returned by a compiled API whose file the run was not given, binds:
+        /// that value is typed as the compiled copy of the edited type, which is the same type.
+        /// </summary>
+        [TestCase(PlainDerivedFileName, PlainDerivedValueBody, "CreatePlain")]
+        [TestCase(PartialDerivedFileName, PartialDerivedValueBody, "CreatePartial")]
+        public async Task Run_DerivedTypeBodyCallingPrivateProtectedBaseMemberOnItsOwnTypeFromACompiledApi_Binds(
+            string fileName,
+            string valueBody,
+            string factoryMethod)
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    fileName,
+                    "OwnTypedPrivateProtected" + fileName,
+                    valueBody,
+                    "return HotReloadPrivateProtectedReceiverFactory." + factoryMethod + "().PrivateProtectedValue();")
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertEmitted(result, "DerivedValue");
+        }
+
+        /// <summary>
+        /// What: a method newly added to a plain or partial derived type whose body calls a private
+        /// member of its compiled base, which Unity's compiler refuses, is not applied and keeps the
+        /// hidden-member reason, because an added method's reason is not replaced by the
+        /// unresolved-name one.
+        /// </summary>
+        [TestCase(PlainDerivedFileName)]
+        [TestCase(PartialDerivedFileName)]
+        public async Task Skip_AddedMethodCallingPrivateMemberOfUnpassedType_IsNotApplied(string fileName)
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    fileName,
+                    "AddedPrivateMemberCall.cs",
+                    "        public int DerivedValue()",
+                    "        public int AddedPrivateMemberCall()\n"
+                    + "        {\n"
+                    + "            return HotReloadInternalMemberHost.PrivateStaticValue();\n"
+                    + "        }\n\n"
+                    + "        [MethodImpl(MethodImplOptions.NoInlining)]\n"
+                    + "        public int DerivedValue()")
+            });
+
+            Assert.That(
+                AssertSkipped(result, "AddedPrivateMemberCall"),
+                Does.Contain("instead of the member Unity's compiler uses"),
+                FormatSkipped(result));
         }
 
         /// <summary>
@@ -864,6 +1219,180 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 replacement);
 
             Assert.That(reason, Does.EndWith(CompileOnlyAdvice));
+        }
+
+        /// <summary>
+        /// What: an internal extension method of a class in a file the reload was not given, called
+        /// with its receiver inside a lambda or in an async or iterator method, is skipped with a
+        /// reason that names the method and its class, on a partial and a plain type, for an internal
+        /// and a public class, and through a conditional access, instead of being patched and then
+        /// throwing MethodAccessException when called.
+        /// </summary>
+        [TestCase("PlainLambda", PlainDerivedFileName, "DerivedValue", PlainDerivedValueBody, "System.Func<int> read = () => 50.Twice(1); return read();", "HotReloadInternalExtensionCallMath", "Twice", MoveTheUseOutAdvice)]
+        [TestCase("PartialLambda", PartialDerivedFileName, "DerivedValue", PartialDerivedValueBody, "System.Func<int> read = () => 50.Twice(1); return read();", "HotReloadInternalExtensionCallMath", "Twice", MoveTheUseOutAdvice)]
+        [TestCase("PlainLambdaOfAPublicClass", PlainDerivedFileName, "DerivedValue", PlainDerivedValueBody, "System.Func<int> read = () => 50.InternalTwice(2); return read();", "HotReloadPublicExtensionCallMath", "InternalTwice", MoveTheUseOutAdvice)]
+        [TestCase("PlainLambdaConditionalAccess", PlainDerivedFileName, "DerivedValue", PlainDerivedValueBody, "string text = \"ab\"; System.Func<int?> read = () => text?.LengthPlus(1); return read() ?? 0;", "HotReloadInternalExtensionCallMath", "LengthPlus", MoveTheUseOutAdvice)]
+        [TestCase("PlainLambdaNullableConditionalAccess", PlainDerivedFileName, "DerivedValue", PlainDerivedValueBody, "int? number = 50; System.Func<int?> read = () => number?.Twice(1); return read() ?? 0;", "HotReloadInternalExtensionCallMath", "Twice", MoveTheUseOutAdvice)]
+        [TestCase("PlainAsync", PlainDerivedFileName, "AsyncValue", "return 50;", "return 50.Twice(1);", "HotReloadInternalExtensionCallMath", "Twice", CompileOnlyAdvice)]
+        [TestCase("PartialIterator", PartialDerivedFileName, "IteratorValues", "yield return _seed;", "yield return _seed.Twice(1);", "HotReloadInternalExtensionCallMath", "Twice", CompileOnlyAdvice)]
+        public async Task Skip_InternalExtensionMethodOfUnpassedClassOutsideThePatchedMethod_NamesTheMethod(
+            string form,
+            string fileName,
+            string methodName,
+            string fragment,
+            string replacement,
+            string className,
+            string extensionName,
+            string expectedEnding)
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(fileName, "UnpassedInternalExtension" + form + ".cs", fragment, replacement)
+            });
+
+            string reason = AssertSkipped(result, methodName);
+            Assert.That(reason, Does.StartWith("'" + extensionName + "' is internal to '" + className + "'"), FormatSkipped(result));
+            Assert.That(reason, Does.EndWith(expectedEnding));
+        }
+
+        /// <summary>
+        /// What: when the edit removes an extension method from a class the run declares, and the
+        /// compiled copy of that class, listed first, still has it, the lookup goes on to the
+        /// internal extension of the same name in a class the run was not given, and the lambda that
+        /// calls it is skipped with a reason that names that class.
+        /// </summary>
+        [Test]
+        public async Task Skip_InternalExtensionBehindAMethodRemovedFromARunDeclaredClass_NamesTheUnpassedClass()
+        {
+            const string fileName = "HotReloadRunDeclaredExtensionFixture.cs";
+            string onDisk = File.ReadAllText(ResolveFixturePath(fileName));
+            string edited = ReplaceOnce(
+                ReplaceOnce(
+                    onDisk,
+                    "        internal static int Sextuple(this int value, int add)\n        {\n            return value * 6 + add;\n        }\n\n",
+                    string.Empty),
+                "() => 30",
+                "() => 50.Sextuple(1)");
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                new TransformWorkerSourceDto
+                {
+                    sourcePath = WriteEdited("RunDeclaredExtensionRemoved.cs", edited),
+                    projectRelativePath = FixtureDirectoryProjectRelativePath + fileName,
+                    snapshotSource = onDisk
+                }
+            });
+
+            string reason = AssertSkipped(result, "ClosureValue");
+            Assert.That(reason, Does.StartWith("'Sextuple' is internal to 'HotReloadUnpassedSextupleExtensions'"), FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: on a partial type, an internal extension method of a class the reload was not given,
+        /// called with its receiver in the method's own statements, is an entry: the patch binding
+        /// shows that the compiler calls that method there, so the call is patched in place.
+        /// </summary>
+        [Test]
+        public async Task InternalExtensionCalledInTheOwnStatementsOfAPartialType_EmitsEntry()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    PartialDerivedFileName,
+                    "UnpassedInternalExtensionPartialOwnStatements.cs",
+                    PartialDerivedValueBody,
+                    "return 50.Twice(1);")
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertEmitted(result, "DerivedValue");
+        }
+
+        /// <summary>
+        /// What: on a partial type, a property getter whose own statements call an internal extension
+        /// method of a class the reload was not given is an entry, as a method is: the patch binding
+        /// shows that the compiler calls that method there.
+        /// </summary>
+        [Test]
+        public async Task InternalExtensionCalledInTheOwnStatementsOfAPartialTypeGetter_EmitsEntry()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    PartialDerivedFileName,
+                    "PartialGetterInternalExtensionCall.cs",
+                    "return 40;",
+                    "return 50.Twice(1);")
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertEmitted(result, "get_DerivedProperty");
+        }
+
+        /// <summary>
+        /// What: a plain file brought back to re-bind its active patches, whose method's own
+        /// statements call an internal extension method of a class the reload was not given, is an
+        /// entry, as the same file is when it is passed: the patch binding shows that the compiler
+        /// calls that method there.
+        /// </summary>
+        [Test]
+        public async Task Run_PlainSiblingBroughtBack_CallingInternalExtensionInItsOwnStatements_EmitsEntry()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildFixtureOwnOnlyEdit("PlainSiblingExtensionPassed.cs", "2"),
+                AsReappliedSibling(BuildEditedFixtureSource(
+                    PlainDerivedFileName,
+                    "PlainSiblingExtensionCaller.cs",
+                    PlainDerivedValueBody,
+                    "return 50.Twice(1);"))
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertEmitted(result, "DerivedValue");
+        }
+
+        /// <summary>
+        /// What: a partial file brought back to re-bind its active patches, whose method's own
+        /// statements call an internal extension method of a class the reload was not given, is an
+        /// entry instead of being skipped for a body that does not bind.
+        /// </summary>
+        [Test]
+        public async Task Run_PartialSiblingBroughtBack_CallingInternalExtensionInItsOwnStatements_EmitsEntry()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildFixtureOwnOnlyEdit("PartialSiblingExtensionPassed.cs", "2"),
+                AsReappliedSibling(BuildEditedFixtureSource(
+                    PartialDerivedFileName,
+                    "PartialSiblingExtensionCaller.cs",
+                    PartialDerivedValueBody,
+                    "return 50.Twice(1);"))
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            AssertEmitted(result, "DerivedValue");
+        }
+
+        /// <summary>
+        /// What: a call that names a type as its receiver is not taken for a call to an internal
+        /// extension method of that name, inside a lambda too, because 'Type.Name(...)' never calls
+        /// an extension; the body is not skipped with the internal-member reason.
+        /// </summary>
+        [Test]
+        public async Task InternalExtensionNameCalledOnAType_IsNotTakenForAnExtensionCall()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    PlainDerivedFileName,
+                    "UnpassedInternalExtensionOnAType.cs",
+                    PlainDerivedValueBody,
+                    "System.Func<int> read = () => int.Twice(1); return read();")
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(FormatSkipped(result), Does.Not.Contain("'Twice' is internal to"));
         }
 
         /// <summary>
@@ -1064,6 +1593,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             });
 
             Assert.That(AssertSkipped(result, "OwnOnly"), Does.Contain("generated at compile time"), FormatSkipped(result));
+        }
+
+        /// <summary>
+        /// What: a lambda in a partial type calling a same-named public extension method that does not
+        /// take its receiver (CS1929), with no internal extension method behind the call, is not
+        /// skipped and stays an entry, as before: the error is not a part the worker cannot see.
+        /// </summary>
+        [Test]
+        public async Task Run_PartialTypeLambdaCallingOnlyAnInapplicablePublicExtension_IsNotSkipped()
+        {
+            TransformWorkerClientResult result = await RunWorkerOnSourcesAsync(new[]
+            {
+                BuildEditedFixtureSource(
+                    "HotReloadSameNameExtensionPartialCaller.cs",
+                    "InapplicablePublicExtensionOnly.cs",
+                    "() => 20",
+                    "() => 50L.AddDouble(1)")
+            });
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(FindSkipReason(result, "LambdaValue("), Is.Null, FormatSkipped(result));
+            Assert.That(FindEntry(result, "LambdaValue"), Is.Not.Null, "LambdaValue must be an entry.");
         }
 
         /// <summary>
@@ -1526,6 +2077,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             return null;
+        }
+
+        private static void AssertNoDriftWarnings(TransformWorkerClientResult result, string projectRelativePath)
+        {
+            foreach (TransformWorkerFileOutputDto file in result.Output.files)
+            {
+                if (file.projectRelativePath == projectRelativePath)
+                {
+                    Assert.That(file.declarationDriftWarnings, Is.Empty);
+                    return;
+                }
+            }
+
+            Assert.Fail("Missing file row for " + projectRelativePath);
         }
 
         private static string FormatSkipped(TransformWorkerClientResult result)

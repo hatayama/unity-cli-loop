@@ -20,9 +20,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public BridgeClientConnection(string endpoint, Stream stream, Func<bool> isConnected)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(endpoint), "endpoint must not be null or whitespace");
-            System.Diagnostics.Debug.Assert(stream != null, "stream must not be null");
-            System.Diagnostics.Debug.Assert(isConnected != null, "isConnected must not be null");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(endpoint), "endpoint must not be null or whitespace");
+            UnityEngine.Debug.Assert(stream != null, "stream must not be null");
+            UnityEngine.Debug.Assert(isConnected != null, "isConnected must not be null");
 
             Endpoint = endpoint;
             Stream = stream;
@@ -100,7 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             BridgeTransportEndpoint endpoint,
             UnixEndpointSecurityPolicy securityPolicy)
         {
-            System.Diagnostics.Debug.Assert(securityPolicy != null, "securityPolicy must not be null");
+            UnityEngine.Debug.Assert(securityPolicy != null, "securityPolicy must not be null");
             return new UnixDomainSocketBridgeTransportListener(endpoint, securityPolicy);
         }
 
@@ -254,7 +254,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             ct.ThrowIfCancellationRequested();
             ThrowIfStopped();
-            System.Diagnostics.Debug.Assert(_ownerOnlySddl != null, "Start must resolve the owner-only SDDL before accepting");
+            UnityEngine.Debug.Assert(_ownerOnlySddl != null, "Start must resolve the owner-only SDDL before accepting");
             NamedPipeServerStream pipe = WindowsOwnerOnlyNamedPipeFactory.CreateServer(Endpoint.PipeName, _ownerOnlySddl);
             _activePipe = pipe;
             // Why: Stop may have run between the stopped check and the assignment above;

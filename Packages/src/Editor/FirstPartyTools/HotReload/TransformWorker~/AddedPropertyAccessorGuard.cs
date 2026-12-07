@@ -147,7 +147,9 @@ internal static class AddedPropertyAccessorGuard
             typeState.CompiledType,
             addedMemberAccess: null,
             typeState.AddedEvents,
-            typeState.SourceUnit.PartialTypeParts);
+            typeState.SourceUnit.PartialTypeParts,
+            typeState.TargetAssembly,
+            typeState.SourceUnit.PatchBinding);
         if (decision.SkipReason != null)
         {
             return decision.SkipReason;

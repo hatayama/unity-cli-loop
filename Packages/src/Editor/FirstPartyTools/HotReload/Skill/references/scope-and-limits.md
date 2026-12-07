@@ -1,14 +1,17 @@
 # Hot Reload Scope and Limits
 
-Only ordinary method declarations and property getters with a body are patched. A
-property added to a compiled type applies as an added member instead (see below).
-Constructors, operators, and explicit event accessors are reported as `Skipped`
-when edited (with a verified baseline, unchanged members of those kinds produce
-no row). Finalizers and `interface` members (including default interface
-implementations) are never scanned: **edits** to them produce **no per-method
-entry at all** and are silently not applied — use `uloop compile` for those.
-Adding a constructor, operator, or explicit event accessor is reported as
+Only ordinary method declarations, property getters, setters, and init accessors, and
+indexer getters and setters with a body are patched. A property added to a compiled type applies as an added member
+instead (see below).
+Constructors, finalizers, operators, and explicit event accessors are reported as
+`Skipped` when edited (with a verified baseline, unchanged members of those kinds
+produce no row). Methods of an `interface`, including default interface
+implementations, are reported as `Skipped` the same way; a default property getter or
+setter of an `interface` is patched like any other. Use `uloop compile` for the
+skipped ones.
+Adding a constructor, finalizer, operator, or explicit event accessor is reported as
 `Skipped` as well, same as an edit to an existing one.
+An edited explicit interface method (`void IFoo.Run()`) or property getter or setter (`int IFoo.Value { get; set; }`) is patched like an ordinary one; its row reads `Ns.Type.Ns.IFoo.Run()` or `Ns.Type.Ns.IFoo.get_Value()`. Explicit interface indexer and `init` accessors are reported as `Skipped`.
 Methods and property getters of `partial` types are patched like any other; the
 other parts of the type are read from the assembly's source files.
 
@@ -82,7 +85,9 @@ the method `Skipped`. So do the other writes the store rewrite cannot carry: a
 deconstruction into the field (`(_field, other) = pair;` — assign it in its own statement
 `_field = value;` instead), an assignment whose value is consumed, a receiver that would be
 evaluated twice, and a write to a member of a value-type added field or an instance method
-call on it (copy the field into a local, change the local, and assign it back). When every
+call on it (copy the field into a local, change the local, and assign it back). A property
+pattern that names the field (`x is { _field: 0 }`, or a link of `{ A.B: 0 }`) is refused
+too; read the same member path outside the pattern instead (`x._field == 0`, `x.A.B == 0`). When every
 method that assigns such a field is `Skipped` but a
 method that reads it was applied, a `Warnings` entry names the field, the skipped
 writers and the reader: the reader sees `default(T)`. Fix the skip reason and reload
@@ -118,7 +123,7 @@ compiled source) removes it from the ledger on that run. Deleting a *compiled*
 member is reported in `Warnings`, but its IL remains callable from unedited code
 until `uloop compile`.
 
-Adding a constructor, operator, or explicit event accessor is still out of
+Adding a constructor, finalizer, operator, or explicit event accessor is still out of
 scope and is reported as `Skipped`, same as edits to them. With a verified
 baseline, event declarations are compared per accessor, so only the edited
 add or remove appears as a `Skipped` row. A newly added explicit event, or
@@ -165,10 +170,12 @@ pattern that matches the property, `nameof`, `ref`/`out`/`in`, and conditional a
 on the property itself. A compound assignment or increment keeps hot reloading when it is
 rewritten as a plain assignment statement (`X = X + 1;`).
 
-Types, indexers, and added events the store cannot hold (a struct host, a delegate type not
-visible outside the assembly) are not reported per member — no `Skipped` row names them;
-at most they surface as outside-body drift in `Warnings`. Treat their silence
-as "not applied" and land them with `uloop compile`.
+A nested type added to a compiled type is named in a `Warnings` line (`Nested type
+requires a compile`), and its methods are reported as `Skipped`; so are the bodied
+accessors of an added indexer. An added event the store cannot hold (a struct host, a
+delegate type not visible outside the assembly) gets no row of its own: the methods
+that use it are `Skipped`, and an event nothing uses changes no behavior. Land all of
+these with `uloop compile`.
 
 Outside method bodies, only member additions (previous section) take effect.
 Every other declaration edit — changing a `const` value, a compiled field's
@@ -377,12 +384,22 @@ A file saved while the compile was running — after the compiler read it — is
 the snapshot is captured: a run without `--files` selects it, and its methods are all
 patched with a warning, until the next compile.
 
-Property getters with a body (including expression-bodied properties) are patched
-like ordinary methods. Editing a compiled property's setter, init, or indexer accessor
-is reported per-accessor as `Skipped`, so an edited accessor never disappears from the
-response silently; with a verified baseline, accessors unchanged from it produce no
-row. A property *added* in this edit is different: both of its accessors apply (see
-"Added members" above).
+Property getters and setters with a body (including expression-bodied ones) are patched
+like ordinary methods; a setter's row reads `Ns.Type.set_X(<type>)`. Indexer accessors
+are patched the same way; their rows read `Ns.Type.get_Item(<index types>)` and
+`Ns.Type.set_Item(<index types>,<type>)`, or use the `[IndexerName]` name. On a type an earlier reload introduced, indexer accessors stay `Skipped`; run `uloop compile`. A patched
+setter changes what the next assignment does: values stored by earlier assignments stay
+as they are. A property's `init` accessor is patched like a setter and changes what the next
+object initializer does; one whose body assigns a readonly field or an init-only property stays `Skipped` (setting an init-only property in an object or `with` initializer is fine), and the `init` accessor of an indexer or an
+explicit interface property always does. A getter, setter, `init`
+accessor, or indexer accessor with no matching accessor on the compiled type is reported
+per-accessor as `Skipped` (a `get` added to a write-only property, a `set` added to a
+getter-only property or indexer, a `set` that was `init` at the last compile or the
+reverse, or one whose property changed its type, index parameters, or `static` modifier
+since then), so an edited accessor never disappears from the response silently; with a
+verified baseline, accessors unchanged from it produce no row. A
+property *added* in this edit is different: its accessors apply when the property has a
+supported shape (see "Added members" above).
 
 Subscribing to or unsubscribing from a field-like event (`+=`/`-=`) inside an edited
 body works, and so does raising or reading one (`E?.Invoke(x)`, `E(x)`,
@@ -421,6 +438,11 @@ Play Mode when Domain Reload is off, as a compiled static event's do. Deleting t
 the source removes it from `AddedFields`, but its subscribers stay in the store until
 `--revert-all`, so adding it back delivers to them again.
 
+A method that calls a base method (`base.Method(args)`) in its own statements is
+patched: the call runs the base implementation exactly as compiled code would,
+including a base method declared in another assembly or on a generic base class. The
+other uses of `base` listed in the table below are `Skipped`.
+
 A `Skipped` row never undoes what an earlier reload applied to the same method: that
 patch keeps running, so the method matches neither the compiled assembly nor the
 source on disk. When a run skips a method it had patched before, `Warnings` names it.
@@ -432,21 +454,29 @@ source on disk. When a run skips a method it had patched before, `Warnings` name
 | Method on a `partial` type when another part of the type changed since the last compile and was not passed, or when a file that names the type has syntax errors (passed or not) | Hot reload binds against the compiled type; pass that file with `--files` too, or run `uloop compile`. For a file with syntax errors, fix it and run hot reload again |
 | Method on a `partial` type when the other parts could not be checked against the last compile (no source snapshot yet, or more than 50 changed files in the assembly) | Run `uloop compile` |
 | Method on a `partial` type whose body names a member no source file of the assembly declares | A part generated at compile time (a source generator's output) is not visible to hot reload; run `uloop compile` |
-| Method or getter whose body uses an `internal` member of a type the reload was not given, by its bare name, inside a lambda, local function, query, iterator or async method, in a body where a lambda, local function or query works with a value hot reload could not resolve (such as the member's result), or in a body patched through a delegating shim | Hot reload reaches such a member only in the method's own statements, written with its receiver (`this.Name`, `Type.Name`, `value.Name`); qualify a bare name, or run `uloop compile` |
+| Method or getter whose body uses an `internal` member (a non-public indexer that accepts an `Index` or `Range` included, which `x[^1]` and `x[1..2]` call, and an `internal` extension method called as `value.Name(...)`), or an `internal` `get`, `set` or `init` accessor of a property or indexer, of a type the reload was not given, by its bare name, inside a lambda, local function, query, iterator or async method, in a body where a lambda, local function or query works with a value hot reload could not resolve (such as the member's result), in a body patched through a delegating shim, or in a method added since the last compile | Hot reload reaches such a member only in the own statements of a method that already existed, written with its receiver (`this.Name`, `Type.Name`, `value.Name`, `value[^1]`); move the use there, qualify a bare name, or run `uloop compile` |
 | Method or getter on a `partial` type whose body passes an `internal` method of such a type as a delegate, uses an `internal` event of it, or names an `internal` member of it in an object initializer or a property pattern | On a `partial` type hot reload patches such a member only as a field, a property or a method call written with its receiver; run `uloop compile` |
 | Method or getter on a `partial` type whose body uses an `internal` member of a type in another assembly (through `InternalsVisibleTo`) | Reported as a name no source file of the `partial` type declares; hot reload does not patch this use from a `partial` type yet. Run `uloop compile` |
 | Method on a struct (value type) | Value-type patching is out of scope |
 | Generic method, or method on a generic type | Harmony cannot safely patch open generics |
-| Explicit interface implementation | Dotted metadata names cannot be expressed as shim identifiers |
+| Method or accessor that needs an unsafe context: a pointer or function pointer in its signature or body, a `fixed` statement, `sizeof` of a type that is not built in, or an `unsafe` block or local function | Patches are compiled without unsafe code; the rest of the file still applies. Run `uloop compile` for this member |
+| Method or accessor whose body uses a member of a type in the edited assembly, whether or not this reload was given that type's file, where that type, or a static class whose extension methods the call can reach, also declares a `private` or `protected` member the code there cannot reach and that would be chosen if it could: an overload that fits the arguments better (of a method, constructor, indexer or extension method, a `protected` one called on a value typed as the base included), an instance method that a call written as an extension method would reach first, or a member that hides the one the code uses | The patch is compiled against a copy of the assembly where every member is public, so it would call that member instead: a different result in the method's own statements, a `MethodAccessException` or `FieldAccessException` in a lambda, async or iterator body. The reason names the member the patch could use. For a type whose file the reload was not given, the body is also skipped when the patch's choice is ambiguous and one of the candidates is such a member, and when such a member takes a type declared in a file this reload was given and its fit cannot be checked (a named, `ref`, `out` or `in` argument, a `params` parameter, or a generic parameter type); a `private protected` member there counts as one the code cannot reach. Run `uloop compile` |
+| Explicit interface method or property accessor the compiled assembly does not hold yet, or an accessor of an explicit interface indexer | Only the bodies of explicit interface methods and property getters and setters the compiled type already implements are patched. Run `uloop compile` |
 | No body (`abstract` / `extern`) | Nothing to transplant |
-| Body contains a `base.` call | `base` cannot be expressed from outside the type |
-| Private/internal access inside an async/iterator/closure body has no accessor-delegate shape | Conditional access (`?.`), `??=`, indexers, static field writes, initializer member assignments, compound writes whose receiver could be evaluated twice, assignments whose value is consumed, deconstructions that set a property through a private/internal setter, and calls with `ref`/`out`/`in`, named, optional, or `params` arguments (or to extension/generic/by-ref-returning methods) cannot be rewritten to accessor delegates. Neither can ref-returning properties. These limits apply to compiled members; a method added in the same reload is reached directly, whatever its arguments. A compiled private/internal static property can be read, assigned, and compound-assigned |
+| Body uses `base.` for something other than a direct call to a base method (a base property, indexer, event, or method group) | C# cannot express that outside the type; run `uloop compile` |
+| Base method call in a lambda, local function, query, async or iterator body, a property accessor, a member or type hot reload added, or a body patched through a delegating shim | A base call is applied only in a compiled method's own statements; move the call there, or run `uloop compile` |
+| Base call to a generic or ref-returning method, to one with a `params` parameter or a pointer type in its signature, or with named or omitted optional arguments | For named or omitted optional arguments, write every argument positionally; otherwise run `uloop compile` |
+| Base call to a method marked `[Conditional]` | The compiler removes the call, and the evaluation of its arguments, when the symbol is not defined; hot reload cannot do the same. Run `uloop compile` |
+| Base call to a method whose base type declares another overload with the same parameter types once its type arguments are filled in (for example `Pick(T)` and `Pick(int)` on `Base<int>`) | Hot reload finds the base method by name and parameter types, which cannot tell these overloads apart. Run `uloop compile` |
+| Base call to a method the compiled assembly does not hold yet (added or re-signatured since the last compile) | Run `uloop compile` |
+| Private/internal access inside an async/iterator/closure body has no accessor-delegate shape | Conditional access (`?.`), indexers, initializer member assignments, a member named in a property pattern (`x is { _count: 0 }`, or a link of `{ A.B: 0 }`; read the same member path outside the pattern instead: `x._count == 0`, `x.A.B == 0`), and calls with `ref`/`out`/`in`, named, omitted optional, or expanded `params` arguments (or to generic, by-ref-returning, or `[Conditional]` methods, or methods with a ref struct parameter or return type) cannot be rewritten to accessor delegates. An extension method of an `internal` static class applies in either form, because the accessor names the class through typeof, as long as the last compile built that class into the edited assembly and the class is declared in a file this reload passes or pulls back in: one in a class this reload adds or in a file the reload does not see is refused, as is one whose return type the same edit changes, a method of an `internal` class that is not an extension method, or one whose parameter or return types are not public. When an assembly the edited one references declares a public type with the same full name as the extension's class, the shim cannot tell the two apart (CS0433) and that file's edits are not applied; give one of the types another name. Neither can ref-returning properties, nor these writes to a property through a private/internal setter: `??=`, a compound write whose receiver could be evaluated twice, an assignment whose value is used (a lambda or `=>` member that returns nothing and is only the assignment applies), and a deconstruction. A compound write (`+=`, `??=`, and the like) to a property whose getter is private/internal and whose setter is not is refused as well. The same writes to a private/internal field declared on a class apply, static fields included. In an async body, such a field is also refused when the expression uses it by reference and awaits after that use: passed as `ref`, `out` or `in`, the receiver of a call that takes it by reference, assigned to (`=`, `+=`, a deconstruction), or a struct field whose member or indexer is assigned, as in `M(ref _count, await GetAsync())` or `_count += await GetAsync()`. This holds whatever the call is, a method added in the same reload included; await into a local first, as in `int value = await GetAsync();`, and use the local. That moves the field's read after the await; when the original order matters, read the field into a local before the await as well: `int count = _count; int value = await GetAsync(); _count = count + value;`. A private/internal instance member declared on a struct is refused. An inaccessible method the compiler calls for `await`, `foreach`, `await foreach`, a deconstruction or positional pattern, a collection initializer, a query expression, an interpolated string handler, an index or range (`^1`, `a..b`), a ref struct's `using`, or `await using` is refused as well, including the awaiter of the value `DisposeAsync` or `MoveNextAsync` returns. These limits apply to compiled members; a method added in the same reload is reached directly, whatever its arguments, except a generic, by-ref-returning, or `[Conditional]` added method, which is refused as a compiled one is. An added extension method called on a receiver, `receiver.Method(...)`, gets the outcome of its static form, `Extensions.Method(receiver, ...)` (`Extensions.Method(ref receiver, ...)` for a `this ref` method), except through conditional access (`receiver?.Method(...)`), which is skipped as every added-method call through `?.` is; write the null check and the static form instead. A compiled private/internal static property can be read, assigned, and compound-assigned |
 | An async/iterator/closure body of a type not visible outside its assembly reaches a compiled member | An accessor delegate has to name its host, which a shim cannot do for an `internal` class or a class nested in one, so this refuses even a `public` member of that class. A body reaching only methods added in the same reload applies. In a lambda or local function, copy the compiled member into a local outside it; otherwise run `uloop compile` |
-| An async/iterator/closure body references a private/internal type | Accessor delegates rescue member access, not type references; the body still cannot JIT-compile from the shim assembly |
+| An async/iterator/closure body references a private/internal type | Accessor delegates rescue member access, not type references; the body still cannot JIT-compile from the shim assembly. The one exception is the class of a call written in the static form, `Extensions.Method(receiver, ...)`, inside the lambda, local function or async body, when the call itself is rewritten, because the rewritten call no longer names the class |
 | A declared return or parameter type cannot be resolved (a new type this reload could not introduce, a missing using, or a typo) | Skipped; a supported new type declared in an edited file of the same assembly is introduced by this reload, so check `Warnings` for the refusal reason (`introduced-types.md`); otherwise add the type or the `using`, or fix the typo, then run `uloop compile` |
 | An added member's body cannot be fully bound in the hot-reload compilation | Hot reload cannot verify a member it cannot bind. A common cause: another file of the same reload, passed or pulled back in because it holds active patches, declares a compiled type from source, while a compiled API the body calls still names the compiled copy (for example, a lambda handed to a compiled `Register(Action<T>)`). The reason then names both types and the file declaring the compiled API. When the called member belongs to a type an earlier reload introduced and its signature was bound to the compiled copy, the reason names the introduced type and that compiled type instead. Either way the `Skipped` row names the step for that run (pass the file declaring the compiled API, leave the file declaring the type out, undo its edit and leave it out, or `uloop compile`), chosen from whether each file was passed, carried in, or already holds patches; a row about an added property's body points to the row of its accessor instead. A file passed this way is brought back by every later reload of the assembly while it stays unchanged, including the reload that re-applies after `--revert-all` or Play entry, until the next successful compile. When the skip deactivated added members an earlier reload applied, the next reload of the assembly retries their unchanged file once, so passing only the declaring file applies them again |
-| Edited setter, init, or indexer accessor of a *compiled* property | Accessor patching covers getters only; `uloop compile` applies these edits. Accessors of a property added in this edit are emitted instead |
-| Constructor (instance or static), operator, conversion operator, or explicit event accessor (add/remove) | Skipped; `uloop compile` applies these edits |
+| Getter, setter, `init`, or indexer accessor with no matching accessor on the compiled type, or the `init` accessor of an indexer or an explicit interface property | Accessor patching covers getters, setters, property `init` accessors, and indexer getters and setters; `uloop compile` applies these edits. Accessors of a property added in this edit are emitted instead when the property has a supported shape |
+| `init` accessor whose body assigns a readonly field, or an init-only property outside an object or `with` initializer | Only the type's own constructors and `init` accessors may assign those, and the patch body is compiled outside the type. Run `uloop compile` |
+| Constructor (instance or static), finalizer, operator, conversion operator, or explicit event accessor (add/remove) | Skipped; `uloop compile` applies these edits |
 | Method raises or reads a field-like event that has no reachable backing field | Custom `add`/`remove` accessors, an `abstract`/`extern`/interface event, a delegate type that is not visible outside the assembly, or an added event the added-field store cannot hold leave nothing for the shim's Harmony accessor to bind |
 | Method raises or reads a field-like event through a conditional receiver (`other?.E`) | The shim has no name for the conditional receiver to pass to the accessor call |
 | Method names a field-like event inside `nameof` | The shim is a different type and cannot keep the bare event name |

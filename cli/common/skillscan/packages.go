@@ -167,7 +167,7 @@ func enumeratePackageCacheResults(projectRoot string) []PackageSearchResult {
 	}
 	dependencyNames := map[string]bool{}
 	for dependencyName, dependencyValue := range dependencies {
-		if resolveLocalDependencyPath(dependencyValue, projectRoot) != "" {
+		if !usesPackageCache(dependencyValue, projectRoot) {
 			continue
 		}
 		dependencyNames[strings.ToLower(dependencyName)] = true
@@ -280,6 +280,18 @@ func readManifestDependencies(projectRoot string) map[string]string {
 		return map[string]string{}
 	}
 	return manifest.Dependencies
+}
+
+// usesPackageCache reports whether Unity serves the manifest dependency from Library/PackageCache.
+func usesPackageCache(dependencyValue string, projectRoot string) bool {
+	localPath := resolveLocalDependencyPath(dependencyValue, projectRoot)
+	if localPath == "" {
+		return true
+	}
+	// Unity extracts a local tarball into PackageCache but uses a local directory in place,
+	// so a cache entry beside a directory or a missing path is a stale copy.
+	info, err := os.Stat(localPath)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func resolveLocalDependencyPath(dependencyValue string, projectRoot string) string {

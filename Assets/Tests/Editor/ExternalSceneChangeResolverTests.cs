@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using UnityEditor.SceneManagement;
-using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
@@ -233,7 +231,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void SnapshotSessionStore_WhenSnapshotsRoundTrip_PreservesFingerprints()
         {
-            // Verifies focus-return snapshots survive a domain reload through JSON session storage.
+            // Verifies Scene snapshots survive a domain reload through JSON session storage.
             Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =
                 new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
             snapshots[ScenePath] = (true, SavedTime, 10);
@@ -265,115 +263,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void CreatePrefabStageReopenContext_WhenInstanceIsValid_PreservesContext()
+        public void RestoreOrRecordBaseline_WhenSessionHoldsFingerprints_KeepsThemWithoutRecordingBaseline()
         {
-            // Verifies valid in-context Prefab Stage reopen data is preserved.
-            GameObject openedFromInstanceObject = new GameObject("OpenedFromInstanceObject");
-            try
-            {
-                (GameObject OpenedFromInstanceObject, PrefabStage.Mode Mode) context =
-                    ExternalPrefabStageChangeTracker.CreatePrefabStageReopenContext(
-                        openedFromInstanceObject,
-                        PrefabStage.Mode.InContext,
-                        _ => true);
-
-                Assert.That(context.OpenedFromInstanceObject, Is.SameAs(openedFromInstanceObject));
-                Assert.That(context.Mode, Is.EqualTo(PrefabStage.Mode.InContext));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(openedFromInstanceObject);
-            }
-        }
-
-        [Test]
-        public void CreatePrefabStageReopenContext_WhenInstanceIsInvalid_FallsBackToIsolation()
-        {
-            // Verifies invalid in-context Prefab Stage reopen data cannot reach OpenPrefab.
-            GameObject openedFromInstanceObject = new GameObject("OpenedFromInstanceObject");
-            try
-            {
-                (GameObject OpenedFromInstanceObject, PrefabStage.Mode Mode) context =
-                    ExternalPrefabStageChangeTracker.CreatePrefabStageReopenContext(
-                        openedFromInstanceObject,
-                        PrefabStage.Mode.InContext,
-                        _ => false);
-
-                Assert.That(context.OpenedFromInstanceObject, Is.Null);
-                Assert.That(context.Mode, Is.EqualTo(PrefabStage.Mode.InIsolation));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(openedFromInstanceObject);
-            }
-        }
-
-        [Test]
-        public void BuildFingerprintDiffContexts_WhenNoSnapshotExists_ReportsChangedWithoutSnapshot()
-        {
-            // Pins first-observation behavior used by focus-return start/end observability logging.
+            // Verifies a domain reload keeps the stored fingerprints instead of re-recording them from disk,
+            // so a Scene file changed before the reload is still reported as changed.
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> stored = CreateSnapshots();
+            string json = ExternalAssetSnapshotSessionStore.SerializeSnapshots(stored);
             Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =
                 new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
-            (string AssetPath, bool IsDirty)[] scenes = { (ScenePath, false) };
+            bool baselineRecorded = false;
 
-            object[] diffs = ExternalSceneChangeTracker.BuildFingerprintDiffContexts(
-                scenes, snapshots, _ => (true, ChangedTime, 20));
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(snapshots, json, () => baselineRecorded = true);
 
-            Assert.That(diffs, Has.Length.EqualTo(1));
-            dynamic diff = diffs[0];
-            Assert.That((string)diff.assetPath, Is.EqualTo(ScenePath));
-            Assert.That((bool)diff.changed, Is.True);
-            Assert.That((bool)diff.hasSnapshot, Is.False);
-            Assert.That((bool)diff.snapshotExists, Is.False);
-            Assert.That((bool)diff.currentExists, Is.True);
-            Assert.That((long)diff.currentLength, Is.EqualTo(20));
+            Assert.That(baselineRecorded, Is.False);
+            Assert.That(snapshots[ScenePath].LastWriteTimeUtc, Is.EqualTo(SavedTime));
+            Assert.That(snapshots[ScenePath].Length, Is.EqualTo(10));
         }
 
         [Test]
-        public void BuildFingerprintDiffContexts_WhenFingerprintMatchesSnapshot_ReportsUnchanged()
+        public void RestoreOrRecordBaseline_WhenSessionHoldsNoFingerprints_RecordsBaseline()
         {
-            // Pins that identical fingerprints are reported as unchanged for observability logging.
-            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots = CreateSnapshots();
-            (string AssetPath, bool IsDirty)[] scenes = { (ScenePath, true) };
+            // Verifies a fresh Editor session, which stored nothing yet, records a baseline from the open Scenes.
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots =
+                new Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)>(StringComparer.Ordinal);
+            bool baselineRecorded = false;
 
-            object[] diffs = ExternalSceneChangeTracker.BuildFingerprintDiffContexts(
-                scenes, snapshots, _ => (true, SavedTime, 10));
+            ExternalAssetSnapshotSessionStore.RestoreOrRecordBaseline(snapshots, "", () => baselineRecorded = true);
 
-            dynamic diff = diffs[0];
-            Assert.That((bool)diff.hasSnapshot, Is.True);
-            Assert.That((bool)diff.changed, Is.False);
-            Assert.That((bool)diff.isDirty, Is.True);
-        }
-
-        [Test]
-        public void BuildFingerprintDiffContexts_WhenFingerprintDiffersFromSnapshot_ReportsChanged()
-        {
-            // Pins that a diverged fingerprint is reported as changed for observability logging.
-            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots = CreateSnapshots();
-            (string AssetPath, bool IsDirty)[] scenes = { (ScenePath, false) };
-
-            object[] diffs = ExternalSceneChangeTracker.BuildFingerprintDiffContexts(
-                scenes, snapshots, _ => (true, ChangedTime, 20));
-
-            dynamic diff = diffs[0];
-            Assert.That((bool)diff.hasSnapshot, Is.True);
-            Assert.That((bool)diff.changed, Is.True);
-            Assert.That((long)diff.snapshotLength, Is.EqualTo(10));
-            Assert.That((long)diff.currentLength, Is.EqualTo(20));
-        }
-
-        [Test]
-        public void CreatePrefabStageReopenContext_WhenInstanceIsMissing_UsesIsolation()
-        {
-            // Verifies missing Prefab Stage context reopens without invalid InContext arguments.
-            (GameObject OpenedFromInstanceObject, PrefabStage.Mode Mode) context =
-                ExternalPrefabStageChangeTracker.CreatePrefabStageReopenContext(
-                    null,
-                    PrefabStage.Mode.InContext,
-                    _ => true);
-
-            Assert.That(context.OpenedFromInstanceObject, Is.Null);
-            Assert.That(context.Mode, Is.EqualTo(PrefabStage.Mode.InIsolation));
+            Assert.That(baselineRecorded, Is.True);
         }
 
         private static Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> CreateSnapshots()

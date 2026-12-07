@@ -7,9 +7,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         public HotReloadValidationFailure(string message, string errorCode, string[] nextActions)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrEmpty(message), "message must not be empty.");
-            System.Diagnostics.Debug.Assert(!string.IsNullOrEmpty(errorCode), "errorCode must not be empty.");
-            System.Diagnostics.Debug.Assert(nextActions != null, "nextActions must not be null.");
+            UnityEngine.Debug.Assert(!string.IsNullOrEmpty(message), "message must not be empty.");
+            UnityEngine.Debug.Assert(!string.IsNullOrEmpty(errorCode), "errorCode must not be empty.");
+            UnityEngine.Debug.Assert(nextActions != null, "nextActions must not be null.");
             Message = message;
             ErrorCode = errorCode;
             NextActions = nextActions;

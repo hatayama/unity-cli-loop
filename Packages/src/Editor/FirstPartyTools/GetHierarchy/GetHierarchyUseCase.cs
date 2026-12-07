@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
+using Newtonsoft.Json;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -8,18 +10,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Responsible for temporal cohesion of Unity Hierarchy retrieval processing
-    /// Processing sequence: 1. Hierarchy information retrieval, 2. Data conversion, 3. Response size determination and file output
+    /// Processing sequence: 1. Hierarchy information retrieval, 2. Data conversion, 3. Inline response or file output by size
     /// Related classes: GetHierarchyTool, HierarchyService, HierarchySerializer, HierarchyResultExporter
     /// </summary>
     public class GetHierarchyUseCase
     {
+        // 16 KB stays well below the roughly 30,000 characters at which Claude Code truncates Bash
+        // output and is about the size of two SKILL.md files. A larger hierarchy goes to a file so
+        // the agent can read only the part it needs.
+        public const int DEFAULT_INLINE_BYTE_LIMIT = 16 * 1024;
+
         private readonly HierarchyService _hierarchyService;
         private readonly HierarchySerializer _hierarchySerializer;
+        private readonly int _inlineByteLimit;
 
-        public GetHierarchyUseCase(HierarchyService hierarchyService, HierarchySerializer hierarchySerializer)
+        public GetHierarchyUseCase(HierarchyService hierarchyService, HierarchySerializer hierarchySerializer, int inlineByteLimit)
         {
             _hierarchyService = hierarchyService ?? throw new System.ArgumentNullException(nameof(hierarchyService));
             _hierarchySerializer = hierarchySerializer ?? throw new System.ArgumentNullException(nameof(hierarchySerializer));
+            if (inlineByteLimit < 1)
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(inlineByteLimit), inlineByteLimit, "The inline byte limit must be at least 1.");
+            }
+
+            _inlineByteLimit = inlineByteLimit;
         }
         /// <summary>
         /// Execute Unity Hierarchy retrieval processing
@@ -58,11 +72,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
                 HierarchySerializationResult result = _hierarchySerializer.BuildGroups(nodes, context, serOptions);
 
-                // 3. Always export to JSON
+                // 3. Return a small hierarchy inline and save a large one to a file
                 ct.ThrowIfCancellationRequested();
+                // Measured with the response serializer settings so the counted shape is the shape that is sent.
+                string inlineJson = JsonConvert.SerializeObject(
+                    new { Context = result.Context, Hierarchy = result.Groups },
+                    UnityCliLoopJsonResponseSerializerSettings.Settings);
+                int inlineBytes = Encoding.UTF8.GetByteCount(inlineJson);
+                if (inlineBytes <= _inlineByteLimit)
+                {
+                    return Task.FromResult(GetHierarchyResponse.Inline(result.Context, result.Groups));
+                }
+
                 string filePath = HierarchyResultExporter.ExportHierarchyResults(result.Groups, result.Context);
                 string message = "Hierarchy data saved below. Open the JSON to read 'Context' and 'Hierarchy'.";
-                return Task.FromResult(new GetHierarchyResponse(filePath, message));
+                return Task.FromResult(GetHierarchyResponse.SavedToFile(filePath, message));
             }
             catch (System.OperationCanceledException)
             {

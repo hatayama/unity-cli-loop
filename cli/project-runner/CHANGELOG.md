@@ -1,5 +1,77 @@
 # Changelog
 
+## [3.16.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.15.0...uloop-project-runner-v3.16.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
+## [3.15.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.3...uloop-project-runner-v3.15.0) (2026-12-04)
+
+
+### Features
+
+* close dialogs whose buttons uloop cannot read, on macOS and Windows ([#3681](https://github.com/hatayama/unity-cli-loop/issues/3681)) ([1fccb31](https://github.com/hatayama/unity-cli-loop/commit/1fccb31c7f05f4d2d84ace3384569d962dc56462))
+
+## [3.14.3](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.2...uloop-project-runner-v3.14.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* uloop skills install, --help and list find skills of packages installed from a local tarball ([#3672](https://github.com/hatayama/unity-cli-loop/issues/3672)) ([b9551d3](https://github.com/hatayama/unity-cli-loop/commit/b9551d3cbc0797ceae5705e3c2fea27e4411eefc))
+
+## [3.14.2](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.1...uloop-project-runner-v3.14.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
+## [3.14.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.0...uloop-project-runner-v3.14.1) (2026-11-25)
+
+
+### Performance Improvements
+
+* uloop launch presses Ignore on the Safe Mode prompt sooner ([#3634](https://github.com/hatayama/unity-cli-loop/issues/3634)) ([e591437](https://github.com/hatayama/unity-cli-loop/commit/e5914379b8381fee8a92eb3eebb5ee99e6ec41a8))
+
+## [3.14.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.13.1...uloop-project-runner-v3.14.0) (2026-11-16)
+
+
+### Features
+
+* uloop launch presses Ignore on Unity's "Enter Safe Mode?" prompt ([#3551](https://github.com/hatayama/unity-cli-loop/issues/3551)) ([be86be7](https://github.com/hatayama/unity-cli-loop/commit/be86be7fdf79cff73204ec4484e10844dfc530eb))
+
+
+### Bug Fixes
+
+* Tool commands now find the Unity project from a repository root that keeps it in a subdirectory ([#3552](https://github.com/hatayama/unity-cli-loop/issues/3552)) ([9cf84f2](https://github.com/hatayama/unity-cli-loop/commit/9cf84f2eed51587872c776b1e9d4a0ade669c6df))
+
+## [3.13.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.13.0...uloop-project-runner-v3.13.1) (2026-11-15)
+
+
+### Bug Fixes
+
+* a command sent just after a dialog opens now reports it in seconds instead of after 30 ([#3502](https://github.com/hatayama/unity-cli-loop/issues/3502)) ([eff8585](https://github.com/hatayama/unity-cli-loop/commit/eff8585e7c18a6aba5ff1c0b7a28b5a3ca78fd01))
+* A pause-point wait behind a dialog now says its --trigger was not sent or not run, and to keep it ([#3505](https://github.com/hatayama/unity-cli-loop/issues/3505)) ([5670873](https://github.com/hatayama/unity-cli-loop/commit/567087364d40b61bb0528f646527f7241a6000e0))
+* on macOS, a command sent just after a dialog opens now reports it in 3 to 4 seconds instead of 5 to 6 ([#3504](https://github.com/hatayama/unity-cli-loop/issues/3504)) ([a543208](https://github.com/hatayama/unity-cli-loop/commit/a5432080fc4c3cb6421a9c3bec9ebf7f923ba213))
+* on Windows, a message box from another thread no longer blocks commands, and a dialog hidden by minimizing Unity is still found ([#3498](https://github.com/hatayama/unity-cli-loop/issues/3498)) ([aafca78](https://github.com/hatayama/unity-cli-loop/commit/aafca78269e3e1460fc9880e263ea95172b0f69e))
+
+## [3.13.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.12.8...uloop-project-runner-v3.13.0) (2026-11-13)
+
+
+### Features
+
+* uloop status reports the dialog that blocks Unity, and uloop press-dialog-button presses one of its buttons ([#3470](https://github.com/hatayama/unity-cli-loop/issues/3470)) ([1a6e99a](https://github.com/hatayama/unity-cli-loop/commit/1a6e99a4b0158571f92298c09baaab55a837095b))
+
+## [3.12.8](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.12.7...uloop-project-runner-v3.12.8) (2026-11-12)
+
+
+### Bug Fixes
+
+* execute-dynamic-code no longer tells you to retry a snippet that reloaded scripts before Unity could answer ([#3491](https://github.com/hatayama/unity-cli-loop/issues/3491)) ([20868bf](https://github.com/hatayama/unity-cli-loop/commit/20868bf64960665914f3e663359a909110a0c71d))
+* uloop no longer mistakes Unity Hub's helper for an Editor on Windows, and counts an Editor it cannot read as one it cannot identify ([#3478](https://github.com/hatayama/unity-cli-loop/issues/3478)) ([017603b](https://github.com/hatayama/unity-cli-loop/commit/017603bdc868d71525899a3fac57bfce9db6b3e2))
+
 ## [3.12.7](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.12.6...uloop-project-runner-v3.12.7) (2026-11-08)
 
 

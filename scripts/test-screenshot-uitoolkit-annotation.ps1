@@ -244,12 +244,41 @@ return SceneManager.GetActiveScene().path;
     Assert-EqualText -Actual $scene -Expected $ScenePath -Context "Active scene"
 }
 
+# A successful screenshot response leaves Message out, and StrictMode throws on a missing
+# property even inside a failure message that is built before the condition is checked.
+function Get-ResponseMessage {
+    param(
+        [pscustomobject]$Response
+    )
+
+    if ($Response.PSObject.Properties.Name -notcontains "Message") {
+        return ""
+    }
+
+    return [string]$Response.Message
+}
+
+# The screenshot response leaves AnnotatedElements out when nothing was found, and StrictMode
+# throws on a missing property, so every read goes through this helper.
+function Get-ScreenshotAnnotatedElements {
+    param(
+        [pscustomobject]$Response
+    )
+
+    [pscustomobject]$screenshot = $Response.Screenshots[0]
+    if ($screenshot.PSObject.Properties.Name -notcontains "AnnotatedElements") {
+        return ,@()
+    }
+
+    return ,@($screenshot.AnnotatedElements)
+}
+
 function Get-UiToolkitElements {
     param(
         [pscustomobject]$Response
     )
 
-    return ,@($Response.Screenshots[0].AnnotatedElements | Where-Object { $_.UiSystem -eq "UIToolkit" })
+    return ,@((Get-ScreenshotAnnotatedElements -Response $Response) | Where-Object { $_.UiSystem -eq "UIToolkit" })
 }
 
 function Invoke-ElementsOnlyCapture {
@@ -262,7 +291,7 @@ function Invoke-ElementsOnlyCapture {
     )
 
     if ($response.Success -ne $true -or $response.ScreenshotCount -ne 1) {
-        throw "Elements-only capture failed: $($response.Message)"
+        throw "Elements-only capture failed: $(Get-ResponseMessage -Response $response)"
     }
 
     return $response
@@ -329,7 +358,7 @@ function Test-AnnotatedCapture {
         "--output-directory",
         $TempDirectory
     )
-    Assert-Condition -Condition ($response.Success -eq $true -and $response.ScreenshotCount -eq 1) -Message "Annotated capture failed: $($response.Message)"
+    Assert-Condition -Condition ($response.Success -eq $true -and $response.ScreenshotCount -eq 1) -Message "Annotated capture failed: $(Get-ResponseMessage -Response $response)"
 
     [object[]]$elements = Get-UiToolkitElements -Response $response
     [pscustomobject]$play = Get-SingleUiToolkitElement -Elements $elements -Name "play" -Type "Button" -Interaction "Click"
@@ -343,7 +372,7 @@ function Test-AnnotatedCapture {
     Assert-EqualText -Actual ([string]$elements.Count) -Expected "7" -Context "UI Toolkit element count"
     Assert-EqualText -Actual $play.Path -Expected "UIToolkitAnnotationDemo/BackDocument#play" -Context "UI Toolkit element 'play' path"
 
-    [object[]]$allElements = @($response.Screenshots[0].AnnotatedElements)
+    [object[]]$allElements = Get-ScreenshotAnnotatedElements -Response $response
     Assert-Condition -Condition (@($allElements | Where-Object { $_.Name -eq "locked" -or $_.Name -eq "ghost" }).Count -eq 0) -Message "Disabled or hidden UI Toolkit buttons were annotated"
 
     # Top-left Game View coordinates: a wrong Y flip moves these away from the layout in the demo.
@@ -440,7 +469,7 @@ function Get-AnnotatedElement {
         [string]$Name
     )
 
-    return @($Response.Screenshots[0].AnnotatedElements | Where-Object { $_.UiSystem -eq $UiSystem -and $_.Name -eq $Name })[0]
+    return @((Get-ScreenshotAnnotatedElements -Response $Response) | Where-Object { $_.UiSystem -eq $UiSystem -and $_.Name -eq $Name })[0]
 }
 
 # Returns the simulate-mouse-ui response after checking it succeeded.
@@ -481,7 +510,7 @@ function Test-UiClick {
     Assert-EqualText -Actual $response.HitGameObjectName -Expected "play" -Context "simulate-mouse-ui click on play HitGameObjectName"
     Assert-EqualText -Actual (Get-ClickCount -Name "play") -Expected ([string]($before + 1)) -Context "play click count after simulate-mouse-ui"
 
-    [pscustomobject]$scrollbar = @($ElementsOnly.Screenshots[0].AnnotatedElements | Where-Object { $_.UiSystem -eq "UIToolkit" -and $_.Type -eq "Scrollbar" })[0]
+    [pscustomobject]$scrollbar = @((Get-ScreenshotAnnotatedElements -Response $ElementsOnly) | Where-Object { $_.UiSystem -eq "UIToolkit" -and $_.Type -eq "Scrollbar" })[0]
     $response = Invoke-SimulateUiClick -Context "simulate-mouse-ui click on the scrollbar" -X $scrollbar.SimX -Y $scrollbar.SimY
     Assert-EqualText -Actual $response.HitPath -Expected $scrollbar.Path -Context "simulate-mouse-ui click on the scrollbar HitPath"
 }

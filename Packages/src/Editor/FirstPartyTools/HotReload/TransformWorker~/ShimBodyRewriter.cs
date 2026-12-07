@@ -32,6 +32,9 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     internal readonly HarmonyAccessorShimRewrite HarmonyAccessors;
     private readonly ClosureAccessorScope _closureScope;
 
+    // Null for every body that cannot host a base call; the decider skipped those bodies already.
+    internal BaseCallStandInPlan BaseCallStandIns { get; init; }
+
     // closureScopeBody is the method body whose closures alone take accessor rewrites (a
     // transplanted body); null rewrites every inaccessible access the plan covers.
     public ShimBodyRewriter(
@@ -80,7 +83,13 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 
     public override SyntaxNode VisitGenericName(GenericNameSyntax node)
     {
-        return VisitName(node, node);
+        // Why visit the type arguments first: a nested type named by its simple name inside <...>
+        // must be qualified like any other nested name, and every path below that keeps or wraps
+        // the name must keep those visited arguments. Symbols are still looked up on `node`,
+        // because the semantic model only knows the original tree.
+        GenericNameSyntax withVisitedArguments = node.WithTypeArgumentList(
+            (TypeArgumentListSyntax)Visit(node.TypeArgumentList));
+        return VisitName(node, withVisitedArguments);
     }
 
     public override SyntaxNode VisitInterpolation(InterpolationSyntax node)
@@ -165,7 +174,14 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return base.VisitInvocationExpression(node);
         }
 
-        ISymbol invokedSymbol = _semanticModel.GetSymbolInfo(node).Symbol;
+        ISymbol invokedSymbol = AccessibilityRules.BoundSymbolOrNull(_semanticModel, node);
+        if (BaseCallShimRewrite.IsBaseCall(node))
+        {
+            // Why here: a base call has no receiver the later rewrites could qualify, and C# cannot
+            // express it from the shim type, so it becomes a stand-in call the Editor redirects.
+            return BaseCallShimRewrite.Rewrite(this, node, (IMethodSymbol)invokedSymbol, BaseCallStandIns, _targetType);
+        }
+
         if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(node))
         {
             // Why not rewrite the spine invocation: ExtractReceiver cannot recover a
@@ -189,18 +205,24 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return base.VisitInvocationExpression(node);
         }
 
-        ISymbol symbol = invokedSymbol;
-        if (symbol is not IMethodSymbol methodSymbol
-            || methodSymbol.MethodKind != MethodKind.Ordinary
-            || !AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol)
-            || methodSymbol.IsExtensionMethod)
+        if (invokedSymbol is not IMethodSymbol invokedMethod)
+        {
+            return base.VisitInvocationExpression(node);
+        }
+
+        // Why unreduce: the accessor binds the static extension method, whose first parameter is
+        // the receiver of a reduced call (x.M(a) becomes __M(x, a)).
+        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
+        bool isReducedExtensionCall = invokedMethod.MethodKind == MethodKind.ReducedExtension;
+        if (methodSymbol.MethodKind != MethodKind.Ordinary
+            || !AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol))
         {
             return base.VisitInvocationExpression(node);
         }
 
         AccessorEntry entry = _accessorPlan.GetOrAddMethod(methodSymbol);
         List<ArgumentSyntax> arguments = new List<ArgumentSyntax>();
-        if (!methodSymbol.IsStatic)
+        if (isReducedExtensionCall || !methodSymbol.IsStatic)
         {
             ExpressionSyntax receiver = ExtractReceiver(node.Expression);
             arguments.Add(SyntaxFactory.Argument(VisitReceiver(receiver)));
@@ -287,7 +309,15 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         if (!isStaticCall)
         {
             ExpressionSyntax receiver = ExtractReceiver(node.Expression);
-            arguments.Add(SyntaxFactory.Argument(VisitReceiver(receiver)));
+            ArgumentSyntax receiverArgument = SyntaxFactory.Argument(VisitReceiver(receiver));
+            // Why ref: a receiver-form call to a 'this ref' extension method passes its receiver by
+            // reference, which the static form has to spell out.
+            if (IsReceiverPassedByRef(node))
+            {
+                receiverArgument = receiverArgument.WithRefKindKeyword(SyntaxFactory.Token(SyntaxKind.RefKeyword));
+            }
+
+            arguments.Add(receiverArgument);
         }
 
         foreach (ArgumentSyntax argument in node.ArgumentList.Arguments)
@@ -299,6 +329,18 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
                 shimAccess,
                 SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)))
             .WithTriviaFrom(node);
+    }
+
+    private bool IsReceiverPassedByRef(InvocationExpressionSyntax node)
+    {
+        IMethodSymbol invoked = AccessibilityRules.ResolvedSymbolOrNull(_semanticModel, node) as IMethodSymbol;
+        if (invoked == null || invoked.MethodKind != MethodKind.ReducedExtension)
+        {
+            return false;
+        }
+
+        IMethodSymbol staticForm = AddedMethodCallResolver.StaticFormOf(invoked);
+        return staticForm.Parameters.Length > 0 && staticForm.Parameters[0].RefKind == RefKind.Ref;
     }
 
     private static string BuildAddedMethodKey(IMethodSymbol methodSymbol)
@@ -414,9 +456,22 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 
     public override SyntaxNode VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
     {
+        SyntaxNode replacement = ReplaceMemberAccessOrNull(node);
+        if (PropertyPatternMemberPath.Contains(node))
+        {
+            return PropertyPatternMemberPath.RequireNoReplacement(node, replacement, base.VisitMemberAccessExpression(node));
+        }
+
+        return replacement ?? base.VisitMemberAccessExpression(node);
+    }
+
+    // What: the node a member access becomes in the shim, or null when it is kept as written and
+    // only its parts are visited.
+    private SyntaxNode ReplaceMemberAccessOrNull(MemberAccessExpressionSyntax node)
+    {
         if (NameofRules.IsInsideNameofArgument(node))
         {
-            return base.VisitMemberAccessExpression(node);
+            return null;
         }
 
         ISymbol symbol = _semanticModel.GetSymbolInfo(node).Symbol
@@ -442,7 +497,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 
         if (!AppliesAccessorRewrite(node))
         {
-            return base.VisitMemberAccessExpression(node);
+            return null;
         }
 
         // Method-group invocation targets stay with VisitInvocationExpression; field/property
@@ -451,37 +506,66 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             && invocation.Expression == node
             && symbol is IMethodSymbol)
         {
-            return base.VisitMemberAccessExpression(node);
+            return null;
         }
 
         if (AssignmentTargetRules.AssignmentTargetedBy(node) != null)
         {
-            return base.VisitMemberAccessExpression(node);
+            return null;
         }
 
-        ExpressionSyntax rewritten = HarmonyAccessors.TryRewriteInaccessibleRead(symbol, node.Expression, node);
-        if (rewritten != null)
-        {
-            return rewritten;
-        }
-
-        return base.VisitMemberAccessExpression(node);
+        return HarmonyAccessors.TryRewriteInaccessibleRead(symbol, node.Expression, node);
     }
 
-    private SyntaxNode VisitName(SimpleNameSyntax node, SyntaxNode original)
+    // What: rewrites a name for the shim. `node` is the bound original used for every symbol and
+    // context lookup; `rewritten` is what the name becomes when no rewrite replaces it (the same
+    // node, or a generic name with visited type arguments).
+    private SyntaxNode VisitName(SimpleNameSyntax node, SimpleNameSyntax rewritten)
     {
         if (HarmonyAccessorShimRewrite.IsNameSideOfLargerExpression(node))
         {
-            return original;
+            return rewritten;
         }
 
         ISymbol symbol = _semanticModel.GetSymbolInfo(node).Symbol
             ?? UnboundOwnedCallQualifier.ResolveOwnedMethodOrNull(node, _semanticModel, _targetType);
         if (symbol == null)
         {
-            return original;
+            return rewritten;
         }
 
+        SyntaxNode replacement = ReplaceNameOrNull(node, symbol);
+        // Why the qualification is dropped too: a pattern link reads the matched value, not the
+        // running instance.
+        if (PropertyPatternMemberPath.Contains(node))
+        {
+            return PropertyPatternMemberPath.RequireNoReplacement(node, replacement, rewritten);
+        }
+
+        if (replacement != null)
+        {
+            return replacement;
+        }
+
+        // Local/anonymous functions are emitted into the shim assembly — keep bare calls.
+        if (HarmonyAccessorShimRewrite.IsLocalOrAnonymousFunctionSymbol(symbol))
+        {
+            return rewritten;
+        }
+
+        (bool owned, bool isStatic, INamedTypeSymbol containingType) ownership = HarmonyAccessors.ResolveOwnedMember(symbol);
+        if (!ownership.owned)
+        {
+            return rewritten;
+        }
+
+        return HarmonyAccessorShimRewrite.QualifyOwnedMemberAccess(rewritten, ownership.isStatic, ownership.containingType);
+    }
+
+    // What: the node a bound name becomes in the shim other than by qualification, or null when
+    // none applies.
+    private SyntaxNode ReplaceNameOrNull(SimpleNameSyntax node, ISymbol symbol)
+    {
         TypeSyntax qualifiedNestedType = NestedTypeNameQualifier.QualifyOrNull(node, symbol);
         if (qualifiedNestedType != null)
         {
@@ -500,33 +584,12 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return addedPropertyRead;
         }
 
-        // Local/anonymous functions are emitted into the shim assembly — keep bare calls.
         if (HarmonyAccessorShimRewrite.IsLocalOrAnonymousFunctionSymbol(symbol))
         {
-            return original;
+            return null;
         }
 
-        SyntaxNode accessorRead = HarmonyAccessors.TryRewriteNameAsAccessorRead(node, symbol);
-        if (accessorRead != null)
-        {
-            return accessorRead;
-        }
-
-        (bool owned, bool isStatic, INamedTypeSymbol containingType) ownership = HarmonyAccessors.ResolveOwnedMember(symbol);
-        if (!ownership.owned)
-        {
-            return original;
-        }
-
-        // Why only before the final qualification, not with the name-side checks at the top:
-        // returning there would also skip the accessor-read and added-field rewrites above, and
-        // a pattern naming a member the shim cannot reach could then compile and fail at run time.
-        if (HarmonyAccessorShimRewrite.IsSubpatternMemberName(node))
-        {
-            return original;
-        }
-
-        return HarmonyAccessorShimRewrite.QualifyOwnedMemberAccess(node, ownership.isStatic, ownership.containingType);
+        return HarmonyAccessors.TryRewriteNameAsAccessorRead(node, symbol);
     }
 
     internal static SyntaxKind GetCompoundAssignmentBinaryKind(SyntaxKind assignmentKind)
