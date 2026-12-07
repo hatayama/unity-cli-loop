@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {

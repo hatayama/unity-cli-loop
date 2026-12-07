@@ -22,7 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
 
         internal UnityCliLoopFirstPartyServerLifecycleBinding(ProjectIpcWarmupClient projectIpcWarmupClient)
         {
-            System.Diagnostics.Debug.Assert(projectIpcWarmupClient != null, "projectIpcWarmupClient must not be null");
+            UnityEngine.Debug.Assert(projectIpcWarmupClient != null, "projectIpcWarmupClient must not be null");
 
             _projectIpcWarmupClient = projectIpcWarmupClient
                 ?? throw new System.ArgumentNullException(nameof(projectIpcWarmupClient));

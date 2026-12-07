@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {

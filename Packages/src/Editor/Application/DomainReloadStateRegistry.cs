@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.Application
 {

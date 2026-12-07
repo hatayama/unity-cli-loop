@@ -26,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (result == null)
             {
-                System.Diagnostics.Debug.Assert(result != null, "ITestResultAdaptor must not be null");
+                UnityEngine.Debug.Assert(result != null, "ITestResultAdaptor must not be null");
                 return new SerializableTestResult
                 {
                     success = false,

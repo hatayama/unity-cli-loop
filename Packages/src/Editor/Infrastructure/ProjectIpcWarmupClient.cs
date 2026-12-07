@@ -27,8 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             string requestJson,
             CancellationToken ct)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(projectRoot), "projectRoot must not be empty");
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(requestJson), "requestJson must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(projectRoot), "projectRoot must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(requestJson), "requestJson must not be empty");
 
             BridgeTransportEndpoint endpoint = BridgeTransportEndpoint.CreateProjectIpc(projectRoot);
             // Why: server lifecycle callbacks run on Unity's editor thread; connecting on a worker
@@ -54,7 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private async Task<Stream> ConnectToEndpointAsync(BridgeTransportEndpoint endpoint, CancellationToken ct)
         {
-            System.Diagnostics.Debug.Assert(endpoint != null, "endpoint must not be null");
+            UnityEngine.Debug.Assert(endpoint != null, "endpoint must not be null");
 
             ct.ThrowIfCancellationRequested();
             switch (endpoint.Kind)
@@ -205,7 +205,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal void ValidateJsonRpcSuccessResponse(string responseJson)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(responseJson), "responseJson must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(responseJson), "responseJson must not be empty");
 
             JObject response = JObject.Parse(responseJson);
             JToken errorToken = response["error"];
@@ -232,8 +232,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private async Task WaitForConnectAsync(Task connectTask, Socket socket, CancellationToken ct)
         {
-            System.Diagnostics.Debug.Assert(connectTask != null, "connectTask must not be null");
-            System.Diagnostics.Debug.Assert(socket != null, "socket must not be null");
+            UnityEngine.Debug.Assert(connectTask != null, "connectTask must not be null");
+            UnityEngine.Debug.Assert(socket != null, "socket must not be null");
 
             Task cancellationTask = Task.Delay(Timeout.Infinite, ct);
             Task completedTask = await Task.WhenAny(connectTask, cancellationTask);

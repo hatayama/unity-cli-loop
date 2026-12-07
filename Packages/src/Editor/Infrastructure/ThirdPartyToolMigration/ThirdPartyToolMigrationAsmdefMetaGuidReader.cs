@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {

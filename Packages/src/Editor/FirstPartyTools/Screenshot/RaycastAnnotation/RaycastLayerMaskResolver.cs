@@ -15,8 +15,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string layerNamesText,
             IReadOnlyList<RaycastLayerDefinition> availableLayers)
         {
-            System.Diagnostics.Debug.Assert(layerNamesText != null, "Layer mask text must not be null.");
-            System.Diagnostics.Debug.Assert(availableLayers != null, "Available layers must not be null.");
+            UnityEngine.Debug.Assert(layerNamesText != null, "Layer mask text must not be null.");
+            UnityEngine.Debug.Assert(availableLayers != null, "Available layers must not be null.");
             string validLayerNamesText = layerNamesText!;
             IReadOnlyList<RaycastLayerDefinition> validAvailableLayers = availableLayers!;
 

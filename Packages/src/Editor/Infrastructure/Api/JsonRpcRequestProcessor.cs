@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal JsonRpcRequestProcessor(UnityCliLoopExecutionRouter executionRouter)
         {
-            System.Diagnostics.Debug.Assert(executionRouter != null, "executionRouter must not be null");
+            UnityEngine.Debug.Assert(executionRouter != null, "executionRouter must not be null");
 
             _executionRouter = executionRouter
                 ?? throw new ArgumentNullException(nameof(executionRouter));
@@ -221,7 +221,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private static bool ShouldCancelAcceptedRequestOnClientDisconnect(JsonRpcRequest request)
         {
-            System.Diagnostics.Debug.Assert(request != null, "request must not be null");
+            UnityEngine.Debug.Assert(request != null, "request must not be null");
 
             bool? compileWaitsForDomainReload =
                 JsonRpcCompileRequestMetadataReader.ReadWaitsForDomainReload(request.Params);

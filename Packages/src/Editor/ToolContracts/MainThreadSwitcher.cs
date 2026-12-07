@@ -1,7 +1,7 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.ToolContracts
 {
