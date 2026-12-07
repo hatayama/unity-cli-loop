@@ -34,7 +34,7 @@ certutil -hashfile .\uloop-dispatcher-windows-amd64.zip SHA256
 Expand-Archive -Path .\uloop-dispatcher-windows-amd64.zip -DestinationPath .\uloop-verify -Force
 certutil -hashfile .\uloop-verify\uloop.exe SHA256
 certutil -hashfile "$env:LOCALAPPDATA\Programs\uloop\bin\uloop.exe" SHA256
-gh attestation verify uloop-dispatcher-windows-amd64.zip --repo hatayama/unity-cli-loop
+gh attestation verify uloop-dispatcher-windows-amd64.zip --owner hatayama
 ```
 
 The zip hash must match the `.sha256` file, and the installed `uloop.exe` hash must match the `uloop.exe` inside the zip. If either hash differs, do not allow the binary. Open an issue instead.
