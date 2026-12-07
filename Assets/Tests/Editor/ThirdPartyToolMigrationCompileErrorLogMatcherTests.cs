@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.Infrastructure;
 
@@ -106,6 +108,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Match_WhenEntriesIsNull_Throws()
         {
             // Verifies fail-fast behavior when the entry collection itself is missing.
+            LogAssert.Expect(LogType.Assert, "entries must not be null");
             Assert.Throws<System.ArgumentNullException>(() =>
                 ThirdPartyToolMigrationCompileErrorLogMatcher.Match(null));
         }

@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 
 using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.Infrastructure;
@@ -41,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ThirdPartyToolMigrationPreview_WhenFilePathsIsNull_Throws()
         {
             // Verifies that preview snapshots fail fast when file paths are missing.
+            LogAssert.Expect(LogType.Assert, "filePaths must not be null");
             Assert.Throws<ArgumentNullException>(() => new ThirdPartyToolMigrationPreview(0, 0, null));
         }
 
@@ -64,6 +67,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ThirdPartyToolMigrationResult_WhenFilePathsIsNull_Throws()
         {
             // Verifies that result snapshots fail fast when file paths are missing.
+            LogAssert.Expect(LogType.Assert, "filePaths must not be null");
             Assert.Throws<ArgumentNullException>(() => new ThirdPartyToolMigrationResult(0, 0, null));
         }
 
@@ -581,6 +585,8 @@ public sealed class LongDirectoryResponse : BaseToolResponse
         public void IsSameOrChildPath_WhenEitherPathIsEmpty_ThrowsArgumentException()
         {
             // Verifies that empty paths fail fast instead of normalizing to the process directory.
+            LogAssert.Expect(LogType.Assert, "childPath must not be null or empty");
+            LogAssert.Expect(LogType.Assert, "parentPath must not be null or empty");
             string nonEmptyPath = Path.GetTempPath();
 
             ArgumentException childException = Assert.Throws<ArgumentException>(
