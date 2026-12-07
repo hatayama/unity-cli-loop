@@ -28,7 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Action<bool>? setRunInBackground = null,
             Func<bool>? getRunInBackground = null)
         {
-            System.Diagnostics.Debug.Assert(controller != null, "controller must not be null");
+            UnityEngine.Debug.Assert(controller != null, "controller must not be null");
             _controller = controller!;
             _setRunInBackground = setRunInBackground ?? (value => Application.runInBackground = value);
             _getRunInBackground = getRunInBackground ?? (() => Application.runInBackground);

@@ -1,7 +1,7 @@
 #if ULOOP_HAS_TEST_FRAMEWORK
 using System;
-using System.Diagnostics;
 using UnityEditor;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 

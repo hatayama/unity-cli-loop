@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.IO;
 
 using UnityEditor.Compilation;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 

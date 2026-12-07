@@ -248,7 +248,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Task task,
             CancellationToken cancellationToken)
         {
-            System.Diagnostics.Debug.Assert(task != null, "Task must not be null.");
+            UnityEngine.Debug.Assert(task != null, "Task must not be null.");
             if (task.IsCompleted)
             {
                 await task.ConfigureAwait(false);
@@ -288,7 +288,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static Task ObserveAbandonedTaskFaultAsync(Task task)
         {
-            System.Diagnostics.Debug.Assert(task != null, "Task must not be null.");
+            UnityEngine.Debug.Assert(task != null, "Task must not be null.");
             // Why: cancellation releases CommandRunner before user code finishes, so late faults must stay observed.
             return task.ContinueWith(
                 static observedTask => _ = observedTask.Exception,

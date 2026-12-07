@@ -41,9 +41,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             UnityCliLoopBridgeHeartbeatService heartbeatService,
             UnityCliLoopBridgeClientDisconnectMonitor clientDisconnectMonitor)
         {
-            System.Diagnostics.Debug.Assert(jsonRpcRequestProcessor != null, "jsonRpcRequestProcessor must not be null");
-            System.Diagnostics.Debug.Assert(heartbeatService != null, "heartbeatService must not be null");
-            System.Diagnostics.Debug.Assert(clientDisconnectMonitor != null, "clientDisconnectMonitor must not be null");
+            UnityEngine.Debug.Assert(jsonRpcRequestProcessor != null, "jsonRpcRequestProcessor must not be null");
+            UnityEngine.Debug.Assert(heartbeatService != null, "heartbeatService must not be null");
+            UnityEngine.Debug.Assert(clientDisconnectMonitor != null, "clientDisconnectMonitor must not be null");
 
             _jsonRpcRequestProcessor = jsonRpcRequestProcessor;
             _heartbeatService = heartbeatService;

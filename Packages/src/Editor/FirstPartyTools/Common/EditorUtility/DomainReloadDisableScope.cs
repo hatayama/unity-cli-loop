@@ -47,7 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 _activeScopeCount > 0,
                 "active scope count must be positive for the current generation before dispose");
             if (_activeScopeCount == 0)

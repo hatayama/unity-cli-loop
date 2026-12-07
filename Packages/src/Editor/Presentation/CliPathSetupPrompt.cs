@@ -19,7 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             CliSetupApplicationService cliSetupApplicationService,
             CancellationToken ct)
         {
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 cliSetupApplicationService != null,
                 "cliSetupApplicationService must not be null");
 

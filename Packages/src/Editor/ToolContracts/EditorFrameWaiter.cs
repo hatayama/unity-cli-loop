@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.ToolContracts
 {

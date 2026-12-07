@@ -34,13 +34,13 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Action<IUnityCliLoopServerInstance> setBridgeServer,
             Func<int, CancellationToken, Task> waitBeforeBindRetryAsync = null)
         {
-            System.Diagnostics.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
-            System.Diagnostics.Debug.Assert(readinessService != null, "readinessService must not be null");
-            System.Diagnostics.Debug.Assert(startupProtectionService != null, "startupProtectionService must not be null");
-            System.Diagnostics.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
-            System.Diagnostics.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
-            System.Diagnostics.Debug.Assert(getBridgeServer != null, "getBridgeServer must not be null");
-            System.Diagnostics.Debug.Assert(setBridgeServer != null, "setBridgeServer must not be null");
+            UnityEngine.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
+            UnityEngine.Debug.Assert(readinessService != null, "readinessService must not be null");
+            UnityEngine.Debug.Assert(startupProtectionService != null, "startupProtectionService must not be null");
+            UnityEngine.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
+            UnityEngine.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
+            UnityEngine.Debug.Assert(getBridgeServer != null, "getBridgeServer must not be null");
+            UnityEngine.Debug.Assert(setBridgeServer != null, "setBridgeServer must not be null");
 
             _serverInstanceFactory = serverInstanceFactory;
             _readinessService = readinessService;

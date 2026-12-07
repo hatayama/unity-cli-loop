@@ -216,6 +216,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void FromTestResult_WhenResultIsNull_ReturnsFailureWithoutCounts()
         {
             // Verifies that missing Unity Test Runner results are surfaced as execution failures.
+            LogAssert.Expect(LogType.Assert, "ITestResultAdaptor must not be null");
             SerializableTestResult result = SerializableTestResultConverter.FromTestResult(null);
 
             Assert.That(result.success, Is.False);
@@ -1341,6 +1342,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void FromTestResult_WhenResultIsNull_HasNoRerunTargets()
         {
+            LogAssert.Expect(LogType.Assert, "ITestResultAdaptor must not be null");
             SerializableTestResult result = SerializableTestResultConverter.FromTestResult(null);
 
             Assert.That(result.rerunTargetFullNames, Is.Not.Null);

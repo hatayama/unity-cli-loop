@@ -50,8 +50,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         // The synchronous wait matches how the accept loop already runs (a dedicated Task.Run thread).
         internal static NamedPipeServerStream CreateServer(string pipeName, string sddl)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(pipeName), "pipeName must not be empty");
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sddl), "sddl must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(pipeName), "pipeName must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(sddl), "sddl must not be empty");
 
             if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, out IntPtr descriptor, out _))
             {

@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal EditorExecutionActivity(IProcessActivityApi api)
         {
-            System.Diagnostics.Debug.Assert(api != null, "api must not be null");
+            UnityEngine.Debug.Assert(api != null, "api must not be null");
 
             _api = api ?? throw new ArgumentNullException(nameof(api));
         }

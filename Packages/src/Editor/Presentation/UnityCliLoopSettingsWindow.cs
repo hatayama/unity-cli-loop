@@ -55,16 +55,16 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             ToolSettingsUseCase toolSettingsUseCase,
             SkillSetupUseCase skillSetupUseCase)
         {
-            System.Diagnostics.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
-            System.Diagnostics.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
+            UnityEngine.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
+            UnityEngine.Debug.Assert(
                 serverApplicationService != null,
                 "serverApplicationService must not be null");
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 cliSetupApplicationService != null,
                 "cliSetupApplicationService must not be null");
-            System.Diagnostics.Debug.Assert(toolSettingsUseCase != null, "toolSettingsUseCase must not be null");
-            System.Diagnostics.Debug.Assert(skillSetupUseCase != null, "skillSetupUseCase must not be null");
+            UnityEngine.Debug.Assert(toolSettingsUseCase != null, "toolSettingsUseCase must not be null");
+            UnityEngine.Debug.Assert(skillSetupUseCase != null, "skillSetupUseCase must not be null");
 
             RegisteredEditorSettingsPort = editorSettingsPort
                 ?? throw new ArgumentNullException(nameof(editorSettingsPort));

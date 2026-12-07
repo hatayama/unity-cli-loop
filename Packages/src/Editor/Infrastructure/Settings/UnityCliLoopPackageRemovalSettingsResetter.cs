@@ -7,7 +7,7 @@ using UnityEditor.PackageManager;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
-using Debug = System.Diagnostics.Debug;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {

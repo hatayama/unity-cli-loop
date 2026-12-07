@@ -259,8 +259,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> logs,
             DynamicCodeFriendlyError friendlyError)
         {
-            System.Diagnostics.Debug.Assert(logs != null, "logs must not be null");
-            System.Diagnostics.Debug.Assert(friendlyError != null, "friendlyError must not be null");
+            UnityEngine.Debug.Assert(logs != null, "logs must not be null");
+            UnityEngine.Debug.Assert(friendlyError != null, "friendlyError must not be null");
 
             AddLogIfNotEmpty(logs, "Explanation: ", friendlyError.Explanation);
             AddLogIfNotEmpty(logs, "Example: ", friendlyError.Example);

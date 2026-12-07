@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -7,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using RemovedLegacyPlayerLoopTimingSignature = io.github.hatayama.UnityCliLoop.Domain.RemovedLegacyPlayerLoopTimingSignature;
 using ThirdPartyToolMigrationAsmdefReferenceMigrationResult = io.github.hatayama.UnityCliLoop.Domain.ThirdPartyToolMigrationAsmdefReferenceMigrationResult;
 using ThirdPartyToolMigrationContentResult = io.github.hatayama.UnityCliLoop.Domain.ThirdPartyToolMigrationContentResult;
+using Debug = UnityEngine.Debug;
 using static io.github.hatayama.UnityCliLoop.Domain.ThirdPartyToolMigrationAsmdefReferenceRules;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure

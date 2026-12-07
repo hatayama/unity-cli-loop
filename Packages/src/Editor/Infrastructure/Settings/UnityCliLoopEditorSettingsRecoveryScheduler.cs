@@ -15,7 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     {
         internal static void ScheduleForEditorStartup(IUnityCliLoopEditorSettingsPort editorSettingsPort)
         {
-            System.Diagnostics.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
+            UnityEngine.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
 
             if (AssetDatabase.IsAssetImportWorkerProcess())
             {

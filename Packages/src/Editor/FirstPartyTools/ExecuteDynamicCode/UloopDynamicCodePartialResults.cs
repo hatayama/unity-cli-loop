@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public static void Set(string name, object value)
         {
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 !string.IsNullOrWhiteSpace(name),
                 "Partial result names must not be null, empty, or whitespace.");
             int currentGeneration = Volatile.Read(ref _currentGeneration);

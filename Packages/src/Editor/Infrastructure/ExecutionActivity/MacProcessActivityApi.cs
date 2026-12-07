@@ -19,7 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public IntPtr Begin(string reason)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrEmpty(reason), "reason must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrEmpty(reason), "reason must not be empty");
 
             // Why a pool of our own: callers run on thread-pool threads, which have no autorelease pool, so
             // the autoreleased token and reason string would never be freed. Draining this pool frees both,

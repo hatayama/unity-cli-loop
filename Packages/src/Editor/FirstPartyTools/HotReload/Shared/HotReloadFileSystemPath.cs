@@ -3,8 +3,8 @@
 // The source method is private in another assembly; duplicating these few lines is less coupling
 // than adding an asmdef reference and InternalsVisibleTo. A follow-up PR can centralize the helper.
 using System;
-using System.Diagnostics;
 using System.IO;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
