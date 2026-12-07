@@ -73,22 +73,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 source,
                 2,
                 () => new HotReloadCallerNoteBackfillE2EFixture().Read());
-            Assert.That(
-                HotReloadCompiledCallSiteCache.Shared.LoadCount - before,
-                Is.EqualTo(1),
-                "The first run reads the fixture's own assembly and the budget refuses the caller's.\n" + FormatOutcomes(first));
             JArray exhausted = JArray.Parse(VibeLogger.GetLogsForAi(HotReloadConstants.VibeLogCallerNoteLoadBudgetExhausted));
-            Assert.That(exhausted.Count, Is.EqualTo(1), "Precondition: the first run's budget must refuse a dll.");
+            Assert.That(exhausted.Count, Is.EqualTo(1), "Precondition: the first run's budget must refuse a dll.\n" + FormatOutcomes(first));
             Assert.That(
                 exhausted[0]["context"]["refusedAssemblies"].ToObject<string[]>(),
                 Is.EqualTo(new[] { CrossAssemblyName }),
                 "Precondition: the refused dll must be the cross-assembly caller.");
 
             await HotReloadCompositionRoot.Services.CompiledCallers.Backfill.Completion;
+            // Why only now: the backfill starts as the run ends, so a count taken before it completes
+            // may or may not include its read.
             Assert.That(
                 HotReloadCompiledCallSiteCache.Shared.LoadCount - before,
                 Is.EqualTo(2),
-                "The backfill reads the refused dll.");
+                "The run reads the fixture's own dll, then the backfill reads the refused one.");
             JObject backfill = HotReloadWarmUpTestDoubles.ReadSingleVibeContext(HotReloadConstants.VibeLogCallerNoteBackfillComplete);
             Assert.That((int)backfill["requested"], Is.EqualTo(1), "requested");
             Assert.That((int)backfill["loaded"], Is.EqualTo(1), "loaded");
