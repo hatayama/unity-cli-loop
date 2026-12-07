@@ -125,13 +125,13 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixEndpointSecurityPolicy(IUnixNativeFileSystem fileSystem)
         {
-            System.Diagnostics.Debug.Assert(fileSystem != null, "fileSystem must not be null");
+            UnityEngine.Debug.Assert(fileSystem != null, "fileSystem must not be null");
             _fileSystem = fileSystem;
         }
 
         public UnixEndpointSecurityResult EnsureEndpointDirectory(string endpointDirectoryPath)
         {
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 !string.IsNullOrWhiteSpace(endpointDirectoryPath),
                 "endpointDirectoryPath must not be empty");
 
@@ -178,7 +178,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixEndpointSecurityResult ValidateStaleSocket(string socketPath)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(socketPath), "socketPath must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(socketPath), "socketPath must not be empty");
 
             UnixFileMetadata metadata = _fileSystem.ReadMetadata(socketPath, followSymbolicLinks: false);
             if (!metadata.ReadSuccess)
@@ -202,7 +202,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixEndpointSecurityResult RestrictSocket(string socketPath)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(socketPath), "socketPath must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(socketPath), "socketPath must not be empty");
 
             // Why: bind may honor a permissive process umask, but the containing directory is
             // already 0700, so other users cannot reach the socket before this chmod to 0600.

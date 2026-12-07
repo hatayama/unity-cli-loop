@@ -55,19 +55,19 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             IUnityCliLoopServerDomainReloadLifecycle domainReloadLifecycle,
             DomainReloadDurationMonitor reloadDurationMonitor)
         {
-            System.Diagnostics.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
-            System.Diagnostics.Debug.Assert(serverLifecycleRegistry != null, "serverLifecycleRegistry must not be null");
-            System.Diagnostics.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
-            System.Diagnostics.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
-            System.Diagnostics.Debug.Assert(initializationUseCase != null, "initializationUseCase must not be null");
-            System.Diagnostics.Debug.Assert(shutdownUseCase != null, "shutdownUseCase must not be null");
-            System.Diagnostics.Debug.Assert(sessionRecoveryService != null, "sessionRecoveryService must not be null");
-            System.Diagnostics.Debug.Assert(domainReloadRecoveryUseCase != null, "domainReloadRecoveryUseCase must not be null");
-            System.Diagnostics.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
-            System.Diagnostics.Debug.Assert(readinessService != null, "readinessService must not be null");
-            System.Diagnostics.Debug.Assert(startupProtectionService != null, "startupProtectionService must not be null");
-            System.Diagnostics.Debug.Assert(recoveryTrackingService != null, "recoveryTrackingService must not be null");
-            System.Diagnostics.Debug.Assert(domainReloadLifecycle != null, "domainReloadLifecycle must not be null");
+            UnityEngine.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
+            UnityEngine.Debug.Assert(serverLifecycleRegistry != null, "serverLifecycleRegistry must not be null");
+            UnityEngine.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
+            UnityEngine.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
+            UnityEngine.Debug.Assert(initializationUseCase != null, "initializationUseCase must not be null");
+            UnityEngine.Debug.Assert(shutdownUseCase != null, "shutdownUseCase must not be null");
+            UnityEngine.Debug.Assert(sessionRecoveryService != null, "sessionRecoveryService must not be null");
+            UnityEngine.Debug.Assert(domainReloadRecoveryUseCase != null, "domainReloadRecoveryUseCase must not be null");
+            UnityEngine.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
+            UnityEngine.Debug.Assert(readinessService != null, "readinessService must not be null");
+            UnityEngine.Debug.Assert(startupProtectionService != null, "startupProtectionService must not be null");
+            UnityEngine.Debug.Assert(recoveryTrackingService != null, "recoveryTrackingService must not be null");
+            UnityEngine.Debug.Assert(domainReloadLifecycle != null, "domainReloadLifecycle must not be null");
 
             _serverInstanceFactory = serverInstanceFactory ?? throw new ArgumentNullException(nameof(serverInstanceFactory));
             _serverLifecycleRegistry = serverLifecycleRegistry ?? throw new ArgumentNullException(nameof(serverLifecycleRegistry));
@@ -112,7 +112,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal void RegisterRecoveredServer(IUnityCliLoopServerInstance server)
         {
-            System.Diagnostics.Debug.Assert(server != null, "server must not be null");
+            UnityEngine.Debug.Assert(server != null, "server must not be null");
 
             _bridgeServer = server;
             SaveRunningServerState();

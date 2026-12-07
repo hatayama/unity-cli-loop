@@ -30,7 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 
         internal static void InitializeEditorServices(UnityCliLoopServerApplicationService serverApplicationService)
         {
-            System.Diagnostics.Debug.Assert(
+            UnityEngine.Debug.Assert(
                 serverApplicationService != null,
                 "serverApplicationService must not be null");
 

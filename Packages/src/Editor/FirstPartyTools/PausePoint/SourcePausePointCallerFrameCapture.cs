@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.Runtime;
 

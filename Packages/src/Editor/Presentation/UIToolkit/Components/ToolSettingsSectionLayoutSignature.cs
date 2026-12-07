@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.Application;
 

@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool yieldToForegroundRequests,
             CancellationToken ct)
         {
-            System.Diagnostics.Debug.Assert(runtime != null, "runtime must not be null");
+            UnityEngine.Debug.Assert(runtime != null, "runtime must not be null");
 
             // Why: foreground fallback and transport readiness must compile the same source shapes;
             // otherwise one path can report warm while the user's first return-string shape is still cold.

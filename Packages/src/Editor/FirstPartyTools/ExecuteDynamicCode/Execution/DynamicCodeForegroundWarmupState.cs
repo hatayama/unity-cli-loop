@@ -32,7 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return;
                 }
 
-                System.Diagnostics.Debug.Assert(
+                UnityEngine.Debug.Assert(
                     _status == ForegroundWarmupStatus.Running,
                     "Foreground warmup must only complete after it has started.");
                 _status = ForegroundWarmupStatus.Completed;
