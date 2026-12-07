@@ -34,10 +34,10 @@ certutil -hashfile .\uloop-dispatcher-windows-amd64.zip SHA256
 Expand-Archive -Path .\uloop-dispatcher-windows-amd64.zip -DestinationPath .\uloop-verify -Force
 certutil -hashfile .\uloop-verify\uloop.exe SHA256
 certutil -hashfile "$env:LOCALAPPDATA\Programs\uloop\bin\uloop.exe" SHA256
-gh attestation verify uloop-dispatcher-windows-amd64.zip --owner hatayama
+gh attestation verify uloop-dispatcher-windows-amd64.zip --owner hatayama --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryIdentifier'
 ```
 
-The zip hash must match the `.sha256` file, and the installed `uloop.exe` hash must match the `uloop.exe` inside the zip. If either hash differs, do not allow the binary. Open an issue instead.
+The last command must print only `1002447118`, the ID of this repository, which a rename does not change. The zip hash must match the `.sha256` file, and the installed `uloop.exe` hash must match the `uloop.exe` inside the zip. If either hash differs, or the command fails or prints another ID, do not allow the binary. Open an issue instead.
 
 ### Restore from quarantine
 
