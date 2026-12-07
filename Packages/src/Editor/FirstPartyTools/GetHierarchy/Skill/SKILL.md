@@ -30,9 +30,9 @@ uloop get-hierarchy [options]
 
 ## Output
 
-Returns JSON with:
+Returns JSON in one of two forms, decided by size:
 
-- `Message` (string): Human-readable guidance pointing at the saved file
-- `HierarchyFilePath` (string): Filesystem path to the JSON file that contains the actual hierarchy data
+- 16 KB or less as one-line JSON: `Context` and `Hierarchy` (GameObject tree, components, etc.) are in the response itself. No file is written.
+- Larger: the hierarchy is saved to a file, and the response has `HierarchyFilePath` (path to that JSON file) and `Message`. Open the file to read its `Context` and `Hierarchy`.
 
-The hierarchy itself is **not** in the response — it is written to the file at `HierarchyFilePath`. Open that file to read the `Context` and `Hierarchy` payload (GameObject tree, components, etc.).
+Each node leaves out `tag` when it is `Untagged` and `layer` when it is 0.

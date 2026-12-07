@@ -314,5 +314,15 @@ func findBlockingDialogReport(ctx context.Context, connection unityipc.Connectio
 }
 
 func probeEditorStatusForDialogs(ctx context.Context, connection unityipc.Connection) (statusReport, error) {
-	return probeEditorStatus(ctx, connection, defaultStatusCommandDeps())
+	return probeEditorStatus(ctx, connection, dialogWatchStatusDeps())
+}
+
+// dialogWatchStatusDeps are the status deps the dialog watches probe with. Why a shorter Busy look
+// threshold than status's: a watch asks only once its own stall threshold has passed, and the heartbeat
+// wait asks about a started command from startedCommandDialogStallThresholdSeconds. Status's own
+// threshold, kept equal to the BUSY guidance's, would answer that early look Busy without looking.
+func dialogWatchStatusDeps() statusCommandDeps {
+	deps := defaultStatusCommandDeps()
+	deps.busyDialogLookStallSeconds = startedCommandDialogStallThresholdSeconds
+	return deps
 }

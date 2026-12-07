@@ -110,6 +110,73 @@ resolve_profile_write_path() {
     esac
 }
 
+# Prints the state of the uloop PATH block in a profile: missing (no start line),
+# current (exactly one block holding exactly the expected line), unterminated
+# (a start line with no end line before the next start or end of file), or stale
+# (anything else). Returns non-zero when the profile cannot be read.
+uloop_path_block_state() {
+    profile=$1
+    path_line=$2
+    grep -q -x -F "$PathBlockStart" "$profile"
+    grep_status=$?
+    if [ "$grep_status" -eq 1 ]; then
+        echo missing
+        return 0
+    fi
+    if [ "$grep_status" -ne 0 ]; then
+        return 1
+    fi
+    # The line goes through the environment because awk -v interprets
+    # backslashes, which the quoted '\'' sequences contain.
+    ULOOP_PATH_LINE="$path_line" awk -v start="$PathBlockStart" -v end="$PathBlockEnd" '
+        $0 == start { if (inside) broken = 1; inside = 1; blocks++; lines = 0; same = 1; next }
+        inside && $0 == end { inside = 0; if (lines != 1) same = 0; if (!same) differs = 1; next }
+        inside { lines++; if ($0 != ENVIRON["ULOOP_PATH_LINE"]) same = 0; next }
+        END {
+            if (inside || broken) print "unterminated"
+            else if (blocks == 1 && !differs) print "current"
+            else print "stale"
+        }
+    ' "$profile" || return 1
+}
+
+# Replaces every uloop block with one current block at the first block's position,
+# keeping all other lines. The temporary file copies the profile's permissions
+# first so the final mv does not leave the profile with mktemp's 0600 mode.
+replace_path_block() {
+    profile_path=$1
+    profile_write_path=$2
+    profile_dir=$3
+    path_line=$4
+
+    tmp_path=$(mktemp "$profile_dir/.uloop_path.XXXXXX" 2>/dev/null || true)
+    if [ -z "$tmp_path" ]; then
+        echo "Could not create a temporary file for PATH setup." >&2
+        return 1
+    fi
+
+    if ! cp -p "$profile_write_path" "$tmp_path" \
+        || ! ULOOP_PATH_LINE="$path_line" awk -v start="$PathBlockStart" -v end="$PathBlockEnd" '
+            $0 == start {
+                if (!written) { print start; print ENVIRON["ULOOP_PATH_LINE"]; print end; written = 1 }
+                skipping = 1; next
+            }
+            skipping && $0 == end { skipping = 0; next }
+            !skipping { print }
+        ' "$profile_write_path" > "$tmp_path"; then
+        echo "Could not rewrite shell profile: $profile_path" >&2
+        rm -f "$tmp_path"
+        return 1
+    fi
+
+    if ! mv "$tmp_path" "$profile_write_path"; then
+        echo "Could not update shell profile: $profile_path" >&2
+        rm -f "$tmp_path"
+        return 1
+    fi
+    echo "Updated the uloop PATH block in $profile_path. Open a new terminal to use it everywhere."
+}
+
 write_path_block() {
     profile_path=$1
     path_line=$2
@@ -131,46 +198,57 @@ write_path_block() {
         fi
     fi
 
-    tmp_path=$(mktemp "$profile_dir/.uloop_path.XXXXXX" 2>/dev/null || true)
-    if [ -z "$tmp_path" ]; then
-        echo "Could not create a temporary file for PATH setup." >&2
+    # Without this check a profile resolving to a device such as /dev/null would
+    # count as missing, and appending to it would report a PATH entry that never
+    # persisted.
+    if [ -e "$profile_write_path" ] && [ ! -f "$profile_write_path" ]; then
+        echo "Shell profile is not a regular file: $profile_path" >&2
         return 1
     fi
 
     if [ -f "$profile_write_path" ]; then
-        if ! awk -v start="$PathBlockStart" -v end="$PathBlockEnd" '
-            $0 == start { skipping = 1; next }
-            $0 == end { skipping = 0; next }
-            !skipping { print }
-        ' "$profile_write_path" > "$tmp_path"; then
+        if ! block_state=$(uloop_path_block_state "$profile_write_path" "$path_line"); then
             echo "Could not read existing shell profile: $profile_path" >&2
-            rm -f "$tmp_path"
             return 1
         fi
     else
-        : > "$tmp_path"
+        block_state=missing
     fi
 
-    {
-        printf '\n%s\n' "$PathBlockStart"
-        printf '%s\n' "$path_line"
-        printf '%s\n' "$PathBlockEnd"
-    } >> "$tmp_path"
+    case "$block_state" in
+        current)
+            echo "The uloop PATH block in $profile_path is already current."
+            return 0
+            ;;
+        unterminated)
+            echo "The uloop PATH block in $profile_path has no end line; fix it by hand, then run uloop install again." >&2
+            return 1
+            ;;
+        stale)
+            replace_path_block "$profile_path" "$profile_write_path" "$profile_dir" "$path_line"
+            return
+            ;;
+    esac
 
-    if mv "$tmp_path" "$profile_write_path"; then
-        echo "Added $InstallDir to PATH in $profile_path. Open a new terminal to use it everywhere."
-        return 0
+    # Appending in place keeps the profile's permissions, owner, and inode.
+    if ! printf '\n%s\n%s\n%s\n' "$PathBlockStart" "$path_line" "$PathBlockEnd" >> "$profile_write_path"; then
+        echo "Could not update shell profile: $profile_path" >&2
+        return 1
     fi
-
-    echo "Could not update shell profile: $profile_path" >&2
-    rm -f "$tmp_path"
-    return 1
+    echo "Added $InstallDir to PATH in $profile_path. Open a new terminal to use it everywhere."
 }
 
 configure_shell_path() {
     if [ -z "${HOME:-}" ]; then
         echo "Could not resolve HOME for shell PATH setup." >&2
         return 1
+    fi
+
+    # A directory the user already put on PATH needs no profile entry; writing
+    # one anyway would rewrite their profile on every install and update.
+    if path_contains_install_dir; then
+        echo "$InstallDir is already on PATH; the shell profile was left unchanged."
+        return 0
     fi
 
     shell_name=$(detect_user_shell_name)

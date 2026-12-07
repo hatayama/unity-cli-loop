@@ -37,7 +37,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
 
         internal static void RegisterService(IEditorWindowCaptureService service)
         {
-            System.Diagnostics.Debug.Assert(service != null, "service must not be null");
+            UnityEngine.Debug.Assert(service != null, "service must not be null");
 
             ServiceValue = service ?? throw new ArgumentNullException(nameof(service));
         }

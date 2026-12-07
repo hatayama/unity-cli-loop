@@ -40,6 +40,14 @@ internal static class AccessorAccessRegistrar
             return false;
         }
 
+        // Why before the shape branches: a pattern link has no shape any of them could rewrite, so
+        // an inaccessible member it names refuses the plan rather than being registered.
+        if (node is ExpressionSyntax patternLink && PropertyPatternMemberPath.Contains(patternLink))
+        {
+            rejectReason = PropertyPatternMemberPath.UnreachableLinkReasonOrNull(semanticModel, patternLink);
+            return false;
+        }
+
         if (node is ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax)
         {
             return TryRegisterObjectCreation(semanticModel, node, out rejectReason);
@@ -220,6 +228,7 @@ internal static class AccessorAccessRegistrar
         }
 
         return TryRegisterUseOutsideAssignment(
+            semanticModel,
             memberAccess,
             AccessibilityRules.BoundSymbolOrNull(semanticModel, memberAccess)
             ?? semanticModel.GetSymbolInfo(memberAccess.Name).Symbol,
@@ -246,21 +255,24 @@ internal static class AccessorAccessRegistrar
             return false;
         }
 
+        // Why the bound symbol: a method group converted to a delegate type over a BCL type a
+        // referenced assembly also declares internally ('Func<Memory<int>, int> f = M;') binds to
+        // no symbol when accessibility is ignored, and a private method would be let through.
+        ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, name);
+
         // Method-group invocation targets are owned by the invocation branch; delegate-typed
         // field invokes (`_cb()`) register as field reads here.
         if (name.Parent is InvocationExpressionSyntax parentInvocation
-            && parentInvocation.Expression == name)
+            && parentInvocation.Expression == name
+            && symbol is IMethodSymbol)
         {
-            ISymbol invocationTarget = semanticModel.GetSymbolInfo(name).Symbol;
-            if (invocationTarget is IMethodSymbol)
-            {
-                return false;
-            }
+            return false;
         }
 
         return TryRegisterUseOutsideAssignment(
+            semanticModel,
             name,
-            semanticModel.GetSymbolInfo(name).Symbol,
+            symbol,
             plan,
             addedMemberAccess,
             out rejectReason);
@@ -272,12 +284,19 @@ internal static class AccessorAccessRegistrar
     // element stays with the reads: its ref accessor is assignable, so the deconstruction writes
     // through it.
     private static bool TryRegisterUseOutsideAssignment(
+        SemanticModel semanticModel,
         ExpressionSyntax site,
         ISymbol symbol,
         AccessorPlan plan,
         AddedMemberAccessLookup addedMemberAccess,
         out WorkerReason rejectReason)
     {
+        rejectReason = FindFieldReferenceAcrossAwaitReasonOrNull(semanticModel, site, symbol as IFieldSymbol);
+        if (rejectReason != null)
+        {
+            return false;
+        }
+
         if (symbol is IPropertySymbol propertySymbol
             && AssignmentTargetRules.IsDeconstructedThroughSetter(propertySymbol, site))
         {
@@ -290,6 +309,24 @@ internal static class AccessorAccessRegistrar
             addedMemberAccess,
             EventAccessorRules.FindHandlerAssignmentKind(site),
             out rejectReason);
+    }
+
+    // Why at field registration and not per callee: every use of an inaccessible field becomes a call
+    // returning a reference, whatever the field is passed to, so the shape is the field's own.
+    private static WorkerReason FindFieldReferenceAcrossAwaitReasonOrNull(
+        SemanticModel semanticModel,
+        ExpressionSyntax site,
+        IFieldSymbol fieldSymbol)
+    {
+        if (fieldSymbol == null
+            || fieldSymbol.IsConst
+            || !AccessibilityRules.IsInaccessibleFromExternalAssembly(fieldSymbol)
+            || !FieldReferenceAwaitRules.IsHeldAcrossLaterAwait(semanticModel, site))
+        {
+            return null;
+        }
+
+        return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorFieldReferenceAcrossAwaitNoShape, fieldSymbol.Name);
     }
 
     internal static bool IsInaccessibleBindingTarget(ISymbol bound)
@@ -327,6 +364,12 @@ internal static class AccessorAccessRegistrar
             if (AccessibilityRules.NeedsStructInstanceReceiver(fieldSymbol))
             {
                 rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorStructMemberNoShape);
+                return false;
+            }
+
+            rejectReason = FindFieldReferenceAcrossAwaitReasonOrNull(semanticModel, assignment.Left, fieldSymbol);
+            if (rejectReason != null)
+            {
                 return false;
             }
 
@@ -432,20 +475,6 @@ internal static class AccessorAccessRegistrar
             return false;
         }
 
-        // Why only the receiver form: its accessor finds no compiled method to bind, because the
-        // compiled class does not hold a method this reload adds, and the shim fails at binding.
-        // A call written in the static form applies (measured in a lambda and an async body).
-        if (invokedMethod.MethodKind == MethodKind.ReducedExtension
-            && addedMemberAccess != null
-            && addedMemberAccess.IsAddedExtensionMethod(methodSymbol))
-        {
-            rejectReason = WorkerReason.Of(
-                HotReloadWorkerReasonCode.AccessorAddedExtensionReducedCallNoShape,
-                methodSymbol.Name,
-                methodSymbol.ContainingType.Name);
-            return false;
-        }
-
         rejectReason = FindMethodShapeRejectReason(methodSymbol);
         if (rejectReason != null)
         {
@@ -455,7 +484,8 @@ internal static class AccessorAccessRegistrar
         // The added-method rewrite calls the shim with the argument list as written, so no delegate
         // has to carry the arguments and the compiled type has no such method to bind one to.
         if (addedMemberAccess != null
-            && addedMemberAccess.IsAddedMethod(methodSymbol))
+            && (addedMemberAccess.IsAddedMethod(methodSymbol)
+                || addedMemberAccess.IsAddedExtensionMethod(methodSymbol)))
         {
             return false;
         }
@@ -467,6 +497,12 @@ internal static class AccessorAccessRegistrar
         }
 
         rejectReason = FindArgumentRejectReason(semanticModel, invocation, invokedMethod, methodSymbol);
+        if (rejectReason != null)
+        {
+            return false;
+        }
+
+        rejectReason = NonPublicExtensionClassBind.FindRejectReasonOrNull(semanticModel, invocation, methodSymbol);
         if (rejectReason != null)
         {
             return false;

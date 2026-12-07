@@ -174,7 +174,7 @@ internal static class ConstDriftCollector
             return typeSymbol.MetadataName;
         }
 
-        return typeSymbol.ContainingNamespace.ToDisplayString() + "." + typeSymbol.MetadataName;
+        return CecilTypeNames.ToNamespaceMetadataName(typeSymbol.ContainingNamespace) + "." + typeSymbol.MetadataName;
     }
 
     /// <summary>

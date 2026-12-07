@@ -26,8 +26,8 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             ToolSettingsUseCase toolSettingsUseCase,
             IUnityCliLoopEditorSettingsPort editorSettingsPort)
         {
-            System.Diagnostics.Debug.Assert(toolSettingsUseCase != null, "toolSettingsUseCase must not be null");
-            System.Diagnostics.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
+            UnityEngine.Debug.Assert(toolSettingsUseCase != null, "toolSettingsUseCase must not be null");
+            UnityEngine.Debug.Assert(editorSettingsPort != null, "editorSettingsPort must not be null");
 
             _toolSettingsUseCase = toolSettingsUseCase
                 ?? throw new ArgumentNullException(nameof(toolSettingsUseCase));

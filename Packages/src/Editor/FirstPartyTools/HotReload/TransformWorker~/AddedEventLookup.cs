@@ -60,8 +60,8 @@ internal sealed class AddedEventLookup
     }
 
     /// <summary>
-    /// The compiled counterpart of a declaring type, wherever this run serves it, or null for a
-    /// type new to the Editor. Also answers for members other than events.
+    /// The compiled counterpart of a type the edit declares, looked up where this run serves that
+    /// type, or null when the type is new to the Editor. Answers for any member's declaring type.
     /// </summary>
     internal INamedTypeSymbol FindCompiledDeclaringTypeOrNull(INamedTypeSymbol declaringType)
     {

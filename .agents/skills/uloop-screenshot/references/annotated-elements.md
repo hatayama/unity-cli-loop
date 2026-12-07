@@ -6,7 +6,7 @@ Device Simulator is supported for this flow: prefer `--capture-mode rendering` (
 
 ## AnnotatedElements Fields
 
-`AnnotatedElements` is empty unless `--annotate-elements` is used, or unless `--annotate-raycast-grid` adds clustered 3D collider candidates (with or without `--raycast-layer-mask`). UI entries are sorted by z-order, frontmost first. That sort uses `SortingOrder` then `SiblingIndex`, so parent-crossing overlaps can disagree with the actual draw order — see `SiblingIndex` below. Each item contains:
+`AnnotatedElements` appears only when `--annotate-elements` finds an element, or when `--annotate-raycast-grid` adds clustered 3D collider candidates (with or without `--raycast-layer-mask`). UI entries are sorted by z-order, frontmost first. That sort uses `SortingOrder` then `SiblingIndex`, so parent-crossing overlaps can disagree with the actual draw order — see `SiblingIndex` below. Each item contains:
 
 - `Label`: Index label in JSON (`A` = first in that sort, `B` = next, ...). Treat it as a stable handle, not as proof of what is actually in front: when overlapping elements cross parents, pick the target by `Path` and confirm the result with `simulate-mouse-ui`'s `HitGameObjectName` — the handler that received the events, resolved up the hierarchy from the raycast hit (or from `--target-path` in bypass mode), so it can name an ancestor of the element you clicked. Screenshot labels also include the interaction hint, such as `A / CLICK` or `B / DRAG`.
 - `Name`: Element name
@@ -82,7 +82,7 @@ This is a different mask than `RaycastLayerSummaries`, which always reports agai
 
 ## Coordinate Conversion
 
-When `ImageCoordinateSystem` is `"top-left-game-view"`, convert raw image pixel coordinates from `screenshot --capture-mode rendering` with the formula returned in `ScreenshotToInputFormula`:
+When `ImageCoordinateSystem` is `"top-left-game-view"`, convert raw image pixel coordinates from `screenshot --capture-mode rendering` with this formula (rendering captures do not repeat it in the response):
 
 ```text
 simulate_mouse_x = image_x / resolutionScale

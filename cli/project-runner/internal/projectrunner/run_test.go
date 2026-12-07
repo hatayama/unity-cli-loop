@@ -109,7 +109,7 @@ func TestRunToolRoutesControlPlayModeToStateWait(t *testing.T) {
 	}
 	readControlPlayModeRequest(t, requests)
 	readControlPlayModeRequest(t, requests)
-	if !strings.Contains(stdout.String(), `"IsPlaying": true`) {
+	if !strings.Contains(stdout.String(), `"IsPlaying":true`) {
 		t.Fatalf("stdout must report the reached play state:\n%s", stdout.String())
 	}
 }

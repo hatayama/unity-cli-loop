@@ -35,7 +35,7 @@ func assertOlderPackageProtocolReady(t *testing.T, run launchRun) {
 	if run.code != 0 {
 		t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
 	}
-	for _, expected := range []string{`"Ready": true`, `"OlderPackageProtocol": true`, olderPackageProtocolNoteFragment} {
+	for _, expected := range []string{`"Ready":true`, `"OlderPackageProtocol":true`, olderPackageProtocolNoteFragment} {
 		if !strings.Contains(run.stdout, expected) {
 			t.Fatalf("launch output missing %q:\n%s", expected, run.stdout)
 		}
@@ -51,7 +51,7 @@ func TestLaunchSucceedsWhenTheEditorRefusesANewerDispatcherProtocol(t *testing.T
 		run := runLaunchForTest(t, launchOptions{projectPath: projectRoot, editorVersion: "6000.0.0f1"}, deps)
 
 		assertOlderPackageProtocolReady(t, run)
-		if !strings.Contains(run.stdout, `"Launched": true`) {
+		if !strings.Contains(run.stdout, `"Launched":true`) {
 			t.Fatalf("launch output is not a fresh launch's:\n%s", run.stdout)
 		}
 	})
@@ -65,7 +65,7 @@ func TestLaunchSucceedsWhenTheEditorRefusesANewerDispatcherProtocol(t *testing.T
 		run := runLaunchForTest(t, launchOptions{projectPath: projectRoot}, deps)
 
 		assertOlderPackageProtocolReady(t, run)
-		if !strings.Contains(run.stdout, `"AlreadyRunning": true`) {
+		if !strings.Contains(run.stdout, `"AlreadyRunning":true`) {
 			t.Fatalf("launch output is not an already-running launch's:\n%s", run.stdout)
 		}
 	})
@@ -126,7 +126,7 @@ func TestLaunchReportsBothTheSafeModePromptAndTheOlderPackageProtocol(t *testing
 
 	assertOlderPackageProtocolReady(t, run)
 	assertOneIgnorePressOnThePrompt(t, presses)
-	for _, expected := range []string{`"SafeModePromptIgnored": true`, "run uloop compile to list them."} {
+	for _, expected := range []string{`"SafeModePromptIgnored":true`, "run uloop compile to list them."} {
 		if !strings.Contains(run.stdout, expected) {
 			t.Fatalf("launch output missing %q:\n%s", expected, run.stdout)
 		}

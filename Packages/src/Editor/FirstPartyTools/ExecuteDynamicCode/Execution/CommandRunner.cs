@@ -125,7 +125,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (_undoHooks != null)
             {
-                System.Diagnostics.Debug.Assert(_undoHooks.GetCurrentGroup != null, "GetCurrentGroup must be set");
+                UnityEngine.Debug.Assert(_undoHooks.GetCurrentGroup != null, "GetCurrentGroup must be set");
                 return _undoHooks.GetCurrentGroup();
             }
 
@@ -138,10 +138,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (_undoHooks != null)
             {
-                System.Diagnostics.Debug.Assert(
+                UnityEngine.Debug.Assert(
                     _undoHooks.CollapseUndoOperations != null,
                     "CollapseUndoOperations must be set");
-                System.Diagnostics.Debug.Assert(
+                UnityEngine.Debug.Assert(
                     _undoHooks.IncrementCurrentGroup != null,
                     "IncrementCurrentGroup must be set");
                 _undoHooks.CollapseUndoOperations(undoGroup);
@@ -189,7 +189,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static ExecutionResult CapturePartialResults(ExecutionResult result)
         {
-            System.Diagnostics.Debug.Assert(result != null, "result must not be null");
+            UnityEngine.Debug.Assert(result != null, "result must not be null");
             result.PartialResults = UloopDynamicCodePartialResults.Snapshot();
             return result;
         }

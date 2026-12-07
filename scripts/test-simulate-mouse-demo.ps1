@@ -404,6 +404,21 @@ function Restore-GameViewSize {
     ) | Out-Null
 }
 
+# The screenshot response leaves AnnotatedElements out when nothing was found, and StrictMode
+# throws on a missing property, so every read goes through this helper.
+function Get-ScreenshotAnnotatedElements {
+    param(
+        [pscustomobject]$Response
+    )
+
+    [pscustomobject]$screenshot = $Response.Screenshots[0]
+    if ($screenshot.PSObject.Properties.Name -notcontains "AnnotatedElements") {
+        return ,@()
+    }
+
+    return ,@($screenshot.AnnotatedElements)
+}
+
 function Get-AnnotatedElements {
     [pscustomobject]$response = Invoke-UloopJson -CommandArguments @(
         "screenshot",
@@ -417,7 +432,7 @@ function Get-AnnotatedElements {
         throw "Expected one screenshot response, got $($response.ScreenshotCount)"
     }
 
-    [object[]]$elements = @($response.Screenshots[0].AnnotatedElements)
+    [object[]]$elements = Get-ScreenshotAnnotatedElements -Response $response
     if ($elements.Count -eq 0) {
         throw "No annotated UI elements were returned"
     }

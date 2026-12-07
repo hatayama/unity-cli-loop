@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Newtonsoft.Json.Linq;
+using Debug = UnityEngine.Debug;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 

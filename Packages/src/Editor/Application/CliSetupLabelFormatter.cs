@@ -17,7 +17,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
         /// </summary>
         public static string GetManagedButtonText(ManagedCliKind kind)
         {
-            System.Diagnostics.Debug.Assert(kind != ManagedCliKind.None, "kind must identify a package manager");
+            UnityEngine.Debug.Assert(kind != ManagedCliKind.None, "kind must identify a package manager");
             return kind == ManagedCliKind.Homebrew
                 ? HOMEBREW_MANAGED_BUTTON_TEXT
                 : WINGET_MANAGED_BUTTON_TEXT;
@@ -40,7 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
             string cliVersion,
             string requiredCliVersion)
         {
-            System.Diagnostics.Debug.Assert(kind != ManagedCliKind.None, "kind must identify a package manager");
+            UnityEngine.Debug.Assert(kind != ManagedCliKind.None, "kind must identify a package manager");
             string managedDescription = kind == ManagedCliKind.Homebrew
                 ? "Homebrew-managed"
                 : "winget-managed";

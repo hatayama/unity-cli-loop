@@ -35,31 +35,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string Warning { get; set; } = string.Empty;
 
         /// <summary>
-        /// Error message alias for ErrorMessage.
-        /// Why keep: documented tool-response JSON field (Skill/SKILL.md); agents and CLI read it.
-        /// </summary>
-        public string Error
-        {
-            get => ErrorMessage;
-            set => ErrorMessage = value;
-        }
-
-        /// <summary>
         /// Code formatted for compilation
-        /// (After extracting/moving using statements and applying class/method wrapping)
-        /// Allows checking the actual compiled code during debugging
+        /// (After extracting/moving using statements and applying class/method wrapping).
+        /// Set only when a compilation error points outside the user snippet, where the caller
+        /// needs the wrapped form to see what the compiler saw.
         /// </summary>
         public string UpdatedCode { get; set; }
-
-        /// <summary>
-        /// Summary of diagnostics (unique count, total count, first error brief)
-        /// </summary>
-        public string DiagnosticsSummary { get; set; }
-
-        /// <summary>
-        /// Structured diagnostics for rich clients (line/column/code/message/hint/suggestions)
-        /// </summary>
-        public List<CompilationErrorDto> Diagnostics { get; set; } = new();
 
         /// <summary>
         /// Why: the native CLI needs an explicit Unity-side reload signal before it can safely wait.
@@ -151,6 +132,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public bool ShouldSerializeWarning()
         {
             return !string.IsNullOrEmpty(Warning);
+        }
+
+        public bool ShouldSerializeUpdatedCode()
+        {
+            return !string.IsNullOrEmpty(UpdatedCode);
         }
     }
     

@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             string propertyName,
             StringComparison propertyNameComparison)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(propertyName), "propertyName must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(propertyName), "propertyName must not be empty");
 
             if (metadata == null)
             {

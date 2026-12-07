@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 using UnityEditor.TestTools.TestRunner.Api;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
@@ -34,6 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void FromTestResult_WithoutAResult_ReportsAnExecutionFailure()
         {
+            LogAssert.Expect(LogType.Assert, "ITestResultAdaptor must not be null");
             SerializableTestResult result = SerializableTestResultConverter.FromTestResult(null);
 
             Assert.That(result.success, Is.False);

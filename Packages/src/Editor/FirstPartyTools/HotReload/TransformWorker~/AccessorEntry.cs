@@ -110,10 +110,22 @@ internal sealed class AccessorEntry
         };
     }
 
-    public bool TryGetVisibilityFailure(out WorkerReason reason)
+    /// <summary>
+    /// What: the reason the accessor cannot name a type of its signature, or false when it can.
+    /// <paramref name="targetAssembly"/> is the compiled patch target read with every member
+    /// visible, or null when the run could not read it.
+    /// </summary>
+    public bool TryGetVisibilityFailure(IAssemblySymbol targetAssembly, out WorkerReason reason)
     {
+        bool allowsNonPublicClass = AllowsNonPublicDeclaringClass(targetAssembly)
+            && NonPublicExtensionClassBind.IsCompiledIn(MethodSymbol, targetAssembly);
         foreach (ITypeSymbol typeSymbol in EnumerateSignatureTypes())
         {
+            if (allowsNonPublicClass && SymbolEqualityComparer.Default.Equals(typeSymbol, MethodSymbol.ContainingType))
+            {
+                continue;
+            }
+
             if (!AccessibilityRules.IsExternallyVisibleType(typeSymbol))
             {
                 reason = WorkerReason.Of(
@@ -127,9 +139,15 @@ internal sealed class AccessorEntry
         return false;
     }
 
+    private bool AllowsNonPublicDeclaringClass(IAssemblySymbol targetAssembly)
+    {
+        return Kind == AccessorKind.MethodDelegate && NonPublicExtensionClassBind.AllowsNonPublicClass(MethodSymbol, targetAssembly);
+    }
+
     public IEnumerable<ITypeSymbol> EnumerateSignatureTypes()
     {
-        // Bind statements always emit typeof(ContainingType), including for static members.
+        // Bind statements name ContainingType through typeof, including for static members;
+        // TryGetVisibilityFailure allows it only for an extension method of a non-public class.
         switch (Kind)
         {
             case AccessorKind.FieldRef:
@@ -175,6 +193,22 @@ internal sealed class AccessorEntry
                     SyntaxFactory.Token(SyntaxKind.StaticKeyword)));
     }
 
+    /// <summary>
+    /// What: the statement that binds this accessor.
+    /// </summary>
+    /// <remarks>
+    /// Why typeof also for an extension method of a non-public class: the shim compiles against
+    /// publicized references, and the Editor's Mono runtime does not check type access on the
+    /// ldtoken, so typeof of a top-level internal class binds (measured, every supported Editor is
+    /// Mono). On a runtime that did check it, the bind would throw in __BindAccessors, before any
+    /// patch is applied, not after the method was reported patched. ADR 0010
+    /// (docs/adr/0010-hot-reload-internal-introduced-types.md) reopens Mono-only behavior when the
+    /// Editor moves to CoreCLR. Known limit: when a referenced assembly declares a public type with
+    /// the full name of the class (the target compiles with CS0436 and its own class wins), the
+    /// typeof is ambiguous in the shim compile (CS0433), so the file's entries are dropped and
+    /// recompiled, or the file fails; it never binds the wrong class. A public class has the same
+    /// limit.
+    /// </remarks>
     public StatementSyntax EmitBindStatement()
     {
         string statement = Kind switch
@@ -182,13 +216,16 @@ internal sealed class AccessorEntry
             AccessorKind.FieldRef => BuildFieldRefBindStatement(),
             AccessorKind.MethodDelegate => BuildMethodDelegateBindStatement(
                 MethodSymbol.Name,
-                MethodSymbol),
+                MethodSymbol,
+                "typeof(" + TypeDisplay(MethodSymbol.ContainingType) + ")"),
             AccessorKind.PropertyGetter => BuildMethodDelegateBindStatement(
                 PropertySymbol.GetMethod.Name,
-                PropertySymbol.GetMethod),
+                PropertySymbol.GetMethod,
+                "typeof(" + TypeDisplay(PropertySymbol.ContainingType) + ")"),
             AccessorKind.PropertySetter => BuildMethodDelegateBindStatement(
                 PropertySymbol.SetMethod.Name,
-                PropertySymbol.SetMethod),
+                PropertySymbol.SetMethod,
+                "typeof(" + TypeDisplay(PropertySymbol.ContainingType) + ")"),
             AccessorKind.EventBackingFieldRef => BuildBackingFieldRefBindStatement(
                 EventSymbol.ContainingType,
                 EventSymbol.Type,
@@ -293,9 +330,11 @@ internal sealed class AccessorEntry
             + EscapeStringLiteral(fieldName) + "\");";
     }
 
-    private string BuildMethodDelegateBindStatement(string metadataName, IMethodSymbol methodSymbol)
+    private string BuildMethodDelegateBindStatement(
+        string metadataName,
+        IMethodSymbol methodSymbol,
+        string declaringTypeExpression)
     {
-        string declaringType = TypeDisplay(methodSymbol.ContainingType);
         string delegateType = BuildFuncOrActionType(methodSymbol);
         List<ITypeSymbol> delegateParameterTypes = EnumerateDelegateParameterTypes(methodSymbol);
         // AccessTools.Method matches metadata parameters only; the instance receiver is not one.
@@ -312,8 +351,8 @@ internal sealed class AccessorEntry
         // DynamicMethod parameters, so Func<Host,T> becomes T(Host,T) and bind fails.
         string delegateArgs = BuildTypeArrayLiteral(delegateParameterTypes);
         return DelegateFieldName + " = global::HarmonyLib.AccessTools.MethodDelegate<"
-            + delegateType + ">(global::HarmonyLib.AccessTools.Method(typeof("
-            + declaringType + "), \"" + EscapeStringLiteral(metadataName) + "\", "
+            + delegateType + ">(global::HarmonyLib.AccessTools.Method("
+            + declaringTypeExpression + ", \"" + EscapeStringLiteral(metadataName) + "\", "
             + typeArray + "), null, " + virtualCallLiteral + ", " + delegateArgs + ");";
     }
 

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Serializes tracked asset fingerprints so focus-return recovery survives editor domain reloads.
+    /// Serializes tracked Scene fingerprints so external-change detection survives editor domain reloads.
     /// </summary>
     internal static class ExternalAssetSnapshotSessionStore
     {
@@ -30,6 +30,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return JsonUtility.ToJson(data);
+        }
+
+        /// <summary>
+        /// Restores the fingerprints an earlier domain of this Editor session stored, or runs
+        /// <paramref name="recordBaseline"/> when none were stored because the Editor session is new.
+        /// A domain reload keeps the loaded Scenes in memory, so recording a baseline from disk after it
+        /// would hide a change made before the reload.
+        /// </summary>
+        internal static void RestoreOrRecordBaseline(
+            Dictionary<string, (bool Exists, DateTime LastWriteTimeUtc, long Length)> snapshots,
+            string json,
+            Action recordBaseline)
+        {
+            Debug.Assert(snapshots != null, "snapshots must not be null");
+            Debug.Assert(recordBaseline != null, "recordBaseline must not be null");
+
+            RestoreSnapshots(snapshots, json);
+            if (!string.IsNullOrEmpty(json))
+            {
+                return;
+            }
+
+            recordBaseline();
         }
 
         internal static void RestoreSnapshots(

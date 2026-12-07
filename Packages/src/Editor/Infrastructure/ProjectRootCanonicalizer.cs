@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public static string Canonicalize(string projectRoot)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(projectRoot), "projectRoot must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(projectRoot), "projectRoot must not be empty");
 
             string fullPath = Path.GetFullPath(projectRoot);
             string trimmedPath = TrimTrailingPathSeparators(fullPath);
@@ -69,7 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             try
             {
                 string realPath = Marshal.PtrToStringAnsi(resolvedPath);
-                System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(realPath), "realPath must not be empty");
+                UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(realPath), "realPath must not be empty");
                 return TrimTrailingPathSeparators(realPath);
             }
             finally
@@ -109,7 +109,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return trimmedPath;
             }
 
-            System.Diagnostics.Debug.Assert(!string.IsNullOrEmpty(root), "root must be available when trimming returns empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrEmpty(root), "root must be available when trimming returns empty");
             return root;
         }
 

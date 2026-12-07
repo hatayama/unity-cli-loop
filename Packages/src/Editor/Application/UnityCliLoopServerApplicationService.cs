@@ -154,7 +154,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
         public void RegisterSource(IUnityCliLoopServerLifecycleSource source)
         {
-            System.Diagnostics.Debug.Assert(source != null, "source must not be null");
+            UnityEngine.Debug.Assert(source != null, "source must not be null");
 
             lock (_syncRoot)
             {
@@ -203,7 +203,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
         public UnityCliLoopServerApplicationService(IUnityCliLoopServerController controller)
         {
-            System.Diagnostics.Debug.Assert(controller != null, "controller must not be null");
+            UnityEngine.Debug.Assert(controller != null, "controller must not be null");
 
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
         }

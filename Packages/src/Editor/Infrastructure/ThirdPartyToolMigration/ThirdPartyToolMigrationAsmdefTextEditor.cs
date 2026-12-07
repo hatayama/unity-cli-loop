@@ -1,8 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.Text;
 
 using Newtonsoft.Json;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {

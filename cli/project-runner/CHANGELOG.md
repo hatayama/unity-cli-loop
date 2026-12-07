@@ -1,5 +1,40 @@
 # Changelog
 
+## [3.16.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.15.0...uloop-project-runner-v3.16.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
+## [3.15.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.3...uloop-project-runner-v3.15.0) (2026-12-04)
+
+
+### Features
+
+* close dialogs whose buttons uloop cannot read, on macOS and Windows ([#3681](https://github.com/hatayama/unity-cli-loop/issues/3681)) ([1fccb31](https://github.com/hatayama/unity-cli-loop/commit/1fccb31c7f05f4d2d84ace3384569d962dc56462))
+
+## [3.14.3](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.2...uloop-project-runner-v3.14.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* uloop skills install, --help and list find skills of packages installed from a local tarball ([#3672](https://github.com/hatayama/unity-cli-loop/issues/3672)) ([b9551d3](https://github.com/hatayama/unity-cli-loop/commit/b9551d3cbc0797ceae5705e3c2fea27e4411eefc))
+
+## [3.14.2](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.1...uloop-project-runner-v3.14.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
+## [3.14.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.14.0...uloop-project-runner-v3.14.1) (2026-11-25)
+
+
+### Performance Improvements
+
+* uloop launch presses Ignore on the Safe Mode prompt sooner ([#3634](https://github.com/hatayama/unity-cli-loop/issues/3634)) ([e591437](https://github.com/hatayama/unity-cli-loop/commit/e5914379b8381fee8a92eb3eebb5ee99e6ec41a8))
+
 ## [3.14.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.13.1...uloop-project-runner-v3.14.0) (2026-11-16)
 
 

@@ -46,6 +46,11 @@ func runnerNativeCLIOnlyOptions(command string) []tooldocs.PausePointCLIOnlyOpti
 				Type:        "string",
 				Description: "Press the button with this exact label in the frontmost dialog",
 			},
+			{
+				FlagName:    "close-window",
+				Type:        "boolean",
+				Description: "Press the close button of the frontmost dialog's window, when the dialog lists no Buttons",
+			},
 		}
 	default:
 		return nil
