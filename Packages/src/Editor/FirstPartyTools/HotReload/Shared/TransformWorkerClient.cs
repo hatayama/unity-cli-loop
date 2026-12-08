@@ -104,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CancellationToken ct)
         {
             TransformWorkerBootstrapResult bootstrapResult =
-                await TransformWorkerBootstrap.EnsureWorkerAsync(ct).ConfigureAwait(false);
+                await TransformWorkerBootstrap.EnsureWorkerAsync(new TransformWorkerSourceHashCache(), ct).ConfigureAwait(false);
             if (!bootstrapResult.Success)
             {
                 return TransformWorkerClientResult.Failure(bootstrapResult.ErrorMessage);

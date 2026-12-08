@@ -124,14 +124,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
     /// <summary>
     /// The production resolver: compiles the worker on demand and reads the dotnet host path
-    /// from the Unity installation.
+    /// from the Unity installation. One instance belongs to one host, which resolves one request at
+    /// a time.
     /// </summary>
-    internal static class TransformWorkerLaunchTargetResolution
+    internal sealed class TransformWorkerLaunchTargetResolution
     {
-        public static async Task<TransformWorkerLaunchTarget> ResolveAsync(CancellationToken ct)
+        // Why kept between requests: reading and hashing every worker source takes longer than the
+        // rest of the resolution, and it runs on the Editor main thread.
+        private readonly TransformWorkerSourceHashCache _sourceHashes = new TransformWorkerSourceHashCache();
+
+        public async Task<TransformWorkerLaunchTarget> ResolveAsync(CancellationToken ct)
         {
             TransformWorkerBootstrapResult bootstrapResult =
-                await TransformWorkerBootstrap.EnsureWorkerAsync(ct).ConfigureAwait(false);
+                await TransformWorkerBootstrap.EnsureWorkerAsync(_sourceHashes, ct).ConfigureAwait(false);
             if (!bootstrapResult.Success)
             {
                 return TransformWorkerLaunchTarget.Failure(bootstrapResult.ErrorMessage);
