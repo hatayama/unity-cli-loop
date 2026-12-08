@@ -48,15 +48,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a PE32+ image whose CLR runtime header directory RVA is zero (the shape of
-        /// native DLLs such as ucrtbase.dll or coreclr.dll) is rejected as not managed.
+        /// What: a PE32+ image whose CLR runtime header directory has a zero RVA is rejected as not
+        /// managed, as native DLLs such as ucrtbase.dll are. The size is not zero here, so that only
+        /// the RVA can reject it.
         /// </summary>
         [Test]
-        public void IsManagedAssembly_Pe32PlusWithoutClrDirectory_ReturnsFalse()
+        public void IsManagedAssembly_ClrDirectoryWithZeroRva_ReturnsFalse()
         {
             string filePath = WriteTempFile(
-                "native-pe32plus.dll",
-                CreatePeImage(true, 0u, 0u));
+                "zero-rva-clr-pe32plus.dll",
+                CreatePeImage(true, 0u, 72u));
             Assert.That(ManagedAssemblyDetector.IsManagedAssembly(filePath), Is.False);
         }
 
