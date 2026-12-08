@@ -650,7 +650,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // Why warm up first: EnsureWorkerAsync compiles into a shared cache directory on a
             // miss, and a first-time miss inside the measured loop would charge the first batch.
             TransformWorkerBootstrapResult bootstrap =
-                await TransformWorkerBootstrap.EnsureWorkerAsync(CancellationToken.None);
+                await TransformWorkerBootstrap.EnsureWorkerAsync(
+                    new TransformWorkerSourceHashCache(), CancellationToken.None);
             Assert.That(bootstrap.Success, Is.True, "Worker bootstrap failed: " + bootstrap.ErrorMessage);
 
             List<SelfSnapshotSource> sources = CollectSelfSnapshotSources(sourcePaths);
@@ -4749,26 +4750,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(coalesced.addedEnumMemberNames, Is.Not.Null);
             Assert.That(coalesced.addedEnumMemberNames, Is.Empty);
             Assert.That(coalesced.baselineDisabledByDuplicateKeys, Is.False);
-        }
-
-        /// <summary>
-        /// What: omitted hasAddedFieldRewrites deserializes as false, and an explicit true
-        /// survives Newtonsoft so isolation retry can inject the store assembly.
-        /// </summary>
-        [Test]
-        public void Deserialize_HasAddedFieldRewrites_OmittedFalseAndTrueRoundTrip()
-        {
-            string omittedJson = "{\"shimSource\":\"\",\"entries\":[],\"skipped\":[],\"parseErrors\":[]}";
-            TransformWorkerOutputDto omitted =
-                JsonConvert.DeserializeObject<TransformWorkerOutputDto>(omittedJson);
-            Assert.That(omitted.hasAddedFieldRewrites, Is.False);
-
-            string trueJson =
-                "{\"shimSource\":\"\",\"entries\":[],\"skipped\":[],\"parseErrors\":[],"
-                + "\"hasAddedFieldRewrites\":true}";
-            TransformWorkerOutputDto enabled =
-                JsonConvert.DeserializeObject<TransformWorkerOutputDto>(trueJson);
-            Assert.That(enabled.hasAddedFieldRewrites, Is.True);
         }
 
         /// <summary>

@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.38.5](https://github.com/hatayama/unity-cli-loop/compare/v3.38.4...v3.38.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload is faster and no longer uses gigabytes of memory after many reloads ([#3721](https://github.com/hatayama/unity-cli-loop/issues/3721)) ([5426f21](https://github.com/hatayama/unity-cli-loop/commit/5426f21af84f66b0d30f55b64816bcba691e512f))
+
+## [3.38.4](https://github.com/hatayama/unity-cli-loop/compare/v3.38.3...v3.38.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload is faster in assemblies with many source files ([#3719](https://github.com/hatayama/unity-cli-loop/issues/3719)) ([607a18b](https://github.com/hatayama/unity-cli-loop/commit/607a18ba98c232cbbc3e58a3679ee9cb757f6c1f))
+
+## [3.38.3](https://github.com/hatayama/unity-cli-loop/compare/v3.38.2...v3.38.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload responds faster and no longer freezes the Editor to re-read its own sources ([#3717](https://github.com/hatayama/unity-cli-loop/issues/3717)) ([07f22d8](https://github.com/hatayama/unity-cli-loop/commit/07f22d8b2949407aed9ee4963db76a6569d94345))
+
 ## [3.38.2](https://github.com/hatayama/unity-cli-loop/compare/v3.38.1...v3.38.2) (2026-12-07)
 
 

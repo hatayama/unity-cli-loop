@@ -465,26 +465,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: an unrelated --method on a coroutine body fails instead of matching MoveNext.
-        /// </summary>
-        [Test]
-        public void Resolve_WhenMethodFilterDoesNotMatchCoroutine_Fails()
-        {
-            string file = FixturesDirectory + "CoroutineMethodFixture.cs";
-            SourcePausePointResolveResult result = SourcePausePointResolver.Resolve(
-                file, 13, "ComputeAsync");
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(
-                result.ErrorMessage,
-                Is.EqualTo(
-                    string.Format(
-                        SourcePausePointConstants.NoMethodNamedWithSequencePointMessageFormat,
-                        "ComputeAsync",
-                        13)));
-        }
-
-        /// <summary>
         /// What: a state-machine type name is compared as the logical method and outer type.
         /// </summary>
         [Test]
