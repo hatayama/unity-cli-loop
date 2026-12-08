@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.5](https://github.com/hatayama/unity-cli-loop/compare/v3.38.4...v3.38.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload is faster and no longer uses gigabytes of memory after many reloads ([#3721](https://github.com/hatayama/unity-cli-loop/issues/3721)) ([5426f21](https://github.com/hatayama/unity-cli-loop/commit/5426f21af84f66b0d30f55b64816bcba691e512f))
+
 ## [3.38.4](https://github.com/hatayama/unity-cli-loop/compare/v3.38.3...v3.38.4) (2026-12-08)
 
 
