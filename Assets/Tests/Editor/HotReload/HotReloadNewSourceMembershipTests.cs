@@ -486,16 +486,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Malformed assembly boundary JSON is treated as unresolved by Unity's structured parser.
-        /// </summary>
-        [Test]
-        public void ReadAssemblyBoundaryJson_WhenMalformed_ReturnsNull()
-        {
-            Assert.That(HotReloadNewSourceMembershipValidator.ReadAssemblyDefinitionName("{ invalid"), Is.Null);
-            Assert.That(HotReloadNewSourceMembershipValidator.ReadAsmrefReference("{ invalid"), Is.Null);
-        }
-
-        /// <summary>
         /// Malformed asmdef and asmref boundary contents fail membership validation with retry guidance.
         /// </summary>
         [Test]
