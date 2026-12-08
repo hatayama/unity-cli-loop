@@ -23,11 +23,14 @@ internal static class WorkerGroupPipeline
 {
     internal const string PrepareIntroducedTypesOperation = "prepareIntroducedTypes";
 
-    internal static WorkerOutput Run(WorkerInput input, WorkerRequestTimings timings)
+    internal static WorkerOutput Run(
+        WorkerInput input,
+        GlobalUsingSourceReader globalUsingSources,
+        WorkerRequestTimings timings)
     {
         if (string.Equals(input.Operation, PrepareIntroducedTypesOperation, StringComparison.Ordinal))
         {
-            return IntroducedTypePreparation.Prepare(input, timings);
+            return IntroducedTypePreparation.Prepare(input, globalUsingSources, timings);
         }
 
         if (!string.IsNullOrEmpty(input.Operation))
@@ -35,10 +38,13 @@ internal static class WorkerGroupPipeline
             return CreateRunFailureOutput("Unknown worker operation: " + input.Operation);
         }
 
-        return Transform(input, timings);
+        return Transform(input, globalUsingSources, timings);
     }
 
-    internal static WorkerOutput Transform(WorkerInput input, WorkerRequestTimings timings)
+    internal static WorkerOutput Transform(
+        WorkerInput input,
+        GlobalUsingSourceReader globalUsingSources,
+        WorkerRequestTimings timings)
     {
         CSharpParseOptions parseOptions = new CSharpParseOptions(
             languageVersion: LanguageVersion.Latest,
@@ -89,7 +95,7 @@ internal static class WorkerGroupPipeline
         // Why collected before any compilation: the global usings other files of the assembly
         // declare must bind the edited files' signatures, not only reach the emitted shims.
         List<UsingDirectiveSyntax> assemblyGlobalUsings =
-            WorkerUsingCollector.CollectAssemblyGlobalUsings(input, parseOptions, editedRoots);
+            WorkerUsingCollector.CollectAssemblyGlobalUsings(input, parseOptions, editedRoots, globalUsingSources);
         SyntaxTree globalUsingTree = WorkerGlobalUsingBindingTree.Build(assemblyGlobalUsings, editedRoots, parseOptions);
         timings.Lap("global_usings");
 
