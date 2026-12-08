@@ -51,10 +51,10 @@ public static class TransformWorkerProgram
         }
 
         RegisterRoslynResolver();
-        GlobalUsingSourceReader globalUsingSources = new GlobalUsingSourceReader();
+        WorkerFileReaders fileReaders = new WorkerFileReaders();
         if (!serve)
         {
-            return RunTransform(args[0], args[1], globalUsingSources);
+            return RunTransform(args[0], args[1], fileReaders);
         }
 
         // Resident mode: the host reads the response frames from stdout, so the loop redirects
@@ -66,7 +66,7 @@ public static class TransformWorkerProgram
         return TransformWorkerServeLoop.Run(
             Console.In,
             protocolOutput,
-            (inputJsonPath, outputJsonPath) => RunTransform(inputJsonPath, outputJsonPath, globalUsingSources),
+            (inputJsonPath, outputJsonPath) => RunTransform(inputJsonPath, outputJsonPath, fileReaders),
             TransformWorkerServeProtocol.DefaultIdleTimeoutMilliseconds);
     }
 
@@ -107,13 +107,13 @@ public static class TransformWorkerProgram
     private static int RunTransform(
         string inputJsonPath,
         string outputJsonPath,
-        GlobalUsingSourceReader globalUsingSources)
+        WorkerFileReaders fileReaders)
     {
         WorkerRequestTimings timings = new WorkerRequestTimings();
         WorkerInput input = ReadInput(inputJsonPath);
         timings.Lap("read_input");
         WorkerOutput invalidSources = TryCreateInvalidSourcesOutput(input);
-        WorkerOutput output = invalidSources ?? WorkerGroupPipeline.Run(input, globalUsingSources, timings);
+        WorkerOutput output = invalidSources ?? WorkerGroupPipeline.Run(input, fileReaders, timings);
         timings.Lap("pipeline_remainder");
         output.Timings = timings.ToArray();
         WriteOutput(outputJsonPath, output);
