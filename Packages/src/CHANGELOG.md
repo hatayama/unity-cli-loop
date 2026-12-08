@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.3](https://github.com/hatayama/unity-cli-loop/compare/v3.38.2...v3.38.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload responds faster and no longer freezes the Editor to re-read its own sources ([#3717](https://github.com/hatayama/unity-cli-loop/issues/3717)) ([07f22d8](https://github.com/hatayama/unity-cli-loop/commit/07f22d8b2949407aed9ee4963db76a6569d94345))
+
 ## [3.38.2](https://github.com/hatayama/unity-cli-loop/compare/v3.38.1...v3.38.2) (2026-12-07)
 
 
