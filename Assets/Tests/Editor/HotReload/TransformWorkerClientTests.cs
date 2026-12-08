@@ -650,7 +650,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // Why warm up first: EnsureWorkerAsync compiles into a shared cache directory on a
             // miss, and a first-time miss inside the measured loop would charge the first batch.
             TransformWorkerBootstrapResult bootstrap =
-                await TransformWorkerBootstrap.EnsureWorkerAsync(CancellationToken.None);
+                await TransformWorkerBootstrap.EnsureWorkerAsync(
+                    new TransformWorkerSourceHashCache(), CancellationToken.None);
             Assert.That(bootstrap.Success, Is.True, "Worker bootstrap failed: " + bootstrap.ErrorMessage);
 
             List<SelfSnapshotSource> sources = CollectSelfSnapshotSources(sourcePaths);

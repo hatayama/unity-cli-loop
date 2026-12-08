@@ -140,7 +140,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private static async Task<ModuleDefinition> ReadWorkerModuleAsync()
         {
             TransformWorkerBootstrapResult bootstrap =
-                await TransformWorkerBootstrap.EnsureWorkerAsync(CancellationToken.None);
+                await TransformWorkerBootstrap.EnsureWorkerAsync(
+                    new TransformWorkerSourceHashCache(), CancellationToken.None);
             Assert.That(bootstrap.Success, Is.True, "Worker bootstrap failed: " + bootstrap.ErrorMessage);
 
             string workerDllPath = Path.Combine(

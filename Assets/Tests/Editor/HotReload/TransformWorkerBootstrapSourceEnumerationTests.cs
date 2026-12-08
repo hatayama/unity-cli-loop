@@ -83,27 +83,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             ExternalCompilerPaths paths = CreateDummyCompilerPaths(directoryPath);
 
             string originalKey = TransformWorkerBootstrap.ComputeCacheKey(
-                TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath),
+                TransformWorkerBootstrap.HashWorkerSourceFiles(
+                    TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath)),
                 paths);
 
             File.Move(
                 Path.Combine(directoryPath, "zeta.cs"),
                 Path.Combine(directoryPath, "mu.cs"));
             string renamedKey = TransformWorkerBootstrap.ComputeCacheKey(
-                TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath),
+                TransformWorkerBootstrap.HashWorkerSourceFiles(
+                    TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath)),
                 paths);
             Assert.That(renamedKey, Is.Not.EqualTo(originalKey));
 
             File.WriteAllText(Path.Combine(directoryPath, "alpha.cs"), "class AlphaChanged {}");
             string firstContentChangedKey = TransformWorkerBootstrap.ComputeCacheKey(
-                TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath),
+                TransformWorkerBootstrap.HashWorkerSourceFiles(
+                    TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath)),
                 paths);
             Assert.That(firstContentChangedKey, Is.Not.EqualTo(renamedKey));
             Assert.That(firstContentChangedKey, Is.Not.EqualTo(originalKey));
 
             File.WriteAllText(Path.Combine(directoryPath, "mu.cs"), "class MuChanged {}");
             string secondContentChangedKey = TransformWorkerBootstrap.ComputeCacheKey(
-                TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath),
+                TransformWorkerBootstrap.HashWorkerSourceFiles(
+                    TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath)),
                 paths);
             Assert.That(secondContentChangedKey, Is.Not.EqualTo(firstContentChangedKey));
             Assert.That(secondContentChangedKey, Is.Not.EqualTo(renamedKey));
