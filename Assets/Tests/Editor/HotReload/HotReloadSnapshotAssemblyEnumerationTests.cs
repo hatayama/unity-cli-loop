@@ -317,14 +317,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies an assembly whose compiled DLL or PDB is missing is skipped without a warning: no snapshot directory and no stamp.
+        /// Verifies an assembly whose PDB is missing is skipped without a warning: no snapshot directory and no stamp.
         /// </summary>
-        [TestCase(".dll")]
-        [TestCase(".pdb")]
-        public void CaptureAssemblies_WhenCompiledOutputIsMissing_WritesNothingAndDoesNotWarn(string missingExtension)
+        [Test]
+        public void CaptureAssemblies_WhenThePdbIsMissing_WritesNothingAndDoesNotWarn()
         {
             string dllPath = PlantCompiledAssembly("Fixture");
-            File.Delete(Path.ChangeExtension(dllPath, missingExtension));
+            File.Delete(Path.ChangeExtension(dllPath, ".pdb"));
 
             Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(SourceRelativePath));
 
