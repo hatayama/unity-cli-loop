@@ -17,7 +17,7 @@
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.unityanalytics": "1.0.0",
-    "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.5.0"
+    "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.5.1"
   },
   "scopedRegistries": [
     {
