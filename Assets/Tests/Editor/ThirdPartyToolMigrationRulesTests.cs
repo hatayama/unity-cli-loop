@@ -4457,7 +4457,9 @@ public sealed class OtherTool
         public void ContainsLegacyCSharpApi_WhenLegacyToolApiExistsOnlyInStringLiteral_ReturnsFalse()
         {
             // Verifies that inert fixture text does not trigger project migration UI.
-            string source = "public const string Example = \"[McpTool]\";";
+            // Why the qualified attribute: a bare [McpTool] is not a marker even as code, so it would pass
+            // without the string check.
+            string source = "public const string Example = \"[io.github.hatayama.uLoopMCP.McpTool]\";";
 
             bool containsLegacyApi = ThirdPartyToolMigrationRules.ContainsLegacyCSharpApi(source);
 
@@ -4468,7 +4470,9 @@ public sealed class OtherTool
         public void ContainsLegacyCSharpApi_WhenLegacyToolApiExistsOnlyInComment_ReturnsFalse()
         {
             // Verifies that comments do not trigger project migration UI.
-            string source = "// CustomToolManager";
+            // Why the legacy namespace: CustomToolManager alone is not a marker even as code, so it would
+            // pass without the comment check.
+            string source = "// using io.github.hatayama.uLoopMCP;";
 
             bool containsLegacyApi = ThirdPartyToolMigrationRules.ContainsLegacyCSharpApi(source);
 
