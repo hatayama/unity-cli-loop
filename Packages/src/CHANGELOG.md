@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.6](https://github.com/hatayama/unity-cli-loop/compare/v3.38.5...v3.38.6) (2026-12-10)
+
+
+### Performance Improvements
+
+* Hot reload prepares its shim compile faster by resolving each reference path once ([#3736](https://github.com/hatayama/unity-cli-loop/issues/3736)) ([73044ef](https://github.com/hatayama/unity-cli-loop/commit/73044ef9a6d23574a6360667528ede094711fe55))
+
 ## [3.38.5](https://github.com/hatayama/unity-cli-loop/compare/v3.38.4...v3.38.5) (2026-12-08)
 
 
