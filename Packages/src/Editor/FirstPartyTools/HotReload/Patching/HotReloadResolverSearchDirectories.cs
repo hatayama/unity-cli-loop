@@ -25,6 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> orderedDirectories = new List<string>();
             HashSet<string> seenDirectories = new HashSet<string>(StringComparer.Ordinal);
             HashSet<string> seenReferences = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> seenRawReferences = new HashSet<string>(StringComparer.Ordinal);
             HashSet<string> visitedAssemblies = new HashSet<string>(StringComparer.Ordinal);
             Queue<UnityCompilationAssembly> pending = new Queue<UnityCompilationAssembly>();
             pending.Enqueue(rootAssembly);
@@ -37,7 +38,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 UnityCompilationAssembly current = pending.Dequeue();
                 // allReferences already dereferences assemblyReferences, so a null array would have
                 // thrown here; no null guard after this point.
-                List<string> unseenReferences = TakeUnseenReferences(projectRoot, current.allReferences, seenReferences);
+                List<string> unseenReferences = TakeUnseenReferences(
+                    projectRoot,
+                    current.allReferences,
+                    seenRawReferences,
+                    seenReferences);
                 foreach (string directory in ReferencePublicizer.CollectResolverSearchDirectories(unseenReferences))
                 {
                     if (seenDirectories.Add(directory))
@@ -63,15 +68,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // already added its directory at the same or a shallower level, or did not exist then either.
         // Why against the root: a Virtual Player's script assemblies are listed relative to its root
         // (../../ScriptAssemblies), and its process need not run there.
+        // Why the raw string first: the same string in the same root always gives the same full
+        // path, and GetFullPath on every repeat cost more than the rest of the walk.
         private static List<string> TakeUnseenReferences(
             string projectRoot,
             string[] references,
+            HashSet<string> seenRawReferences,
             HashSet<string> seenReferences)
         {
             List<string> unseenReferences = new List<string>();
             foreach (string reference in references)
             {
                 if (string.IsNullOrEmpty(reference))
+                {
+                    continue;
+                }
+
+                if (!seenRawReferences.Add(reference))
                 {
                     continue;
                 }
