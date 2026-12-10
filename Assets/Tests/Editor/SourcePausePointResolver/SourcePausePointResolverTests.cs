@@ -192,17 +192,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.FailureReason, Is.EqualTo(SourcePausePointResolveFailureReason.ScriptNotInAnyAssembly));
         }
 
-        [Test]
-        public void Resolve_WhenLineIsBeyondAllSequencePoints_ReturnsNoSequencePointFailure()
-        {
-            // Verifies a line past the end of the file's methods is reported with a specific failure reason.
-            SourcePausePointResolveResult result = SourcePausePointResolver.Resolve(
-                FixturesDirectory + "NormalMethodFixture.cs", 9999);
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.FailureReason, Is.EqualTo(SourcePausePointResolveFailureReason.NoSequencePointOnOrAfterLine));
-        }
-
         /// <summary>
         /// What: a line past every sequence point in the file lists the last compiled method
         /// span in that document as nearby recovery material.
