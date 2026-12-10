@@ -162,17 +162,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static UnityCompilationAssembly FindCompilationAssembly()
         {
-            foreach (UnityCompilationAssembly assembly
-                in UnityEditor.Compilation.CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == AssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("Compilation assembly was not found.");
-            return null;
+            UnityCompilationAssembly assembly = HotReloadCompilationAssemblies.FindByName(AssemblyName);
+            Assert.That(assembly, Is.Not.Null, "Compilation assembly was not found.");
+            return assembly;
         }
     }
 }
