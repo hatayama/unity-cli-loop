@@ -780,17 +780,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static UnityEditor.Compilation.Assembly FindHotReloadCompilationAssembly()
         {
-            UnityEditor.Compilation.Assembly[] assemblies = UnityEditor.Compilation.CompilationPipeline.GetAssemblies();
-            for (int index = 0; index < assemblies.Length; index++)
-            {
-                if (string.Equals(assemblies[index].name, "UnityCLILoop.Tests.Editor.HotReload", StringComparison.Ordinal))
-                {
-                    return assemblies[index];
-                }
-            }
-
-            Assert.Fail("The hot reload test assembly was not found.");
-            return null;
+            UnityEditor.Compilation.Assembly assembly =
+                HotReloadCompilationAssemblies.FindByName("UnityCLILoop.Tests.Editor.HotReload");
+            Assert.That(assembly, Is.Not.Null, "The hot reload test assembly was not found.");
+            return assembly;
         }
     }
 }

@@ -6,8 +6,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using UnityEditor.Compilation;
-
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -751,16 +749,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public static UnityEditor.Compilation.Assembly FindCompilationAssembly()
         {
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == TestAssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("Compilation assembly was not found.");
-            return null;
+            UnityEditor.Compilation.Assembly assembly = HotReloadCompilationAssemblies.FindByName(TestAssemblyName);
+            Assert.That(assembly, Is.Not.Null, "Compilation assembly was not found.");
+            return assembly;
         }
     }
 
