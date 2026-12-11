@@ -66,7 +66,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string[] activeDefineSymbols = EditorUserBuildSettings.activeScriptCompilationDefines ?? Array.Empty<string>();
             RoslynCompilerOptions compilerOptions = new(
                 activeDefineSymbols,
-                PlayerSettings.allowUnsafeCode,
+                IsUnsafeCodeAllowed(),
                 emitDebugCode: false);
             LastBuildCount = 0;
             Stopwatch compilerTotalStopwatch = Stopwatch.StartNew();
@@ -232,6 +232,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 timings.Add($"[Perf] BuilderTotal: {builderTotalMilliseconds:F1}ms");
             }
             timings.Add($"[Perf] CompilerTotal: {compilerTotalMilliseconds:F1}ms");
+        }
+
+        /// <summary>
+        /// Returns whether dynamic compilation should enable unsafe C# code.
+        /// Unity 6000.7 always enables unsafe code and marks PlayerSettings.allowUnsafeCode obsolete.
+        /// </summary>
+        private static bool IsUnsafeCodeAllowed()
+        {
+#if UNITY_6000_7_OR_NEWER
+            return true;
+#else
+            return PlayerSettings.allowUnsafeCode;
+#endif
         }
 
     }
