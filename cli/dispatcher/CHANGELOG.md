@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.20.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.1...dispatcher-v3.20.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* uloop binaries are built with Go 1.27.5 and golang.org/x/net v0.64.0, fixing encoding/json and IDNA vulnerabilities ([#3740](https://github.com/hatayama/unity-cli-loop/issues/3740)) ([eee4fdd](https://github.com/hatayama/unity-cli-loop/commit/eee4fdd65e87fffc9f64681110138734cb11cc76))
+
 ## [3.20.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.0...dispatcher-v3.20.1) (2026-12-05)
 
 
