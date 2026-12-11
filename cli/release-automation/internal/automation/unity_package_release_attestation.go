@@ -2,26 +2,17 @@ package automation
 
 import (
 	"context"
-	"encoding/json"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hatayama/unity-cli-loop/dispatcher/attestation"
 )
 
 const runnerReleaseRecoveryRunbook = "docs/release-recovery-runbook.md"
-
-// runnerAttestationVerification is the part of one `gh attestation verify --format json` result
-// the check reads: the commit the signing workflow ran at.
-type runnerAttestationVerification struct {
-	VerificationResult struct {
-		Signature struct {
-			Certificate struct {
-				SourceRepositoryDigest string `json:"sourceRepositoryDigest"`
-			} `json:"certificate"`
-		} `json:"signature"`
-	} `json:"verificationResult"`
-}
 
 // verifyRunnerReleaseAttestations requires every asset of the project runner release to carry an
 // attestation of the native CLI publish workflow made at the commit of the release tag. The
@@ -65,30 +56,37 @@ func verifyRunnerAssetAttestation(ctx context.Context, deps unityPackageReleaseR
 	}
 	assetPath := filepath.Join(directory, asset)
 	bundlePath := filepath.Join(directory, bundle)
-	if !runnerReleaseFileHasContent(assetPath) || !runnerReleaseFileHasContent(bundlePath) {
+	assetData, err := os.ReadFile(assetPath)
+	if err != nil || len(assetData) == 0 {
+		return invalidRunnerAttestation(asset)
+	}
+	bundleData, err := os.ReadFile(bundlePath)
+	if err != nil || len(bundleData) == 0 {
 		return invalidRunnerAttestation(asset)
 	}
 
-	signerWorkflow := repository + "/.github/workflows/native-cli-publish.yml"
-	output, err := deps.runOutput(ctx, "gh", "attestation", "verify", assetPath, "--repo", repository, "--bundle", bundlePath, "--signer-workflow", signerWorkflow, "--format", "json")
-	if err != nil {
-		return err
-	}
-	var verifications []runnerAttestationVerification
-	if err := json.Unmarshal([]byte(output), &verifications); err != nil || len(verifications) == 0 {
-		return invalidRunnerAttestation(asset)
-	}
-	for _, verification := range verifications {
-		if verification.VerificationResult.Signature.Certificate.SourceRepositoryDigest != tagCommit {
-			return invalidRunnerAttestation(asset)
-		}
+	digest := sha256.Sum256(assetData)
+	if err := deps.verifyRunnerAttestation(hex.EncodeToString(digest[:]), bundleData, tagCommit); err != nil {
+		return fmt.Errorf("%w: %w", invalidRunnerAttestation(asset), err)
 	}
 	return nil
 }
 
-func runnerReleaseFileHasContent(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Size() > 0
+// verifyRunnerAttestationByRepositoryID returns an error unless the project runner publish workflow
+// of this repository signed the asset of the digest at the commit. The repository is matched by its
+// numeric ID, not its name: a certificate keeps the name the repository had when it was signed, and
+// a package can still pin a runner release that was signed before a rename.
+func verifyRunnerAttestationByRepositoryID(assetDigest string, bundleData []byte, commitSHA string) error {
+	trustedMaterial, err := attestation.LoadEmbeddedTrustedMaterial()
+	if err != nil {
+		return fmt.Errorf("load the attestation trusted root: %w", err)
+	}
+	return attestation.Verify(trustedMaterial, attestation.VerifyOptions{
+		AssetDigest:       assetDigest,
+		BundleData:        bundleData,
+		ExpectedCommitSHA: commitSHA,
+		Identity:          attestation.ProjectRunnerPublishIdentity(),
+	})
 }
 
 func invalidRunnerAttestation(subject string) error {
