@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.38.8](https://github.com/hatayama/unity-cli-loop/compare/v3.38.7...v3.38.8) (2026-12-11)
+
+
+### Performance Improvements
+
+* Hot reload spends about a third less time checking the edited assembly's other sources ([#3745](https://github.com/hatayama/unity-cli-loop/issues/3745)) ([58c7a3e](https://github.com/hatayama/unity-cli-loop/commit/58c7a3e2306185dd9730952ed1ad1d1c14c8c9d7))
+* Pause points resolve faster in large assemblies by reading only the methods in the target file ([#3743](https://github.com/hatayama/unity-cli-loop/issues/3743)) ([ed7e7a8](https://github.com/hatayama/unity-cli-loop/commit/ed7e7a83be3cb2e37b8636287b342792e84c8092))
+
 ## [3.38.7](https://github.com/hatayama/unity-cli-loop/compare/v3.38.6...v3.38.7) (2026-12-11)
 
 
