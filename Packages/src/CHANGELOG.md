@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.7](https://github.com/hatayama/unity-cli-loop/compare/v3.38.6...v3.38.7) (2026-12-11)
+
+
+### Bug Fixes
+
+* Package compiles cleanly on Unity 6.7 without an obsolete unsafe-code warning ([#3739](https://github.com/hatayama/unity-cli-loop/issues/3739)) ([dea675c](https://github.com/hatayama/unity-cli-loop/commit/dea675c906290ef29424e8644d1895bee1ddb090))
+
 ## [3.38.6](https://github.com/hatayama/unity-cli-loop/compare/v3.38.5...v3.38.6) (2026-12-10)
 
 
