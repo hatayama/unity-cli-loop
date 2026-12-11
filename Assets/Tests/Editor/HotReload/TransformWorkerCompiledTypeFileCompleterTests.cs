@@ -116,6 +116,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a type named only by a later skipped row is placed too, so every row that names a
+        /// compiled type gets its declaring file, not just the first row that needs the PDB.
+        /// </summary>
+        [Test]
+        public void Complete_TypeNamedOnlyByALaterRow_IsPlacedForThatRow()
+        {
+            TransformWorkerReasonDto first = SplitReasonNaming(MissingTypeMetadataName);
+            TransformWorkerReasonDto second = SplitReason();
+            TransformWorkerOutputDto output = new TransformWorkerOutputDto
+            {
+                skipped = new[]
+                {
+                    new TransformWorkerSkippedDto { method = "Example.Host.Wire()", reason = first },
+                    new TransformWorkerSkippedDto { method = "Example.Host.Read()", reason = second }
+                }
+            };
+
+            CompleterWithNoPackageRoots().Complete(
+                new TransformWorkerInputDto { targetTypesAssemblyPath = TargetAssemblyPath() },
+                output);
+
+            Assert.That(first.declaringFiles, Is.Empty);
+            Assert.That(second.declaringFiles, Is.EqualTo(new[] { RegistryProjectRelativePath }));
+        }
+
+        /// <summary>
         /// What: a type the PDB cannot place is named in the sentence and left out of
         /// declaringFiles, which becomes empty rather than staying unresolved.
         /// </summary>

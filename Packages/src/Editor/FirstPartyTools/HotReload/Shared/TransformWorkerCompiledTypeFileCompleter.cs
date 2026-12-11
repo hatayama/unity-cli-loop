@@ -27,6 +27,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal void Complete(TransformWorkerInputDto input, TransformWorkerOutputDto output)
         {
+            // Why the names first: placing a type reads the bodies of its methods, and reading every
+            // type of a large assembly took seconds, while a run names only a few types.
+            HashSet<string> typesToPlace = CollectTypesToPlace(output.skipped);
             Dictionary<string, List<string>> filesByType = null;
             foreach (TransformWorkerSkippedDto skipped in output.skipped)
             {
@@ -50,13 +53,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                     // Why the roots are read here: the read below swallows InvalidOperationException,
                     // which would hide a run that never captured them.
-                    filesByType ??= ReadDeclaringFiles(input.targetTypesAssemblyPath, _packageRootCapture.Current);
+                    filesByType ??= ReadDeclaringFiles(
+                        input.targetTypesAssemblyPath,
+                        _packageRootCapture.Current,
+                        typesToPlace);
                     List<string> resolvedFiles = new List<string>();
                     List<string> targets = CollectPassTargets(reason.typeMetadataNames, filesByType, resolvedFiles);
                     reason.declaringFiles = resolvedFiles.ToArray();
                     reason.args = AppendPassTarget(reason.args, targets);
                 }
             }
+        }
+
+        // The types named by the reasons that the loop in Complete looks up in the PDB: the whole
+        // detail chain of every skipped row, except the reasons whose files the worker placed.
+        private static HashSet<string> CollectTypesToPlace(TransformWorkerSkippedDto[] skippedRows)
+        {
+            HashSet<string> typeNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (TransformWorkerSkippedDto skipped in skippedRows)
+            {
+                for (TransformWorkerReasonDto reason = skipped?.reason; reason != null; reason = reason.detail)
+                {
+                    if (reason.typeMetadataNames == null || reason.declaringFiles != null)
+                    {
+                        continue;
+                    }
+
+                    typeNames.UnionWith(reason.typeMetadataNames);
+                }
+            }
+
+            return typeNames;
         }
 
         // The quoted file of every type that resolved, and a phrase naming each type that did not.
@@ -112,10 +139,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         // Keyed by the metadata name Cecil reports, which is the form the worker sends, so a nested
-        // type needs no conversion here. A type is missing when the assembly or its PDB is.
+        // type needs no conversion here. Only the types in typeNames are read. A type is missing
+        // when the assembly or its PDB is.
         private static Dictionary<string, List<string>> ReadDeclaringFiles(
             string dllPath,
-            IReadOnlyList<ScriptPackageRoot> packageRoots)
+            IReadOnlyList<ScriptPackageRoot> packageRoots,
+            HashSet<string> typeNames)
         {
             Dictionary<string, List<string>> filesByType = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             string pdbPath = string.IsNullOrEmpty(dllPath) ? null : Path.ChangeExtension(dllPath, ".pdb");
@@ -128,7 +157,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // types alone still tells the reader what to pass, so the reload must not fail on it.
             try
             {
-                ReadDocumentsInto(dllPath, pdbPath, packageRoots, filesByType);
+                ReadDocumentsInto(dllPath, pdbPath, packageRoots, typeNames, filesByType);
             }
             // InvalidOperationException covers Cecil's SymbolsNotMatchingException, thrown when the
             // PDB beside the assembly belongs to another build of it.
@@ -146,6 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string dllPath,
             string pdbPath,
             IReadOnlyList<ScriptPackageRoot> packageRoots,
+            HashSet<string> typeNames,
             Dictionary<string, List<string>> filesByType)
         {
             using FileStream dllStream = File.Open(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -160,6 +190,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(dllStream, readerParameters);
             foreach (TypeDefinition type in assembly.MainModule.GetTypes())
             {
+                if (!typeNames.Contains(type.FullName))
+                {
+                    continue;
+                }
+
                 filesByType[type.FullName] = CollectDocumentPaths(type, packageRoots);
             }
         }
