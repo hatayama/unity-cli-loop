@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 
+	"github.com/hatayama/unity-cli-loop/common/jsonoutput"
 	"github.com/hatayama/unity-cli-loop/common/product"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
@@ -52,6 +53,8 @@ const (
 	ErrorCodeDialogNotOpen = "DIALOG_NOT_OPEN"
 	// ErrorCodeDialogButtonNotFound is returned when the frontmost dialog has no button with the given label.
 	ErrorCodeDialogButtonNotFound = "DIALOG_BUTTON_NOT_FOUND"
+	// ErrorCodeDialogHasButtons is returned when uloop press-dialog-button --close-window finds that the frontmost dialog lists buttons, which must be pressed by label instead.
+	ErrorCodeDialogHasButtons = "DIALOG_HAS_BUTTONS"
 	// ErrorCodeDialogNotAnswerable is returned when uloop cannot look at or press the dialog on this system.
 	ErrorCodeDialogNotAnswerable = "DIALOG_NOT_ANSWERABLE"
 	// ErrorCodeDialogCheckFailed is returned when the operating system could not be asked which dialogs are open.
@@ -107,12 +110,16 @@ type ErrorContext struct {
 }
 
 func WriteErrorEnvelope(writer io.Writer, err CLIError) {
-	encoder := json.NewEncoder(writer)
-	encoder.SetIndent("", "  ")
-	_ = encoder.Encode(CLIErrorEnvelope{
+	encoded, marshalErr := json.Marshal(CLIErrorEnvelope{
 		Success: false,
 		Error:   err,
 	})
+	// The envelope is the last thing a failing command prints, so a marshal failure has no
+	// better channel to be reported on; it was discarded the same way before.
+	if marshalErr != nil {
+		return
+	}
+	_, _ = writer.Write(append(jsonoutput.FormatFor(writer, encoded), '\n'))
 }
 
 func WriteClassifiedError(writer io.Writer, err error, context ErrorContext) {

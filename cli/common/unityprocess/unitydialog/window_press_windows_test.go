@@ -14,26 +14,32 @@ import (
 
 const testWindowLongProcedure = -4 // GWLP_WNDPROC
 
-// testCommandMessage is one WM_COMMAND a test window was sent.
-type testCommandMessage struct {
-	wparam uintptr
-	lparam uintptr
+// testWindowMessage is one message a test window was sent.
+type testWindowMessage struct {
+	message uint32
+	wparam  uintptr
+	lparam  uintptr
 }
 
-// recordCommands replaces the window's procedure with one that records every WM_COMMAND the
-// window is sent and hands every other message to the procedure it had.
-func (factory testWindowFactory) recordCommands(window windows.HWND) *[]testCommandMessage {
+// recordMessages replaces the window's procedure with one that records every message named in
+// messages, answers it with 0 without handing it on, and hands every other message to the
+// procedure the window had.
+// Why only the named ones: the check before a press or a close asks a window of this process for
+// its text with WM_GETTEXTLENGTH and WM_GETTEXT, which would otherwise be recorded too.
+func (factory testWindowFactory) recordMessages(window windows.HWND, messages ...uint32) *[]testWindowMessage {
 	factory.t.Helper()
 	dll := windows.NewLazySystemDLL("user32.dll")
 	setWindowLong := dll.NewProc("SetWindowLongPtrW")
 	callWindowProcedure := dll.NewProc("CallWindowProcW")
 
-	messages := &[]testCommandMessage{}
+	recorded := &[]testWindowMessage{}
 	var original uintptr
 	procedure := windows.NewCallback(func(handle uintptr, message uintptr, wparam uintptr, lparam uintptr) uintptr {
-		if message == win32MessageCommand {
-			*messages = append(*messages, testCommandMessage{wparam: wparam, lparam: lparam})
-			return 0
+		for _, named := range messages {
+			if uint32(message) == named {
+				*recorded = append(*recorded, testWindowMessage{message: named, wparam: wparam, lparam: lparam})
+				return 0
+			}
 		}
 		result, _, _ := callWindowProcedure.Call(original, handle, message, wparam, lparam)
 		return result
@@ -44,7 +50,7 @@ func (factory testWindowFactory) recordCommands(window windows.HWND) *[]testComm
 	if original == 0 {
 		factory.t.Fatalf("SetWindowLongPtrW failed: %v", callErr)
 	}
-	return messages
+	return recorded
 }
 
 // createDialogWithButton makes a dialog window that records its WM_COMMAND messages and one
@@ -53,18 +59,20 @@ func (factory testWindowFactory) recordCommands(window windows.HWND) *[]testComm
 func (factory testWindowFactory) createDialogWithButton(
 	dialogStyle uint32,
 	buttonID int,
-) (win32PressTargetResult, *[]testCommandMessage) {
+) (win32PressTargetResult, *[]testWindowMessage) {
 	factory.t.Helper()
 	dialog := factory.create("#32770", "uloop test dialog", dialogStyle, 0, 0)
 	button := factory.create("Button", "&Later", testWindowStyleChild|testWindowStyleVisible, dialog, buttonID)
+	threadID, _ := windows.GetWindowThreadProcessId(dialog, nil)
 	target := win32PressTargetResult{
-		DialogFound:  true,
-		ButtonFound:  true,
-		DialogHandle: uintptr(dialog),
-		ButtonHandle: uintptr(button),
-		ButtonID:     buttonID,
+		DialogFound:    true,
+		ButtonFound:    true,
+		DialogHandle:   uintptr(dialog),
+		DialogThreadID: threadID,
+		ButtonHandle:   uintptr(button),
+		ButtonID:       buttonID,
 	}
-	return target, factory.recordCommands(dialog)
+	return target, factory.recordMessages(dialog, win32MessageCommand)
 }
 
 const testShownDialogStyle = testWindowStylePopup | testWindowStyleVisible | testWindowStyleCaption
@@ -85,9 +93,28 @@ func TestPressWin32WindowButtonSendsTheClickToTheDialog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pressWin32WindowButton returned error: %v", err)
 	}
-	want := []testCommandMessage{{wparam: 3, lparam: target.ButtonHandle}}
+	want := []testWindowMessage{{message: win32MessageCommand, wparam: 3, lparam: target.ButtonHandle}}
 	if !reflect.DeepEqual(*messages, want) {
 		t.Fatalf("messages = %#v, want %#v", *messages, want)
+	}
+}
+
+// Verifies a dialog handle that names a window of another thread than the one read, as a reused
+// handle would, is sent nothing, and the failure says no click was sent.
+func TestPressWin32WindowButtonPressesNothingInAWindowOfAnotherThread(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	factory := newTestWindowFactory(t)
+	target, messages := factory.createDialogWithButton(testShownDialogStyle, 3)
+	defer factory.destroy(windows.HWND(target.DialogHandle))
+	target.DialogThreadID++
+
+	err := pressWin32WindowButton(context.Background(), target)
+
+	assertPressNotStarted(t, err, true)
+	if len(*messages) != 0 {
+		t.Fatalf("messages = %#v, want none", *messages)
 	}
 }
 
@@ -214,7 +241,7 @@ func TestPressWin32ButtonSendsNoClickToARealDialogWithAnEditableTextBox(t *testi
 	defer factory.destroy(dialog)
 	factory.create("Edit", "Typed", testWindowStyleChild|testWindowStyleVisible, dialog, 1019)
 	factory.create("Button", "&OK", testWindowStyleChild|testWindowStyleVisible|testButtonStyleDefault, dialog, 1)
-	messages := factory.recordCommands(dialog)
+	messages := factory.recordMessages(dialog, win32MessageCommand)
 	factory.setEnabled(owner, false)
 	inspector := win32DialogInspectorForTest(t, unityProcessWithPID(os.Getpid()), listUnityProcessWindows)
 	inspector.pressWindowButton = pressWin32WindowButton

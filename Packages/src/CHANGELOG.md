@@ -1,5 +1,89 @@
 # Changelog
 
+## [3.38.6](https://github.com/hatayama/unity-cli-loop/compare/v3.38.5...v3.38.6) (2026-12-10)
+
+
+### Performance Improvements
+
+* Hot reload prepares its shim compile faster by resolving each reference path once ([#3736](https://github.com/hatayama/unity-cli-loop/issues/3736)) ([73044ef](https://github.com/hatayama/unity-cli-loop/commit/73044ef9a6d23574a6360667528ede094711fe55))
+
+## [3.38.5](https://github.com/hatayama/unity-cli-loop/compare/v3.38.4...v3.38.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload is faster and no longer uses gigabytes of memory after many reloads ([#3721](https://github.com/hatayama/unity-cli-loop/issues/3721)) ([5426f21](https://github.com/hatayama/unity-cli-loop/commit/5426f21af84f66b0d30f55b64816bcba691e512f))
+
+## [3.38.4](https://github.com/hatayama/unity-cli-loop/compare/v3.38.3...v3.38.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload is faster in assemblies with many source files ([#3719](https://github.com/hatayama/unity-cli-loop/issues/3719)) ([607a18b](https://github.com/hatayama/unity-cli-loop/commit/607a18ba98c232cbbc3e58a3679ee9cb757f6c1f))
+
+## [3.38.3](https://github.com/hatayama/unity-cli-loop/compare/v3.38.2...v3.38.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* Hot reload responds faster and no longer freezes the Editor to re-read its own sources ([#3717](https://github.com/hatayama/unity-cli-loop/issues/3717)) ([07f22d8](https://github.com/hatayama/unity-cli-loop/commit/07f22d8b2949407aed9ee4963db76a6569d94345))
+
+## [3.38.2](https://github.com/hatayama/unity-cli-loop/compare/v3.38.1...v3.38.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* Failed internal checks now show up in the Unity Console ([#3710](https://github.com/hatayama/unity-cli-loop/issues/3710)) ([359a9b1](https://github.com/hatayama/unity-cli-loop/commit/359a9b173b077cc0f0623f7d16401ad57545cd06))
+
+## [3.38.1](https://github.com/hatayama/unity-cli-loop/compare/v3.38.0...v3.38.1) (2026-12-05)
+
+
+### Miscellaneous Chores
+
+* Release the Unity package with dispatcher 3.20.1 pinned ([#3706](https://github.com/hatayama/unity-cli-loop/issues/3706)) ([046850b](https://github.com/hatayama/unity-cli-loop/commit/046850b0853f904fd7b144c46a92da4bb71de191))
+
+## [3.38.0](https://github.com/hatayama/unity-cli-loop/compare/v3.37.1...v3.38.0) (2026-12-05)
+
+
+### Features
+
+* Cut the tokens uloop output costs agents ([#3699](https://github.com/hatayama/unity-cli-loop/issues/3699)) ([6f79bb1](https://github.com/hatayama/unity-cli-loop/commit/6f79bb1a876f839740d21aa59284921e81c08627))
+
+## [3.37.1](https://github.com/hatayama/unity-cli-loop/compare/v3.37.0...v3.37.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* Trim duplicated fields from execute-dynamic-code failure output ([#3690](https://github.com/hatayama/unity-cli-loop/issues/3690)) ([8f06542](https://github.com/hatayama/unity-cli-loop/commit/8f0654205596804ec97db0f2c0751948a5797d75))
+
+## [3.37.0](https://github.com/hatayama/unity-cli-loop/compare/v3.36.13...v3.37.0) (2026-12-04)
+
+
+### Features
+
+* close dialogs whose buttons uloop cannot read, on macOS and Windows ([#3681](https://github.com/hatayama/unity-cli-loop/issues/3681)) ([1fccb31](https://github.com/hatayama/unity-cli-loop/commit/1fccb31c7f05f4d2d84ace3384569d962dc56462))
+
+## [3.36.13](https://github.com/hatayama/unity-cli-loop/compare/v3.36.12...v3.36.13) (2026-12-03)
+
+
+### Bug Fixes
+
+* Tool Settings shows Show Details for built-in tools when the package is installed from a local tarball ([#3671](https://github.com/hatayama/unity-cli-loop/issues/3671)) ([c844a12](https://github.com/hatayama/unity-cli-loop/commit/c844a12c6e9a532d2a6ebbd3b8603ff5339be9c4))
+
+## [3.36.12](https://github.com/hatayama/unity-cli-loop/compare/v3.36.11...v3.36.12) (2026-12-02)
+
+
+### Bug Fixes
+
+* A dialog that holds a running command is now reported within seconds ([#3667](https://github.com/hatayama/unity-cli-loop/issues/3667)) ([81d259b](https://github.com/hatayama/unity-cli-loop/commit/81d259b0fb67888804dceffad34b000d4da0c797))
+
+## [3.36.11](https://github.com/hatayama/unity-cli-loop/compare/v3.36.10...v3.36.11) (2026-12-02)
+
+
+### Bug Fixes
+
+* Unity no longer opens a Save Scene prompt or rewrites open Scenes when the Editor regains focus ([#3665](https://github.com/hatayama/unity-cli-loop/issues/3665)) ([4cfd1cc](https://github.com/hatayama/unity-cli-loop/commit/4cfd1cc25422ce69318b437626edf3453f10657d))
+
 ## [3.36.10](https://github.com/hatayama/unity-cli-loop/compare/v3.36.9...v3.36.10) (2026-11-28)
 
 

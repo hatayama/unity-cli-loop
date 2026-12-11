@@ -34,7 +34,7 @@ func hotReloadMessageBoxDialogs() []statusDialog {
 // hotReloadErrorEnvelope reads the error envelope that follows the waiting line on stderr.
 func hotReloadErrorEnvelope(t *testing.T, stderr string) clierrors.CLIErrorEnvelope {
 	t.Helper()
-	start := strings.Index(stderr, "{\n")
+	start := strings.Index(stderr, `{"Success"`)
 	if start < 0 {
 		t.Fatalf("stderr carries no error envelope: %q", stderr)
 	}
@@ -77,6 +77,16 @@ func assertPressGuidance(t *testing.T, nextActions []string) {
 	t.Helper()
 	if !strings.Contains(nextActions[0], "uloop press-dialog-button") {
 		t.Fatalf("NextActions[0] = %q, want the press-dialog-button guidance", nextActions[0])
+	}
+}
+
+// assertCloseWindowGuidance checks the steps offer press-dialog-button --close-window first and say
+// when closing fits second.
+func assertCloseWindowGuidance(t *testing.T, nextActions []string) {
+	t.Helper()
+	if len(nextActions) < 2 || !strings.Contains(nextActions[0], "uloop press-dialog-button --close-window") ||
+		!strings.HasPrefix(nextActions[1], "Close it only when cancelling fits") {
+		t.Fatalf("NextActions = %#v, want the close-window guidance", nextActions)
 	}
 }
 
@@ -142,9 +152,9 @@ func TestRunHotReloadStopsTheSettleWaitWhenADialogOpensWhileCompiling(t *testing
 	assertPressGuidance(t, cliError.NextActions)
 }
 
-// Verifies a dialog without buttons stops the settle wait with the ask-the-user guidance, since
-// there is no button to press.
-func TestRunHotReloadStopsTheSettleWaitWithAskTheUserGuidanceForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without buttons stops the settle wait with the close-window guidance, since
+// there is no button to press but its window can be closed.
+func TestRunHotReloadStopsTheSettleWaitWithCloseWindowGuidanceForADialogWithoutButtons(t *testing.T) {
 	options := fastEditorReadyWaitOptions()
 	options.dialogWatch.canPressDialogs = true
 	useFastEditorReadyWait(t, options)
@@ -158,7 +168,7 @@ func TestRunHotReloadStopsTheSettleWaitWithAskTheUserGuidanceForADialogWithoutBu
 	assertSettleWaitStoppedOnDialog(t, run)
 	cliError := assertBlockedByDialogError(t, run.stderr,
 		[]statusDialog{{Title: "Build Settings", Message: "", Buttons: []string{}}})
-	assertAskTheUserGuidance(t, cliError.NextActions)
+	assertCloseWindowGuidance(t, cliError.NextActions)
 }
 
 // Verifies the busy wait stops at once when the Editor reports a dialog: stdout stays empty,

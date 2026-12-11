@@ -29,13 +29,23 @@ var ErrInspectionUnsupported = errors.New(
 
 const dialogInspectionTimeout = 5 * time.Second
 
-// accessibilityDialogScript asks System Events for every modal dialog window of the given process
-// and prints each one's window title, static texts, and button names as JSON.
+// accessibilityDialogScript reads every modal dialog window of the given process through the
+// Accessibility API (see accessibilityScriptPrelude) and prints each one's window title, static
+// texts, and button titles as JSON; a window frame button has no title and prints as null.
 // Why AXModal as well as the AXDialog subrole: a non-modal utility window (EditorWindow.ShowUtility)
 // is also an AXDialog, and it does not hold the main thread.
-// Why it reads the windows one by one through an index: calling windows() on the whose() result
-// returned only the main window while a dialog was open, in a real Editor.
-const accessibilityDialogScript = `function run(argv){const pid=parseInt(argv[0],10);const se=Application("System Events");const ps=se.processes.whose({unixId:pid});if(ps.length===0){return JSON.stringify({processFound:false,dialogs:[]});}const p=ps[0];const out=[];for(let i=0;i<p.windows.length;i++){const w=p.windows[i];if(w.subrole()!=="AXDialog"){continue;}let modal=false;try{modal=w.attributes.byName("AXModal").value()===true;}catch(e){}if(!modal){continue;}out.push({windowTitle:w.title(),texts:w.staticTexts.value(),buttons:w.buttons.name()});}return JSON.stringify({processFound:true,dialogs:out});}`
+// A read that fails prints axError and axStep instead of dialogs, so it is not mistaken for none.
+const accessibilityDialogScript = accessibilityScriptPrelude + `function run(argv){
+  const opened = openApplication(parseInt(argv[0], 10));
+  if(!opened.processFound){ return JSON.stringify(Object.assign(notOpened(opened), {dialogs: []})); }
+  try{
+    return JSON.stringify({processFound: true, dialogs: dialogsForOutput(readModalDialogs(opened.app))});
+  }catch(e){
+    const failure = readFailure(e);
+    if(failure === null){ throw e; }
+    return JSON.stringify(Object.assign(failure, {dialogs: []}));
+  }
+}`
 
 // ProcessLookup finds the Unity Editor that has the project open; nil when none runs.
 type ProcessLookup func(ctx context.Context, projectRoot string) (*unityprocess.UnityProcess, error)
@@ -52,6 +62,8 @@ type Inspector struct {
 	listWindows func(ctx context.Context, pid int) ([]win32Window, error)
 	// Presses the button chosen in a dialog on Windows; target always names a button.
 	pressWindowButton func(ctx context.Context, target win32PressTargetResult) error
+	// Closes the window chosen to be closed on Windows; target is never refused.
+	pressCloseButton func(ctx context.Context, target win32CloseTargetResult) error
 }
 
 // NewInspector returns an inspector for the operating system named by goos (a runtime.GOOS value)
@@ -65,6 +77,7 @@ func NewInspector(goos string, lookupProcess ProcessLookup) Inspector {
 		runCommand:        runCommandCapturingStderr,
 		listWindows:       listUnityProcessWindows,
 		pressWindowButton: pressWin32WindowButton,
+		pressCloseButton:  pressWin32CloseButton,
 	}
 }
 
@@ -109,7 +122,8 @@ func (inspector Inspector) unityPid(ctx context.Context, projectRoot string) (in
 	return process.Pid, nil
 }
 
-// inspectAccessibility asks System Events for the modal dialogs of the Unity process on macOS.
+// inspectAccessibility reads the modal dialogs of the Unity process through the Accessibility API
+// on macOS.
 func (inspector Inspector) inspectAccessibility(ctx context.Context, pid int) ([]Dialog, error) {
 	inspectCtx, cancel := context.WithTimeout(ctx, inspector.timeout)
 	defer cancel()
@@ -158,14 +172,14 @@ func runCommandCapturingStderr(ctx context.Context, name string, args ...string)
 // dialog whose buttons have no names prints [].
 func dialogsFromAccessibilityOutput(output []byte) ([]Dialog, error) {
 	var raw struct {
-		ProcessFound bool                  `json:"processFound"`
-		Dialogs      []accessibilityWindow `json:"dialogs"`
+		accessibilityScriptStatus
+		Dialogs []accessibilityWindow `json:"dialogs"`
 	}
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return nil, fmt.Errorf("unreadable osascript output: %w", err)
 	}
-	if !raw.ProcessFound {
-		return nil, errors.New("this project's Unity process is not listed by System Events")
+	if err := raw.readError(); err != nil {
+		return nil, err
 	}
 	return dialogsFromAccessibilityWindows(raw.Dialogs), nil
 }

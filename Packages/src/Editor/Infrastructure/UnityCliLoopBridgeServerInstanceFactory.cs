@@ -26,11 +26,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             EditorDialogTracker dialogTracker,
             ToolCatalogCachePublisher toolCatalogCachePublisher)
         {
-            System.Diagnostics.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
-            System.Diagnostics.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
-            System.Diagnostics.Debug.Assert(executionActivity != null, "executionActivity must not be null");
-            System.Diagnostics.Debug.Assert(dialogTracker != null, "dialogTracker must not be null");
-            System.Diagnostics.Debug.Assert(toolCatalogCachePublisher != null, "toolCatalogCachePublisher must not be null");
+            UnityEngine.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
+            UnityEngine.Debug.Assert(toolRegistrarService != null, "toolRegistrarService must not be null");
+            UnityEngine.Debug.Assert(executionActivity != null, "executionActivity must not be null");
+            UnityEngine.Debug.Assert(dialogTracker != null, "dialogTracker must not be null");
+            UnityEngine.Debug.Assert(toolCatalogCachePublisher != null, "toolCatalogCachePublisher must not be null");
 
             _domainReloadDetectionService = domainReloadDetectionService
                 ?? throw new ArgumentNullException(nameof(domainReloadDetectionService));

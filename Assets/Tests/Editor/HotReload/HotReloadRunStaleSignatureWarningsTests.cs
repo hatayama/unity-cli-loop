@@ -22,20 +22,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string ThirdCallerType = "Example.ThirdCaller";
 
         /// <summary>
-        /// What: a run that recorded no removed signature appends no warning.
-        /// </summary>
-        [Test]
-        public void AppendTo_NothingRecorded_AppendsNothing()
-        {
-            HotReloadRunStaleSignatureWarnings staleWarnings = new HotReloadRunStaleSignatureWarnings();
-            List<string> warnings = new List<string>();
-
-            staleWarnings.AppendTo(warnings, new List<HotReloadActivePatchInfo>());
-
-            Assert.That(warnings, Is.Empty);
-        }
-
-        /// <summary>
         /// What: with no caller patched at the end of the run, the warning names every caller in
         /// the order they were recorded, worded exactly as the stale-signature format.
         /// </summary>

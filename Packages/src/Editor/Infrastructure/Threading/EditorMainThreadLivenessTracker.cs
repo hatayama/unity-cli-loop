@@ -33,6 +33,15 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         }
 
         /// <summary>
+        /// Returns when the main thread last pumped an update or tick, in UTC ticks. A different value
+        /// from an earlier read means the main thread ran in between. Safe to call from any thread.
+        /// </summary>
+        internal static long LastMainThreadTickUtcTicks()
+        {
+            return Volatile.Read(ref _lastTickUtcTicks);
+        }
+
+        /// <summary>
         /// Returns how long the main thread has gone without an update or tick.
         /// Safe to call from any thread.
         /// </summary>

@@ -123,6 +123,38 @@ func TestDialogBlockWatchLooksAtMostOncePerInterval(t *testing.T) {
 	}
 }
 
+// Verifies a watch over heartbeat stalls looks again within the interval once the main thread has run
+// since its last look, since the stall then is a new one, and keeps the interval within one stall.
+// Without that, a dialog opened just after a look at earlier long work would wait out the interval.
+func TestDialogBlockWatchLooksAtANewStallWithinTheInterval(t *testing.T) {
+	cases := []struct {
+		name      string
+		lifts     bool
+		wantLooks int
+	}{
+		{name: "heartbeat stalls", lifts: true, wantLooks: 2},
+		{name: "other waits", lifts: false, wantLooks: 1},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			look := newFakeDialogLook()
+			watch := newDialogBlockWatch(unreachableConnection("<PROJECT_ROOT>"), look.deps(), dialogWatchInterval, startedCommandDialogStallThresholdSeconds)
+			watch.newStallLiftsInterval = testCase.lifts
+
+			// The clock moves a second per reading: the look at 3 seconds of stall, then the same stall
+			// one and two seconds later, then a 2-second stall three seconds after the look.
+			for _, stall := range []float64{3, 4, 2.5, 2} {
+				if dialogs := watch.observeStall(context.Background(), stall); dialogs != nil {
+					t.Fatalf("dialogs = %#v, want none", dialogs)
+				}
+			}
+			if look.calls != testCase.wantLooks {
+				t.Fatalf("looked %d times, want %d", look.calls, testCase.wantLooks)
+			}
+		})
+	}
+}
+
 // Verifies a failed look or one that finds no dialog leaves the wait going.
 func TestDialogBlockWatchKeepsWaitingWithoutADialog(t *testing.T) {
 	cases := []struct {
@@ -201,14 +233,15 @@ func TestDialogBlockWatchWithoutAProbeDoesNothing(t *testing.T) {
 
 // --- error forms ---
 
-// Verifies a dialog without buttons points at the user in the started form too.
-func TestStartedCommandBlockedByDialogAsksTheUserForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without buttons is offered to press-dialog-button --close-window in the started
+// form too.
+func TestStartedCommandBlockedByDialogOffersCloseWindowForADialogWithoutButtons(t *testing.T) {
 	err := startedCommandBlockedByDialog(clicore.RunTestsCommandName, []statusDialog{{Title: "Build Settings"}}, true, false)
 
 	cliError := classifyStartedDialogError(t, err, clicore.RunTestsCommandName)
 
-	if !strings.HasPrefix(cliError.NextActions[0], "uloop cannot press a button in this dialog") {
-		t.Fatalf("first NextAction = %q, want the ask-the-user guidance", cliError.NextActions[0])
+	if !strings.Contains(cliError.NextActions[0], "uloop press-dialog-button --close-window") {
+		t.Fatalf("first NextAction = %q, want the close-window guidance", cliError.NextActions[0])
 	}
 }
 

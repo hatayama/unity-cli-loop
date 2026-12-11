@@ -43,10 +43,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Func<BridgeTransportEndpoint, IBridgeTransportListener> createListener = null,
             Func<IBridgeTransportListener, CancellationToken, Task<BridgeClientConnection>> acceptClient = null)
         {
-            System.Diagnostics.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
-            System.Diagnostics.Debug.Assert(jsonRpcRequestProcessor != null, "jsonRpcRequestProcessor must not be null");
-            System.Diagnostics.Debug.Assert(heartbeatService != null, "heartbeatService must not be null");
-            System.Diagnostics.Debug.Assert(clientDisconnectMonitor != null, "clientDisconnectMonitor must not be null");
+            UnityEngine.Debug.Assert(domainReloadDetectionService != null, "domainReloadDetectionService must not be null");
+            UnityEngine.Debug.Assert(jsonRpcRequestProcessor != null, "jsonRpcRequestProcessor must not be null");
+            UnityEngine.Debug.Assert(heartbeatService != null, "heartbeatService must not be null");
+            UnityEngine.Debug.Assert(clientDisconnectMonitor != null, "clientDisconnectMonitor must not be null");
 
             _domainReloadDetectionService = domainReloadDetectionService
                 ?? throw new ArgumentNullException(nameof(domainReloadDetectionService));
@@ -160,7 +160,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         /// </summary>
         internal void AttachListenerForTesting(IBridgeTransportListener listener)
         {
-            System.Diagnostics.Debug.Assert(listener != null, "listener must not be null");
+            UnityEngine.Debug.Assert(listener != null, "listener must not be null");
 
             IBridgeTransportListener validatedListener = listener ?? throw new ArgumentNullException(nameof(listener));
             // Why: attaching over a running server would drop the live listener and token source without stopping them.

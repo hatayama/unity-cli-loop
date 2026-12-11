@@ -19,6 +19,14 @@ var statusTestUnanswerableDialogNextActions = []any{
 	"After the dialog is closed, run uloop status again.",
 }
 
+var statusTestCloseWindowDialogNextActions = []any{
+	"uloop cannot read this dialog's buttons. Closing its window with uloop press-dialog-button --close-window " +
+		"does what the window's close button does, which usually cancels the dialog.",
+	"Close it only when cancelling fits what the user asked for and loses no work; " +
+		"otherwise show the user its Title and ask them to answer it in Unity.",
+	"After the dialog is closed, run uloop status again.",
+}
+
 var statusTestSaveSceneDialog = statusDialog{
 	Title:   "Save scene?",
 	Message: "Your changes will be lost.",
@@ -195,6 +203,34 @@ func TestRunStatusCommandReportsInspectedDialogWhileBusy(t *testing.T) {
 	assertBusyBlockedByDialogReport(t, run, []statusDialog{statusTestSaveSceneDialog})
 	assertStatusRequestCount(t, server, 1)
 	assertDialogInspections(t, inspector, 1)
+}
+
+// Verifies a running command's stall is looked behind only from the deps' busy look threshold: below it
+// status answers Busy without a look, and from it a dialog found turns Busy into BlockedByDialog.
+func TestRunStatusCommandLooksBehindABusyStallFromTheBusyLookThreshold(t *testing.T) {
+	cases := map[string]struct {
+		threshold   float64
+		wantState   string
+		wantLookups int
+	}{
+		"below the threshold": {threshold: editorStatusMainThreadStallThresholdSeconds, wantState: "Busy", wantLookups: 0},
+		"from the threshold":  {threshold: 3, wantState: "BlockedByDialog", wantLookups: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			projectRoot := writeFakeUnityProject(t)
+			server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t,
+				busyEditorStatusOverrides(3, []any{})))
+			inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
+			deps := withDialogInspector(statusTestDeps(t), inspector)
+			deps.busyDialogLookStallSeconds = tc.threshold
+
+			run := runStatusForTest(context.Background(), server.connection, nil, deps)
+
+			assertStatusReport(t, run, tc.wantState)
+			assertDialogInspections(t, inspector, tc.wantLookups)
+		})
+	}
 }
 
 // Verifies a stalled running command stays Busy when Unity's windows show no dialog.
@@ -468,9 +504,9 @@ func TestRunStatusCommandAsksTheUserForADialogBeforeTheServerWhereUloopCannotPre
 	assertStatusNextActions(t, report, statusTestUnanswerableDialogNextActions)
 }
 
-// Verifies a dialog without readable buttons, such as a modal Editor window, is not offered to
-// uloop press-dialog-button even where uloop can press buttons.
-func TestRunStatusCommandAsksTheUserForADialogWithoutButtons(t *testing.T) {
+// Verifies a dialog without readable buttons, such as a modal Editor window, is offered to
+// uloop press-dialog-button --close-window where uloop can press buttons, with the care to take first.
+func TestRunStatusCommandOffersCloseWindowForADialogWithoutButtons(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t, map[string]any{
 		"OpenDialogs": editorDialogsJSON(statusDialog{Title: "Probe modal", Buttons: []string{}}),
@@ -480,7 +516,7 @@ func TestRunStatusCommandAsksTheUserForADialogWithoutButtons(t *testing.T) {
 	run := runStatusForTest(context.Background(), server.connection, nil, deps)
 
 	report := assertStatusReport(t, run, "BlockedByDialog")
-	assertStatusNextActions(t, report, statusTestUnanswerableDialogNextActions)
+	assertStatusNextActions(t, report, statusTestCloseWindowDialogNextActions)
 }
 
 // editorDialogsJSON spells dialogs the way the Editor sends OpenDialogs.

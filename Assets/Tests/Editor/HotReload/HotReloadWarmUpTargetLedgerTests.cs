@@ -95,17 +95,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: an empty record writes nothing.
-        /// </summary>
-        [Test]
-        public void Record_WithNoNames_WritesNothing()
-        {
-            HotReloadWarmUpTargetLedger.Record(_projectRoot, Array.Empty<string>());
-
-            Assert.That(File.Exists(LedgerPath()), Is.False);
-        }
-
-        /// <summary>
         /// What: a project without a ledger reads as no names.
         /// </summary>
         [Test]

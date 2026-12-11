@@ -75,6 +75,7 @@ type rpcResponseMeta struct {
 	Phase                    string  `json:"phase,omitempty"`
 	HeartbeatIntervalSeconds int     `json:"heartbeatIntervalSeconds,omitempty"`
 	MainThreadStallSeconds   float64 `json:"mainThreadStallSeconds,omitempty"`
+	ToolCodeStarted          bool    `json:"toolCodeStarted,omitempty"`
 }
 
 // Reports that Unity's editor main thread stopped pumping while the IPC connection
@@ -141,6 +142,10 @@ func (client *Client) WithResponseTimeout(timeout time.Duration) *Client {
 
 func (client *Client) WithMainThreadStallHandler(handler func(float64)) *Client {
 	return client.withOption(WithMainThreadStallHandler(handler))
+}
+
+func (client *Client) WithHeartbeatHandler(handler func(Heartbeat)) *Client {
+	return client.withOption(WithHeartbeatHandler(handler))
 }
 
 func (client *Client) WithSelfInducedMainThreadStallTolerance() *Client {
@@ -300,10 +305,17 @@ func (client *Client) readAcceptedResponse(
 		if response.ULoop.Phase != rpcResponsePhaseHeartbeat {
 			break
 		}
+		// Why read on after a cancellation instead of returning: frames already read into the buffer,
+		// Unity's answer among them, must still come back. With the deadline expired, the next read
+		// fails at once when none is left, and the read error reports the cancellation.
 		if ctx.Err() != nil {
-			return finishOutcomeWithError(outcome, timing, startedAt, ctx.Err())
+			if err := conn.SetDeadline(time.Now()); err != nil {
+				return finishOutcomeWithError(outcome, timing, startedAt, err)
+			}
+			continue
 		}
 		if err := client.handleHeartbeatResponse(
+			ctx,
 			conn,
 			response,
 			progress,
@@ -342,46 +354,6 @@ func (client *Client) finishAcceptedReadError(
 		)
 	}
 	return finishOutcomeWithError(outcome, timing, startedAt, err)
-}
-
-func (client *Client) handleHeartbeatResponse(
-	conn net.Conn,
-	response rpcResponse,
-	progress ProgressFunc,
-	heartbeatSilence time.Duration,
-	absoluteDeadline time.Time,
-	acceptedAt time.Time,
-) error {
-	stallSeconds := response.ULoop.MainThreadStallSeconds
-	selfInducedStall := client.isSelfInducedStall(stallSeconds, acceptedAt)
-	if stallSeconds >= mainThreadStallProgressThresholdSeconds {
-		client.reportMainThreadStall(stallSeconds, selfInducedStall, progress)
-	}
-	if stallSeconds >= client.getMainThreadStallLimit().Seconds() && !selfInducedStall {
-		return &EditorUnresponsiveError{StallSeconds: stallSeconds}
-	}
-	if heartbeatSilence > 0 {
-		return applyPostAcceptDeadline(conn, heartbeatSilence, absoluteDeadline)
-	}
-	return nil
-}
-
-func (client *Client) reportMainThreadStall(stallSeconds float64, selfInducedStall bool, progress ProgressFunc) {
-	if client.options.mainThreadStallHandler != nil {
-		client.options.mainThreadStallHandler(stallSeconds)
-	}
-	if progress == nil {
-		return
-	}
-	// Why classify rather than just check the option: a stall that predates this request's
-	// accept is a genuine freeze even on a self-induced-stall-tolerant client (it is about to
-	// fail with EditorUnresponsiveError below), so it must keep the "stuck" wording instead of
-	// wrongly implying the command itself is the cause.
-	message := fmt.Sprintf("Unity main thread stuck %.0fs; check modal/long operation...", stallSeconds)
-	if selfInducedStall {
-		message = fmt.Sprintf("Unity main thread busy executing this command for %.0fs; still waiting...", stallSeconds)
-	}
-	progress(cliprogress.Event{Stage: cliprogress.StageMessage, Message: message})
 }
 
 func finishRPCResponse(

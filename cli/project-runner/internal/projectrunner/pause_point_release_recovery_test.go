@@ -69,9 +69,12 @@ const unrelatedEnableFailureJSON = `{"Success":false,"ErrorCode":"PAUSE_POINT_RE
 
 const successfulEnableJSON = `{"Success":true,"Id":"jump","Status":"Enabled","IsEnabled":true,"TimeoutSeconds":30}`
 
-// Verifies a non-matching enable failure is written byte-identically and recovery is not started.
-func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_PassesThroughUnchanged(t *testing.T) {
-	raw := []byte(unrelatedEnableFailureJSON)
+// Verifies a non-matching enable failure is relayed re-formatted for stdout (one line for a
+// non-terminal) and recovery is not started.
+func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_RelaysItReformatted(t *testing.T) {
+	// The fake writes indented JSON so a relay that skipped re-formatting would leave it indented.
+	raw := []byte("{\n  \"Success\": false,\n  \"ErrorCode\": \"PAUSE_POINT_RESOLVE_FAILED\",\n  \"Message\": \"No sequence point found\"\n}\n")
+	want := []byte(unrelatedEnableFailureJSON + "\n")
 	sendCount := 0
 	var stdout bytes.Buffer
 	code := completeEnableWithReleaseRecovery(
@@ -91,8 +94,8 @@ func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_PassesThroughUnc
 	if sendCount != 1 {
 		t.Fatalf("send count mismatch: %d", sendCount)
 	}
-	if !bytes.Equal(stdout.Bytes(), raw) {
-		t.Fatalf("passthrough mismatch: %q", stdout.Bytes())
+	if !bytes.Equal(stdout.Bytes(), want) {
+		t.Fatalf("relayed failure = %q, want %q", stdout.Bytes(), want)
 	}
 }
 
@@ -212,7 +215,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenEmptyWarnings_AppendsSwitchEntry(
 	}
 }
 
-// Verifies a failed resend is written as-is and enable is not sent a third time.
+// Verifies a failed resend is relayed re-formatted for stdout and enable is not sent a third time.
 func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithoutThirdSend(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
 	originalCompile := runFreshCompileForPausePointRecovery
@@ -233,7 +236,8 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 		return 0
 	}
 
-	resend := []byte(`{"Success":false,"ErrorCode":"PAUSE_POINT_RESOLVE_FAILED","Message":"still failed"}`)
+	resend := []byte("{\n  \"Success\": false,\n  \"ErrorCode\": \"PAUSE_POINT_RESOLVE_FAILED\",\n  \"Message\": \"still failed\"\n}\n")
+	wantResend := []byte(`{"Success":false,"ErrorCode":"PAUSE_POINT_RESOLVE_FAILED","Message":"still failed"}` + "\n")
 	sendCount := 0
 	var stdout bytes.Buffer
 	code := completeEnableWithReleaseRecovery(
@@ -257,8 +261,8 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 	if sendCount != 2 {
 		t.Fatalf("send count mismatch: %d", sendCount)
 	}
-	if !bytes.Equal(stdout.Bytes(), resend) {
-		t.Fatalf("resend failure passthrough mismatch: %q", stdout.Bytes())
+	if !bytes.Equal(stdout.Bytes(), wantResend) {
+		t.Fatalf("relayed resend failure = %q, want %q", stdout.Bytes(), wantResend)
 	}
 	if strings.Contains(stdout.String(), pausePointAutoDebugSwitchWarning) {
 		t.Fatalf("failed resend must not inject Warning: %s", stdout.String())
@@ -412,7 +416,7 @@ func TestRunEnablePausePointAndAwait_WhenReleaseError_RecoversAndListsSwitchWarn
 	}
 }
 
-// Verifies a failed recovery compile writes its stdout buffer and does not resend enable.
+// Verifies a failed recovery compile relays its stdout buffer re-formatted for stdout and does not resend enable.
 func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesNotResend(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
 	originalCompile := runFreshCompileForPausePointRecovery
@@ -424,7 +428,8 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	compileFailure := []byte(`{"Success":false,"ErrorCount":1,"Message":"compile failed"}`)
+	compileFailure := []byte("{\n  \"Success\": false,\n  \"ErrorCount\": 1,\n  \"Message\": \"compile failed\"\n}\n")
+	wantCompileFailure := []byte(`{"Success":false,"ErrorCount":1,"Message":"compile failed"}` + "\n")
 	runFreshCompileForPausePointRecovery = func(
 		ctx context.Context,
 		connection unityipc.Connection,
@@ -459,8 +464,8 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 	if sendCount != 1 {
 		t.Fatalf("enable send count mismatch: %d", sendCount)
 	}
-	if !bytes.Equal(stdout.Bytes(), compileFailure) {
-		t.Fatalf("compile stdout mismatch: %q", stdout.Bytes())
+	if !bytes.Equal(stdout.Bytes(), wantCompileFailure) {
+		t.Fatalf("relayed compile stdout = %q, want %q", stdout.Bytes(), wantCompileFailure)
 	}
 }
 
@@ -1047,5 +1052,41 @@ func TestSendEnablePausePointAndDecodeReportsFailures(t *testing.T) {
 				t.Fatalf("stderr must contain %q:\n%s", testCase.wantStderr, stderr.String())
 			}
 		})
+	}
+}
+
+// Verifies captured output that is not JSON passes through to stdout byte for byte.
+func TestRelayCapturedOutput_PassesNonJSONThrough(t *testing.T) {
+	var stdout bytes.Buffer
+	captured := []byte("plain text\n  not json\n")
+
+	relayCapturedOutput(&stdout, captured)
+
+	if stdout.String() != string(captured) {
+		t.Fatalf("relayed = %q, want %q", stdout.String(), string(captured))
+	}
+}
+
+// Verifies indented JSON captured in a buffer is re-formatted for a non-terminal stdout as one line and one newline.
+func TestRelayCapturedOutput_CompactsIndentedJSONForNonTerminal(t *testing.T) {
+	var stdout bytes.Buffer
+	captured := []byte("{\n  \"Success\": true,\n  \"Message\": \"armed\"\n}\n")
+
+	relayCapturedOutput(&stdout, captured)
+
+	want := "{\"Success\":true,\"Message\":\"armed\"}\n"
+	if stdout.String() != want {
+		t.Fatalf("relayed = %q, want %q", stdout.String(), want)
+	}
+}
+
+// Verifies an empty capture writes nothing to stdout.
+func TestRelayCapturedOutput_WritesNothingForEmptyCapture(t *testing.T) {
+	var stdout bytes.Buffer
+
+	relayCapturedOutput(&stdout, nil)
+
+	if stdout.Len() != 0 {
+		t.Fatalf("relayed = %q, want nothing", stdout.String())
 	}
 }

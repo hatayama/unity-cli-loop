@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/hatayama/unity-cli-loop/common/jsonoutput"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/vibelog"
 )
@@ -72,9 +73,12 @@ func writeFocusResponse(writer io.Writer, success bool, message string) {
 		Success: success,
 		Message: message,
 	}
-	encoder := json.NewEncoder(writer)
-	encoder.SetIndent("", "  ")
-	_ = encoder.Encode(response)
+	encoded, err := json.Marshal(response)
+	// A two-field struct cannot fail to marshal; nothing better than silence is left to do if it does.
+	if err != nil {
+		return
+	}
+	_, _ = writer.Write(append(jsonoutput.FormatFor(writer, encoded), '\n'))
 }
 
 func logFocusWindowFocusAttempt(projectRoot string, pid int, correlationID string) {

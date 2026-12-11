@@ -65,7 +65,10 @@ internal static class IntroducedTypePreparation
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    internal static WorkerOutput Prepare(WorkerInput input, WorkerRequestTimings timings)
+    internal static WorkerOutput Prepare(
+        WorkerInput input,
+        WorkerFileReaders fileReaders,
+        WorkerRequestTimings timings)
     {
         CSharpParseOptions parseOptions = new CSharpParseOptions(
             languageVersion: LanguageVersion.Latest,
@@ -87,7 +90,8 @@ internal static class IntroducedTypePreparation
         timings.Lap("parse_sources");
         List<string> referenceParseErrors = new List<string>();
         (List<MetadataReference> references, MetadataReference targetTypesReference) =
-            WorkerGroupPipeline.CollectMetadataReferences(input, referenceParseErrors);
+            WorkerGroupPipeline.CollectMetadataReferences(
+                input, fileReaders.MetadataReferences, referenceParseErrors);
         List<(WorkerIntroducedTypeArtifact Artifact, MetadataReference Reference)> artifactReferences =
             IntroducedTypeArtifactReferences.Collect(input, references, referenceParseErrors);
         timings.Lap("collect_references");
@@ -101,7 +105,8 @@ internal static class IntroducedTypePreparation
         // another file's global using must bind in the planning compilation too, or a Unity object
         // ancestor stays an unresolved error type and the declaration is planned instead of refused.
         List<UsingDirectiveSyntax> assemblyGlobalUsings =
-            WorkerUsingCollector.CollectAssemblyGlobalUsings(input, parseOptions, analyzableRoots);
+            WorkerUsingCollector.CollectAssemblyGlobalUsings(
+                input, parseOptions, analyzableRoots, fileReaders.GlobalUsingSources);
         SyntaxTree globalUsingTree = WorkerGlobalUsingBindingTree.Build(assemblyGlobalUsings, analyzableRoots, parseOptions);
         timings.Lap("global_usings");
         // Why appended only here and not to syntaxTrees: the const drift compilation adds the

@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixFileMetadata ReadMetadata(string path, bool followSymbolicLinks)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
 
 #if UNITY_EDITOR_OSX || UNITY_EDITOR_LINUX
             if (!System.BitConverter.IsLittleEndian)
@@ -77,7 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixNativeOperationResult CreateDirectory(string path, uint mode)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
 
 #if UNITY_EDITOR_OSX || UNITY_EDITOR_LINUX
             // Why this is atomic: mkdir applies the requested 0700 before publishing the
@@ -93,7 +93,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         public UnixNativeOperationResult ChangeMode(string path, uint mode)
         {
-            System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
+            UnityEngine.Debug.Assert(!string.IsNullOrWhiteSpace(path), "path must not be empty");
 
 #if UNITY_EDITOR_OSX || UNITY_EDITOR_LINUX
             int result = ChangeModeNative(path, mode);
@@ -125,10 +125,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private static uint ReadUnsignedInteger(byte[] buffer, int offset, int size)
         {
-            System.Diagnostics.Debug.Assert(buffer != null, "buffer must not be null");
-            System.Diagnostics.Debug.Assert(offset >= 0, "offset must not be negative");
-            System.Diagnostics.Debug.Assert(size == sizeof(ushort) || size == sizeof(uint), "size must be 2 or 4");
-            System.Diagnostics.Debug.Assert(offset + size <= buffer.Length, "field must fit in buffer");
+            UnityEngine.Debug.Assert(buffer != null, "buffer must not be null");
+            UnityEngine.Debug.Assert(offset >= 0, "offset must not be negative");
+            UnityEngine.Debug.Assert(size == sizeof(ushort) || size == sizeof(uint), "size must be 2 or 4");
+            UnityEngine.Debug.Assert(offset + size <= buffer.Length, "field must fit in buffer");
 
             return size == sizeof(ushort)
                 ? System.BitConverter.ToUInt16(buffer, offset)

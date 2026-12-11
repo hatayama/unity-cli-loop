@@ -192,7 +192,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.test-framework": {
-      "version": "1.3.9",
+      "version": "1.4.6",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -236,6 +236,15 @@
         "com.unity.nuget.newtonsoft-json": "3.2.1",
         "com.unity.nuget.mono-cecil": "1.11.6"
       }
+    },
+    "io.github.hatayama.unimutation": {
+      "version": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.5.3",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.test-framework": "1.4.6"
+      },
+      "hash": "77f78656d7d8caee13c632c0e865598ebfa7e6de"
     },
     "com.unity.modules.animation": {
       "version": "1.0.0",

@@ -9,9 +9,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         internal static string Read(string dllPath)
         {
-            ReaderParameters readerParameters = new ReaderParameters { InMemory = true };
-            using AssemblyDefinition assemblyDefinition = AssemblyDefinition.ReadAssembly(dllPath, readerParameters);
-            return assemblyDefinition.MainModule.Mvid.ToString("N");
+            // Why deferred and not in memory: the MVID sits in the metadata header, and copying the
+            // whole file first allocated a buffer as large as the assembly on every read.
+            ReaderParameters headerOnly = new ReaderParameters { ReadingMode = ReadingMode.Deferred };
+            using ModuleDefinition module = ModuleDefinition.ReadModule(dllPath, headerOnly);
+            return module.Mvid.ToString("N");
         }
     }
 }

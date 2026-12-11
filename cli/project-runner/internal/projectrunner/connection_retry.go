@@ -288,8 +288,7 @@ func sendWithTransientConnectionRetryAttempts(
 	for {
 		client := newConnectionRetryClient(connection, method, responseTimeout, func(stallSeconds float64) {
 			focusController.handleMainThreadStall(ctx, stallSeconds)
-			dialogWatch.observeStall(stallSeconds)
-		})
+		}, dialogWatch.observeHeartbeat)
 		// Each attempt keeps the base accept bound: a dispatched request that never gets
 		// acked must still fail at the base window. Only the dial-retry loop as a whole
 		// uses the extended unity-alive window.
@@ -301,9 +300,7 @@ func sendWithTransientConnectionRetryAttempts(
 			})
 		*reported = attemptReported
 		cancelAttempt()
-		// Why Unity's answer first, a result or an error: it can arrive while the watch looks, and a
-		// command that finished must report how it ended rather than a dialog that no longer stops it.
-		if blockedErr := dialogWatch.blockedError(); blockedErr != nil && err != nil && !isUnityAnswerError(err) {
+		if blockedErr := dialogWatch.explainWaitEnd(err); blockedErr != nil {
 			return outcome, blockedErr
 		}
 		if isUnityServerBusyRPCError(err) {

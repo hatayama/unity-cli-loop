@@ -218,9 +218,10 @@ func TestServerWaitLookDoesNotInspectWindowsOnLinux(t *testing.T) {
 		return &clicore.UnityProcess{Pid: 123}, nil
 	})
 	statusDeps := statusCommandDeps{
-		probeTimeout:          time.Second,
-		isUnityProcessRunning: func(context.Context, string) (bool, error) { return true, nil },
-		inspectDialogs:        inspector.InspectEditor,
+		probeTimeout:               time.Second,
+		isUnityProcessRunning:      func(context.Context, string) (bool, error) { return true, nil },
+		inspectDialogs:             inspector.InspectEditor,
+		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}
 	clock := newSteppingClock(time.Second)
 	deps := serverWaitDeps(&serverWaitProbe{clock: clock}, true, 50*time.Millisecond)

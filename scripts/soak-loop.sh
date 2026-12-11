@@ -408,19 +408,19 @@ while [ "$i" -le "$ITERATIONS" ]; do
             # screenshot element annotation, which this also soaks.
             BUTTON_XY=""
             if timed "$i" ui-annotate screenshot --capture-mode rendering --annotate-elements --elements-only; then
-                BUTTON_XY="$(jq -r '.Screenshots[0].AnnotatedElements[] | select(.Path == "SoakCanvas/SoakButton") | "\(.SimX) \(.SimY)"' "$CAPTURE_FILE" 2>/dev/null | head -1)"
+                BUTTON_XY="$(jq -r '.Screenshots[0].AnnotatedElements[]? | select(.Path == "SoakCanvas/SoakButton") | "\(.SimX) \(.SimY)"' "$CAPTURE_FILE" 2>/dev/null | head -1)"
             fi
             if [ -z "$BUTTON_XY" ]; then
                 log "iter=$i SoakButton missing from annotated elements"
                 ITER_FAILED=1
             else
                 if timed "$i" ui-click simulate-mouse-ui --action Click --x "${BUTTON_XY% *}" --y "${BUTTON_XY#* }"; then
-                    grep -q '"HitGameObjectName": "SoakButton"' "$CAPTURE_FILE" || { log "iter=$i click did not hit SoakButton"; ITER_FAILED=1; }
+                    grep -q -E '"HitGameObjectName": ?"SoakButton"' "$CAPTURE_FILE" || { log "iter=$i click did not hit SoakButton"; ITER_FAILED=1; }
                 else
                     ITER_FAILED=1
                 fi
                 if timed "$i" ui-verify execute-dynamic-code --code 'UloopSoakButtonProbe probe = UnityEngine.Object.FindFirstObjectByType<UloopSoakButtonProbe>(); return probe == null ? "probe-missing" : probe.ClickCount.ToString();'; then
-                    grep -q '"Result": "1"' "$CAPTURE_FILE" || { log "iter=$i button click was not registered by the probe"; ITER_FAILED=1; }
+                    grep -q -E '"Result": ?"1"' "$CAPTURE_FILE" || { log "iter=$i button click was not registered by the probe"; ITER_FAILED=1; }
                 else
                     ITER_FAILED=1
                 fi

@@ -113,20 +113,23 @@ namespace io.github.hatayama.UnityCliLoop.Application
         }
 
         /// <summary>
-        /// Runs a tool a CLI requested. cancellableByUser tells whether uloop cancel may stop it.
+        /// Runs a tool a CLI requested. cancellableByUser tells whether uloop cancel may stop it, and
+        /// toolCodeEntry is marked once the tool code starts.
         /// </summary>
         internal Task<UnityCliLoopToolResponse> ExecuteRequestedToolAsync(
             string toolName,
             JToken paramsToken,
             CancellationToken ct,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            ToolCodeEntrySignal toolCodeEntry)
         {
             return _toolExecutionService.ExecuteToolAsync(
                 SharedRegistry,
                 toolName,
                 paramsToken,
                 ct,
-                cancellableByUser);
+                cancellableByUser,
+                toolCodeEntry);
         }
 
         internal UnityCliLoopCancelRequestResult CancelRunningTool()

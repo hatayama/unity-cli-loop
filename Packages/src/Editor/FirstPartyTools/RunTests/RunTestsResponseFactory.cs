@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
+using Debug = UnityEngine.Debug;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {

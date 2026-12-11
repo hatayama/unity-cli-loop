@@ -24,7 +24,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// List of component type names attached to this GameObject
         /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string[] components;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int[] componentsIdx;
         
         /// <summary>
@@ -34,9 +36,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public readonly List<HierarchyNodeNested> children;
 
         // Optional compact metadata
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public readonly int? siblingIndex;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public readonly string tag;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public readonly int? layer;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string path;
         
         /// <summary>

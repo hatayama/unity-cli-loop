@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.Infrastructure;
@@ -17,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void RemovedLegacyPlayerLoopTimingSignature_WhenOriginalParametersIsNull_Throws()
         {
             // Verifies that timing signatures fail fast when original parameter snapshots are missing.
+            LogAssert.Expect(LogType.Assert, "originalParameters must not be null");
             Assert.Throws<ArgumentNullException>(() => new RemovedLegacyPlayerLoopTimingSignature(
                 "Run",
                 "SampleTool",
@@ -28,6 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void RemovedLegacyPlayerLoopTimingSignature_WhenRemovedParametersIsNull_Throws()
         {
             // Verifies that timing signatures fail fast when removed parameter snapshots are missing.
+            LogAssert.Expect(LogType.Assert, "removedParameters must not be null");
             Assert.Throws<ArgumentNullException>(() => new RemovedLegacyPlayerLoopTimingSignature(
                 "Run",
                 "SampleTool",
@@ -39,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ThirdPartyToolMigrationContentResult_WhenContentIsNull_Throws()
         {
             // Verifies that migration content results fail fast when rewritten content is missing.
+            LogAssert.Expect(LogType.Assert, "content must not be null");
             Assert.Throws<ArgumentNullException>(() => new ThirdPartyToolMigrationContentResult(
                 null,
                 0,
@@ -49,6 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ThirdPartyToolMigrationContentResult_WhenRemovedSignaturesIsNull_Throws()
         {
             // Verifies that migration content results fail fast when removed timing signatures are missing.
+            LogAssert.Expect(LogType.Assert, "removedPlayerLoopTimingSignatures must not be null");
             Assert.Throws<ArgumentNullException>(() => new ThirdPartyToolMigrationContentResult(
                 string.Empty,
                 0,
@@ -59,6 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ThirdPartyToolMigrationAsmdefReferenceMigrationResult_WhenReferencesIsNull_Throws()
         {
             // Verifies that asmdef migration results fail fast when migrated references are missing.
+            LogAssert.Expect(LogType.Assert, "references must not be null");
             Assert.Throws<ArgumentNullException>(() => new ThirdPartyToolMigrationAsmdefReferenceMigrationResult(
                 null,
                 0));
@@ -4450,7 +4457,9 @@ public sealed class OtherTool
         public void ContainsLegacyCSharpApi_WhenLegacyToolApiExistsOnlyInStringLiteral_ReturnsFalse()
         {
             // Verifies that inert fixture text does not trigger project migration UI.
-            string source = "public const string Example = \"[McpTool]\";";
+            // Why the qualified attribute: a bare [McpTool] is not a marker even as code, so it would pass
+            // without the string check.
+            string source = "public const string Example = \"[io.github.hatayama.uLoopMCP.McpTool]\";";
 
             bool containsLegacyApi = ThirdPartyToolMigrationRules.ContainsLegacyCSharpApi(source);
 
@@ -4461,7 +4470,9 @@ public sealed class OtherTool
         public void ContainsLegacyCSharpApi_WhenLegacyToolApiExistsOnlyInComment_ReturnsFalse()
         {
             // Verifies that comments do not trigger project migration UI.
-            string source = "// CustomToolManager";
+            // Why the legacy namespace: CustomToolManager alone is not a marker even as code, so it would
+            // pass without the comment check.
+            string source = "// using io.github.hatayama.uLoopMCP;";
 
             bool containsLegacyApi = ThirdPartyToolMigrationRules.ContainsLegacyCSharpApi(source);
 

@@ -15,8 +15,8 @@ namespace io.github.hatayama.UnityCliLoop.Application
             IUnityCliLoopServerInstanceFactory serverInstanceFactory,
             ISessionFlagsRepository sessionFlagsRepository)
         {
-            System.Diagnostics.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
-            System.Diagnostics.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
+            UnityEngine.Debug.Assert(serverInstanceFactory != null, "serverInstanceFactory must not be null");
+            UnityEngine.Debug.Assert(sessionFlagsRepository != null, "sessionFlagsRepository must not be null");
 
             _serverInstanceFactory = serverInstanceFactory ?? throw new System.ArgumentNullException(nameof(serverInstanceFactory));
             _sessionFlagsRepository = sessionFlagsRepository ?? throw new System.ArgumentNullException(nameof(sessionFlagsRepository));

@@ -215,14 +215,15 @@ Test file: `HotReloadSpikeS2WorkerBootstrapTests.cs`.
 
 ### S3 — Harmony detour behavior
 
-Test file: `HotReloadSpikeS3PrefixDelegationTests.cs`.
+The test file of this spike was removed (last in release 3.38.2): hot reload patches with a
+transpiler and not with a prefix, and `HotReloadPatcherTests.cs` checks the detour through the
+production patcher.
 
 Skipping prefixes fully replace instance void, instance-with-return, static, async, and
 iterator methods; a delegate captured before patching still hits the detour (the detour
 rewrites the method entry in place); private methods resolve and patch via `AccessTools`;
-`UnpatchAll` restores original behavior. These tests document the detour semantics the
-transplant mechanism inherits (it uses the same patching machinery with a transpiler instead
-of a prefix).
+`UnpatchAll` restores original behavior. The transplant mechanism inherits these detour semantics
+(it uses the same patching machinery with a transpiler instead of a prefix).
 
 ### S4 — patching a method inside a retained artifact assembly
 
@@ -287,17 +288,18 @@ three of the gaps it named:
 
 ### S6 — a MonoBehaviour type introduced from a byte-loaded assembly
 
-Test file: `HotReloadSpikeS6IntroducedMonoBehaviourTests.cs`. The spike changed no production
-code. Hot reload refuses an introduced type deriving from `UnityEngine.Object` with "Unity
-object introduced type requires a compile", and this spike measures what the Editor would
-actually do if that refusal were lifted — nothing here says it should be.
+The test file of this spike, `HotReloadSpikeS6IntroducedMonoBehaviourTests.cs`, was removed (last
+in release 3.38.2): it ran no production code, and the feature it measured for does not exist. Take
+it from there if the feature is built. Hot reload refuses an introduced type deriving from
+`UnityEngine.Object` with "Unity object introduced type requires a compile", and this spike measures
+what the Editor would actually do if that refusal were lifted — nothing here says it should be.
 
 The snippet is compiled by the external compiler and loaded with the two-argument
 `Assembly.Load(dllBytes, pdbBytes)`, exactly the shape every introduced type has. It declares
 two MonoBehaviours that differ only in `[ExecuteAlways]`, so a message count measured on one
 cannot be explained away by edit mode alone.
 
-What the spike **proved** (edit mode, pinned by tests):
+What the spike **proved** (edit mode, by test name):
 
 - `Q1_AddComponent_AcceptsByteLoadedMonoBehaviour` — `AddComponent(type)` returns a live
   component of that exact type and logs nothing. Having no script asset is not what
@@ -339,7 +341,7 @@ What the spike **refuted**:
   another type) measures exactly the same: non-null `MonoScript`, resolving `GetClass()`,
   empty `name`, empty asset path, empty `text`. The emptiness tracks the absent asset, not the
   origin of the assembly. A compiled MonoBehaviour that *does* own its file resolves its asset
-  path to that file, but that was seen only in a manual probe, not pinned by these tests.
+  path to that file, but that was seen only in a manual probe, not in these tests.
 
 **Manual measurement** (play mode, not covered by any test, measured once through
 `execute-dynamic-code` while the Editor was in play mode; the objects were created at runtime
@@ -398,21 +400,19 @@ what the measurements say would have to be built.
 
 ### S8 — non-virtual base calls from a transpiled body
 
-Test file: `HotReloadSpikeS8BaseCallRedirectTests.cs` (measured on Unity 2022.3.62f3).
+Measured on Unity 2022.3.62f3. The test file of this spike was removed (last in release 3.38.2):
+`HotReloadBaseCallE2ETests.cs` checks the same base calls through a real hot reload.
 
 What the spike **proved**: a body emitted by a Harmony transpiler can call an overridden
 virtual base method non-virtually with `OpCodes.Call`, running the base body instead of
 re-entering the override, in five shapes:
 
-- `Transpiler_NonVirtualCallToOverriddenBaseMethod_RunsTheBaseBody` — a base method in the
-  same assembly, called from the override itself, without infinite recursion.
-- `Transpiler_NonVirtualCallToProtectedBaseMethod_RunsTheBaseBody` — a protected base method.
-- `Transpiler_NonVirtualCallToOtherAssemblyBaseMethod_RunsTheBaseBody` — a base method declared
-  in another assembly (`System.Object.ToString`).
-- `Transpiler_NonVirtualCallOnGenericBaseType_RunsTheBaseBody` — a method of a constructed
-  generic base type.
-- `Transpiler_OperandSwapOnDonorIl_RunsTheBaseBody` — the IL of a separate static method,
-  transplanted with only the operand of its `call` to a stand-in swapped for the base method.
+- a base method in the same assembly, called from the override itself, without infinite recursion.
+- a protected base method.
+- a base method declared in another assembly (`System.Object.ToString`).
+- a method of a constructed generic base type.
+- the IL of a separate static method, transplanted with only the operand of its `call` to a stand-in
+  swapped for the base method.
 
 **Where production uses it.** The worker rewrites `base.M(args)` in a shim into a call to a
 stand-in static method on the shim type, and the transplant transpiler swaps each stand-in

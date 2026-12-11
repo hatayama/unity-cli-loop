@@ -16,6 +16,7 @@ import (
 const (
 	win32GetWindowOwner       = 4      // GW_OWNER
 	win32WindowLongStyle      = -16    // GWL_STYLE
+	win32ClassLongStyle       = -26    // GCL_STYLE
 	win32MessageGetText       = 0x000D // WM_GETTEXT
 	win32MessageGetTextLength = 0x000E // WM_GETTEXTLENGTH
 	win32SendAbortIfHung      = 0x0002 // SMTO_ABORTIFHUNG
@@ -35,6 +36,8 @@ const (
 type win32WindowAPI struct {
 	getWindow            *windows.LazyProc
 	getWindowLong        *windows.LazyProc
+	getClassLong         *windows.LazyProc
+	getTitleBarInfo      *windows.LazyProc
 	getWindowText        *windows.LazyProc
 	getWindowTextLength  *windows.LazyProc
 	getDialogControlID   *windows.LazyProc
@@ -78,6 +81,8 @@ func newWin32WindowAPI() win32WindowAPI {
 	return win32WindowAPI{
 		getWindow:            dll.NewProc("GetWindow"),
 		getWindowLong:        dll.NewProc("GetWindowLongW"),
+		getClassLong:         dll.NewProc("GetClassLongW"),
+		getTitleBarInfo:      dll.NewProc("GetTitleBarInfo"),
 		getWindowText:        dll.NewProc("GetWindowTextW"),
 		getWindowTextLength:  dll.NewProc("GetWindowTextLengthW"),
 		getDialogControlID:   dll.NewProc("GetDlgCtrlID"),
@@ -123,8 +128,11 @@ func listUnityProcessWindows(ctx context.Context, pid int) ([]win32Window, error
 			return nil, err
 		}
 		window := api.describeWindow(handle)
+		// Why the close button only here: as with the controls, the Editor's other windows are not
+		// read.
 		if window.mayBeModal() {
 			window.Controls = api.controls(ctx, handle)
+			window.CloseButton = api.closeButton(handle)
 		}
 		result = append(result, window)
 	}
@@ -311,4 +319,28 @@ func (api win32WindowAPI) style(handle windows.HWND) uint32 {
 	index := int32(win32WindowLongStyle)
 	style, _, _ := api.getWindowLong.Call(uintptr(handle), uintptr(index))
 	return uint32(style)
+}
+
+// win32TitleBarInfo is TITLEBARINFO. rgstate[5] is the state of the close button.
+type win32TitleBarInfo struct {
+	cbSize     uint32
+	rcTitleBar windows.Rect
+	rgstate    [6]uint32
+}
+
+// win32TitleBarCloseButton is the index of the close button in TITLEBARINFO.rgstate.
+const win32TitleBarCloseButton = 5
+
+// closeButton reads the close button in the window's title bar.
+// Why not GetSystemMenu: it makes a copy of the window's system menu, so reading through it changes
+// the window. While a probe read Unity's windows through it, the main window's close item went
+// missing and did not come back.
+func (api win32WindowAPI) closeButton(handle windows.HWND) win32CloseButton {
+	info := win32TitleBarInfo{}
+	info.cbSize = uint32(unsafe.Sizeof(info))
+	read, _, _ := api.getTitleBarInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(&info)))
+	// Why the cast through int32: the index is negative, and a negative constant does not convert to uintptr.
+	index := int32(win32ClassLongStyle)
+	classStyle, _, _ := api.getClassLong.Call(uintptr(handle), uintptr(index))
+	return win32CloseButtonFrom(api.style(handle), uint32(classStyle), read != 0, info.rgstate[win32TitleBarCloseButton])
 }

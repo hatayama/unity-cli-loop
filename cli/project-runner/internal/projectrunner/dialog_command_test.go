@@ -51,6 +51,9 @@ type fakeDialogCommand struct {
 	lookCalls     int
 	pressCalls    int
 	pressedLabels []string
+	closeResult   unitydialog.CloseResult
+	closeErr      error
+	closeCalls    int
 }
 
 func (fake *fakeDialogCommand) deps() dialogCommandDeps {
@@ -74,6 +77,13 @@ func (fake *fakeDialogCommand) deps() dialogCommandDeps {
 				fake.afterPress()
 			}
 			return fake.pressResult, fake.pressErr
+		},
+		closeWindow: func(ctx context.Context, projectRoot string) (unitydialog.CloseResult, error) {
+			fake.closeCalls++
+			if fake.afterPress != nil {
+				fake.afterPress()
+			}
+			return fake.closeResult, fake.closeErr
 		},
 		recheckDelay: fake.recheckDelay,
 		recheckCount: dialogTestRecheckCount,
@@ -327,7 +337,7 @@ func TestRunDialogCommandFailsWhenNoDialogIsOpen(t *testing.T) {
 }
 
 // Verifies a dialog whose buttons have no readable names, such as a modal Editor window, is
-// DIALOG_NOT_ANSWERABLE and its title is named in the message.
+// DIALOG_NOT_ANSWERABLE, its title is named in the message, and the hint offers --close-window.
 func TestRunDialogCommandCannotAnswerADialogWithoutButtons(t *testing.T) {
 	fake := &fakeDialogCommand{
 		canPress: true,
@@ -343,6 +353,9 @@ func TestRunDialogCommandCannotAnswerADialogWithoutButtons(t *testing.T) {
 
 	if !strings.Contains(got.Message, "Probe modal") {
 		t.Fatalf("Message must name the dialog: %q", got.Message)
+	}
+	if len(got.NextActions) == 0 || !strings.Contains(got.NextActions[0], "--close-window") {
+		t.Fatalf("NextActions must offer --close-window: %#v", got.NextActions)
 	}
 	if fake.lookCalls != 0 {
 		t.Fatalf("look must not run: %d", fake.lookCalls)
@@ -490,6 +503,38 @@ func TestRunDialogCommandRejectsAnswerWithoutValue(t *testing.T) {
 	}
 }
 
+// Verifies an option-like token after a bare --label is refused as a missing label, pointing at
+// --label=<label>, and touches no dialog.
+func TestRunDialogCommandRejectsAnOptionAsTheLabel(t *testing.T) {
+	for _, args := range [][]string{{"--label", "--close-window"}, {"--label", "--x"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			fake := pressedFake()
+
+			got := decodeDialogError(t, runPressDialogButtonForTest(context.Background(), args, fake),
+				expectedDialogFailure{code: clierrors.ErrorCodeInvalidArgument, retryable: false, safeToRetry: false})
+
+			want := "--label requires a button label; give a label that starts with -- as --label=<label>"
+			if got.Message != want {
+				t.Fatalf("Message = %q, want %q", got.Message, want)
+			}
+			if fake.pressCalls != 0 || fake.lookCalls != 0 || fake.closeCalls != 0 {
+				t.Fatalf("no dialog may be touched: press=%d look=%d close=%d", fake.pressCalls, fake.lookCalls, fake.closeCalls)
+			}
+		})
+	}
+}
+
+// Verifies a label that starts with -- is pressed when it is given as --label=<label>.
+func TestRunDialogCommandPressesALabelThatStartsWithDashesGivenWithEquals(t *testing.T) {
+	fake := pressedFake()
+
+	runPressDialogButtonForTest(context.Background(), []string{"--label=--x"}, fake)
+
+	if fake.pressCalls != 1 || len(fake.pressedLabels) != 1 || fake.pressedLabels[0] != "--x" {
+		t.Fatalf("pressed labels = %q (calls %d), want one press of --x", fake.pressedLabels, fake.pressCalls)
+	}
+}
+
 // Verifies unknown options, extra positional arguments, the old --answer option, and a repeated
 // --label are INVALID_ARGUMENT for press-dialog-button and touch no dialog.
 func TestRunDialogCommandRejectsUnknownOptions(t *testing.T) {
@@ -548,8 +593,8 @@ func TestRunPressDialogButtonCommandRequiresALabel(t *testing.T) {
 	got := decodeDialogError(t, runPressDialogButtonForTest(context.Background(), nil, fake),
 		expectedDialogFailure{code: clierrors.ErrorCodeInvalidArgument, retryable: false, safeToRetry: false})
 
-	if !strings.Contains(got.Message, "requires --label") {
-		t.Fatalf("Message = %q, want it to ask for --label", got.Message)
+	if !strings.Contains(got.Message, "requires --label") || !strings.Contains(got.Message, "or --close-window") {
+		t.Fatalf("Message = %q, want it to ask for --label or --close-window", got.Message)
 	}
 	if fake.pressCalls != 0 || fake.lookCalls != 0 {
 		t.Fatalf("press and look must not run: press=%d look=%d", fake.pressCalls, fake.lookCalls)

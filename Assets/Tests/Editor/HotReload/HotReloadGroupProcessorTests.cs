@@ -1865,16 +1865,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static Assembly FindCompilationAssembly()
         {
-            foreach (Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == AssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("Compilation assembly was not found.");
-            return null;
+            Assembly assembly = HotReloadCompilationAssemblies.FindByName(AssemblyName);
+            Assert.That(assembly, Is.Not.Null, "Compilation assembly was not found.");
+            return assembly;
         }
 
         // The worker spells the declaring type of a row the metadata way, so the fixture takes

@@ -37,6 +37,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies each error keeps the file the compiler mapped it to, so later steps can tell the user snippet
+        /// from the wrapper source.
+        /// </summary>
+        [Test]
+        public void FromMessages_KeepsTheFileOfEachError()
+        {
+            CompilerDiagnostics diagnostics = CompilerDiagnostics.FromMessages(new[]
+            {
+                new CompilerMessage { type = CompilerMessageType.Error, message = "error CS0246: missing", file = "user-snippet.cs", line = 1, column = 1 }
+            });
+
+            Assert.That(diagnostics.Errors[0].File, Is.EqualTo("user-snippet.cs"));
+        }
+
+        /// <summary>
         /// Verifies an error message without a CS code is given the UNKNOWN code.
         /// </summary>
         [Test]

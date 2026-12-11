@@ -74,7 +74,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             CompilationResult original = CreateSuccess("code");
             original.Errors = new List<CompilationError>
             {
-                new CompilationError { Message = "note", Line = 2, Column = 4, ErrorCode = "CS0168" }
+                new CompilationError { Message = "note", Line = 2, Column = 4, ErrorCode = "CS0168", File = "user-snippet.cs" }
             };
             original.AmbiguousTypeCandidates = new Dictionary<string, List<string>>
             {
@@ -92,6 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(secondHit.Errors[0].Message, Is.EqualTo("note"));
             Assert.That(secondHit.Errors[0].Line, Is.EqualTo(2));
             Assert.That(secondHit.Errors[0].ErrorCode, Is.EqualTo("CS0168"));
+            Assert.That(secondHit.Errors[0].File, Is.EqualTo("user-snippet.cs"));
             Assert.That(secondHit.AmbiguousTypeCandidates["Random"], Is.EqualTo(new List<string> { "UnityEngine", "System" }));
         }
 
