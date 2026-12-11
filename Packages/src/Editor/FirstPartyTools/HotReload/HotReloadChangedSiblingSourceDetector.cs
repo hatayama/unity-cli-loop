@@ -222,11 +222,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return new HotReloadChangedSourceScanResult(true, changedProjectRelativePaths, string.Empty);
             }
 
+            // Why one listing and not File.Exists per source: asking for every snapshot copy one by
+            // one cost a fifth of the scan. A capture builds a snapshot directory elsewhere and moves
+            // it into place whole, and never adds a copy to one already in place, so the listing
+            // answers what File.Exists would for each copy.
+            HashSet<string> snapshotFileNames = ListSnapshotFileNames(snapshotDirectory);
             for (int index = 0; index < sourceFiles.Length; index++)
             {
                 string changedPath = TryResolveChangedProjectRelativePath(
                     projectRoot,
                     snapshotDirectory,
+                    snapshotFileNames,
                     sourceFiles[index],
                     excludedProjectRelativePaths,
                     manifest);
@@ -239,9 +245,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return LimitChangedSources(changedProjectRelativePaths);
         }
 
+        private static HashSet<string> ListSnapshotFileNames(string snapshotDirectory)
+        {
+            HashSet<string> fileNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string path in Directory.EnumerateFiles(snapshotDirectory))
+            {
+                fileNames.Add(Path.GetFileName(path));
+            }
+
+            return fileNames;
+        }
+
         private static string TryResolveChangedProjectRelativePath(
             string projectRoot,
             string snapshotDirectory,
+            HashSet<string> snapshotFileNames,
             string projectRelativeSourcePath,
             IReadOnlyCollection<string> excludedProjectRelativePaths,
             Lazy<HotReloadSourceStampManifest> manifest)
@@ -257,19 +275,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return null;
             }
 
-            string absoluteSourcePath = ToAbsoluteProjectPath(projectRoot, normalizedRelativePath);
-            FileInfo source = new FileInfo(absoluteSourcePath);
+            // Why not ToAbsoluteProjectPath: FileInfo resolves the full path itself, so resolving it
+            // first did the same work twice for every source of the assembly.
+            FileInfo source = new FileInfo(
+                Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar)));
             if (!source.Exists)
             {
                 return null;
             }
 
-            string snapshotPath = HotReloadSourceSnapshotLayout.SourcePath(snapshotDirectory, normalizedRelativePath);
-            if (!File.Exists(snapshotPath))
+            string snapshotFileName = HotReloadSourceSnapshotLayout.SourceFileName(normalizedRelativePath);
+            if (!snapshotFileNames.Contains(snapshotFileName))
             {
                 return null;
             }
 
+            string snapshotPath = Path.Combine(snapshotDirectory, snapshotFileName);
             if (MatchesSnapshot(source, snapshotPath, manifest))
             {
                 return null;
