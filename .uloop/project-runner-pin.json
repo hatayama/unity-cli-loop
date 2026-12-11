@@ -1,6 +1,6 @@
 {
   "dispatcherArchiveManifest": "20a845e239ed5d5c0c8d06622a3b505ad405cf183ac92a5fd1b02bb06b11e61d  uloop-dispatcher-darwin-amd64.tar.gz\n32f8231a15eb7cffa0f0af19074303d65d52edb1846b1b830f07e9dc41317db0  install.ps1\n36f6eea0fcba652922d4bd18fda0f0182dfbefc83e2823d15c742976c26291a7  uloop-dispatcher-darwin-amd64.tar.gz.sha256\n3f0e7ad97e94a36d4ff8ef1c4c7bf4e0ffade39bcd65e81aa118af855053264e  install.sh\n6e9600e38406a938aa33213e23d9fab658b978c614debef65dd44965ccdf07c3  uloop-dispatcher-windows-amd64.zip\n6eda2092bc4adcff771e0f7d1246d86767d2608710e5bddf85b19b3da4cb9d60  install.sh.sha256\n8abf603968aa3eec5546529ec830e809db7b76cc0a29cf59dfe59ab08a245ef2  uloop-dispatcher-darwin-arm64.tar.gz\n951023b77be6b1387ecb27254099d61eac24353544f60915dd263165c3821f35  uloop-dispatcher-linux-amd64.tar.gz\nab18eea236ff8894f387847607e246507d1fda8f649e27fbfd5ce1bb4acf5e64  uloop-dispatcher-windows-amd64.zip.sha256\ncea2612e1d9a8ced46c3cf6756dc564cd151a5931ad338bf8da732fa9df6b087  uloop-dispatcher-linux-amd64.tar.gz.sha256\ncf131c3694478b649b2843c8c74242d7f40c5a02396f39031cbf6c8b85ab7068  uloop-dispatcher-darwin-arm64.tar.gz.sha256\ne97de8d921af3115bfa00544ec69da6136b9cb0e271966f1073777872cd69838  install.ps1.sha256",
   "dispatcherReleaseTag": "dispatcher-v3.20.1",
-  "minimumDispatcherVersion": "3.0.0-beta.31",
+  "minimumDispatcherVersion": "3.15.0",
   "projectRunnerVersion": "3.16.0"
 }
