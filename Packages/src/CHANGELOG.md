@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.38.9](https://github.com/hatayama/unity-cli-loop/compare/v3.38.8...v3.38.9) (2026-12-11)
+
+
+### Performance Improvements
+
+* Hot reloads that skip a method naming a compiled type no longer take seconds ([#3746](https://github.com/hatayama/unity-cli-loop/issues/3746)) ([a8ae27b](https://github.com/hatayama/unity-cli-loop/commit/a8ae27b8c77e0551158c37a56c91ffd1cead1a47))
+
 ## [3.38.8](https://github.com/hatayama/unity-cli-loop/compare/v3.38.7...v3.38.8) (2026-12-11)
 
 
