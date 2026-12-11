@@ -153,6 +153,9 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # The builder looks up the latest game-ci CLI release through the GitHub API. Without a
+          # token it shares the runner IP's unauthenticated limit with unrelated jobs and fails with 403.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           unityVersion: ${{ matrix.unity-version }}
           targetPlatform: StandaloneLinux64
