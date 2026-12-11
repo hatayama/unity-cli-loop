@@ -17,6 +17,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string IncompleteDirectorySuffix = ".tmp";
 
         private const string ImmutableMarkerExtension = ".immutable";
+        private const string LowercaseHexDigits = "0123456789abcdef";
 
         internal static string Root(string projectRoot)
         {
@@ -71,13 +72,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             byte[] utf8 = Encoding.UTF8.GetBytes(hashInput);
             using SHA256 sha256 = SHA256.Create();
             byte[] hash = sha256.ComputeHash(utf8);
-            StringBuilder builder = new StringBuilder(hash.Length * 2);
+            // Why a digit table and not ToString("x2"): the scan for changed siblings names every
+            // source of the assembly on each hot reload, and formatting each byte as its own string
+            // cost about as much as the hash itself.
+            char[] hex = new char[hash.Length * 2];
             for (int index = 0; index < hash.Length; index++)
             {
-                builder.Append(hash[index].ToString("x2"));
+                hex[index * 2] = LowercaseHexDigits[hash[index] >> 4];
+                hex[index * 2 + 1] = LowercaseHexDigits[hash[index] & 0xF];
             }
 
-            return builder.ToString();
+            return new string(hex);
         }
     }
 }
