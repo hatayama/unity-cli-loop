@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.17.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.16.0...uloop-project-runner-v3.17.0) (2026-12-12)
+
+
+### Features
+
+* Add --batch to uloop launch and windowless Game view capture ([#3749](https://github.com/hatayama/unity-cli-loop/issues/3749)) ([582d485](https://github.com/hatayama/unity-cli-loop/commit/582d48521114a1944b28c8633a83ff236c255bf2))
+
 ## [3.16.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.15.0...uloop-project-runner-v3.16.0) (2026-12-05)
 
 
