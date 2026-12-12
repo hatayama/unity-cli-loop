@@ -18,20 +18,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool TryReadFrame(Texture2D destination)
         {
+            // Why check the size first: a Game view opened mid-recording can change the size, and rendering a frame
+            // that is then discarded would spend a full camera pass on every frame.
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
+            if (!VideoFrameSizePolicy.MatchesEncoderSize(
+                    size.x,
+                    size.y,
+                    _resolutionScale,
+                    destination.width,
+                    destination.height))
+            {
+                return false;
+            }
+
             // Why temporary: each frame needs the render only for this read, so the pool keeps no texture alive between frames.
             RenderTexture renderTexture = OffscreenGameRender.RenderToTemporary();
             try
             {
-                if (!VideoFrameSizePolicy.MatchesEncoderSize(
-                        renderTexture.width,
-                        renderTexture.height,
-                        _resolutionScale,
-                        destination.width,
-                        destination.height))
-                {
-                    return false;
-                }
-
                 PlayModeViewFrameSource.ReadPlayModeViewTexture(renderTexture, destination);
                 return true;
             }

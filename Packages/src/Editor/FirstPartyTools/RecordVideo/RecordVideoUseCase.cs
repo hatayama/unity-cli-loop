@@ -192,6 +192,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static RecordVideoSourceResolution ResolvePlayModeViewSource(RecordVideoSchema parameters)
         {
+            // Why before the offscreen check: without a graphics device no camera renders, and the Play Mode view
+            // fallback below would blame the Game View instead of the device.
+            if (OffscreenGameRender.IsBatchWithoutGraphicsDeviceForCurrentEditor())
+            {
+                return RecordVideoSourceResolution.Failure(OffscreenGameRender.NoGraphicsDeviceMessage);
+            }
+
             // Why offscreen first: a batch Editor has no window, so the Play Mode view RT never exists there.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {

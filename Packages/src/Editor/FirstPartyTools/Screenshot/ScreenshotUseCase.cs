@@ -99,6 +99,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
             }
 
+            // Why before the overlays: a rendering capture needs a camera render, and without a graphics device the
+            // wait for one runs to the timeout and then blames the Game view instead of the device.
+            if (!request.ElementsOnly && OffscreenGameRender.IsBatchWithoutGraphicsDeviceForCurrentEditor())
+            {
+                VibeLogger.LogError(
+                    "screenshot_rendering_requires_graphics_device",
+                    OffscreenGameRender.NoGraphicsDeviceMessage,
+                    correlationId: correlationId
+                );
+                return new ScreenshotResponse
+                {
+                    Success = false,
+                    Message = OffscreenGameRender.NoGraphicsDeviceMessage,
+                    NextActions = new[] { "Restart the Editor without -nographics, for example with `uloop launch --restart --batch`, then retry the rendering screenshot." }
+                };
+            }
+
             RenderingAnnotationCapture annotationCapture = new();
             if (request.AnnotateElements)
             {

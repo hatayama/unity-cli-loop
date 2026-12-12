@@ -30,6 +30,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Message for a rendering capture or recording that cannot render because the batch Editor has no graphics device.
+        /// </summary>
+        internal const string NoGraphicsDeviceMessage =
+            "This batch Editor has no graphics device, so no camera can render. It was probably started with -nographics.";
+
+        /// <summary>
+        /// True for a batch Editor with a Null graphics device (for example started with -nographics), where no camera renders.
+        /// Why a separate check: waiting for a render in that state runs to the timeout and then reports the wrong cause,
+        /// so rendering capture and recording must fail at once instead.
+        /// </summary>
+        internal static bool IsBatchWithoutGraphicsDevice(bool isBatchMode, GraphicsDeviceType graphicsDevice)
+        {
+            return isBatchMode && graphicsDevice == GraphicsDeviceType.Null;
+        }
+
+        /// <summary>
+        /// True when the current Editor is a batch Editor with a Null graphics device. Callers in other feature
+        /// assemblies use this instead of reading Application themselves: inside this package's namespace,
+        /// the name Application resolves to the package's own Application namespace, not UnityEngine.Application.
+        /// </summary>
+        internal static bool IsBatchWithoutGraphicsDeviceForCurrentEditor()
+        {
+            return IsBatchWithoutGraphicsDevice(Application.isBatchMode, SystemInfo.graphicsDeviceType);
+        }
+
+        /// <summary>
         /// True when the current Editor should take the offscreen path, judged from the live Editor state.
         /// </summary>
         internal static bool IsActiveForCurrentEditor()
@@ -57,20 +83,36 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static RenderTexture RenderToTemporary()
         {
             Vector2Int size = GetRenderSize();
+            Debug.Assert(size.x > 0 && size.y > 0, "the Game view size must be positive");
             RenderTexture target = RenderTexture.GetTemporary(size.x, size.y, DepthBufferBits, RenderTextureFormat.ARGB32);
-            ClearTarget(target);
-            GameViewBridge.RenderPlayModeCamerasInto(target);
-            return target;
+            // Why restore: the Play Mode camera render changes RenderTexture.active, and the caller's reads would
+            // otherwise run against the target.
+            RenderTexture previousActive = RenderTexture.active;
+            bool succeeded = false;
+            try
+            {
+                ClearTarget(target);
+                GameViewBridge.RenderPlayModeCamerasInto(target);
+                succeeded = true;
+                return target;
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
+                // Why release here: when rendering throws, the caller never receives the target, so it would leak from the pool.
+                if (!succeeded)
+                {
+                    RenderTexture.ReleaseTemporary(target);
+                }
+            }
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera
         // would otherwise read that stale frame back as the capture.
         private static void ClearTarget(RenderTexture target)
         {
-            RenderTexture previousActive = RenderTexture.active;
             RenderTexture.active = target;
             GL.Clear(true, true, Color.black);
-            RenderTexture.active = previousActive;
         }
 
         /// <summary>
