@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	"github.com/hatayama/unity-cli-loop/common/ui"
 )
 
 // Verifies --batch sets the batch launch option and still takes the project path.
@@ -43,6 +44,124 @@ func TestPrintLaunchHelpListsBatchOption(t *testing.T) {
 	printLaunchHelp(&stdout)
 	if !strings.Contains(stdout.String(), "--batch") {
 		t.Fatalf("launch help missing --batch:\n%s", stdout.String())
+	}
+}
+
+// Verifies a reused V2 batch Editor is still focused, because V2 server readiness depends on the focus as it does on a fresh V2 launch.
+func TestWaitForExistingV2LaunchReadinessFocusesBatchEditor(t *testing.T) {
+	deps := defaultLaunchDeps()
+	var focusedPids []int
+	deps.focusUnityProcess = func(_ context.Context, pid int) error {
+		focusedPids = append(focusedPids, pid)
+		return nil
+	}
+	deps.waitForV2ServerReady = func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error {
+		return nil
+	}
+
+	projectRoot := createLaunchTestProject(t)
+	var stdout bytes.Buffer
+	code := waitForExistingV2LaunchReadiness(
+		context.Background(),
+		projectRoot,
+		&clicore.UnityProcess{Pid: 111, Batch: true},
+		&stdout,
+		io.Discard,
+		deps,
+	)
+	if code != 0 {
+		t.Fatalf("reused V2 batch Editor did not become ready: exit %d\n%s", code, stdout.String())
+	}
+	if !slices.Equal(focusedPids, []int{111}) {
+		t.Fatalf("reused V2 batch Editor focus calls mismatch: got %#v want [111]", focusedPids)
+	}
+}
+
+// Verifies --batch refuses to reuse a running GUI Editor without --restart, because reusing it would return a window the user did not ask for.
+func TestRunLaunchBatchRejectsRunningGuiEditorWithoutRestart(t *testing.T) {
+	deps := defaultLaunchDeps()
+	focusCalls := 0
+	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+		return &clicore.UnityProcess{Pid: 111, Batch: false}, nil
+	}
+	deps.focusUnityProcess = func(context.Context, int) error {
+		focusCalls++
+		return nil
+	}
+	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error {
+		return nil
+	}
+
+	projectRoot := createLaunchTestProject(t)
+	var stderr bytes.Buffer
+	code := runLaunchWithDeps(
+		context.Background(),
+		launchOptions{projectPath: projectRoot, batch: true},
+		projectRoot,
+		io.Discard,
+		&stderr,
+		deps,
+	)
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1 for a batch launch over a GUI Editor\n%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--batch requires --restart") {
+		t.Fatalf("stderr missing the restart requirement:\n%s", stderr.String())
+	}
+	if focusCalls != 0 {
+		t.Fatalf("focus calls = %d, want 0 when the launch is refused", focusCalls)
+	}
+}
+
+// Verifies a fresh V2 batch launch focuses the Editor once for its server start, the one batch startup that keeps focus.
+func TestWaitForV2ProjectOpenedFocusesFreshBatchEditorOnce(t *testing.T) {
+	deps := defaultLaunchDeps()
+	var focusedPids []int
+	deps.waitForFreshUnityLockfile = func(context.Context, string, time.Time, time.Duration, time.Duration) error {
+		return nil
+	}
+	deps.focusUnityProcess = func(_ context.Context, pid int) error {
+		focusedPids = append(focusedPids, pid)
+		return nil
+	}
+	deps.waitForV2ServerReady = func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error {
+		return nil
+	}
+
+	projectRoot := createLaunchTestProject(t)
+	var stdout bytes.Buffer
+	spinner := ui.NewLaunchSpinner(&stdout, io.Discard)
+	code := waitForV2ProjectOpened(
+		context.Background(),
+		projectRoot,
+		false,
+		nil,
+		"",
+		111,
+		&stdout,
+		io.Discard,
+		time.Now(),
+		"",
+		spinner,
+		deps,
+	)
+
+	if code != 0 {
+		t.Fatalf("fresh V2 batch launch did not succeed: exit %d\n%s", code, stdout.String())
+	}
+	if !slices.Equal(focusedPids, []int{111}) {
+		t.Fatalf("fresh V2 batch focus calls mismatch: got %#v want [111]", focusedPids)
+	}
+}
+
+// Verifies a batch restart starts the Editor with -batchmode and the uloop marker, the same as a fresh batch launch.
+func TestBuildUnityLaunchArgsKeepsBatchmodeOnBatchRestart(t *testing.T) {
+	args := buildUnityLaunchArgs("/tmp/project", launchOptions{batch: true, restart: true})
+	expectedArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-launchedByUloop"}
+
+	if !slices.Equal(args, expectedArgs) {
+		t.Fatalf("batch restart Unity launch args mismatch: got %#v want %#v", args, expectedArgs)
 	}
 }
 

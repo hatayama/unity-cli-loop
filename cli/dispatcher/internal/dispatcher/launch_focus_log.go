@@ -10,8 +10,8 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
-// focusExistingLaunchProcess focuses the running Editor that launch reuses. Why a batch Editor is skipped:
-// it has no window, so focusing it only activates the app and shows nothing.
+// focusExistingLaunchProcess focuses the running Editor that launch reuses on the V1 path. Why a batch Editor is skipped:
+// it has no window, so focusing it only activates the app and shows nothing. The V2 path does not use this helper.
 func focusExistingLaunchProcess(ctx context.Context, projectRoot string, runningProcess *unityprocess.UnityProcess, deps launchDeps) {
 	if runningProcess.Batch {
 		return

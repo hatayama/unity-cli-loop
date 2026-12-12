@@ -182,7 +182,7 @@ func printLaunchHelp(stdout io.Writer) {
 	clicore.WriteLine(stdout, "  -r, --restart          Quit an existing Unity process for the project before launching")
 	clicore.WriteLine(stdout, "  -q, --quit             Quit an existing Unity process for the project without launching")
 	clicore.WriteLine(stdout, "  -d, --delete-recovery  Delete Assets/_Recovery before launch")
-	clicore.WriteLine(stdout, "      --batch            Start the Editor in batch mode: no window, so it is never focused")
+	clicore.WriteLine(stdout, "      --batch            Start the Editor in batch mode: no window. A running GUI Editor needs --restart")
 	clicore.WriteLine(stdout, "      --editor-version <version>")
 	clicore.WriteLine(stdout, "                          Use this Unity Editor version instead of ProjectVersion.txt")
 	clicore.WriteLine(stdout, "  -p, --platform <name>  Pass Unity -buildTarget when launching")

@@ -224,6 +224,10 @@ func handleExistingLaunchProcess(
 			clierrors.WriteClassifiedError(stderr, launchLogFileRequiresRestartError(options.logFile), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 			return "", true, 1
 		}
+		if options.batch && !runningProcess.Batch {
+			clierrors.WriteClassifiedError(stderr, launchBatchRequiresRestartError(), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+			return "", true, 1
+		}
 		if isV2 {
 			return "", true, waitForExistingV2LaunchReadiness(ctx, projectRoot, runningProcess, stdout, stderr, deps)
 		}
@@ -323,7 +327,7 @@ func startUnityAndWaitForReadiness(
 		return 1
 	}
 	// Why skipped for batch: a batch Editor has no window to bring forward, so focusing it only
-	// activates the app. The V2 path below still focuses, because its server start depends on it.
+	// activates the app. The V2 path returns earlier and still focuses, because its server start depends on it.
 	if !options.batch {
 		logLaunchFreshFocusWithDeps(ctx, projectRoot, currentPid, deps)
 	}
@@ -344,7 +348,7 @@ func startUnityAndWaitForReadiness(
 // uloopLaunchMarkerArg tells an Editor started by uloop launch apart from one started by
 // Unity Hub or by hand when several Unity processes are running. Unity ignores arguments it
 // does not know, so the marker only shows up in the process command line and Editor.log.
-const uloopLaunchMarkerArg = "-launchedByUloop"
+const uloopLaunchMarkerArg = unityprocess.LaunchMarkerArg
 
 func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 	launchArgs := []string{"-projectPath", projectRoot}
