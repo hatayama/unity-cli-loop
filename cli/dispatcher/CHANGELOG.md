@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.2...dispatcher-v3.21.0) (2026-12-12)
+
+
+### Features
+
+* Add --batch to uloop launch and windowless Game view capture ([#3749](https://github.com/hatayama/unity-cli-loop/issues/3749)) ([582d485](https://github.com/hatayama/unity-cli-loop/commit/582d48521114a1944b28c8633a83ff236c255bf2))
+
 ## [3.20.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.1...dispatcher-v3.20.2) (2026-12-11)
 
 
