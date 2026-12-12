@@ -302,7 +302,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             try
             {
-                ScreenshotResponse hideTimeout = await WaitAfterHidingInputVisualizationAsync(
+                ScreenshotResponse hideTimeout = await ScreenshotOverlayControl.WaitAfterHidingInputVisualizationAsync(
                     inputVisualizationWasActive, editorContext, correlationId, ct).ConfigureAwait(false);
                 if (hideTimeout != null)
                 {
@@ -319,7 +319,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     // Assign before any await so the inner finally still destroys the overlay
                     // if WaitForRenderedFrameAsync throws after CreateAnnotationOverlay.
                     annotationOverlay = ScreenshotOverlayControl.CreateAnnotationOverlayIfNeeded(request, annotationCapture);
-                    ScreenshotResponse overlayTimeout = await WaitAfterShowingAnnotationOverlayAsync(
+                    ScreenshotResponse overlayTimeout = await ScreenshotOverlayControl.WaitAfterShowingAnnotationOverlayAsync(
                         annotationOverlay, editorContext, correlationId, ct).ConfigureAwait(false);
                     if (overlayTimeout != null)
                     {
@@ -357,79 +357,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return (texture, captureRenderingInfo, null);
-        }
-
-        private async Task<ScreenshotResponse> WaitAfterHidingInputVisualizationAsync(
-            bool inputVisualizationWasActive,
-            SynchronizationContext editorContext,
-            string correlationId,
-            CancellationToken ct)
-        {
-            // Why wait inside try: WaitFramesOrTimeoutAsync / SwitchTo throw OperationCanceledException
-            // on CLI disconnect; finally must still restore the overlay.
-            if (!inputVisualizationWasActive)
-            {
-                return null;
-            }
-
-            PlayModeViewRenderWaitResult hideWaitResult =
-                await PlayModeViewRenderWaiter.WaitForRenderedFrameAsync(
-                    UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
-                    ct).ConfigureAwait(false);
-            if (hideWaitResult == PlayModeViewRenderWaitResult.TicksStalled)
-            {
-                return ScreenshotCaptureResults.CreateTimedOutResult(
-                    "input visualization overlay hide",
-                    correlationId,
-                    new List<ScreenshotInfo>());
-            }
-
-            if (hideWaitResult == PlayModeViewRenderWaitResult.NotRendered)
-            {
-                VibeLogger.LogWarning(
-                    "screenshot_render_wait_not_confirmed",
-                    "Timed out waiting for a Game camera render after hiding the input visualization overlay; continuing capture.",
-                    correlationId: correlationId);
-            }
-
-            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
-            return null;
-        }
-
-        private async Task<ScreenshotResponse> WaitAfterShowingAnnotationOverlayAsync(
-            GameObject annotationOverlay,
-            SynchronizationContext editorContext,
-            string correlationId,
-            CancellationToken ct)
-        {
-            if (ReferenceEquals(annotationOverlay, null))
-            {
-                return null;
-            }
-
-            // Chained CLI calls can read the previous GameView RT before overlay rendering catches up.
-            PlayModeViewRenderWaitResult overlayWaitResult =
-                await PlayModeViewRenderWaiter.WaitForRenderedFrameAsync(
-                    UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
-                    ct).ConfigureAwait(false);
-            if (overlayWaitResult == PlayModeViewRenderWaitResult.TicksStalled)
-            {
-                return ScreenshotCaptureResults.CreateTimedOutResult(
-                    "annotation overlay render",
-                    correlationId,
-                    new List<ScreenshotInfo>());
-            }
-
-            if (overlayWaitResult == PlayModeViewRenderWaitResult.NotRendered)
-            {
-                VibeLogger.LogWarning(
-                    "screenshot_render_wait_not_confirmed",
-                    "Timed out waiting for a Game camera render after showing the annotation overlay; continuing capture.",
-                    correlationId: correlationId);
-            }
-
-            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
-            return null;
         }
 
         private async Task<ScreenshotResponse> CaptureWindowsAsync(
