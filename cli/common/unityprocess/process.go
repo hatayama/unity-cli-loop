@@ -299,12 +299,13 @@ func hasNonEditorArg(args []string) bool {
 	if hasImportWorkerArg(args) {
 		return true
 	}
-	return hasBatchModeArg(args) && !hasArgEqualFold(args, uloopLaunchMarkerArgName)
+	return hasBatchModeArg(args) && !hasArgEqualFold(args, LaunchMarkerArg)
 }
 
-// uloopLaunchMarkerArgName is the argument uloop launch appends to every Editor it starts. The dispatcher
-// writes the same literal into its command line, so the two must change together.
-const uloopLaunchMarkerArgName = "-launchedByUloop"
+// LaunchMarkerArg is the argument uloop launch appends to every Editor it starts, so that an Editor
+// started by uloop can be told apart from one started by Unity Hub or by hand. The dispatcher uses
+// this constant for its launch command line, so the two cannot drift apart.
+const LaunchMarkerArg = "-launchedByUloop"
 
 // hasBatchModeArg reports whether argv carries Unity's -batchmode flag, matched case-insensitively.
 func hasBatchModeArg(args []string) bool {
