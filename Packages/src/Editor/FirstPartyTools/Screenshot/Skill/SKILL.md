@@ -68,6 +68,10 @@ For `AnnotatedElements` / `RaycastLayerSummaries` fields and gameView coordinate
 
 When multiple windows match (e.g., multiple Inspector windows or when using `contains` mode), all matching windows are captured with numbered filenames (e.g., `Inspector_1_*.png`, `Inspector_2_*.png`).
 
+## Batch Editor
+
+A batch Editor (`uloop launch --batch`) has no window: rendering captures are 640x480 with overlay UI, the Game view size setting is ignored, and `--window-name` captures fail. For a larger image, run `uloop game-view-mode --to GameView` first. See [references/batch-editor.md](references/batch-editor.md).
+
 ## Notes
 
 - Use `uloop focus-window` first if needed

@@ -31,6 +31,10 @@ Record the Game View during Play Mode, or any Editor window with `--window-name`
 
 Record the broken state first and check the symptom shows in the sheets or numbers, then record the fix. If the broken state does not show it, report the fix as unverified.
 
+## Batch Editor
+
+In a batch Editor (`uloop launch --batch`, no window) a Game View recording needs no window: the Game cameras render offscreen at 640x480 with overlay UI, and `--resolution-scale` still applies. `--window-name` recordings fail there. For a larger size, run `uloop game-view-mode --to GameView` first; that opens a visible Game window, and recordings then use its size.
+
 ## Tool Reference
 
 ```bash
