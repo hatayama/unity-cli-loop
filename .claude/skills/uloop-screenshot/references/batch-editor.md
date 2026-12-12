@@ -7,7 +7,7 @@
 - `--capture-mode rendering` (and `auto` in Play Mode) renders the Play Mode cameras into an offscreen texture on each capture.
 - The image is 640x480. `GameViewWidth` and `GameViewHeight` report that size. `--resolution-scale` still applies on top of it.
 - Screen Space - Overlay canvases are drawn. With no Play Mode camera the image is black.
-- Window captures (`--window-name`) and window recordings fail until that window is open.
+- Window captures (`--window-name`, or `--capture-mode auto` outside Play Mode) and window recordings fail until that window is open.
 - On a Null graphics device (for example `-nographics`, which `uloop launch` does not pass), offscreen rendering is not used. Rendering capture and recording then fail at once instead of waiting.
 
 ## Larger image (opens a window)
