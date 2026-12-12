@@ -151,6 +151,21 @@ func (controller *connectionRetryFocusController) tryFocus(
 	if err != nil || runningProcess == nil {
 		return
 	}
+	controller.focusRunningProcess(ctx, runningProcess, reason, cause)
+}
+
+// focusRunningProcess focuses an Editor that a process lookup found, except a batch Editor.
+// Why skip batch: a batch Editor has no window, so focusing it only activates the app and then
+// restores the previous one, which moves the user's focus for nothing.
+func (controller *connectionRetryFocusController) focusRunningProcess(
+	ctx context.Context,
+	runningProcess *unityprocess.UnityProcess,
+	reason connectionRetryFocusReason,
+	cause error,
+) {
+	if runningProcess.Batch {
+		return
+	}
 	controller.tryFocusProcess(ctx, runningProcess.Pid, reason, cause)
 }
 
@@ -369,9 +384,9 @@ func sendWithTransientConnectionRetryAttempts(
 		); finished {
 			return finalOutcome, finalErr
 		}
-		focusController.tryFocusProcess(
+		focusController.focusRunningProcess(
 			retryContext,
-			runningProcess.Pid,
+			runningProcess,
 			focusReasonUndispatchedConnectionFailure,
 			err,
 		)
