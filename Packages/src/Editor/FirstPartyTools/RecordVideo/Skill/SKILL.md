@@ -33,7 +33,7 @@ Record the broken state first and check the symptom shows in the sheets or numbe
 
 ## Batch Editor
 
-In a batch Editor (`uloop launch --batch`, no window) a Game View recording needs no window: the Game cameras render offscreen at 640x480 with overlay UI, and `--resolution-scale` still applies. `--window-name` recordings fail there. For a larger size, run `uloop game-view-mode --to GameView` first; that opens a visible Game window, and recordings then use its size.
+In a batch Editor (`uloop launch --batch`, no window) a Game View recording needs no window: the Game cameras render offscreen at 640x480 with overlay UI, and `--resolution-scale` still applies. `--window-name` recordings fail until that window is open. For a larger size, open a Game window first with `uloop game-view-mode --to GameView` (or `uloop set-game-view-size`); recordings then use its size.
 
 ## Tool Reference
 
