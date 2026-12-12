@@ -23,6 +23,7 @@ uloop launch [project-path] [options]
 | `project-path` | string | Optional. Use only when the target Unity project is not in the current directory. |
 | `-r, --restart` | flag | Quit running Unity and restart |
 | `-q, --quit` | flag | Quit an existing Unity process for the project without launching |
+| `--batch` | flag | Start the Editor in batch mode: no window, so launch never focuses it. Commands still work through the same IPC. A running Editor is reused as usual; add `--restart` to replace a GUI Editor with a batch one |
 | `--editor-version <version>` | string | Use this Unity Editor version instead of ProjectVersion.txt |
 | `-p, --platform <P>` | string | Build target (e.g., StandaloneOSX, Android, iOS) |
 | `--log-file <path>` | string | Write this Editor's log to `<path>` instead of the log every Editor shares. A relative path starts from the current directory |
@@ -66,6 +67,7 @@ changes, so ask the user before running it.
 - If process scan is blocked (e.g. sandboxed `ps`), plain launch falls back to IPC probing; `--restart`, `--quit`, and `--log-file` still fail because they need the process scan
 - Every Editor this command starts carries `-launchedByUloop` in its command line, which tells it apart in a process list from one started by Unity Hub or by hand. Unity ignores the argument, and drops it together with `--log-file` when it relaunches itself (a setting that asks for an Editor restart), so a missing mark does not prove the Editor never came from this command. An Editor started by an older dispatcher carries `-ignorecompilererrors` instead
 - `--editor-version` only affects new Unity processes; use it with `--restart` to replace an already-running Editor
+- `--batch` starts Unity with `-batchmode` and keeps graphics enabled. Only an Editor that launch started is recognized as the project's batch Editor; a `-batchmode` run started by other means is not listed. A batch Editor has no window, so launch does not bring it forward. It also has no Game view, so `screenshot` (rendering mode) and `record-video` fail until one is opened: run `uloop game-view-mode --to GameView` once first. Window captures fail in batch because there is no window
 - Without `--log-file`, every Editor on the machine uses the same log: each start renames it to `Editor-prev.log` and deletes the older one. Starting one Editor moves another running Editor's log away from `Editor.log`, and the next start deletes it. When several Editors run at once, pass `--log-file` on every launch
 - `--log-file` only affects new Unity processes; use it with `--restart` to replace an already-running Editor. A start overwrites that file and keeps no previous copy, so read it first after a crash. The step other commands print after an abnormal exit, which names this Editor's log, only looks at the shared log: it does not know this path, and can name an older log of the same project
 - The command waits until Unity finishes startup and the CLI can connect before returning
