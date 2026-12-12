@@ -39,6 +39,30 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         /// <summary>
+        /// Renders the Play Mode cameras straight into target, without a Play Mode view.
+        /// Why: a batch Editor has no window, so GetRenderTexture stays null and this is the only way to get a frame.
+        /// </summary>
+        /// <param name="target">Destination RenderTexture, sized like the Game view</param>
+        public static void RenderPlayModeCamerasInto(RenderTexture target)
+        {
+            if (target == null)
+            {
+                throw new ArgumentNullException(nameof(target));
+            }
+
+            // Why create: Unity's own Play Mode view renders only into a created texture (PlayModeView checks
+            // IsCreated), so a pooled texture that is not created yet is created first.
+            // Why throw: when the texture cannot be created, the camera render silently produces nothing, and the
+            // capture would come back black without any error. Stop here so the caller reports the real cause.
+            if (!target.IsCreated() && !target.Create())
+            {
+                throw new InvalidOperationException("The render target could not be created, so the Game cameras cannot render into it.");
+            }
+
+            EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, false);
+        }
+
+        /// <summary>
         /// Requests a Play Mode view redraw so m_TargetTexture drops Screen Space Overlay canvases
         /// that were just deactivated.
         /// </summary>
