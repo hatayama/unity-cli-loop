@@ -7,7 +7,17 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/vibelog"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
+
+// focusExistingLaunchProcess focuses the running Editor that launch reuses. Why a batch Editor is skipped:
+// it has no window, so focusing it only activates the app and shows nothing.
+func focusExistingLaunchProcess(ctx context.Context, projectRoot string, runningProcess *unityprocess.UnityProcess, deps launchDeps) {
+	if runningProcess.Batch {
+		return
+	}
+	logLaunchExistingFocusWithDeps(ctx, projectRoot, runningProcess.Pid, deps)
+}
 
 func logLaunchExistingFocusWithDeps(ctx context.Context, projectRoot string, pid int, deps launchDeps) {
 	correlationID := vibelog.NewCLIVibeCorrelationID()
