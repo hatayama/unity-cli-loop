@@ -17,6 +17,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/ui"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/vibelog"
 )
 
@@ -216,11 +217,12 @@ func readPreviousV2ServerSessionID(projectRoot string) string {
 	return settings.ServerSessionID
 }
 
-func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, pid int, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
-	logLaunchExistingFocusWithDeps(ctx, projectRoot, pid, deps)
+func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, runningProcess *unityprocess.UnityProcess, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
+	focusExistingLaunchProcess(ctx, projectRoot, runningProcess, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
+	pid := runningProcess.Pid
 	lookout := v2LaunchDialogLookout(projectRoot, pid, deps)
 	if err := deps.waitForV2ServerReady(ctx, projectRoot, "", lookout, launchV2ServerReadyPoll, launchReadinessTimeout); err != nil {
 		// Why not a restart: launch reaches an open Editor's wait only without --restart.

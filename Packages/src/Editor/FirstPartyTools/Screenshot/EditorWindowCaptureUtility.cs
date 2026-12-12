@@ -201,6 +201,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
+            // Why separate path: the offscreen render is synchronous and always fresh, so the uniform-color retry
+            // (which works around a stale window RT) does not apply.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                return CaptureOffscreenGameRendering(resolutionScale, renderingImageInfo);
+            }
+
             Texture2D? texture = null;
             Color32? uniformColor = null;
             GameRenderingImageInfo captureInfo = default;
@@ -263,6 +270,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return (texture, captureInfo, false);
         }
 
+        // Reads one synchronous offscreen render. Must run on the editor main thread.
+        private static (Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut) CaptureOffscreenGameRendering(
+            float resolutionScale,
+            GameRenderingImageInfo? renderingImageInfo)
+        {
+            RenderTexture rt = OffscreenGameRender.RenderToTemporary();
+            try
+            {
+                GameRenderingImageInfo captureInfo = renderingImageInfo ??
+                    CreateGameRenderingImageInfo(Handles.GetMainGameViewSize(), rt.width, rt.height);
+                Texture2D texture = ReadPlayModeViewTexture(rt, resolutionScale);
+                return (texture, captureInfo, false);
+            }
+            finally
+            {
+                OffscreenGameRender.Release(rt);
+            }
+        }
+
         // Reads and vertically flips the Play Mode view RT into a Texture2D (top-left origin).
         internal static Texture2D ReadPlayModeViewTexture(RenderTexture rt, float resolutionScale)
         {
@@ -323,6 +349,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
             Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            // Why offscreen size: a batch Editor has no Play Mode view RT, so the offscreen target defines the image geometry.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();
+                return (CreateGameRenderingImageInfo(gameViewSize, offscreenSize.x, offscreenSize.y), false);
+            }
+
             RenderTexture rt = GameViewBridge.GetRenderTexture();
             if (rt == null)
             {

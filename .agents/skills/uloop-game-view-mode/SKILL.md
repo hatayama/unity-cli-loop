@@ -61,6 +61,7 @@ uloop game-view-mode --to GameView
 - The tab is replaced in place, exactly like the Game / Simulator dropdown in the Game view toolbar. No second window is opened, and the device selected in the Simulator is kept unless `--device` names another one.
 - Already showing the requested view: nothing changes and `Changed` is `false`. With `--device`, only the device changes.
 - No Play Mode view open: a new window of the requested kind is opened; the Simulator keeps its own rotation because there is no Game view shape to copy.
+- In a batch Editor (`uloop launch --batch`, no window) this opens a visible Game window. Captures then use that window's size instead of the windowless 640x480, so open it only when a larger image is needed.
 - The orientation comes from the Game view's rendering resolution (wider than tall is landscape; square counts as portrait). A Free Aspect tab uses the tab's own shape, so set `set-game-view-size` first when the shape must be exact.
 - When Player Settings allow no orientation on the wanted side (for example a portrait-only project and a landscape Game view), the device is not rotated and `Warning` says so. Fix the Default Orientation or the allowed auto-rotation flags in Player Settings if landscape is really wanted.
 - Device names come from the project. Unity 2022 ships real devices (`Apple iPhone 12`, `Google Pixel 5`, ...); Unity 6 ships generic ones (`iOS Notch Device (1170x2532)`, `Tablet Small (1536x2048)`, ...) and real names need the Device Simulator Devices package. When unsure, run `--list-devices` first.

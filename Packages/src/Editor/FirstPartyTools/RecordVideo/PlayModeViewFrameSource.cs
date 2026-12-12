@@ -40,7 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return true;
         }
 
-        private static void ReadPlayModeViewTexture(RenderTexture renderTexture, Texture2D destination)
+        internal static void ReadPlayModeViewTexture(RenderTexture renderTexture, Texture2D destination)
         {
             RenderTextureDescriptor flipDescriptor = new RenderTextureDescriptor(
                 destination.width,

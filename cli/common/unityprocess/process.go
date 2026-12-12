@@ -27,6 +27,9 @@ var (
 
 type UnityProcess struct {
 	Pid int
+	// Batch is true for an Editor that uloop launch started with -batchmode. Such an Editor has no window,
+	// so launch does not focus it.
+	Batch bool
 	// projectPath is empty for an Editor whose command line does not name its project, and for a Unity
 	// process whose command line could not be read.
 	projectPath string
@@ -204,7 +207,7 @@ func matchMacUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if len(args) == 0 || !macUnityExecutablePattern.MatchString(args[0]) || hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)}, true
 }
 
 // parseMacProcArgs2 decodes the kern.procargs2 sysctl buffer layout: a leading int32
@@ -271,7 +274,7 @@ func matchLinuxUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)}, true
 }
 
 // isLinuxUnityEditorExecutable reports whether argv[0]'s basename is a Unity Editor
@@ -285,18 +288,46 @@ func isLinuxUnityEditorExecutable(executableName string) bool {
 	return strings.HasPrefix(executableName, "unityhub-unity-editor-")
 }
 
-// hasNonEditorArg reports whether argv marks a batchmode run or an asset import
-// worker. It compares whole arguments rather than substrings of the joined command,
-// and reads a worker's name only from -name, so a project or log path that merely
-// contains these words is not excluded: losing a running Editor makes launch delete
-// its lockfile and Temp and open a second one.
+// hasNonEditorArg reports whether argv marks an asset import worker, or a batchmode run that uloop launch
+// did not start. It compares whole arguments rather than substrings of the joined command, and reads a
+// worker's name only from -name, so a project or log path that merely contains these words is not
+// excluded: losing a running Editor makes launch delete its lockfile and Temp and open a second one.
+// Why the launch marker keeps a batch Editor: launch --batch starts a long-running Editor that serves the
+// project's IPC, and every lookup must find it, or launch would not reuse it. A batchmode run without the
+// marker belongs to someone else (a CI script, a manual run), so it stays out and launch never stops it.
 func hasNonEditorArg(args []string) bool {
+	if hasImportWorkerArg(args) {
+		return true
+	}
+	return hasBatchModeArg(args) && !hasArgEqualFold(args, uloopLaunchMarkerArgName)
+}
+
+// uloopLaunchMarkerArgName is the argument uloop launch appends to every Editor it starts. The dispatcher
+// writes the same literal into its command line, so the two must change together.
+const uloopLaunchMarkerArgName = "-launchedByUloop"
+
+// hasBatchModeArg reports whether argv carries Unity's -batchmode flag, matched case-insensitively.
+func hasBatchModeArg(args []string) bool {
+	return hasArgEqualFold(args, "-batchmode")
+}
+
+// hasImportWorkerArg reports whether argv names an asset import worker with -name, which is never an Editor.
+func hasImportWorkerArg(args []string) bool {
 	for index, arg := range args {
-		lowerArg := strings.ToLower(arg)
-		if lowerArg == "-batchmode" {
+		if !strings.EqualFold(arg, "-name") || index+1 >= len(args) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(args[index+1]), "assetimportworker") {
 			return true
 		}
-		if lowerArg == "-name" && index+1 < len(args) && strings.HasPrefix(strings.ToLower(args[index+1]), "assetimportworker") {
+	}
+	return false
+}
+
+// hasArgEqualFold reports whether one whole argument equals want, ignoring case.
+func hasArgEqualFold(args []string, want string) bool {
+	for _, arg := range args {
+		if strings.EqualFold(arg, want) {
 			return true
 		}
 	}
@@ -361,7 +392,7 @@ func parseWindowsUnityProcesses(output string) []UnityProcess {
 		if isUnityHubCommandLineTool(args) || hasNonEditorArg(args) || !windowsUnityExecutablePattern.MatchString(command) {
 			continue
 		}
-		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args)})
+		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)})
 	}
 	return processes
 }

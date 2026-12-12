@@ -192,6 +192,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static RecordVideoSourceResolution ResolvePlayModeViewSource(RecordVideoSchema parameters)
         {
+            // Why offscreen first: a batch Editor has no window, so the Play Mode view RT never exists there.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();
+                return RecordVideoSourceResolution.Success(
+                    new OffscreenGameViewFrameSource(parameters.ResolutionScale),
+                    offscreenSize.x,
+                    offscreenSize.y,
+                    RecordVideoOutputPathResolver.DefaultFileNamePrefix);
+            }
+
             RenderTexture renderTexture = GameViewBridge.GetRenderTexture();
             if (renderTexture == null)
             {

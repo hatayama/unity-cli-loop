@@ -39,6 +39,18 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         /// <summary>
+        /// Renders the Play Mode cameras straight into target, without a Play Mode view.
+        /// Why: a batch Editor has no window, so GetRenderTexture stays null and this is the only way to get a frame.
+        /// </summary>
+        /// <param name="target">Destination RenderTexture, sized like the Game view</param>
+        public static void RenderPlayModeCamerasInto(RenderTexture target)
+        {
+            Debug.Assert(target != null, "target must not be null");
+
+            EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, false);
+        }
+
+        /// <summary>
         /// Requests a Play Mode view redraw so m_TargetTexture drops Screen Space Overlay canvases
         /// that were just deactivated.
         /// </summary>
