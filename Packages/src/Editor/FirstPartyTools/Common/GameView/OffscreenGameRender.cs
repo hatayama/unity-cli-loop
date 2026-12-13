@@ -87,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why here: every offscreen render passes through this method, and a Windows batch Editor crashes in
             // the camera render below unless a host window exists. It runs before the target is taken from the
             // pool so that a failure leaves no texture behind.
-            OffscreenRenderHostWindow.EnsureForCurrentEditor();
+            OffscreenRenderHostWindow.PrepareForRender(size);
             RenderTexture target = RenderTexture.GetTemporary(size.x, size.y, DepthBufferBits, RenderTextureFormat.ARGB32);
             // Why restore: the Play Mode camera render changes RenderTexture.active, and the caller's reads would
             // otherwise run against the target.

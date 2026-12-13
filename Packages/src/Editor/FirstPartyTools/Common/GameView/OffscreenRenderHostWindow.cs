@@ -34,11 +34,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return isBatchMode && platform == RuntimePlatform.WindowsEditor;
         }
 
+        // Why display 0: it is the display the offscreen render draws (GameViewBridge.RenderPlayModeCamerasInto).
+        private const int RenderedDisplayIndex = 0;
+
         /// <summary>
-        /// Makes sure the current Editor has a hidden host window when it needs one. Must run on the editor main
-        /// thread, right before the offscreen render.
+        /// Makes sure the current Editor has a hidden host window when it needs one, and readies it for a render of
+        /// renderSize. Must run on the editor main thread, right before the offscreen render.
         /// </summary>
-        internal static void EnsureForCurrentEditor()
+        internal static void PrepareForRender(Vector2Int renderSize)
         {
             if (!IsRequired(Application.isBatchMode, Application.platform))
             {
@@ -54,6 +57,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
                 {
                     Paint(existingWindows);
+                    ApplyRenderSize(existingWindows, renderSize);
                     return;
                 }
 
@@ -65,7 +69,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 // Why only after the hide: the first paint takes much longer than opening, so painting first would keep
                 // the window on screen for that whole time.
-                Paint(new OffscreenRenderHostWindow[] { openedWindow });
+                OffscreenRenderHostWindow[] openedWindows = new OffscreenRenderHostWindow[] { openedWindow };
+                Paint(openedWindows);
+                ApplyRenderSize(openedWindows, renderSize);
                 return;
             }
 
@@ -139,6 +145,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             finally
             {
                 RenderTexture.active = previousActive;
+            }
+        }
+
+        // Why before every render: a Game window opened during Play Mode leaves its own size behind as the
+        // display's render size when it closes, and nothing else resets it. The cameras would then render for
+        // that stale size into a target of renderSize, and the image would come out misframed.
+        // Why through these windows: Unity reaches the setter through an Editor window's view, and this is the
+        // only window a batch Editor is sure to have.
+        private static void ApplyRenderSize(OffscreenRenderHostWindow[] windows, Vector2Int renderSize)
+        {
+            foreach (OffscreenRenderHostWindow window in windows)
+            {
+                PlayModeDisplaySizeBridge.SetDisplaySize(window, RenderedDisplayIndex, renderSize);
             }
         }
     }
