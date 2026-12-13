@@ -159,7 +159,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             response.Warning = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 response.EditorPlaying,
                 _editorFocusStateProvider.IsFocused,
-                response.EditorPaused);
+                response.EditorPaused,
+                _editorFocusStateProvider.IsBatchMode);
         }
 
         private static void LogExecutionStart(

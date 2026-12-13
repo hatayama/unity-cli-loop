@@ -12,14 +12,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Builds the keyboard warning when a successful press action lacks an observed edge while unfocused.
+        /// Returns empty for a batch Editor.
         /// </summary>
         public static string BuildKeyboardInputWarning(
             bool isEditorFocused,
             bool isPressAction,
             bool? pressEdgeObserved,
-            bool isSuccessful)
+            bool isSuccessful,
+            bool isBatchMode)
         {
-            if (isEditorFocused || !isPressAction || pressEdgeObserved == true || !isSuccessful)
+            // Why batch mode is excluded: a batch Editor reads as unfocused, focus-window does not act on it, and it
+            // runs unthrottled without focus, so the advice could not be followed and is not needed.
+            if (isEditorFocused || !isPressAction || pressEdgeObserved == true || !isSuccessful || isBatchMode)
             {
                 return string.Empty;
             }
@@ -29,10 +33,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Builds the Play Mode progress hint when the Editor is unfocused during active Play Mode.
+        /// Returns empty for a batch Editor.
         /// </summary>
-        public static string BuildPlayModeProgressHint(bool isPlaying, bool isEditorFocused, bool isPaused)
+        public static string BuildPlayModeProgressHint(bool isPlaying, bool isEditorFocused, bool isPaused, bool isBatchMode)
         {
-            if (!isPlaying || isEditorFocused || isPaused)
+            // Why batch mode is excluded: a batch Editor reads as unfocused, focus-window does not act on it, and it
+            // runs unthrottled without focus, so the advice could not be followed and is not needed.
+            if (!isPlaying || isEditorFocused || isPaused || isBatchMode)
             {
                 return string.Empty;
             }

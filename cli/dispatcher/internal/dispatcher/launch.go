@@ -229,9 +229,9 @@ func handleExistingLaunchProcess(
 			return "", true, 1
 		}
 		if isV2 {
-			return "", true, waitForExistingV2LaunchReadiness(ctx, projectRoot, runningProcess, stdout, stderr, deps)
+			return "", true, waitForExistingV2LaunchReadiness(ctx, projectRoot, runningProcess, options.batch, stdout, stderr, deps)
 		}
-		return "", true, waitForExistingLaunchReadiness(ctx, projectRoot, runningProcess, stdout, stderr, deps)
+		return "", true, waitForExistingLaunchReadiness(ctx, projectRoot, runningProcess, options.batch, stdout, stderr, deps)
 	}
 	stopMethod, err := stopUnityProcess(ctx, projectRoot, runningProcess.Pid, isV2, deps)
 	if err != nil {
@@ -244,18 +244,27 @@ func handleExistingLaunchProcess(
 	return stopMethod, false, 0
 }
 
-func waitForExistingLaunchReadiness(ctx context.Context, projectRoot string, runningProcess *unityprocess.UnityProcess, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
+func waitForExistingLaunchReadiness(
+	ctx context.Context,
+	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	batchRequested bool,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
 	focusExistingLaunchProcess(ctx, projectRoot, runningProcess, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, runningProcess.Batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
 	}
 	spinner.Stop()
-	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, readiness)
+	message := existingLaunchReadyMessage(runningProcess.Batch, batchRequested, readiness)
+	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness)
 }
 
 func startUnityAndWaitForReadiness(
@@ -332,7 +341,7 @@ func startUnityAndWaitForReadiness(
 		logLaunchFreshFocusWithDeps(ctx, projectRoot, currentPid, deps)
 	}
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, options.batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
@@ -360,8 +369,11 @@ func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 	}
 	// Why -batchmode alone and not -nographics: it leaves the graphics device, which screenshot and
 	// recording tools need, while the Editor still runs without a window.
+	// Why -ignorecompilererrors for batch only: a batch Editor aborts startup when scripts do not compile,
+	// so without it the caller could never reach the Editor to see and fix the errors. A GUI Editor ignores
+	// the switch and shows the Safe Mode prompt instead, which launch answers on its own.
 	if options.batch {
-		launchArgs = append(launchArgs, "-batchmode")
+		launchArgs = append(launchArgs, "-batchmode", "-ignorecompilererrors")
 	}
 	launchArgs = append(launchArgs, uloopLaunchMarkerArg)
 	return launchArgs

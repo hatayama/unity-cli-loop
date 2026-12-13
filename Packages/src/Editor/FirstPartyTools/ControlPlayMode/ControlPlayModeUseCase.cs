@@ -402,7 +402,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         ? EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                             _editorStateService.IsPlaying,
                             _editorFocusStateProvider.IsFocused,
-                            _editorStateService.IsPaused)
+                            _editorStateService.IsPaused,
+                            _editorFocusStateProvider.IsBatchMode)
                         : string.Empty)
             };
             PlayModeStopReasonResponseFiller.CopyConfirmedIfNeeded(response, action, wasAlreadyStopped);
