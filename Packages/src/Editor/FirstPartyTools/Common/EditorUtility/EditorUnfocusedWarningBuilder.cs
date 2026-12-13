@@ -29,10 +29,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Builds the Play Mode progress hint when the Editor is unfocused during active Play Mode.
+        /// Returns empty for a batch Editor.
         /// </summary>
-        public static string BuildPlayModeProgressHint(bool isPlaying, bool isEditorFocused, bool isPaused)
+        public static string BuildPlayModeProgressHint(bool isPlaying, bool isEditorFocused, bool isPaused, bool isBatchMode)
         {
-            if (!isPlaying || isEditorFocused || isPaused)
+            // Why batch mode is excluded: a batch Editor has no window, so it always reads as unfocused and the
+            // advice to run focus-window cannot be followed.
+            if (!isPlaying || isEditorFocused || isPaused || isBatchMode)
             {
                 return string.Empty;
             }

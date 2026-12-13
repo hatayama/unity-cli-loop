@@ -218,13 +218,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             ExecuteDynamicCodeUseCase useCase = new ExecuteDynamicCodeUseCase(
                 new FakeDynamicCodeExecutionRuntime(new ExecutionResult { Success = true, Result = "ok" }),
                 new FakeDynamicCodeEditorStateReader(isPlaying: true, isPaused: false),
-                new FakeEditorFocusStateProvider(false));
+                new FakeEditorFocusStateProvider(isFocused: false, isBatchMode: false));
 
             ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
                 new ExecuteDynamicCodeSchema { Code = "return 1;" },
                 CancellationToken.None);
 
             Assert.That(response.Warning, Is.EqualTo("The Unity Editor is unfocused while Play Mode is running, so Play Mode progress may be throttled. Run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
+        }
+
+        /// <summary>
+        /// What: a batch Editor adds no unfocused Editor hint to a Play Mode response, because it has no window to focus.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenPlayingInBatchMode_ReturnsNoHint()
+        {
+            MarkForegroundWarmupCompleted();
+            ExecuteDynamicCodeUseCase useCase = new ExecuteDynamicCodeUseCase(
+                new FakeDynamicCodeExecutionRuntime(new ExecutionResult { Success = true, Result = "ok" }),
+                new FakeDynamicCodeEditorStateReader(isPlaying: true, isPaused: false),
+                new FakeEditorFocusStateProvider(isFocused: false, isBatchMode: true));
+
+            ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
+                new ExecuteDynamicCodeSchema { Code = "return 1;" },
+                CancellationToken.None);
+
+            Assert.That(response.Warning, Is.Empty);
         }
 
         private static ExecuteDynamicCodeUseCase CreateUseCase(IDynamicCodeExecutionRuntime runtime)
@@ -283,12 +302,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
         private sealed class FakeEditorFocusStateProvider : IEditorFocusStateProvider
         {
-            public FakeEditorFocusStateProvider(bool isFocused)
+            public FakeEditorFocusStateProvider(bool isFocused, bool isBatchMode)
             {
                 IsFocused = isFocused;
+                IsBatchMode = isBatchMode;
             }
 
             public bool IsFocused { get; }
+
+            public bool IsBatchMode { get; }
         }
 
         private sealed class FakeDynamicCodeExecutionRuntime : IDynamicCodeExecutionRuntime

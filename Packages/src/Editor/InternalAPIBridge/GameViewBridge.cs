@@ -59,7 +59,9 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
                 throw new InvalidOperationException("The render target could not be created, so the Game cameras cannot render into it.");
             }
 
-            EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, false);
+            // Why renderIMGUI is true: a GUI Editor's Game view draws OnGUI output, so a windowless capture without
+            // it would silently miss UI that the same scene shows in a window. No gizmos: they are an Editor aid.
+            EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true);
         }
 
         /// <summary>

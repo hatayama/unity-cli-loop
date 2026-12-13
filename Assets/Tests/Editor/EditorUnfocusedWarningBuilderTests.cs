@@ -99,7 +99,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: false,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false);
 
             Assert.That(
                 hint,
@@ -116,7 +117,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: false,
                 isEditorFocused: false,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -130,7 +132,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: true,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -144,7 +147,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: false,
-                isPaused: true);
+                isPaused: true,
+                isBatchMode: false);
+
+            Assert.That(hint, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: a batch Editor in unfocused Play Mode emits no progress hint, because it has no window to focus.
+        /// </summary>
+        [Test]
+        public void BuildPlayModeProgressHint_WhenBatchModeAndPlayingUnfocused_ReturnsEmpty()
+        {
+            string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
+                isPlaying: true,
+                isEditorFocused: false,
+                isPaused: false,
+                isBatchMode: true);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
