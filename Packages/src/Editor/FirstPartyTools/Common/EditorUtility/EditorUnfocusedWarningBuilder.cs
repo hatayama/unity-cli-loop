@@ -12,14 +12,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Builds the keyboard warning when a successful press action lacks an observed edge while unfocused.
+        /// Returns empty for a batch Editor.
         /// </summary>
         public static string BuildKeyboardInputWarning(
             bool isEditorFocused,
             bool isPressAction,
             bool? pressEdgeObserved,
-            bool isSuccessful)
+            bool isSuccessful,
+            bool isBatchMode)
         {
-            if (isEditorFocused || !isPressAction || pressEdgeObserved == true || !isSuccessful)
+            // Why batch mode is excluded: a batch Editor has no window, so it always reads as unfocused and the
+            // advice to run focus-window cannot be followed.
+            if (isEditorFocused || !isPressAction || pressEdgeObserved == true || !isSuccessful || isBatchMode)
             {
                 return string.Empty;
             }

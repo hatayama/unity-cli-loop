@@ -251,20 +251,22 @@ func TestRunLaunchReusesRunningBatchEditorWithoutFocus(t *testing.T) {
 }
 
 // Verifies plain launch that reuses a running batch Editor says it has no window and how to get a GUI
-// Editor, while launch --batch reusing it keeps the plain ready message.
-func TestRunLaunchReusingBatchEditorWordsMessageForRequestedMode(t *testing.T) {
+// Editor, while launch --batch reusing it, and plain launch reusing a GUI Editor, keep the plain ready message.
+func TestRunLaunchReusingEditorWordsMessageForEditorAndRequestedMode(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
+		reusedBatch     bool
 		batchRequested  bool
 		expectedMessage string
 	}{
-		{name: "PlainLaunch_SaysBatchAndHowToGetWindow", batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage},
-		{name: "BatchLaunch_KeepsReadyMessage", batchRequested: true, expectedMessage: launchAlreadyRunningReadyMessage},
+		{name: "PlainLaunchOverBatch_SaysBatchAndHowToGetWindow", reusedBatch: true, batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage},
+		{name: "BatchLaunchOverBatch_KeepsReadyMessage", reusedBatch: true, batchRequested: true, expectedMessage: launchAlreadyRunningReadyMessage},
+		{name: "PlainLaunchOverGui_KeepsReadyMessage", reusedBatch: false, batchRequested: false, expectedMessage: launchAlreadyRunningReadyMessage},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			deps := defaultLaunchDeps()
 			deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
-				return &clicore.UnityProcess{Pid: 111, Batch: true}, nil
+				return &clicore.UnityProcess{Pid: 111, Batch: testCase.reusedBatch}, nil
 			}
 			deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error {
 				return nil
@@ -303,15 +305,17 @@ func TestExistingLaunchReadyMessageAppendsNotesAfterBatchMessage(t *testing.T) {
 }
 
 // Verifies a reused V2 batch Editor reached by plain launch says it has no window and keeps the V2 notice,
-// while launch --batch keeps the plain V2 ready message.
-func TestWaitForExistingV2LaunchReadinessWordsMessageForRequestedMode(t *testing.T) {
+// while launch --batch, and plain launch reusing a GUI Editor, keep the plain V2 ready message.
+func TestWaitForExistingV2LaunchReadinessWordsMessageForEditorAndRequestedMode(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
+		reusedBatch     bool
 		batchRequested  bool
 		expectedMessage string
 	}{
-		{name: "PlainLaunch_SaysBatchAndKeepsV2Notice", batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage + " " + launchV2Notice},
-		{name: "BatchLaunch_KeepsV2ReadyMessage", batchRequested: true, expectedMessage: launchAlreadyRunningV2ReadyMessage},
+		{name: "PlainLaunchOverBatch_SaysBatchAndKeepsV2Notice", reusedBatch: true, batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage + " " + launchV2Notice},
+		{name: "BatchLaunchOverBatch_KeepsV2ReadyMessage", reusedBatch: true, batchRequested: true, expectedMessage: launchAlreadyRunningV2ReadyMessage},
+		{name: "PlainLaunchOverGui_KeepsV2ReadyMessage", reusedBatch: false, batchRequested: false, expectedMessage: launchAlreadyRunningV2ReadyMessage},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			deps := defaultLaunchDeps()
@@ -327,7 +331,7 @@ func TestWaitForExistingV2LaunchReadinessWordsMessageForRequestedMode(t *testing
 			code := waitForExistingV2LaunchReadiness(
 				context.Background(),
 				projectRoot,
-				&clicore.UnityProcess{Pid: 111, Batch: true},
+				&clicore.UnityProcess{Pid: 111, Batch: testCase.reusedBatch},
 				testCase.batchRequested,
 				&stdout,
 				io.Discard,

@@ -175,7 +175,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     _editorFocusStateProvider.IsFocused,
                     isPressAction,
                     response.PressEdgeObserved,
-                    response.Success);
+                    response.Success,
+                    _editorFocusStateProvider.IsBatchMode);
                 response.Warning = InputStateMonitorRemovalWarningBuilder.Append(
                     response.Warning, suppressedCountBefore, InputStateChangeApplier.SuppressedAssertionCount);
 

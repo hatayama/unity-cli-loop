@@ -79,7 +79,7 @@ func unityServerNotRespondingCLIError(err UnityServerNotRespondingError, context
 		Command:     context.Command,
 		NextActions: []string{
 			"Wait and retry; Unity may be starting, importing assets, compiling, or reloading scripts.",
-			"Run `uloop focus-window` if Unity appears stalled in the background.",
+			"If Unity has a window and appears stalled in the background, run `uloop focus-window`.",
 			"Confirm that the command targets the intended Unity project and the Editor package is installed.",
 		},
 		Details: map[string]any{

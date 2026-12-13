@@ -19,7 +19,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: false,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(
                 warning,
@@ -37,7 +38,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: null,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(
                 warning,
@@ -55,7 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: true,
                 isPressAction: true,
                 pressEdgeObserved: false,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -70,7 +73,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: false,
                 pressEdgeObserved: null,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -85,7 +89,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: null,
-                isSuccessful: false);
+                isSuccessful: false,
+                isBatchMode: false);
+
+            Assert.That(warning, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: a batch Editor does not advise focus-window for an unobserved press edge, because it has no window to focus.
+        /// </summary>
+        [Test]
+        public void BuildKeyboardInputWarning_WhenBatchModeAndPressEdgeIsFalse_ReturnsEmpty()
+        {
+            string warning = EditorUnfocusedWarningBuilder.BuildKeyboardInputWarning(
+                isEditorFocused: false,
+                isPressAction: true,
+                pressEdgeObserved: false,
+                isSuccessful: true,
+                isBatchMode: true);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }

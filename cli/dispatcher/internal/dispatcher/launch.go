@@ -257,7 +257,7 @@ func waitForExistingLaunchReadiness(
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, runningProcess.Batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
@@ -341,7 +341,7 @@ func startUnityAndWaitForReadiness(
 		logLaunchFreshFocusWithDeps(ctx, projectRoot, currentPid, deps)
 	}
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, options.batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
