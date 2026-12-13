@@ -2,6 +2,8 @@ using System;
 using UnityEditor;
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -12,13 +14,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     // crashes the Editor natively in GfxDevice::CloneRenderSurface when the Editor has no OS window at all,
     // which is the normal state of a batch Editor. Any live window prevents the crash, and it keeps doing so
     // while hidden.
-    // Why not an object that is never shown: an EditorWindow instance without ShowPopup has no OS window, and
+    // Why not an object that is never shown: an EditorWindow instance that was never shown has no OS window, and
     // the render crashes the same way.
     internal sealed class OffscreenRenderHostWindow : EditorWindow
     {
         internal const string WindowTitle = "UnityCliLoopOffscreenRenderHost";
 
-        // Why this small: the window is visible for the moment between ShowPopup and the hide call, so it should
+        // Why this small: the window is visible for the moment between the show call and the hide call, so it should
         // cover as little of the screen as Unity allows.
         private const float WindowEdgeLength = 1f;
 
@@ -96,12 +98,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 // Why a popup: a popup window has no taskbar button and never becomes the process main window, so
                 // tools that look for the Editor's main window still see a batch Editor without one.
-                window.ShowPopup();
+                // Why not ShowPopup: it activates the window, and Windows can then make it the foreground window,
+                // which takes the keyboard away from the application the user is typing in until the hide call.
+                EditorWindowPopupBridge.ShowPopupWithoutFocus(window);
                 isShown = true;
             }
             finally
             {
-                // Why destroy: when ShowPopup throws, Unity leaves the instance attached to a view that has no OS
+                // Why destroy: when the show call throws, Unity leaves the instance attached to a view that has no OS
                 // window, and it can never be shown again.
                 if (!isShown)
                 {
