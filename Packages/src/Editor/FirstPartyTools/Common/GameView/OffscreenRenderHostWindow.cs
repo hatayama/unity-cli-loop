@@ -1,0 +1,79 @@
+using System;
+using UnityEditor;
+using UnityEngine;
+
+namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
+{
+    /// <summary>
+    /// Empty Editor window that gives a Windows batch Editor an OS window to render offscreen against.
+    /// It is hidden as soon as it exists, so the batch Editor still shows nothing on screen.
+    /// </summary>
+    // Why it exists: on Windows, Unity's Play Mode camera render (EditorGUIUtility.RenderPlayModeViewCamerasInternal)
+    // crashes the Editor natively in GfxDevice::CloneRenderSurface when the Editor has no OS window at all,
+    // which is the normal state of a batch Editor. Any live window prevents the crash, and it keeps doing so
+    // while hidden.
+    // Why not an object that is never shown: an EditorWindow instance without ShowPopup has no OS window, and
+    // the render crashes the same way.
+    internal sealed class OffscreenRenderHostWindow : EditorWindow
+    {
+        internal const string WindowTitle = "UnityCliLoopOffscreenRenderHost";
+
+        // Why this small: the window is visible for the moment between ShowPopup and the hide call, so it should
+        // cover as little of the screen as Unity allows.
+        private const float WindowEdgeLength = 1f;
+
+        /// <summary>
+        /// True for the Editors whose offscreen render crashes without an OS window: batch Editors on Windows.
+        /// Why not GUI: a GUI Editor always has its main window.
+        /// Why not macOS or Linux: their batch Editors render offscreen without any window.
+        /// </summary>
+        internal static bool IsRequired(bool isBatchMode, RuntimePlatform platform)
+        {
+            return isBatchMode && platform == RuntimePlatform.WindowsEditor;
+        }
+
+        /// <summary>
+        /// Makes sure the current Editor has a hidden host window when it needs one. Must run on the editor main
+        /// thread, right before the offscreen render.
+        /// </summary>
+        internal static void EnsureForCurrentEditor()
+        {
+            if (!IsRequired(Application.isBatchMode, Application.platform))
+            {
+                return;
+            }
+
+            // Why search instead of caching: the window outlives a domain reload while a static field does not.
+            OffscreenRenderHostWindow[] existingWindows = Resources.FindObjectsOfTypeAll<OffscreenRenderHostWindow>();
+            if (existingWindows.Length == 0)
+            {
+                Open();
+            }
+
+            // Why hide on every call: Unity may show the window again, and a window left visible would break the
+            // promise that a batch Editor puts nothing on screen.
+            int hostWindowCount = WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle);
+
+            // Why throw: rendering without the OS window crashes the whole Editor, so failing this one command
+            // with a message is the safe outcome.
+            if (hostWindowCount == 0)
+            {
+                throw new InvalidOperationException(
+                    "The hidden host window for offscreen rendering could not be found, so the Game cameras cannot render in this batch Editor.");
+            }
+        }
+
+        private static void Open()
+        {
+            OffscreenRenderHostWindow window = CreateInstance<OffscreenRenderHostWindow>();
+            // Why HideAndDontSave: the window is an implementation detail, so it must not be written into the
+            // user's window layout or unloaded as an unused asset.
+            window.hideFlags = HideFlags.HideAndDontSave;
+            window.titleContent = new GUIContent(WindowTitle);
+            window.position = new Rect(0f, 0f, WindowEdgeLength, WindowEdgeLength);
+            // Why a popup: a popup window has no taskbar button and never becomes the process main window, so
+            // tools that look for the Editor's main window still see a batch Editor without one.
+            window.ShowPopup();
+        }
+    }
+}
