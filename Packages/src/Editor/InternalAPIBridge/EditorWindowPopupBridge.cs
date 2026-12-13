@@ -4,9 +4,9 @@ using UnityEditor;
 namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
     /// <summary>
-    /// Opens an Editor popup window without Unity asking the OS to give it the keyboard focus.
+    /// Opens and paints an Editor popup window without Unity asking the OS to give it the keyboard focus.
     /// Why: the public EditorWindow.ShowPopup always requests the focus, and Unity exposes the variant without
-    /// that request only internally.
+    /// that request, and the synchronous repaint, only internally.
     /// </summary>
     public static class EditorWindowPopupBridge
     {
@@ -24,6 +24,20 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 
             // Why PopupMenu: it is the mode ShowPopup itself uses, so only the focus request differs.
             window.ShowPopupWithMode(ShowMode.PopupMenu, false);
+        }
+
+        /// <summary>
+        /// Paints window before returning, instead of on a later Editor tick as EditorWindow.Repaint does.
+        /// </summary>
+        /// <param name="window">Window that is already shown</param>
+        public static void RepaintImmediately(EditorWindow window)
+        {
+            if (window == null)
+            {
+                throw new ArgumentNullException(nameof(window));
+            }
+
+            window.RepaintImmediately();
         }
     }
 }

@@ -62,6 +62,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             OffscreenRenderHostWindow openedWindow = Open();
             if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
             {
+                // Why only after the hide: painting takes much longer than opening, so painting first would keep
+                // the window on screen for that whole time.
+                PaintOnce(openedWindow);
                 return;
             }
 
@@ -114,6 +117,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return window;
+        }
+
+        // Why paint now: the camera render runs right after this window opens, in the same call, and Unity would
+        // otherwise paint the window only on a later Editor tick. When another Editor window was opened and closed
+        // earlier in the session, a host window that has not painted yet does not stop the native crash.
+        // Why restore RenderTexture.active: the repaint resets it, and the caller may be in the middle of its
+        // own rendering.
+        private static void PaintOnce(OffscreenRenderHostWindow window)
+        {
+            RenderTexture previousActive = RenderTexture.active;
+            try
+            {
+                EditorWindowPopupBridge.RepaintImmediately(window);
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
+            }
         }
     }
 }
