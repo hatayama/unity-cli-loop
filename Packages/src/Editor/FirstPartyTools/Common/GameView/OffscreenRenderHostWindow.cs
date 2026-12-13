@@ -45,25 +45,45 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why search instead of caching: the window outlives a domain reload while a static field does not.
             OffscreenRenderHostWindow[] existingWindows = Resources.FindObjectsOfTypeAll<OffscreenRenderHostWindow>();
-            if (existingWindows.Length == 0)
+            if (existingWindows.Length > 0)
             {
-                Open();
+                // Why hide on every call: Unity may show the window again, and a window left visible would break
+                // the promise that a batch Editor puts nothing on screen.
+                if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
+                {
+                    return;
+                }
+
+                DestroyWithoutOsWindow(existingWindows);
             }
 
-            // Why hide on every call: Unity may show the window again, and a window left visible would break the
-            // promise that a batch Editor puts nothing on screen.
-            int hostWindowCount = WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle);
+            OffscreenRenderHostWindow openedWindow = Open();
+            if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
+            {
+                return;
+            }
+
+            // Why close first: the window was shown but could not be found to hide it. Closing it leaves nothing
+            // visible, and leaves no instance behind that would make every later render fail the same way.
+            openedWindow.Close();
 
             // Why throw: rendering without the OS window crashes the whole Editor, so failing this one command
             // with a message is the safe outcome.
-            if (hostWindowCount == 0)
+            throw new InvalidOperationException(
+                "The hidden host window for offscreen rendering could not be found, so the Game cameras cannot render in this batch Editor.");
+        }
+
+        // Why not Close: these instances have lost their OS window, and Close reaches for that window. Unity never
+        // shows such an instance again, so keeping one would fail every later render until the Editor restarts.
+        private static void DestroyWithoutOsWindow(OffscreenRenderHostWindow[] windows)
+        {
+            foreach (OffscreenRenderHostWindow window in windows)
             {
-                throw new InvalidOperationException(
-                    "The hidden host window for offscreen rendering could not be found, so the Game cameras cannot render in this batch Editor.");
+                DestroyImmediate(window, true);
             }
         }
 
-        private static void Open()
+        private static OffscreenRenderHostWindow Open()
         {
             OffscreenRenderHostWindow window = CreateInstance<OffscreenRenderHostWindow>();
             // Why HideAndDontSave: the window is an implementation detail, so it must not be written into the
@@ -71,9 +91,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             window.hideFlags = HideFlags.HideAndDontSave;
             window.titleContent = new GUIContent(WindowTitle);
             window.position = new Rect(0f, 0f, WindowEdgeLength, WindowEdgeLength);
-            // Why a popup: a popup window has no taskbar button and never becomes the process main window, so
-            // tools that look for the Editor's main window still see a batch Editor without one.
-            window.ShowPopup();
+            bool isShown = false;
+            try
+            {
+                // Why a popup: a popup window has no taskbar button and never becomes the process main window, so
+                // tools that look for the Editor's main window still see a batch Editor without one.
+                window.ShowPopup();
+                isShown = true;
+            }
+            finally
+            {
+                // Why destroy: when ShowPopup throws, Unity leaves the instance attached to a view that has no OS
+                // window, and it can never be shown again.
+                if (!isShown)
+                {
+                    DestroyImmediate(window, true);
+                }
+            }
+
+            return window;
         }
     }
 }
