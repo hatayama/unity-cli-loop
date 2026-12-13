@@ -22,6 +22,8 @@ These open a visible Game window in the batch Editor. Captures then read that wi
 
 The window stays visible on screen, which is why this is opt-in. It does not come back by itself on the next batch start.
 
+Leave the window open once it is there. When it is closed, Unity keeps rendering the cameras for the closed window's size. On Windows the next windowless capture sets the size back. On macOS and Linux it cannot, so later windowless captures in that Editor are misframed; restart the Editor to recover.
+
 ## Why no window by default
 
 A window in batch mode shows UI, and batch Editors are started so that they run without one. The offscreen path keeps the default windowless.
