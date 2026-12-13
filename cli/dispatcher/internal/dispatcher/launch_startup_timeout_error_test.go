@@ -34,7 +34,7 @@ func TestLaunchStartupTimeoutAdviceMatchesEditorMode(t *testing.T) {
 		expectedAction string
 	}{
 		{name: "Gui_FocusesEditor", batch: false, expectedAction: "If Unity appears stuck, focus the Editor and check the Console or Editor log."},
-		{name: "Batch_ChecksEditorLog", batch: true, expectedAction: "If Unity appears stuck, check the Editor log; a batch Editor has no window to look at."},
+		{name: "Batch_ChecksEditorLog", batch: true, expectedAction: "If Unity appears stuck, check the Editor log."},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			err := launchStartupTimeoutError{projectRoot: "/project", batch: testCase.batch}

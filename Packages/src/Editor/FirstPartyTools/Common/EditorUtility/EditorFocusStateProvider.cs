@@ -3,8 +3,8 @@ using UnityEditor;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Reads whether the Unity Editor is the active application, and whether it runs in batch mode and so has
-    /// no window that could be focused.
+    /// Reads whether the Unity Editor is the active application, and whether it runs in batch mode, where focus
+    /// does not apply.
     /// </summary>
     public interface IEditorFocusStateProvider
     {

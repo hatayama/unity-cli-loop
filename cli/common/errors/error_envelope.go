@@ -290,7 +290,7 @@ func unityServerNotRespondingAfterDispatchError(err UnityServerNotRespondingErro
 		NextActions: []string{
 			"Check Unity Console logs and project state because Unity may have received the request.",
 			"Retry only after confirming the previous command did not run or has finished.",
-			"If Unity has a window and appears stalled in the background, run `uloop focus-window`.",
+			"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
 		},
 		Details: map[string]any{
 			"Endpoint": err.Endpoint,

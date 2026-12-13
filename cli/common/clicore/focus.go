@@ -26,13 +26,13 @@ type FocusWindowOutcome int
 const (
 	// FocusWindowFocused means the Editor window was brought forward.
 	FocusWindowFocused FocusWindowOutcome = iota
-	// FocusWindowNoWindow means the Editor runs in batch mode, so there is no window and nothing was attempted.
-	FocusWindowNoWindow
+	// FocusWindowBatchEditor means the Editor runs in batch mode, which focus-window does not act on, so nothing was attempted.
+	FocusWindowBatchEditor
 	// FocusWindowFailed means no Editor was found or focusing it failed.
 	FocusWindowFailed
 )
 
-const focusWindowBatchMessage = "The Unity Editor for this project runs in batch mode and has no window to focus."
+const focusWindowBatchMessage = "The Unity Editor for this project runs in batch mode, which focus-window does not support. A batch Editor is not throttled while unfocused, so no command needs the focus."
 
 type focusWindowDeps struct {
 	findRunningUnityProcess func(context.Context, string) (*unityprocess.UnityProcess, error)
@@ -90,10 +90,11 @@ func focusProjectWindow(ctx context.Context, projectRoot string, deps focusWindo
 	if runningProcess == nil {
 		return focusWindowResult{outcome: FocusWindowFailed, message: "No running Unity process found for this project"}
 	}
-	// Why no focus attempt: a batch Editor has no window, so focusing would only activate the app and the
-	// command would claim a window it never showed.
+	// Why no focus attempt: a batch Editor starts without a window, so focusing would only activate the app and
+	// the command would claim a window it never showed. It also runs unthrottled while unfocused, even with a
+	// Game window opened in it, so nothing is lost by not focusing.
 	if runningProcess.Batch {
-		return focusWindowResult{outcome: FocusWindowNoWindow, message: focusWindowBatchMessage}
+		return focusWindowResult{outcome: FocusWindowBatchEditor, message: focusWindowBatchMessage}
 	}
 
 	correlationID := vibelog.NewCLIVibeCorrelationID()

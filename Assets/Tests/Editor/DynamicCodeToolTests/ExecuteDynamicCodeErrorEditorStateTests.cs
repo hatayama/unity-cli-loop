@@ -228,7 +228,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// What: a batch Editor adds no unfocused Editor hint to a Play Mode response, because it has no window to focus.
+        /// What: a batch Editor adds no unfocused Editor hint to a Play Mode response, because it is not throttled while unfocused.
         /// </summary>
         [Test]
         public async Task ExecuteAsync_WhenPlayingInBatchMode_ReturnsNoHint()

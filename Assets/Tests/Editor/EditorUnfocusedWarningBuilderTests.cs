@@ -96,7 +96,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a batch Editor does not advise focus-window for an unobserved press edge, because it has no window to focus.
+        /// What: a batch Editor does not advise focus-window for an unobserved press edge, because focus-window does not act on it.
         /// </summary>
         [Test]
         public void BuildKeyboardInputWarning_WhenBatchModeAndPressEdgeIsFalse_ReturnsEmpty()
@@ -175,7 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a batch Editor in unfocused Play Mode emits no progress hint, because it has no window to focus.
+        /// What: a batch Editor in unfocused Play Mode emits no progress hint, because it is not throttled while unfocused.
         /// </summary>
         [Test]
         public void BuildPlayModeProgressHint_WhenBatchModeAndPlayingUnfocused_ReturnsEmpty()

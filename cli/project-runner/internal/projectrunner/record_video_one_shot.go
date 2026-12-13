@@ -104,7 +104,7 @@ func runRecordVideoOneShot(
 ) int {
 	report := recordVideoOneShotReport{Seconds: options.seconds}
 	// An unfocused Editor throttles drawing, and the recording would then read as "no change". A batch Editor
-	// has no window to focus and is not throttled by focus, so it gets no note.
+	// is never focused and is not throttled by focus, so it gets no note.
 	if focusProjectWindowForRecordVideo(ctx, connection.ProjectRoot) == clicore.FocusWindowFailed {
 		report.FocusWindowNote = recordVideoFocusWindowNote
 	}

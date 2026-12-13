@@ -47,7 +47,7 @@ func TestUnityServerNotRespondingErrorDescribesCause(t *testing.T) {
 // Verifies both not-responding errors make the focus-window advice conditional on Unity having a window, since
 // these errors do not know whether the Editor runs in batch mode, and no longer give it unconditionally.
 func TestUnityServerNotRespondingErrorsMakeFocusAdviceConditionalOnWindow(t *testing.T) {
-	const conditionalAdvice = "If Unity has a window and appears stalled in the background, run `uloop focus-window`."
+	const conditionalAdvice = "If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`."
 	const unconditionalAdvice = "Run `uloop focus-window` if Unity appears stalled in the background."
 	notResponding := UnityServerNotRespondingError{ProjectRoot: "/project"}
 	for _, testCase := range []struct {

@@ -21,8 +21,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool isSuccessful,
             bool isBatchMode)
         {
-            // Why batch mode is excluded: a batch Editor has no window, so it always reads as unfocused and the
-            // advice to run focus-window cannot be followed.
+            // Why batch mode is excluded: a batch Editor reads as unfocused, focus-window does not act on it, and it
+            // runs unthrottled without focus, so the advice could not be followed and is not needed.
             if (isEditorFocused || !isPressAction || pressEdgeObserved == true || !isSuccessful || isBatchMode)
             {
                 return string.Empty;
@@ -37,8 +37,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public static string BuildPlayModeProgressHint(bool isPlaying, bool isEditorFocused, bool isPaused, bool isBatchMode)
         {
-            // Why batch mode is excluded: a batch Editor has no window, so it always reads as unfocused and the
-            // advice to run focus-window cannot be followed.
+            // Why batch mode is excluded: a batch Editor reads as unfocused, focus-window does not act on it, and it
+            // runs unthrottled without focus, so the advice could not be followed and is not needed.
             if (!isPlaying || isEditorFocused || isPaused || isBatchMode)
             {
                 return string.Empty;

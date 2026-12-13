@@ -16,7 +16,7 @@ type launchStartupTimeoutError struct {
 	// safeModePromptIgnored is whether launch pressed Ignore on Unity's Safe Mode prompt before the
 	// wait ran out of time.
 	safeModePromptIgnored bool
-	// batch is whether the Editor launch waited for runs in batch mode, which has no window to look at.
+	// batch is whether the Editor launch waited for runs in batch mode, which launch never focuses.
 	batch bool
 }
 
@@ -109,10 +109,10 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 }
 
 // launchStuckAction is the last-resort advice for an Editor that seems stuck. Why a batch Editor gets other
-// words: it has no window, so the advice to focus it and read its Console cannot be followed.
+// words: launch never focuses it and it starts without a Console window, so only the log is left to read.
 func launchStuckAction(batch bool) string {
 	if batch {
-		return "If Unity appears stuck, check the Editor log; a batch Editor has no window to look at."
+		return "If Unity appears stuck, check the Editor log."
 	}
 	return "If Unity appears stuck, focus the Editor and check the Console or Editor log."
 }

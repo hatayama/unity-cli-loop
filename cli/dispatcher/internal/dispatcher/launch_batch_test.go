@@ -250,7 +250,7 @@ func TestRunLaunchReusesRunningBatchEditorWithoutFocus(t *testing.T) {
 	}
 }
 
-// Verifies plain launch that reuses a running batch Editor says it has no window and how to get a GUI
+// Verifies plain launch that reuses a running batch Editor says it runs in batch mode and how to get a GUI
 // Editor, while launch --batch reusing it, and plain launch reusing a GUI Editor, keep the plain ready message.
 func TestRunLaunchReusingEditorWordsMessageForEditorAndRequestedMode(t *testing.T) {
 	for _, testCase := range []struct {
@@ -304,7 +304,7 @@ func TestExistingLaunchReadyMessageAppendsNotesAfterBatchMessage(t *testing.T) {
 	}
 }
 
-// Verifies a reused V2 batch Editor reached by plain launch says it has no window and keeps the V2 notice,
+// Verifies a reused V2 batch Editor reached by plain launch says it runs in batch mode and keeps the V2 notice,
 // while launch --batch, and plain launch reusing a GUI Editor, keep the plain V2 ready message.
 func TestWaitForExistingV2LaunchReadinessWordsMessageForEditorAndRequestedMode(t *testing.T) {
 	for _, testCase := range []struct {

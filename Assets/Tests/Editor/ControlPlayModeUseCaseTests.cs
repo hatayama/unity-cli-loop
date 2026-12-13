@@ -1123,7 +1123,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: Status returns no unfocused Editor hint in a batch Editor, which has no window to focus.
+        /// What: Status returns no unfocused Editor hint in a batch Editor, which is not throttled while unfocused.
         /// </summary>
         [Test]
         public async Task ExecuteAsync_WhenStatusIsPlayingInBatchMode_ReturnsNoHint()

@@ -514,7 +514,7 @@ func TestRunRecordVideoOneShot_Cancelled_StillStops(t *testing.T) {
 }
 
 // Verifies a failed focus-window is noted and does not stop the one-shot, while a successful one and a batch
-// Editor (no window to focus, and not throttled by focus) add no note.
+// Editor (never focused, and not throttled by focus) add no note.
 func TestRunRecordVideoOneShot_FocusWindow_NotesOnlyFailure(t *testing.T) {
 	for _, testCase := range []struct {
 		name         string
@@ -523,7 +523,7 @@ func TestRunRecordVideoOneShot_FocusWindow_NotesOnlyFailure(t *testing.T) {
 	}{
 		{name: "FocusWindowFails_ContinuesWithNote", focusOutcome: clicore.FocusWindowFailed, wantNote: recordVideoFocusWindowNote},
 		{name: "FocusWindowSucceeds_NoNote", focusOutcome: clicore.FocusWindowFocused, wantNote: ""},
-		{name: "BatchEditorHasNoWindow_NoNote", focusOutcome: clicore.FocusWindowNoWindow, wantNote: ""},
+		{name: "BatchEditor_NoNote", focusOutcome: clicore.FocusWindowBatchEditor, wantNote: ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			fake := newRecordVideoOneShotFake()

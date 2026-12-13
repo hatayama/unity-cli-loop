@@ -25,7 +25,7 @@ const (
 
 const (
 	// Said when plain launch reuses a batch Editor: the caller likely expected a window and gets none.
-	launchAlreadyRunningBatchReadyMessage = "Unity is already running in batch mode (no window) and ready. " +
+	launchAlreadyRunningBatchReadyMessage = "Unity is already running in batch mode and ready. " +
 		"Run uloop launch --restart to replace it with a GUI Editor."
 	launchV2Notice                     = "This project uses uloop V2; commands run through the V2 CLI."
 	launchAlreadyRunningV2ReadyMessage = "Unity is already running and the V2 uloop server is ready. " + launchV2Notice
@@ -97,7 +97,7 @@ func writeExistingLaunchReadyResponse(
 }
 
 // existingLaunchReadyMessage words the reuse result. Why the batch wording only without --batch: plain launch
-// asks for an Editor to work in, and a reused batch Editor has no window, so the caller must learn that and how
+// asks for an Editor to work in, and a reused batch Editor starts without a window, so the caller must learn that and how
 // to get one; launch --batch asked for exactly what it got.
 func existingLaunchReadyMessage(reusedBatch bool, batchRequested bool, readiness launchReadiness) string {
 	message := launchAlreadyRunningReadyMessage
