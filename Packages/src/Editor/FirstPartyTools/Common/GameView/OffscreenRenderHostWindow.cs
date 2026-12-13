@@ -53,6 +53,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // the promise that a batch Editor puts nothing on screen.
                 if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
                 {
+                    Paint(existingWindows);
                     return;
                 }
 
@@ -62,9 +63,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             OffscreenRenderHostWindow openedWindow = Open();
             if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
             {
-                // Why only after the hide: painting takes much longer than opening, so painting first would keep
+                // Why only after the hide: the first paint takes much longer than opening, so painting first would keep
                 // the window on screen for that whole time.
-                PaintOnce(openedWindow);
+                Paint(new OffscreenRenderHostWindow[] { openedWindow });
                 return;
             }
 
@@ -119,17 +120,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return window;
         }
 
-        // Why paint now: the camera render runs right after this window opens, in the same call, and Unity would
-        // otherwise paint the window only on a later Editor tick. When another Editor window was opened and closed
-        // earlier in the session, a host window that has not painted yet does not stop the native crash.
+        // Why paint before every render: once another Editor window has been opened and closed, the render crashes
+        // natively again until this window paints, whether that window was closed before this one opened or
+        // after. Painting right before each render makes that order irrelevant, and Unity itself would paint the
+        // window only on a later Editor tick.
         // Why restore RenderTexture.active: the repaint resets it, and the caller may be in the middle of its
         // own rendering.
-        private static void PaintOnce(OffscreenRenderHostWindow window)
+        private static void Paint(OffscreenRenderHostWindow[] windows)
         {
             RenderTexture previousActive = RenderTexture.active;
             try
             {
-                EditorWindowPopupBridge.RepaintImmediately(window);
+                foreach (OffscreenRenderHostWindow window in windows)
+                {
+                    EditorWindowPopupBridge.RepaintImmediately(window);
+                }
             }
             finally
             {
