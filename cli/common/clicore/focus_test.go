@@ -113,6 +113,61 @@ func TestRunFocusWindowReportsLookupFailures(t *testing.T) {
 	}
 }
 
+// Verifies focus-window on a batch Editor fails with the no-window message and never tries to focus, because
+// a batch Editor has no window and reporting it as focused would be false.
+func TestRunFocusWindowRefusesBatchEditorWithoutFocusing(t *testing.T) {
+	deps := focusWindowDeps{
+		findRunningUnityProcess: func(context.Context, string) (*UnityProcess, error) {
+			return &UnityProcess{Pid: 777, Batch: true}, nil
+		},
+		focusUnityProcess: func(context.Context, int) error {
+			t.Fatal("focus must not be attempted on a batch Editor")
+			return nil
+		},
+	}
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	code := runFocusWindow(context.Background(), t.TempDir(), &stdout, &stderr, deps)
+
+	assertFocusFailure(t, code, stdout.String(), stderr.Bytes(),
+		"The Unity Editor for this project runs in batch mode and has no window to focus.")
+}
+
+// Verifies the focus outcome tells a batch Editor (nothing to focus) apart from a focus that really failed,
+// and both apart from a successful focus.
+func TestFocusProjectWindowReportsOutcome(t *testing.T) {
+	cases := []struct {
+		name     string
+		process  *UnityProcess
+		focusErr error
+		expected FocusWindowOutcome
+	}{
+		{name: "gui focused", process: &UnityProcess{Pid: 1}, expected: FocusWindowFocused},
+		{name: "batch has no window", process: &UnityProcess{Pid: 2, Batch: true}, expected: FocusWindowNoWindow},
+		{name: "focus failed", process: &UnityProcess{Pid: 3}, focusErr: fmt.Errorf("window denied"), expected: FocusWindowFailed},
+		{name: "no process", expected: FocusWindowFailed},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := focusWindowDeps{
+				findRunningUnityProcess: func(context.Context, string) (*UnityProcess, error) {
+					return testCase.process, nil
+				},
+				focusUnityProcess: func(context.Context, int) error {
+					return testCase.focusErr
+				},
+			}
+
+			result := focusProjectWindow(context.Background(), t.TempDir(), deps)
+
+			if result.outcome != testCase.expected {
+				t.Fatalf("outcome = %v, want %v (message %q)", result.outcome, testCase.expected, result.message)
+			}
+		})
+	}
+}
+
 func assertFocusFailure(t *testing.T, code int, stdout string, stderr []byte, expectedMessage string) {
 	t.Helper()
 	if code != 1 || stdout != "" {

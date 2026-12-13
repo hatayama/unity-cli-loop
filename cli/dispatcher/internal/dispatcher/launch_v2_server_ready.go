@@ -217,7 +217,15 @@ func readPreviousV2ServerSessionID(projectRoot string) string {
 	return settings.ServerSessionID
 }
 
-func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, runningProcess *unityprocess.UnityProcess, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
+func waitForExistingV2LaunchReadiness(
+	ctx context.Context,
+	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	batchRequested bool,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
 	// Why focus even for batch: V2 server readiness depends on the focus, as it does on a fresh V2 launch.
 	logLaunchExistingFocusWithDeps(ctx, projectRoot, runningProcess.Pid, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
@@ -233,5 +241,5 @@ func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, r
 		return 1
 	}
 	spinner.Stop()
-	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid)
+	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid, existingV2LaunchReadyMessage(runningProcess.Batch, batchRequested))
 }

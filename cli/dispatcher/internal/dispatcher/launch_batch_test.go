@@ -24,17 +24,18 @@ func TestParseLaunchOptionsSupportsBatchFlag(t *testing.T) {
 	}
 }
 
-// Verifies a batch launch adds -batchmode before the uloop marker, and a GUI launch does not add it.
+// Verifies a batch launch adds -batchmode and -ignorecompilererrors before the uloop marker, and a GUI
+// launch adds neither.
 func TestBuildUnityLaunchArgsAddsBatchmodeOnlyForBatchLaunch(t *testing.T) {
 	batchArgs := buildUnityLaunchArgs("/tmp/project", launchOptions{batch: true})
-	expectedBatchArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-launchedByUloop"}
+	expectedBatchArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-ignorecompilererrors", "-launchedByUloop"}
 	if !slices.Equal(batchArgs, expectedBatchArgs) {
 		t.Fatalf("batch Unity launch args mismatch: got %#v want %#v", batchArgs, expectedBatchArgs)
 	}
 
 	guiArgs := buildUnityLaunchArgs("/tmp/project", launchOptions{})
-	if slices.Contains(guiArgs, "-batchmode") {
-		t.Fatalf("GUI Unity launch must not start in batch mode: %#v", guiArgs)
+	if slices.Contains(guiArgs, "-batchmode") || slices.Contains(guiArgs, "-ignorecompilererrors") {
+		t.Fatalf("GUI Unity launch must get neither -batchmode nor -ignorecompilererrors: %#v", guiArgs)
 	}
 }
 
@@ -65,6 +66,7 @@ func TestWaitForExistingV2LaunchReadinessFocusesBatchEditor(t *testing.T) {
 		context.Background(),
 		projectRoot,
 		&clicore.UnityProcess{Pid: 111, Batch: true},
+		true,
 		&stdout,
 		io.Discard,
 		deps,
@@ -155,10 +157,11 @@ func TestWaitForV2ProjectOpenedFocusesFreshBatchEditorOnce(t *testing.T) {
 	}
 }
 
-// Verifies a batch restart starts the Editor with -batchmode and the uloop marker, the same as a fresh batch launch.
+// Verifies a batch restart starts the Editor with -batchmode, -ignorecompilererrors and the uloop marker, the
+// same as a fresh batch launch.
 func TestBuildUnityLaunchArgsKeepsBatchmodeOnBatchRestart(t *testing.T) {
 	args := buildUnityLaunchArgs("/tmp/project", launchOptions{batch: true, restart: true})
-	expectedArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-launchedByUloop"}
+	expectedArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-ignorecompilererrors", "-launchedByUloop"}
 
 	if !slices.Equal(args, expectedArgs) {
 		t.Fatalf("batch restart Unity launch args mismatch: got %#v want %#v", args, expectedArgs)
@@ -244,5 +247,100 @@ func TestRunLaunchReusesRunningBatchEditorWithoutFocus(t *testing.T) {
 	response := decodeLaunchResponseFromOutput(t, stdout.String())
 	if !response.AlreadyRunning || response.Launched || !response.Ready {
 		t.Fatalf("reuse response mismatch: %#v", response)
+	}
+}
+
+// Verifies plain launch that reuses a running batch Editor says it has no window and how to get a GUI
+// Editor, while launch --batch reusing it keeps the plain ready message.
+func TestRunLaunchReusingBatchEditorWordsMessageForRequestedMode(t *testing.T) {
+	for _, testCase := range []struct {
+		name            string
+		batchRequested  bool
+		expectedMessage string
+	}{
+		{name: "PlainLaunch_SaysBatchAndHowToGetWindow", batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage},
+		{name: "BatchLaunch_KeepsReadyMessage", batchRequested: true, expectedMessage: launchAlreadyRunningReadyMessage},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := defaultLaunchDeps()
+			deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+				return &clicore.UnityProcess{Pid: 111, Batch: true}, nil
+			}
+			deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error {
+				return nil
+			}
+
+			projectRoot := createLaunchTestProject(t)
+			var stdout bytes.Buffer
+			code := runLaunchWithDeps(
+				context.Background(),
+				launchOptions{projectPath: projectRoot, batch: testCase.batchRequested},
+				projectRoot,
+				&stdout,
+				io.Discard,
+				deps,
+			)
+
+			if code != 0 {
+				t.Fatalf("exit code mismatch: %d", code)
+			}
+			response := decodeLaunchResponseFromOutput(t, stdout.String())
+			if !response.AlreadyRunning || response.Message != testCase.expectedMessage {
+				t.Fatalf("reuse response mismatch: got message %q want %q (%#v)", response.Message, testCase.expectedMessage, response)
+			}
+		})
+	}
+}
+
+// Verifies the batch reuse message still carries the notes the readiness wait adds after it.
+func TestExistingLaunchReadyMessageAppendsNotesAfterBatchMessage(t *testing.T) {
+	message := existingLaunchReadyMessage(true, false, launchReadiness{safeModePromptIgnored: true})
+
+	expected := launchAlreadyRunningBatchReadyMessage + " " + launchSafeModePromptIgnoredNote
+	if message != expected {
+		t.Fatalf("message mismatch: got %q want %q", message, expected)
+	}
+}
+
+// Verifies a reused V2 batch Editor reached by plain launch says it has no window and keeps the V2 notice,
+// while launch --batch keeps the plain V2 ready message.
+func TestWaitForExistingV2LaunchReadinessWordsMessageForRequestedMode(t *testing.T) {
+	for _, testCase := range []struct {
+		name            string
+		batchRequested  bool
+		expectedMessage string
+	}{
+		{name: "PlainLaunch_SaysBatchAndKeepsV2Notice", batchRequested: false, expectedMessage: launchAlreadyRunningBatchReadyMessage + " " + launchV2Notice},
+		{name: "BatchLaunch_KeepsV2ReadyMessage", batchRequested: true, expectedMessage: launchAlreadyRunningV2ReadyMessage},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := defaultLaunchDeps()
+			deps.focusUnityProcess = func(context.Context, int) error {
+				return nil
+			}
+			deps.waitForV2ServerReady = func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error {
+				return nil
+			}
+
+			projectRoot := createLaunchTestProject(t)
+			var stdout bytes.Buffer
+			code := waitForExistingV2LaunchReadiness(
+				context.Background(),
+				projectRoot,
+				&clicore.UnityProcess{Pid: 111, Batch: true},
+				testCase.batchRequested,
+				&stdout,
+				io.Discard,
+				deps,
+			)
+
+			if code != 0 {
+				t.Fatalf("exit code mismatch: %d", code)
+			}
+			response := decodeLaunchResponseFromOutput(t, stdout.String())
+			if response.Message != testCase.expectedMessage {
+				t.Fatalf("V2 reuse message mismatch: got %q want %q", response.Message, testCase.expectedMessage)
+			}
+		})
 	}
 }

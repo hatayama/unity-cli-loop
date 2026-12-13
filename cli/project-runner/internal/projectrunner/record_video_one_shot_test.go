@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
@@ -20,7 +21,7 @@ const (
 // recordVideoOneShotFake replaces every request the one-shot makes and records them in order.
 type recordVideoOneShotFake struct {
 	calls         []string
-	focusCode     int
+	focusOutcome  clicore.FocusWindowOutcome
 	startResponse string
 	markResponse  string
 	markErr       error
@@ -53,20 +54,20 @@ func (fake *recordVideoOneShotFake) install(t *testing.T) {
 	t.Helper()
 	originalStart := sendRecordVideoStart
 	originalRequest := sendRecordVideoRequest
-	originalFocus := runFocusWindowForRecordVideo
+	originalFocus := focusProjectWindowForRecordVideo
 	originalWait := waitForRecordVideo
 	originalDispatch := dispatchPausePointTriggerCommand
 	t.Cleanup(func() {
 		sendRecordVideoStart = originalStart
 		sendRecordVideoRequest = originalRequest
-		runFocusWindowForRecordVideo = originalFocus
+		focusProjectWindowForRecordVideo = originalFocus
 		waitForRecordVideo = originalWait
 		dispatchPausePointTriggerCommand = originalDispatch
 	})
 
-	runFocusWindowForRecordVideo = func(context.Context, string, io.Writer, io.Writer) int {
+	focusProjectWindowForRecordVideo = func(context.Context, string) clicore.FocusWindowOutcome {
 		fake.calls = append(fake.calls, "focus")
-		return fake.focusCode
+		return fake.focusOutcome
 	}
 	sendRecordVideoStart = func(_ context.Context, _ unityipc.Connection, args []string, _ string, _ io.Writer) toolExecutionResult {
 		fake.calls = append(fake.calls, "start")
@@ -387,8 +388,8 @@ func TestRunRecordVideoOneShot_TriggerFailures_StopWithoutMarkAndFail(t *testing
 // else is sent: no trigger, no mark, no stop.
 func TestRunRecordVideoOneShot_StartFails_DoesNotTriggerOrStop(t *testing.T) {
 	const startFailure = `{"Success":false,"Message":"Game View recording requires Play Mode."}`
-	originalFocus := runFocusWindowForRecordVideo
-	runFocusWindowForRecordVideo = func(context.Context, string, io.Writer, io.Writer) int { return 0 }
+	originalFocus := focusProjectWindowForRecordVideo
+	focusProjectWindowForRecordVideo = func(context.Context, string) clicore.FocusWindowOutcome { return clicore.FocusWindowFocused }
 	originalDispatch := dispatchPausePointTriggerCommand
 	dispatchPausePointTriggerCommand = func(context.Context, unityipc.Connection, string, []string, string, io.Writer, io.Writer) int {
 		t.Fatal("the trigger must not run after a failed start")
@@ -400,7 +401,7 @@ func TestRunRecordVideoOneShot_StartFails_DoesNotTriggerOrStop(t *testing.T) {
 		return toolExecutionResult{}, nil
 	}
 	t.Cleanup(func() {
-		runFocusWindowForRecordVideo = originalFocus
+		focusProjectWindowForRecordVideo = originalFocus
 		dispatchPausePointTriggerCommand = originalDispatch
 		sendRecordVideoRequest = originalRequest
 	})
@@ -512,20 +513,21 @@ func TestRunRecordVideoOneShot_Cancelled_StillStops(t *testing.T) {
 	}
 }
 
-// Verifies a failed focus-window is noted and does not stop the one-shot, and a successful one adds
-// no note.
+// Verifies a failed focus-window is noted and does not stop the one-shot, while a successful one and a batch
+// Editor (no window to focus, and not throttled by focus) add no note.
 func TestRunRecordVideoOneShot_FocusWindow_NotesOnlyFailure(t *testing.T) {
 	for _, testCase := range []struct {
-		name      string
-		focusCode int
-		wantNote  string
+		name         string
+		focusOutcome clicore.FocusWindowOutcome
+		wantNote     string
 	}{
-		{name: "FocusWindowFails_ContinuesWithNote", focusCode: 1, wantNote: recordVideoFocusWindowNote},
-		{name: "FocusWindowSucceeds_NoNote", focusCode: 0, wantNote: ""},
+		{name: "FocusWindowFails_ContinuesWithNote", focusOutcome: clicore.FocusWindowFailed, wantNote: recordVideoFocusWindowNote},
+		{name: "FocusWindowSucceeds_NoNote", focusOutcome: clicore.FocusWindowFocused, wantNote: ""},
+		{name: "BatchEditorHasNoWindow_NoNote", focusOutcome: clicore.FocusWindowNoWindow, wantNote: ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			fake := newRecordVideoOneShotFake()
-			fake.focusCode = testCase.focusCode
+			fake.focusOutcome = testCase.focusOutcome
 			fake.install(t)
 
 			payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"}))

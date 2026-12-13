@@ -34,10 +34,10 @@ const (
 
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
-	sendRecordVideoStart         = sendRecordVideoStartDefault
-	sendRecordVideoRequest       = sendRecordVideoRequestDefault
-	runFocusWindowForRecordVideo = clicore.RunFocusWindow
-	waitForRecordVideo           = waitContextDuration
+	sendRecordVideoStart             = sendRecordVideoStartDefault
+	sendRecordVideoRequest           = sendRecordVideoRequestDefault
+	focusProjectWindowForRecordVideo = clicore.FocusProjectWindow
+	waitForRecordVideo               = waitContextDuration
 )
 
 // errRecordVideoRequestRejected reports that a one-shot's own mark or stop request did not get past
@@ -103,8 +103,9 @@ func runRecordVideoOneShot(
 	stderr io.Writer,
 ) int {
 	report := recordVideoOneShotReport{Seconds: options.seconds}
-	// An unfocused Editor throttles drawing, and the recording would then read as "no change".
-	if runFocusWindowForRecordVideo(ctx, connection.ProjectRoot, io.Discard, io.Discard) != 0 {
+	// An unfocused Editor throttles drawing, and the recording would then read as "no change". A batch Editor
+	// has no window to focus and is not throttled by focus, so it gets no note.
+	if focusProjectWindowForRecordVideo(ctx, connection.ProjectRoot) == clicore.FocusWindowFailed {
 		report.FocusWindowNote = recordVideoFocusWindowNote
 	}
 
