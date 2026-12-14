@@ -32,7 +32,8 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 decision.IsPlaying,
                 decision.IsPaused,
                 decision.IsCompiling,
-                decision.IsUpdating);
+                decision.IsUpdating,
+                isCompileHeldUntilPlayModeEnds: decision.IsCompileHeldUntilPlayModeEnds);
         }
     }
 }

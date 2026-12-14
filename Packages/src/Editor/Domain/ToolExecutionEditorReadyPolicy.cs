@@ -41,6 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                     editorState.IsPlaying,
                     editorState.IsPaused,
                     editorState.IsCompiling,
+                    editorState.IsCompileHeldUntilPlayModeEnds,
                     editorState.IsUpdating);
             }
 
@@ -52,6 +53,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                     editorState.IsPlaying,
                     editorState.IsPaused,
                     editorState.IsCompiling,
+                    editorState.IsCompileHeldUntilPlayModeEnds,
                     editorState.IsUpdating);
             }
 
@@ -121,6 +123,9 @@ namespace io.github.hatayama.UnityCliLoop.Domain
         public readonly bool IsPlaying;
         public readonly bool IsPaused;
         public readonly bool IsCompiling;
+        // True while Unity holds an accepted compile until Play Mode ends (Recompile After Finished Playing); it
+        // lets a refusal name the command that ends the hold.
+        public readonly bool IsCompileHeldUntilPlayModeEnds;
         public readonly bool IsUpdating;
 
         private ToolExecutionEditorReadyDecision(
@@ -130,6 +135,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             bool isPlaying,
             bool isPaused,
             bool isCompiling,
+            bool isCompileHeldUntilPlayModeEnds,
             bool isUpdating)
         {
             Debug.Assert(!string.IsNullOrWhiteSpace(requestedToolName), "requestedToolName must not be null or whitespace");
@@ -141,6 +147,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             IsPlaying = isPlaying;
             IsPaused = isPaused;
             IsCompiling = isCompiling;
+            IsCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds;
             IsUpdating = isUpdating;
         }
 
@@ -153,6 +160,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 false,
                 false,
                 false,
+                false,
                 false);
         }
 
@@ -162,6 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             bool isPlaying,
             bool isPaused,
             bool isCompiling,
+            bool isCompileHeldUntilPlayModeEnds,
             bool isUpdating)
         {
             return new ToolExecutionEditorReadyDecision(
@@ -171,6 +180,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 isPlaying,
                 isPaused,
                 isCompiling,
+                isCompileHeldUntilPlayModeEnds,
                 isUpdating);
         }
     }

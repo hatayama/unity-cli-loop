@@ -36,6 +36,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(exception.IsUpdating, Is.EqualTo(isUpdating));
             Assert.That(exception.IsPlaying, Is.EqualTo(isPlaying));
             Assert.That(exception.IsPaused, Is.EqualTo(isPaused));
+            Assert.That(exception.IsCompileHeldUntilPlayModeEnds, Is.False);
+        }
+
+        /// <summary>
+        /// Verifies a guarded tool refused while Unity holds a compile until Play Mode ends reports the hold, so the
+        /// CLI can name the command that ends it.
+        /// </summary>
+        [Test]
+        public void Validate_WhenDynamicCodeRequestedWhileCompileHeld_ThrowsBusyReportingTheHold()
+        {
+            ScriptedEditorRuntimeStatePort editorState = new ScriptedEditorRuntimeStatePort(true, false, true, false)
+            {
+                IsCompileHeldUntilPlayModeEnds = true
+            };
+
+            UnityCliLoopToolBusyException exception = Assert.Throws<UnityCliLoopToolBusyException>(
+                () => UnityCliLoopEditorStateGuard.Validate(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, editorState));
+
+            Assert.That(exception.IsCompileHeldUntilPlayModeEnds, Is.True);
         }
 
         /// <summary>

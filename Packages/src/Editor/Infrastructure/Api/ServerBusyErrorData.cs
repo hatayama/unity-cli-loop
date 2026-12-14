@@ -38,6 +38,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string runningToolPhase { get; }
 
+        // Lets a client tell a compile Unity holds until Play Mode ends (Recompile After Finished Playing) from one
+        // that runs and finishes, and name the command that ends the hold.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? isCompileHeldUntilPlayModeEnds { get; }
+
         public ServerBusyErrorData(
             string runningToolName,
             string requestedToolName,
@@ -48,7 +53,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             bool? isCompiling = null,
             bool? isUpdating = null,
             int? runningToolElapsedSeconds = null,
-            string runningToolPhase = null)
+            string runningToolPhase = null,
+            bool? isCompileHeldUntilPlayModeEnds = null)
             : base(message)
         {
             this.runningToolName = runningToolName;
@@ -60,6 +66,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             this.secondsSinceLastMainThreadTick = secondsSinceLastMainThreadTick;
             this.runningToolElapsedSeconds = runningToolElapsedSeconds;
             this.runningToolPhase = runningToolPhase;
+            this.isCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds;
         }
     }
 }

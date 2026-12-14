@@ -82,7 +82,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new EditorDialogTracker(),
                 tool);
             UnityCliLoopEditorStateSnapshot.SetPlayStateForTesting(isPlaying: false, isPaused: false);
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isUpdating: false);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isCompileHeldUntilPlayModeEnds: false, isUpdating: false);
 
             Task<UnityCliLoopToolResponse> run = router.ExecuteAsync(
                 PendingTool.Name,

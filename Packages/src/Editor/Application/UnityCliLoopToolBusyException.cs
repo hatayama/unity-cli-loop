@@ -15,7 +15,8 @@ namespace io.github.hatayama.UnityCliLoop.Application
             bool? isCompiling = null,
             bool? isUpdating = null,
             int? runningToolElapsedSeconds = null,
-            string runningToolPhase = null)
+            string runningToolPhase = null,
+            bool? isCompileHeldUntilPlayModeEnds = null)
             : base(CreateMessage(runningToolName, requestedToolName))
         {
             RunningToolName = runningToolName;
@@ -26,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
             IsUpdating = isUpdating;
             RunningToolElapsedSeconds = runningToolElapsedSeconds;
             RunningToolPhase = runningToolPhase;
+            IsCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds;
         }
 
         public string RunningToolName { get; }
@@ -44,6 +46,10 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
         // Null when the rejection did not come from the single-flight slot, e.g. an Editor-state busy.
         public string RunningToolPhase { get; }
+
+        // Null when the rejection did not come from the Editor-state guard; true when Unity holds an accepted
+        // compile until Play Mode ends under Recompile After Finished Playing.
+        public bool? IsCompileHeldUntilPlayModeEnds { get; }
 
         private static string CreateMessage(string runningToolName, string requestedToolName)
         {
