@@ -1,0 +1,103 @@
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
+
+namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
+{
+    /// <summary>
+    /// Keeps a batch Editor that has no Play Mode view at the windowless size, so that Screen, camera pixel sizes,
+    /// captures, and input coordinates all agree on it.
+    /// </summary>
+    // Why it exists: a Play Mode view writes the size Screen reports and display 1's render size, and nothing resets
+    // either when the last view closes. A batch Editor that opened a Game window and closed it kept that window's
+    // size, so UI was laid out for a screen that no capture or input used.
+    internal static class WindowlessPlayModeViewSize
+    {
+        /// <summary>
+        /// Starts keeping the size. Called once per domain load, at Editor startup.
+        /// </summary>
+        internal static void InitializeForEditorStartup()
+        {
+            // Why only batch: a GUI Editor's Play Mode views write both sizes whenever they paint.
+            if (!Application.isBatchMode)
+            {
+                return;
+            }
+
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.update -= OnUpdate;
+            EditorApplication.update += OnUpdate;
+        }
+
+        /// <summary>
+        /// True for the Editors that keep the windowless size themselves: macOS and Linux batch Editors with a
+        /// graphics device and no Play Mode view.
+        /// Why not Windows: the size is set through a view without a window, which has never run there, and on
+        /// Windows such a view crashed a later render.
+        /// Why not without a graphics device: no camera renders there, and the view without a window has never run there.
+        /// Why not with a Play Mode view: that view writes both sizes itself, and its size is the one the user chose.
+        /// </summary>
+        internal static bool IsKeptHere(
+            bool isBatchMode,
+            RuntimePlatform platform,
+            PlayModeViewKind currentView,
+            GraphicsDeviceType graphicsDevice)
+        {
+            return OffscreenGameRender.ChooseDisplaySizeReset(isBatchMode, platform)
+                    == OffscreenGameRender.DisplaySizeReset.WithoutWindow
+                && OffscreenGameRender.ShouldRender(isBatchMode, currentView, graphicsDevice);
+        }
+
+        // Why before Play Mode starts: a size set in Edit Mode is what Screen reports from the first Play Mode frame,
+        // so scripts that read Screen in Awake or Start see the windowless size too.
+        // Why every time and not only after a window closed: Edit Mode Screen is not a reliable reading of the main
+        // size, and one reset per Play Mode entry costs next to nothing.
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (change != PlayModeStateChange.ExitingEditMode || !IsKeptForCurrentEditor())
+            {
+                return;
+            }
+
+            Reset(OffscreenGameRender.GetRenderSize());
+        }
+
+        // Why every tick in Play Mode: a Game window can close at any point of a Play session, and Screen takes a new
+        // size only on a later frame, so waiting for the next capture or input would leave that one misframed.
+        private static void OnUpdate()
+        {
+            if (!EditorApplication.isPlaying)
+            {
+                return;
+            }
+
+            Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
+            Vector2Int screenSize = new Vector2Int(Screen.width, Screen.height);
+            // Why compare first: this runs on every tick of a batch Editor, and the sizes match on almost all of them.
+            if (screenSize == windowlessSize || !IsKeptForCurrentEditor())
+            {
+                return;
+            }
+
+            Reset(windowlessSize);
+        }
+
+        private static bool IsKeptForCurrentEditor()
+        {
+            return IsKeptHere(
+                Application.isBatchMode,
+                Application.platform,
+                PlayModeViewSwitchBridge.GetMainViewKind(),
+                SystemInfo.graphicsDeviceType);
+        }
+
+        private static void Reset(Vector2Int windowlessSize)
+        {
+            PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(windowlessSize);
+            PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, windowlessSize);
+        }
+    }
+}
