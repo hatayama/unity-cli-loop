@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.2](https://github.com/hatayama/unity-cli-loop/compare/v3.39.1...v3.39.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* Reset the camera render size after a Game window closes in macOS and Linux batch Editors ([#3760](https://github.com/hatayama/unity-cli-loop/issues/3760)) ([cdca3da](https://github.com/hatayama/unity-cli-loop/commit/cdca3da5f508a96eda4f93c47d0325321eacd709))
+
 ## [3.39.1](https://github.com/hatayama/unity-cli-loop/compare/v3.39.0...v3.39.1) (2026-12-14)
 
 
