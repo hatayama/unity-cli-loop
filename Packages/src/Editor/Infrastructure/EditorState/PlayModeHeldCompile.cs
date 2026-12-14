@@ -15,14 +15,29 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private const string ScriptCompilationDuringPlayEditorPrefsKey = "ScriptCompilationDuringPlay";
         private const int RecompileAfterFinishedPlaying = 1;
 
-        // Why the setting and not only "accepted but not started": under the other two settings a compile requested
-        // in Play Mode starts at once or ends Play Mode itself, so one that has not started there is about to, and
-        // only Recompile After Finished Playing keeps it waiting for the rest of the Play session.
+        /// <summary>
+        /// Answers for the current Editor.
+        /// </summary>
         internal static bool IsHeld()
         {
-            return EditorApplication.isPlaying
-                && CompilationProgressBridge.IsCompilePendingStart()
-                && EditorPrefs.GetInt(ScriptCompilationDuringPlayEditorPrefsKey, 0) == RecompileAfterFinishedPlaying;
+            return IsHeldForState(
+                EditorApplication.isPlaying,
+                CompilationProgressBridge.IsCompilePendingStart(),
+                EditorPrefs.GetInt(ScriptCompilationDuringPlayEditorPrefsKey, 0));
+        }
+
+        /// <summary>
+        /// Answers for the given Editor state. <paramref name="scriptCompilationDuringPlay"/> is the stored value of
+        /// Script Changes While Playing.
+        /// </summary>
+        internal static bool IsHeldForState(bool isPlaying, bool isCompilePendingStart, int scriptCompilationDuringPlay)
+        {
+            // Why the setting and not only "accepted but not started": under the other two settings a compile
+            // requested in Play Mode starts at once or ends Play Mode itself, so one that has not started there is
+            // about to, and only Recompile After Finished Playing keeps it waiting for the rest of the Play session.
+            return isPlaying
+                && isCompilePendingStart
+                && scriptCompilationDuringPlay == RecompileAfterFinishedPlaying;
         }
     }
 }
