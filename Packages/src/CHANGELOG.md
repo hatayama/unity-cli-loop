@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.39.3](https://github.com/hatayama/unity-cli-loop/compare/v3.39.2...v3.39.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* A compile Unity holds until Play Mode ends no longer locks a batch Editor ([#3764](https://github.com/hatayama/unity-cli-loop/issues/3764)) ([2d51440](https://github.com/hatayama/unity-cli-loop/commit/2d51440e8a96465083b0a785dc9d825100ccda9a))
+* Batch Editors say how to get a window when none is open to capture or record ([#3769](https://github.com/hatayama/unity-cli-loop/issues/3769)) ([a317e88](https://github.com/hatayama/unity-cli-loop/commit/a317e88ef6624c5317a34562d7dfed95e4af640e))
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+* Closing the Game view in a macOS or Linux batch Editor puts Screen back to the windowless size ([#3768](https://github.com/hatayama/unity-cli-loop/issues/3768)) ([27772cf](https://github.com/hatayama/unity-cli-loop/commit/27772cf20d2a193b2d30193aadb1bae46ef5228b))
+* set-game-view-size --reset closes the Game View it opened in a macOS or Linux batch Editor ([#3771](https://github.com/hatayama/unity-cli-loop/issues/3771)) ([2518798](https://github.com/hatayama/unity-cli-loop/commit/2518798e3f58f0e9087d3efd0b8382a157387de3))
+
 ## [3.39.2](https://github.com/hatayama/unity-cli-loop/compare/v3.39.1...v3.39.2) (2026-12-14)
 
 
