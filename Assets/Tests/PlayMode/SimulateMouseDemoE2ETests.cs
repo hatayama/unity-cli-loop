@@ -72,6 +72,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 _gameViewSizeFixture = null;
             }
 
+            yield return PlayModeTestSceneCleanup.ReplaceWithEmptyScene(SCENE_PATH);
             yield return null;
         }
 
@@ -138,33 +139,44 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         /// </summary>
         private sealed class GameViewSizeFixture
         {
+            private readonly EditorWindow _gameView;
+            private readonly bool _openedGameView;
+            private readonly object _addedSize;
             private readonly int _originalSelectedSizeIndex;
             private bool _restored;
 
             public GameViewSizeFixture(string requiredDisplayText)
             {
                 Type gameViewType = GetEditorType("UnityEditor.GameView");
-                EditorWindow gameView = GetMainGameView(gameViewType);
+                _openedGameView = Resources.FindObjectsOfTypeAll(gameViewType).Length == 0;
+                _gameView = GetMainGameView(gameViewType);
                 PropertyInfo selectedSizeIndexProperty = GetSelectedSizeIndexProperty(gameViewType);
 
-                _originalSelectedSizeIndex = (int)selectedSizeIndexProperty.GetValue(gameView, null);
+                _originalSelectedSizeIndex = (int)selectedSizeIndexProperty.GetValue(_gameView, null);
 
                 object sizeGroup = GetStandaloneSizeGroup();
                 string[] displayTexts = GetDisplayTexts(sizeGroup);
                 int fixtureSizeIndex = FindSizeIndex(displayTexts, requiredDisplayText);
                 if (fixtureSizeIndex < 0)
                 {
-                    AddFixedResolutionSize(sizeGroup, requiredDisplayText);
+                    _addedSize = AddFixedResolutionSize(sizeGroup, requiredDisplayText);
                     displayTexts = GetDisplayTexts(sizeGroup);
                     fixtureSizeIndex = FindSizeIndex(displayTexts, requiredDisplayText);
                 }
 
                 Assert.GreaterOrEqual(fixtureSizeIndex, 0, $"Game View size containing '{requiredDisplayText}' must exist for the replay fixture.");
 
-                selectedSizeIndexProperty.SetValue(gameView, fixtureSizeIndex, null);
-                gameView.Repaint();
+                selectedSizeIndexProperty.SetValue(_gameView, fixtureSizeIndex, null);
+                _gameView.Repaint();
             }
 
+            /// <summary>
+            /// Puts the Editor back as the fixture found it: closes the Game View it opened, or restores the
+            /// selected size of the one that was already open, and removes the size it added.
+            /// </summary>
+            // Why close instead of restoring the selection: a batch Editor has no Game View of its own, and one left
+            // open makes every later Play Mode session in that Editor take its size from the window instead of
+            // keeping the windowless size.
             public void Restore()
             {
                 if (_restored)
@@ -172,11 +184,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                     return;
                 }
 
-                Type gameViewType = GetEditorType("UnityEditor.GameView");
-                EditorWindow gameView = GetMainGameView(gameViewType);
-                PropertyInfo selectedSizeIndexProperty = GetSelectedSizeIndexProperty(gameViewType);
-                selectedSizeIndexProperty.SetValue(gameView, _originalSelectedSizeIndex, null);
-                gameView.Repaint();
+                if (_openedGameView)
+                {
+                    if (_gameView != null)
+                    {
+                        _gameView.Close();
+                    }
+                }
+                else if (_gameView != null)
+                {
+                    Type gameViewType = GetEditorType("UnityEditor.GameView");
+                    PropertyInfo selectedSizeIndexProperty = GetSelectedSizeIndexProperty(gameViewType);
+                    selectedSizeIndexProperty.SetValue(_gameView, _originalSelectedSizeIndex, null);
+                    _gameView.Repaint();
+                }
+
+                if (_addedSize != null)
+                {
+                    RemoveCustomSize(GetStandaloneSizeGroup(), _addedSize);
+                }
+
                 _restored = true;
             }
 
@@ -270,7 +297,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 return -1;
             }
 
-            private static void AddFixedResolutionSize(object sizeGroup, string requiredDisplayText)
+            private static object AddFixedResolutionSize(object sizeGroup, string requiredDisplayText)
             {
                 string[] dimensions = requiredDisplayText.Split('x');
                 Assert.That(dimensions, Has.Length.EqualTo(2), "Fixture Game View size must use WIDTHxHEIGHT format.");
@@ -295,6 +322,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 Assert.IsNotNull(addCustomSizeMethod, "GameViewSizeGroup.AddCustomSize method must exist.");
                 addCustomSizeMethod.Invoke(sizeGroup, new object[] { gameViewSize });
+                return gameViewSize;
+            }
+
+            // Why search by reference instead of keeping the index it was added at, or calling IndexOf: the size list
+            // is shared by every project on the machine, so a stale index could delete someone's own size, and
+            // IndexOf returns a custom-list index while RemoveCustomSize takes an index into the whole list.
+            private static void RemoveCustomSize(object sizeGroup, object addedSize)
+            {
+                Type sizeGroupType = sizeGroup.GetType();
+                BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                MethodInfo getBuiltinCountMethod = sizeGroupType.GetMethod("GetBuiltinCount", flags);
+                MethodInfo getTotalCountMethod = sizeGroupType.GetMethod("GetTotalCount", flags);
+                MethodInfo getGameViewSizeMethod = sizeGroupType.GetMethod("GetGameViewSize", flags);
+                MethodInfo removeCustomSizeMethod = sizeGroupType.GetMethod("RemoveCustomSize", flags);
+                Assert.IsNotNull(getBuiltinCountMethod, "GameViewSizeGroup.GetBuiltinCount method must exist.");
+                Assert.IsNotNull(getTotalCountMethod, "GameViewSizeGroup.GetTotalCount method must exist.");
+                Assert.IsNotNull(getGameViewSizeMethod, "GameViewSizeGroup.GetGameViewSize method must exist.");
+                Assert.IsNotNull(removeCustomSizeMethod, "GameViewSizeGroup.RemoveCustomSize method must exist.");
+
+                int builtinCount = (int)getBuiltinCountMethod.Invoke(sizeGroup, null);
+                int totalCount = (int)getTotalCountMethod.Invoke(sizeGroup, null);
+                for (int totalIndex = builtinCount; totalIndex < totalCount; totalIndex++)
+                {
+                    object size = getGameViewSizeMethod.Invoke(sizeGroup, new object[] { totalIndex });
+                    if (!ReferenceEquals(size, addedSize))
+                    {
+                        continue;
+                    }
+
+                    removeCustomSizeMethod.Invoke(sizeGroup, new object[] { totalIndex });
+                    return;
+                }
             }
         }
     }
