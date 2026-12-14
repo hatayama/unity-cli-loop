@@ -19,7 +19,7 @@
 These open a visible Game window in the batch Editor. Captures then read that window at its size:
 
 - `uloop game-view-mode --to GameView` opens the Game view at the window's current size.
-- `uloop set-game-view-size --width W --height H` opens it at that size. It also adds an entry to the user-wide Game View size list (`GameViewSizes.asset`, shared by every project); `--reset` removes the entry.
+- `uloop set-game-view-size --width W --height H` opens it at that size. It also adds an entry to the user-wide Game View size list (`GameViewSizes.asset`, shared by every project). `--reset` removes the entry and, on macOS and Linux, closes the window that this command opened.
 
 The window stays visible on screen, which is why this is opt-in. It does not come back by itself on the next batch start.
 

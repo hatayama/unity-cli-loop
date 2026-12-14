@@ -771,7 +771,7 @@
           },
           "Reset": {
             "type": "boolean",
-            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. Cannot be combined with --width / --height."
+            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a macOS or Linux batch Editor it also closes the Game View that a size change opened. Cannot be combined with --width / --height."
           }
         }
       }
