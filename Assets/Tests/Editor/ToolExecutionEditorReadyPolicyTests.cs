@@ -129,6 +129,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(decision.IsReady, Is.False);
             Assert.That(decision.RunningOperationName, Is.EqualTo("unity-compile"));
+            Assert.That(decision.IsCompileHeldUntilPlayModeEnds, Is.False);
         }
 
         /// <summary>
@@ -173,6 +174,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(decision.IsReady, Is.False);
             Assert.That(decision.RunningOperationName, Is.EqualTo("unity-compile"));
+            Assert.That(decision.IsCompileHeldUntilPlayModeEnds, Is.True);
         }
 
         /// <summary>

@@ -149,6 +149,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a busy payload copies the held-compile flag onto the wire, true or false, and omits the field
+        /// when the busy rejection did not come from the readiness guard.
+        /// </summary>
+        [Test]
+        public void CreateErrorResponse_ForBusyException_IncludesIsCompileHeldUntilPlayModeEndsOnlyWhenKnown()
+        {
+            UnityCliLoopToolBusyException heldException = new(
+                "unity-compile",
+                "requested-tool",
+                isCompileHeldUntilPlayModeEnds: true);
+            UnityCliLoopToolBusyException notHeldException = new(
+                "unity-compile",
+                "requested-tool",
+                isCompileHeldUntilPlayModeEnds: false);
+            UnityCliLoopToolBusyException slotBusyException = new(
+                "running-tool",
+                "requested-tool");
+
+            JToken heldData = JObject.Parse(
+                JsonRpcResponseFactory.CreateErrorResponse(1, heldException))["error"]!["data"]!;
+            JToken notHeldData = JObject.Parse(
+                JsonRpcResponseFactory.CreateErrorResponse(1, notHeldException))["error"]!["data"]!;
+            JToken slotBusyData = JObject.Parse(
+                JsonRpcResponseFactory.CreateErrorResponse(1, slotBusyException))["error"]!["data"]!;
+
+            Assert.That(heldData["isCompileHeldUntilPlayModeEnds"]!.Value<bool>(), Is.True);
+            Assert.That(notHeldData["isCompileHeldUntilPlayModeEnds"]!.Value<bool>(), Is.False);
+            Assert.That(slotBusyData["isCompileHeldUntilPlayModeEnds"], Is.Null);
+        }
+
+        /// <summary>
         /// Verifies a blocked-main-thread failure reaches the wire as main_thread_blocked data with the tool name and stall seconds.
         /// </summary>
         [Test]

@@ -32,7 +32,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isCompiling: true,
                 isUpdating: false,
                 runningToolElapsedSeconds: 12,
-                runningToolPhase: "WaitingForMainThread");
+                runningToolPhase: "WaitingForMainThread",
+                isCompileHeldUntilPlayModeEnds: true);
             string json = JsonConvert.SerializeObject(
                 errorData,
                 Formatting.None,
@@ -45,6 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(actualData.Value<string>("runningToolName"), Is.EqualTo("compile"));
             Assert.That(actualData.Value<string>("requestedToolName"), Is.EqualTo("get-logs"));
             Assert.That(actualData.Value<string>("runningToolPhase"), Is.EqualTo("WaitingForMainThread"));
+            Assert.That(actualData.Value<bool>("isCompileHeldUntilPlayModeEnds"), Is.True);
         }
 
         private static JObject ReadSharedErrorDataFieldShape()
