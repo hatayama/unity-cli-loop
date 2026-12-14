@@ -99,8 +99,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
             Vector2Int screenSize = new Vector2Int(Screen.width, Screen.height);
-            // Why compare first: this runs on every Editor tick in Play Mode, and the sizes match on almost all of
-            // them; with a Game view open, Screen follows that view, so the view lookup below is skipped as well.
+            // Why compare first: this runs on every Editor tick in Play Mode, and it is the cheapest check. With no Play
+            // Mode view the sizes match on almost every tick once they are kept. With a Game view open they can
+            // differ, and the view lookup below then runs each tick, at the cost of one read of the main view.
             if (screenSize == windowlessSize || !IsKeptForCurrentEditor())
             {
                 return;
