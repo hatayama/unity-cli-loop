@@ -1,5 +1,6 @@
 using System;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -122,6 +123,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 WindowlessPlayModeViewSize.ChooseResetPath(true, RuntimePlatform.LinuxEditor),
                 Is.EqualTo(WindowlessPlayModeViewSize.ResetPath.WithoutWindow));
+        }
+
+        /// <summary>
+        /// Verifies a batch Editor resets on leaving Edit Mode, so Awake and Start already see the windowless size.
+        /// </summary>
+        [Test]
+        public void ChoosePlayModeEntryReset_ForBatchEditor_ReturnsExitingEditMode()
+        {
+            Assert.That(
+                WindowlessPlayModeViewSize.ChoosePlayModeEntryReset(true),
+                Is.EqualTo(PlayModeStateChange.ExitingEditMode));
+        }
+
+        /// <summary>
+        /// Verifies a GUI Editor resets once Play Mode has started, because Unity may open a Game view while entering
+        /// Play Mode and that view's size must win.
+        /// </summary>
+        [Test]
+        public void ChoosePlayModeEntryReset_ForGuiEditor_ReturnsEnteredPlayMode()
+        {
+            Assert.That(
+                WindowlessPlayModeViewSize.ChoosePlayModeEntryReset(false),
+                Is.EqualTo(PlayModeStateChange.EnteredPlayMode));
         }
 
         /// <summary>

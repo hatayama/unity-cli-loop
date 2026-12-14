@@ -29,8 +29,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ThroughHostWindow,
         }
 
-        // Why one instance: a Windows batch Editor resets when its last Play Mode view closes, and only the view seen
-        // before tells that a view was there.
+        // Why one instance: the size is reset when the last Play Mode view closes, and only the view seen before tells
+        // that a view was there.
         private static readonly ViewCloseTracker ViewCloses = new ViewCloseTracker();
 
         /// <summary>
@@ -40,14 +40,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             EditorApplication.update -= OnUpdate;
             EditorApplication.update += OnUpdate;
-            // Why the reset on entering Play Mode is batch only: a GUI Editor may open a Game view as Play Mode starts
-            // (Unity's default preference), and a reset before Play would hand Awake and Start a size that this view
-            // replaces a frame later.
-            if (!Application.isBatchMode)
-            {
-                return;
-            }
-
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             // Why start tracking views at every domain load: a domain reload, such as one on entering Play Mode,
@@ -95,6 +87,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return ResetPath.WithoutWindow;
+        }
+
+        /// <summary>
+        /// Chooses when the given Editor resets the size on entering Play Mode: on leaving Edit Mode in a batch
+        /// Editor, so scripts that read Screen in Awake or Start already see the windowless size; once Play Mode has
+        /// started in a GUI Editor.
+        /// Why later in a GUI Editor: Unity may open a Game view while entering Play Mode (its default preference),
+        /// and a reset before that would hand Awake and Start a size that this view replaces a frame later.
+        /// </summary>
+        internal static PlayModeStateChange ChoosePlayModeEntryReset(bool isBatchMode)
+        {
+            if (isBatchMode)
+            {
+                return PlayModeStateChange.ExitingEditMode;
+            }
+
+            return PlayModeStateChange.EnteredPlayMode;
         }
 
         /// <summary>
@@ -154,13 +163,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, size);
         }
 
-        // Why before Play Mode starts: a size set in Edit Mode is what Screen reports from the first Play Mode frame,
-        // so scripts that read Screen in Awake or Start see the windowless size too.
-        // Why every time and not only after a window closed: Edit Mode Screen is not a reliable reading of the main
-        // size, and one reset per Play Mode entry costs next to nothing.
+        // Why on entering Play Mode: a view closed in Edit Mode left its size behind, and no Play Mode tick sees that
+        // close. Why every time and not only after a window closed: Edit Mode Screen is not a reliable reading of the
+        // main size, and one reset per Play Mode entry costs next to nothing.
         private static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            if (change != PlayModeStateChange.ExitingEditMode)
+            if (change != ChoosePlayModeEntryReset(Application.isBatchMode))
             {
                 return;
             }
@@ -168,7 +176,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
             // Why start tracking views here: without a domain reload on entering Play Mode the tracker still holds the
             // view of the last Play Mode session, and a view closed in Edit Mode since then would count as closing in
-            // this one. Why from the view there now: one that closes before the first Play Mode tick still counts.
+            // this one. Why from the view there now: one that closes before the next tick still counts.
             ViewCloses.StartFrom(currentView);
             if (!IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
             {
@@ -180,6 +188,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Why every tick in Play Mode: a Game window can close at any point of a Play session, and Screen takes a new
         // size only on a later frame, so waiting for the next capture or input would leave that one misframed.
+        // Why reset only on the tick the last view closes: every reset paints the hidden host window or builds two
+        // throwaway views, which is too much for every tick, and once set the sizes stay until a Play Mode view writes
+        // them again.
+        // Why not compare Screen with the windowless size instead: Screen read in an Editor tick reports the Editor
+        // view that painted last, so with any other Editor window open, in a GUI or a batch Editor, the comparison
+        // reset the size on many ticks. On Windows it even reports the windowless size while frames still use the
+        // closed view's size.
         private static void OnUpdate()
         {
             if (!EditorApplication.isPlaying)
@@ -187,32 +202,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            if (ChooseResetPath(Application.isBatchMode, Application.platform) == ResetPath.ThroughHostWindow)
-            {
-                ResetAfterViewCloses();
-                return;
-            }
-
-            Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
-            Vector2Int screenSize = new Vector2Int(Screen.width, Screen.height);
-            // Why compare first: this runs on every Editor tick in Play Mode, and it is the cheapest check. With no Play
-            // Mode view the sizes match on almost every tick once they are kept. With a Game view open they can
-            // differ, and the view lookup below then runs each tick, at the cost of one read of the main view.
-            if (screenSize == windowlessSize || !IsKeptForCurrentEditor())
-            {
-                return;
-            }
-
-            ApplyForCurrentEditor(windowlessSize);
-        }
-
-        // Why not compare Screen here as macOS and Linux do: on Windows, Screen read outside the player loop already
-        // reports the windowless size while the frames still lay out UI for the closed view's size, so the comparison
-        // never sees the stale size.
-        // Why only on the tick the view closes: the host window is hidden and painted for every reset, which is too
-        // much for every tick, and once set the sizes stay until a Play Mode view writes them again.
-        private static void ResetAfterViewCloses()
-        {
             PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
             bool hasViewClosed = ViewCloses.ObserveClosed(currentView);
             if (!hasViewClosed || !IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
@@ -221,15 +210,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             ApplyForCurrentEditor(OffscreenGameRender.GetRenderSize());
-        }
-
-        private static bool IsKeptForCurrentEditor()
-        {
-            return IsKeptHere(
-                Application.isBatchMode,
-                Application.platform,
-                PlayModeViewSwitchBridge.GetMainViewKind(),
-                SystemInfo.graphicsDeviceType);
         }
 
         /// <summary>
