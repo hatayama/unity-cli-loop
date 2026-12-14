@@ -32,6 +32,22 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         /// <summary>
+        /// Sets the main size that Screen reports in Play Mode through window, the way the main Play Mode view does.
+        /// Screen takes the new size on a later frame, not in the frame of this call.
+        /// </summary>
+        /// <param name="window">Window that is already shown; Unity reaches the setter through its view</param>
+        /// <param name="size">Size in pixels</param>
+        public static void SetMainPlayModeViewSize(EditorWindow window, Vector2 size)
+        {
+            if (window == null)
+            {
+                throw new ArgumentNullException(nameof(window));
+            }
+
+            window.SetMainPlayModeViewSize(size);
+        }
+
+        /// <summary>
         /// Sets the render size of one display without any Editor window, and leaves nothing behind.
         /// </summary>
         /// <param name="displayIndex">Index of the display whose cameras are about to render, from 0 to 7</param>
