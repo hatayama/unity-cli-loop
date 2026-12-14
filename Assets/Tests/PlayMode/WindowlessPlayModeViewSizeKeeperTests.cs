@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         private const int MaxFramesToWait = 10;
 
         private GameObject _cameraObject;
+        private bool _leftStaleSize;
 
         [SetUp]
         public void SetUp()
@@ -42,6 +43,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 _cameraObject = null;
             }
 
+            // Why stop here: TearDown also runs after SetUp ignored the test, and on Windows the restore below would
+            // open the windowless view that has crashed the Editor there.
+            if (!_leftStaleSize)
+            {
+                return;
+            }
+
+            _leftStaleSize = false;
             // Why restore: when the reset under test is broken, the stale size would stay for every later test.
             Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
             PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(windowlessSize);
@@ -60,6 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
             Camera camera = _cameraObject.GetComponent<Camera>();
 
+            _leftStaleSize = true;
             PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(staleSize);
             PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, staleSize);
 
