@@ -9,7 +9,7 @@
 - Screen Space - Overlay canvases and IMGUI (`OnGUI`) are drawn. With no Play Mode camera the rest of the image is black.
 - Only cameras that target Display 1 are rendered.
 - Nothing draws between captures, so `OnGUI` runs only while a capture or a recording frame renders.
-- Nothing paces Play Mode either: it runs without a frame-rate cap (over 8,000 frames per second measured) unless the game sets `Application.targetFrameRate`. Movement that scales with `Time.deltaTime` is tiny per frame, and input replays finish faster than they were recorded.
+- Nothing paces Play Mode either: it runs without a frame-rate cap, at thousands of frames per second, unless the game sets `Application.targetFrameRate`. Movement that scales with `Time.deltaTime` is tiny per frame, and input replays finish faster than they were recorded.
 - Window captures (`--window-name`, or `--capture-mode auto` outside Play Mode) and window recordings fail until that window is open.
 - On Windows, the first capture or recording creates one hidden 1x1 Editor window (`UnityCliLoopOffscreenRenderHost`), because Unity's camera render crashes there without any window. It stays hidden, has no taskbar button, and is not the process main window.
 - On a Null graphics device (for example `-nographics`, which `uloop launch` does not pass), offscreen rendering is not used. Rendering capture and recording then fail at once instead of waiting.

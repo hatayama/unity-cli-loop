@@ -42,7 +42,7 @@ uloop replay-input --action stop
 
 Replay injects the exact same input frame-by-frame, but the game must also be deterministic to produce identical results. If replay output must be compared across runs, read [references/deterministic-replay.md](references/deterministic-replay.md) before interpreting failures.
 
-With no Game view open, which is the default in a batch Editor (`uloop launch --batch`), Play Mode runs without a frame-rate cap (over 8,000 frames per second measured) unless the game sets `Application.targetFrameRate`. Replay is frame-based, so a recording of a game that moves by `Time.deltaTime` finishes in a fraction of its recorded time there and the game barely moves.
+With no Game view open, which is the default in a batch Editor (`uloop launch --batch`), Play Mode runs without a frame-rate cap, at thousands of frames per second, unless the game sets `Application.targetFrameRate`. Replay is frame-based, so a recording of a game that moves by `Time.deltaTime` finishes in a fraction of its recorded time there and the game barely moves.
 
 ## Prerequisites
 
