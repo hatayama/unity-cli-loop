@@ -180,9 +180,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Releases a key that was pressed on the device at the start of the next player input update, for a
-        /// release made while the Editor is paused or after a pause interrupted the press and its pending apply
-        /// subscription was disposed.
+        /// Releases a key that was pressed on the device at the start of the first input update after the pause that
+        /// gameplay reads, for a release made while the Editor is paused or after a pause interrupted the press and
+        /// its pending apply subscription was disposed.
         /// </summary>
         // Why not write now and force a press/release pair: around a pause the Input System is in its Editor state,
         // where the write never reaches gameplay as a release edge; the forced pair keeps isPressed right but runs in
@@ -195,10 +195,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            InputSystemUpdateHelper.ApplyOnNextPlayerUpdate(() =>
+            InputSystemUpdateHelper.ApplyOnNextPlayerUpdate(keyboard, () =>
             {
-                // Why skip: the keyboard was removed, or a newer hold of the same key started before this update.
-                if (!keyboard.added || KeyboardKeyState.IsKeyHeld(key))
+                // Why skip: a newer hold of the same key started before this update.
+                if (KeyboardKeyState.IsKeyHeld(key))
                 {
                     return;
                 }

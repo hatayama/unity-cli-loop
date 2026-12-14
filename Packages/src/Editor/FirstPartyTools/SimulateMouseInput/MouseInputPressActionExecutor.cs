@@ -269,8 +269,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Writes the release straight into the device after a pause discarded the queued one, and
-        /// reports the paused outcome.
+        /// Queues the release for the first input update after the pause that gameplay reads, because the pause
+        /// discarded the configured-update apply, and reports the paused outcome.
         /// </summary>
         private static async Task<InputSimulationWaitOutcome> ReleaseHeldButtonAfterPause(
             Mouse mouse,

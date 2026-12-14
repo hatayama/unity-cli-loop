@@ -26,7 +26,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int DefaultApplyTimeoutMilliseconds = UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS;
         private const int DefaultFrameObservationTimeoutMilliseconds = UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS;
 
-        private static readonly InputSystemPlayerUpdateQueue PlayerUpdateQueue = new InputSystemPlayerUpdateQueue();
+        private static readonly InputSystemPlayerUpdateQueue PlayerUpdateQueue =
+            new InputSystemPlayerUpdateQueue(IsPaused, RunExplicitUpdate);
         private static Func<bool> isPausedProvider = () => EditorApplication.isPaused;
         private static int applyTimeoutMilliseconds = DefaultApplyTimeoutMilliseconds;
         private static int frameObservationTimeoutMilliseconds = DefaultFrameObservationTimeoutMilliseconds;
@@ -44,16 +45,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Applies a device state write at the start of the next player input update, so gameplay reads it in that
-        /// frame. Use it for releases that must not wait on a configured-update subscription, such as releases
-        /// around a pause. Writes queued in the same Editor tick apply in queue order; Play Mode exit drops them.
+        /// Applies a write to the device's state after a pause, at the start of the first input update that gameplay
+        /// reads, so gameplay reads it in that frame: the next player-loop input update, or, in update modes that
+        /// have none, an explicit update run once the pause ends. Use it for releases around a pause. Writes apply in
+        /// queue order; a write whose device has left the Input System is dropped, and leaving Play Mode drops all.
         /// </summary>
-        public static void ApplyOnNextPlayerUpdate(Action apply)
+        public static void ApplyOnNextPlayerUpdate(InputDevice device, Action apply)
         {
-            PlayerUpdateQueue.Enqueue(apply);
+            PlayerUpdateQueue.Enqueue(device, apply);
         }
-
-        internal static int PendingPlayerUpdateWriteCount => PlayerUpdateQueue.PendingCount;
 
         public static int GetMinimumObservationFrameCount()
         {
@@ -121,6 +121,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         public static void RunExplicitUpdate(InputUpdateType targetUpdateType)
+        {
+            // Why read the mode before the update: the update below may switch the update mode while it runs, and
+            // queued writes must judge this update by the mode the project runs in.
+            PlayerUpdateQueue.EnterExplicitUpdate(InputUpdateTypeResolver.RequiresExplicitUpdate());
+            try
+            {
+                RunInputSystemUpdateAs(targetUpdateType);
+            }
+            finally
+            {
+                PlayerUpdateQueue.ExitExplicitUpdate();
+            }
+        }
+
+        private static void RunInputSystemUpdateAs(InputUpdateType targetUpdateType)
         {
             InputSettings? settings = InputSystem.settings;
             if (settings == null)
