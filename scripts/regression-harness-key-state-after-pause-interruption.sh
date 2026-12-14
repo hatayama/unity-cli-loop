@@ -2,9 +2,10 @@
 set -e
 # Regression harness for the KeyStateAfterPauseInterruption trap:
 # 1) A pause-point hit during simulate-keyboard Press must report
-#    InterruptedByPausePoint=true (early return).
-# 2) Resuming within 3s of the interrupt must NOT re-apply a discarded
-#    queued press edge (device stays unpressed without a new CLI input).
+#    InterruptedByPausePoint=true (early return) and PressDeliveredToGame=true,
+#    since the marker fires only after a gameplay update read the pressed key.
+# 2) Resuming within 3s of the interrupt must NOT press the key again
+#    (device stays unpressed without a new CLI input).
 # 3) After a >6s pause, ReleaseAll while still paused must restore key
 #    state without clearing pause-point captures, then a fresh Press succeeds.
 # See docs/regression-harness.md.
@@ -91,7 +92,8 @@ run_uloop enable-pause-point --file "$MARKER_FILE" --line "$MARKER_LINE" --timeo
 
 log "Pressing Space for ${PRESS_DURATION}s (the key-down should hit the marker)..."
 START_SECONDS=$(date +%s)
-run_uloop simulate-keyboard --action Press --key Space --duration "$PRESS_DURATION" > "$RESULT_FILE" 2>&1 || true
+# Why stdout only: jq reads this file as JSON, and notices the CLI prints on stderr would break it.
+run_uloop simulate-keyboard --action Press --key Space --duration "$PRESS_DURATION" > "$RESULT_FILE" || true
 # Why interrupt clock starts here: delayed-apply Red only fires when resume is within
 # EDITOR_FRAME_WAIT_TIMEOUT_MS of the interrupt, not of the Play CLI call.
 INTERRUPT_AT=$(date +%s)
@@ -99,7 +101,7 @@ ELAPSED_SECONDS=$(( INTERRUPT_AT - START_SECONDS ))
 
 INTERRUPTED="$(jq -r '.InterruptedByPausePoint' "$RESULT_FILE")"
 SUCCESS="$(jq -r '.Success' "$RESULT_FILE")"
-MESSAGE="$(jq -r '.Message' "$RESULT_FILE")"
+DELIVERED="$(jq -r '.PressDeliveredToGame' "$RESULT_FILE")"
 
 if [ "$SUCCESS" != "true" ] || [ "$INTERRUPTED" != "true" ]; then
     log "FAIL: expected Success=true and InterruptedByPausePoint=true, got Success=$SUCCESS InterruptedByPausePoint=$INTERRUPTED"
@@ -107,14 +109,13 @@ if [ "$SUCCESS" != "true" ] || [ "$INTERRUPTED" != "true" ]; then
     exit 1
 fi
 
-case "$MESSAGE" in
-    *"queued input edge was discarded"*) ;;
-    *)
-        log "FAIL: Interrupted message missing 'queued input edge was discarded'"
-        cat "$RESULT_FILE"
-        exit 1
-        ;;
-esac
+# Why delivered: the marker sits on the line that reads the pressed key, so it can only fire after a gameplay
+# update applied the press. A discarded press would mean the pause came from somewhere else.
+if [ "$DELIVERED" != "true" ]; then
+    log "FAIL: expected PressDeliveredToGame=true because the marker fires from the line that reads the key, got $DELIVERED"
+    cat "$RESULT_FILE"
+    exit 1
+fi
 
 # Why: a swallowed pause completes only after the full requested duration, so
 # an early return is what distinguishes a real interruption from a coincidence.
@@ -183,7 +184,7 @@ run_uloop control-play-mode --action Stop > /dev/null
 log "Scenario 3: interrupt, hold pause >6s, ReleaseAll while paused (captures intact), resume, Press must succeed..."
 run_uloop control-play-mode --action Play > /dev/null
 run_uloop enable-pause-point --file "$MARKER_FILE" --line "$MARKER_LINE" --timeout-seconds 60 > /dev/null
-run_uloop simulate-keyboard --action Press --key Space --duration "$PRESS_DURATION" > "$RESULT_FILE" 2>&1 || true
+run_uloop simulate-keyboard --action Press --key Space --duration "$PRESS_DURATION" > "$RESULT_FILE" || true
 INTERRUPTED3="$(jq -r '.InterruptedByPausePoint' "$RESULT_FILE")"
 PAUSE_POINT_ID="$(jq -r '.PausePointId // empty' "$RESULT_FILE")"
 if [ "$INTERRUPTED3" != "true" ]; then
@@ -195,7 +196,7 @@ fi
 sleep 7
 
 # Why before Play: ReleaseAll must work while paused; that is the recovery path under test.
-run_uloop simulate-keyboard --action ReleaseAll > "$RESULT_FILE" 2>&1 || true
+run_uloop simulate-keyboard --action ReleaseAll > "$RESULT_FILE" || true
 RELEASE_SUCCESS="$(jq -r '.Success' "$RESULT_FILE")"
 RELEASE_ACTION="$(jq -r '.Action' "$RESULT_FILE")"
 if [ "$RELEASE_SUCCESS" != "true" ] || [ "$RELEASE_ACTION" != "ReleaseAll" ]; then
@@ -222,7 +223,7 @@ esac
 
 run_uloop control-play-mode --action Play > /dev/null
 
-run_uloop simulate-keyboard --action Press --key Space --duration 0.2 > "$RESULT_FILE" 2>&1 || true
+run_uloop simulate-keyboard --action Press --key Space --duration 0.2 > "$RESULT_FILE" || true
 PRESS_SUCCESS="$(jq -r '.Success' "$RESULT_FILE")"
 PRESS_INTERRUPTED="$(jq -r '.InterruptedByPausePoint // false' "$RESULT_FILE")"
 ALREADY_DOWN="$(jq -r '.PressEdgeKeyAlreadyPressedBeforeQueue // false' "$RESULT_FILE")"
