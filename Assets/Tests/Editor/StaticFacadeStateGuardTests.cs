@@ -281,11 +281,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ScreenshotUseCase_WhenDestroyingTimedOutAnnotationOverlay_UsesReferenceNullCheck()
         {
             // Tests that screenshot timeout cleanup does not call UnityEngine.Object null operators off-thread.
+            // Why no ReferenceEquals check is required in the use case: it hands the overlay to
+            // ScreenshotOverlayControl for both the render wait and the cleanup, so the null checks live there.
             string useCaseSource = ReadSourceFile("Packages/src/Editor/FirstPartyTools/Screenshot/ScreenshotUseCase.cs");
             string overlaySource = ReadSourceFile(
                 "Packages/src/Editor/FirstPartyTools/Screenshot/ScreenshotOverlayControl.cs");
 
-            Assert.That(useCaseSource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
             Assert.That(useCaseSource, Does.Not.Contain("annotationOverlay == null"));
             Assert.That(overlaySource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
             Assert.That(overlaySource, Does.Not.Contain("annotationOverlay == null"));
