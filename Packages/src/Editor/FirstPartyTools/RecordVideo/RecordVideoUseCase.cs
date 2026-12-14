@@ -235,7 +235,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RecordVideoSourceResolution.Failure(OffscreenGameRender.NoGraphicsDeviceMessage);
             }
 
-            // Why offscreen first: a batch Editor has no window, so the Play Mode view RT never exists there.
+            // Why offscreen first: with no Play Mode view, as in a batch Editor or a GUI Editor whose Game view is
+            // closed, the Play Mode view RT does not exist.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {
                 Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();

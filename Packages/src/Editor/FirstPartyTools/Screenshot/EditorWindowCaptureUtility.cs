@@ -349,7 +349,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
             Vector2 gameViewSize = Handles.GetMainGameViewSize();
-            // Why offscreen size: a batch Editor has no Play Mode view RT, so the offscreen target defines the image geometry.
+            // Why offscreen size: with no Play Mode view there is no view RT, so the offscreen target defines the image geometry.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {
                 Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();

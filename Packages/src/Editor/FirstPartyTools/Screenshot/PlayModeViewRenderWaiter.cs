@@ -52,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SynchronizationContext editorContext =
                 CapturedEditorSynchronizationContext.RequireCurrent("PlayModeViewRenderWaiter");
 
-            // Why frames only: an offscreen render is pulled synchronously, and without a window no Game camera
+            // Why frames only: an offscreen render is pulled synchronously, and without a Play Mode view no Game camera
             // renders on its own, so a render wait would always run to the timeout. Canvases still need frames.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {
