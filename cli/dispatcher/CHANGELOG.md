@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.1...dispatcher-v3.21.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+
 ## [3.21.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.0...dispatcher-v3.21.1) (2026-12-14)
 
 
