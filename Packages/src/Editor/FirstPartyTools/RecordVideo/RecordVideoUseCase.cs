@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -184,10 +185,45 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RecordVideoConstants.DefaultWindowFileNamePrefix);
         }
 
+        // Why name the Play Mode path: in a batch Editor it records the game offscreen, with no window to open.
+        private const string RecordGameWithoutWindowSentence =
+            "To record the game without a window, run record-video in Play Mode without --window-name.";
+
         private static string WindowNotFoundMessage(RecordVideoSchema parameters)
         {
-            string openWindows = string.Join(", ", EditorWindowFinder.GetOpenWindowNames());
-            return $"Window '{parameters.WindowName}' not found (MatchMode: {parameters.MatchMode}). Open windows: {openWindows}";
+            return DescribeMissingWindow(
+                parameters.WindowName,
+                parameters.MatchMode,
+                EditorWindowFinder.GetOpenWindowNames(),
+                UnityEngine.Application.isBatchMode);
+        }
+
+        /// <summary>
+        /// Message for a --window-name recording whose window is not open. In a batch Editor it also says why no window
+        /// is open and how to record the game without one.
+        /// </summary>
+        internal static string DescribeMissingWindow(
+            string windowName,
+            WindowMatchMode matchMode,
+            IEnumerable<string> openWindowNames,
+            bool isBatchMode)
+        {
+            string openWindows = string.Join(", ", openWindowNames);
+            // Why "none": a batch Editor often has no window at all, and an empty list read as a cut-off message.
+            if (openWindows.Length == 0)
+            {
+                openWindows = "none";
+            }
+
+            string message = BatchEditorWindowGuidance.DescribeMissingWindow(
+                $"Window '{windowName}' not found (MatchMode: {matchMode}). Open windows: {openWindows}",
+                isBatchMode);
+            if (!isBatchMode)
+            {
+                return message;
+            }
+
+            return message + " " + RecordGameWithoutWindowSentence;
         }
 
         private static RecordVideoSourceResolution ResolvePlayModeViewSource(RecordVideoSchema parameters)
