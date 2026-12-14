@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.4](https://github.com/hatayama/unity-cli-loop/compare/v3.39.3...v3.39.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* Simulated mouse buttons and keys interrupted by a pause are released for gameplay when Play Mode resumes ([#3774](https://github.com/hatayama/unity-cli-loop/issues/3774)) ([a5fcf2c](https://github.com/hatayama/unity-cli-loop/commit/a5fcf2cbdece2a0eec8e6e71f470a09656194824))
+
 ## [3.39.3](https://github.com/hatayama/unity-cli-loop/compare/v3.39.2...v3.39.3) (2026-12-14)
 
 
