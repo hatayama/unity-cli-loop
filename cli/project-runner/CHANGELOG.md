@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.17.2](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.1...uloop-project-runner-v3.17.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* A compile Unity holds until Play Mode ends no longer locks a batch Editor ([#3764](https://github.com/hatayama/unity-cli-loop/issues/3764)) ([2d51440](https://github.com/hatayama/unity-cli-loop/commit/2d51440e8a96465083b0a785dc9d825100ccda9a))
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+
 ## [3.17.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.0...uloop-project-runner-v3.17.1) (2026-12-14)
 
 
