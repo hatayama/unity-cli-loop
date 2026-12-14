@@ -9,9 +9,10 @@ namespace io.github.hatayama.UnityCliLoop.Application
         bool IsCompiling { get; }
 
         /// <summary>
-        /// True when Unity has accepted a script compile that has not started yet (IsCompiling is also true).
+        /// True when Unity holds an accepted script compile until Play Mode ends: Unity is playing, the compile has
+        /// not started, and Script Changes While Playing is Recompile After Finished Playing (IsCompiling is also true).
         /// </summary>
-        bool IsCompilePendingStart { get; }
+        bool IsCompileHeldUntilPlayModeEnds { get; }
         bool IsUpdating { get; }
         bool IsPlaying { get; }
         bool IsPaused { get; }

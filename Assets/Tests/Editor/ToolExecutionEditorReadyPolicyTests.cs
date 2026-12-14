@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that compile-time editor state is reported as a retryable tool busy decision.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: false,
                 isPlaying: false,
                 isPaused: false);
@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that asset-update editor state is reported as a retryable tool busy decision.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: false,
-                isCompilePendingStart: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: true,
                 isPaused: true);
@@ -55,7 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Verifies busy decisions copy live compile and import flags instead of inferring mutual exclusion.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: false,
                 isPaused: false);
@@ -75,7 +75,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that read-only tools bypass state guards that only protect mutating commands.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: false,
                 isPaused: false);
@@ -88,15 +88,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(decision.RequestedToolName, Is.EqualTo("get-logs"));
         }
         /// <summary>
-        /// Verifies control-play-mode passes while Unity holds a compile that has not started in Play Mode, so a
-        /// Stop can release a compile Unity runs only after Play Mode ends.
+        /// Verifies control-play-mode passes while Unity holds a compile until Play Mode ends, so a Stop can release
+        /// that compile.
         /// </summary>
         [Test]
-        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompilePendingStart_ShouldReturnReadyDecision()
+        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileHeld_ShouldReturnReadyDecision()
         {
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: true,
+                isCompileHeldUntilPlayModeEnds: true,
                 isUpdating: false,
                 isPlaying: true,
                 isPaused: false);
@@ -110,15 +110,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a compile that has started in Play Mode still blocks control-play-mode, because a domain reload
-        /// follows it.
+        /// Verifies a compile that is not held, such as one that has started in Play Mode, still blocks
+        /// control-play-mode, because a domain reload follows it.
         /// </summary>
         [Test]
         public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileRunning_ShouldReturnCompileBusyDecision()
         {
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: false,
                 isPlaying: true,
                 isPaused: false);
@@ -132,15 +132,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a compile that has not started still blocks control-play-mode outside Play Mode, so Play never
-        /// starts ahead of a pending compile.
+        /// Verifies the pass needs Play Mode: a held flag that disagrees with the play state never lets Play start
+        /// ahead of a compile.
         /// </summary>
         [Test]
-        public void Evaluate_WhenPlayModeControlRunsInEditModeWithCompilePendingStart_ShouldReturnCompileBusyDecision()
+        public void Evaluate_WhenPlayModeControlRunsInEditModeWithCompileHeld_ShouldReturnCompileBusyDecision()
         {
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: true,
+                isCompileHeldUntilPlayModeEnds: true,
                 isUpdating: false,
                 isPlaying: false,
                 isPaused: false);
@@ -154,15 +154,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies only control-play-mode passes a compile that has not started in Play Mode; dynamic code stays
+        /// Verifies only control-play-mode passes a compile Unity holds until Play Mode ends; dynamic code stays
         /// blocked because the compile can start while it runs.
         /// </summary>
         [Test]
-        public void Evaluate_WhenDynamicCodeRunsWhilePlayingWithCompilePendingStart_ShouldReturnCompileBusyDecision()
+        public void Evaluate_WhenDynamicCodeRunsWhilePlayingWithCompileHeld_ShouldReturnCompileBusyDecision()
         {
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: true,
+                isCompileHeldUntilPlayModeEnds: true,
                 isUpdating: false,
                 isPlaying: true,
                 isPaused: false);
@@ -176,14 +176,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies letting control-play-mode past a compile that has not started keeps the asset-update guard.
+        /// Verifies letting control-play-mode past a held compile keeps the asset-update guard.
         /// </summary>
         [Test]
-        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompilePendingStartDuringUpdate_ShouldReturnAssetUpdateBusyDecision()
+        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileHeldDuringUpdate_ShouldReturnAssetUpdateBusyDecision()
         {
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
-                isCompilePendingStart: true,
+                isCompileHeldUntilPlayModeEnds: true,
                 isUpdating: true,
                 isPlaying: true,
                 isPaused: false);

@@ -52,15 +52,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies control-play-mode passes while Unity holds a compile that has not started in Play Mode, which
-        /// needs the guard to hand the port's pending-start flag to the readiness policy.
+        /// Verifies control-play-mode passes while Unity holds a compile until Play Mode ends, which needs the
+        /// guard to hand the port's held-compile flag to the readiness policy.
         /// </summary>
         [Test]
-        public void Validate_WhenPlayModeControlRequestedWhilePlayingWithCompilePendingStart_DoesNotThrow()
+        public void Validate_WhenPlayModeControlRequestedWhilePlayingWithCompileHeld_DoesNotThrow()
         {
             ScriptedEditorRuntimeStatePort editorState = new ScriptedEditorRuntimeStatePort(true, false, true, false)
             {
-                IsCompilePendingStart = true
+                IsCompileHeldUntilPlayModeEnds = true
             };
 
             Assert.That(
@@ -82,7 +82,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             public bool IsCompiling { get; }
-            public bool IsCompilePendingStart { get; set; }
+            public bool IsCompileHeldUntilPlayModeEnds { get; set; }
             public bool IsUpdating { get; }
             public bool IsPlaying { get; }
             public bool IsPaused { get; }
