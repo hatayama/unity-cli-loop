@@ -7,12 +7,12 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Keeps a batch Editor that has no Play Mode view at the windowless size, so that Screen, camera pixel sizes,
-    /// captures, and input coordinates all agree on it.
+    /// Keeps a macOS or Linux Editor whose Play Mode has no Play Mode view at the windowless size, so that Screen,
+    /// camera pixel sizes, captures, and input coordinates all agree on it.
     /// </summary>
     // Why it exists: a Play Mode view writes the size Screen reports and display 1's render size, and nothing resets
-    // either when the last view closes. A batch Editor that opened a Game window and closed it kept that window's
-    // size, so UI was laid out for a screen that no capture or input used.
+    // either when the last view closes. An Editor whose Game view closed kept that view's size, so UI was laid out
+    // for a screen that no capture or input used.
     internal static class WindowlessPlayModeViewSize
     {
         /// <summary>
@@ -20,7 +20,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static void InitializeForEditorStartup()
         {
-            // Why only batch: a GUI Editor's Play Mode views write both sizes whenever they paint.
+            EditorApplication.update -= OnUpdate;
+            EditorApplication.update += OnUpdate;
+            // Why the reset on entering Play Mode is batch only: a GUI Editor may open a Game view as Play Mode starts
+            // (Unity's default preference), and a reset before Play would hand Awake and Start a size that this view
+            // replaces a frame later.
             if (!Application.isBatchMode)
             {
                 return;
@@ -28,27 +32,46 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-            EditorApplication.update -= OnUpdate;
-            EditorApplication.update += OnUpdate;
         }
 
         /// <summary>
-        /// True for the Editors that keep the windowless size themselves: macOS and Linux batch Editors with a
-        /// graphics device and no Play Mode view.
-        /// Why not Windows: the size is set through a view without a window, which has never run there, and on
-        /// Windows such a view crashed a later render.
+        /// True for the Editors that keep the windowless size themselves: macOS and Linux Editors, GUI or batch, with
+        /// a graphics device and no Play Mode view.
+        /// Why not Windows: the size is set through a view without a window, and on Windows such a view crashed a
+        /// later render.
         /// Why not without a graphics device: no camera renders there, and the view without a window has never run there.
         /// Why not with a Play Mode view: that view writes both sizes itself, and its size is the one the user chose.
         /// </summary>
         internal static bool IsKeptHere(
-            bool isBatchMode,
             RuntimePlatform platform,
             PlayModeViewKind currentView,
             GraphicsDeviceType graphicsDevice)
         {
-            return OffscreenGameRender.ChooseDisplaySizeReset(isBatchMode, platform)
-                    == OffscreenGameRender.DisplaySizeReset.WithoutWindow
-                && OffscreenGameRender.ShouldRender(isBatchMode, currentView, graphicsDevice);
+            if (platform == RuntimePlatform.WindowsEditor)
+            {
+                return false;
+            }
+
+            if (currentView != PlayModeViewKind.None)
+            {
+                return false;
+            }
+
+            return graphicsDevice != GraphicsDeviceType.Null;
+        }
+
+        /// <summary>
+        /// True for the Editors where resetting the Game view size closes the Game view that set-game-view-size
+        /// opened, so the windowless size takes over: macOS and Linux batch Editors that keep that size.
+        /// Why not GUI: there the Game tab belongs to the person, and a reset never closes it.
+        /// </summary>
+        internal static bool ClosesOpenedWindowOnReset(
+            bool isBatchMode,
+            RuntimePlatform platform,
+            GraphicsDeviceType graphicsDevice)
+        {
+            // Why ask with no view: that is the state closing the window leaves behind.
+            return isBatchMode && IsKeptHere(platform, PlayModeViewKind.None, graphicsDevice);
         }
 
         // Why before Play Mode starts: a size set in Edit Mode is what Screen reports from the first Play Mode frame,
@@ -76,7 +99,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
             Vector2Int screenSize = new Vector2Int(Screen.width, Screen.height);
-            // Why compare first: this runs on every tick of a batch Editor, and the sizes match on almost all of them.
+            // Why compare first: this runs on every Editor tick in Play Mode, and the sizes match on almost all of
+            // them; with a Game view open, Screen follows that view, so the view lookup below is skipped as well.
             if (screenSize == windowlessSize || !IsKeptForCurrentEditor())
             {
                 return;
@@ -88,7 +112,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static bool IsKeptForCurrentEditor()
         {
             return IsKeptHere(
-                Application.isBatchMode,
                 Application.platform,
                 PlayModeViewSwitchBridge.GetMainViewKind(),
                 SystemInfo.graphicsDeviceType);

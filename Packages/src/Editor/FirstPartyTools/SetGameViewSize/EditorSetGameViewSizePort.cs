@@ -84,11 +84,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool CanCloseToWindowlessSize()
         {
-            // Asked with no view, because that is the state closing the window leaves behind.
-            return WindowlessPlayModeViewSize.IsKeptHere(
+            return WindowlessPlayModeViewSize.ClosesOpenedWindowOnReset(
                 Application.isBatchMode,
                 Application.platform,
-                PlayModeViewKind.None,
                 SystemInfo.graphicsDeviceType);
         }
 
