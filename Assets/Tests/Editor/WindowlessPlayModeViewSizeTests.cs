@@ -208,5 +208,50 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 WindowlessPlayModeViewSize.ClosesOpenedWindowOnReset(true, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Null),
                 Is.False);
         }
+
+        /// <summary>
+        /// Verifies the tracker reports a closed view once, on the first tick without the view, and reports nothing on
+        /// a first tick that never saw a view.
+        /// </summary>
+        [Test]
+        public void ViewCloseTracker_ReportsEachCloseOnce()
+        {
+            WindowlessPlayModeViewSize.ViewCloseTracker tracker = new WindowlessPlayModeViewSize.ViewCloseTracker();
+
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.False);
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.GameView), Is.False);
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.True);
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies starting from no view forgets a view seen before, so a view of the last Play Mode session that
+        /// closed in Edit Mode does not count as closing in the next session.
+        /// </summary>
+        [Test]
+        public void ViewCloseTracker_StartFromNoView_ForgetsViewSeenBefore()
+        {
+            WindowlessPlayModeViewSize.ViewCloseTracker tracker = new WindowlessPlayModeViewSize.ViewCloseTracker();
+            tracker.ObserveClosed(PlayModeViewKind.GameView);
+
+            tracker.StartFrom(PlayModeViewKind.None);
+
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies starting from an open view reports its close on the first tick without it, so a view that closes
+        /// before the first Play Mode tick still counts.
+        /// </summary>
+        [Test]
+        public void ViewCloseTracker_StartFromOpenView_ReportsItsClose()
+        {
+            WindowlessPlayModeViewSize.ViewCloseTracker tracker = new WindowlessPlayModeViewSize.ViewCloseTracker();
+
+            tracker.StartFrom(PlayModeViewKind.GameView);
+
+            Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.True);
+        }
+
     }
 }

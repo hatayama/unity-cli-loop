@@ -27,9 +27,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ThroughHostWindow,
         }
 
-        // Why remember the view: a Windows batch Editor resets when its last Play Mode view closes, and only the view
-        // seen at the previous tick tells that a view was there.
-        private static PlayModeViewKind s_ViewAtPreviousTick = PlayModeViewKind.None;
+        // Why one instance: a Windows batch Editor resets when its last Play Mode view closes, and only the view seen
+        // before tells that a view was there.
+        private static readonly ViewCloseTracker ViewCloses = new ViewCloseTracker();
 
         /// <summary>
         /// Starts keeping the size. Called once per domain load, at Editor startup.
@@ -48,6 +48,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            // Why start tracking views at every domain load: a domain reload, such as one on entering Play Mode,
+            // replaces the tracker, and a Game view still open must count when it closes before the first Play Mode
+            // tick. Play Mode views are registered again by the time this runs.
+            ViewCloses.StartFrom(PlayModeViewSwitchBridge.GetMainViewKind());
         }
 
         /// <summary>
@@ -135,7 +139,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // size, and one reset per Play Mode entry costs next to nothing.
         private static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            if (change != PlayModeStateChange.ExitingEditMode || !IsKeptForCurrentEditor())
+            if (change != PlayModeStateChange.ExitingEditMode)
+            {
+                return;
+            }
+
+            PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
+            // Why start tracking views here: without a domain reload on entering Play Mode the tracker still holds the
+            // view of the last Play Mode session, and a view closed in Edit Mode since then would count as closing in
+            // this one. Why from the view there now: one that closes before the first Play Mode tick still counts.
+            ViewCloses.StartFrom(currentView);
+            if (!IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
             {
                 return;
             }
@@ -179,8 +193,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void ResetAfterViewCloses()
         {
             PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
-            bool hasViewClosed = HasPlayModeViewClosed(s_ViewAtPreviousTick, currentView);
-            s_ViewAtPreviousTick = currentView;
+            bool hasViewClosed = ViewCloses.ObserveClosed(currentView);
             if (!hasViewClosed || !IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
             {
                 return;
@@ -196,6 +209,33 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Application.platform,
                 PlayModeViewSwitchBridge.GetMainViewKind(),
                 SystemInfo.graphicsDeviceType);
+        }
+
+        /// <summary>
+        /// Remembers the Play Mode view it was last shown, so that each call can tell whether that view has closed.
+        /// </summary>
+        internal sealed class ViewCloseTracker
+        {
+            private PlayModeViewKind _lastSeenView = PlayModeViewKind.None;
+
+            /// <summary>
+            /// Forgets the views shown before and starts from the given one.
+            /// </summary>
+            internal void StartFrom(PlayModeViewKind currentView)
+            {
+                _lastSeenView = currentView;
+            }
+
+            /// <summary>
+            /// True when a view was there at the previous call, or at <see cref="StartFrom"/>, and none is there now.
+            /// Remembers the given view for the next call.
+            /// </summary>
+            internal bool ObserveClosed(PlayModeViewKind currentView)
+            {
+                bool hasClosed = HasPlayModeViewClosed(_lastSeenView, currentView);
+                _lastSeenView = currentView;
+                return hasClosed;
+            }
         }
     }
 }
