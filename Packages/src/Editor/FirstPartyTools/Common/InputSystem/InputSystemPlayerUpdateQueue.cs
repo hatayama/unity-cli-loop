@@ -25,6 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly Action<InputUpdateType> _runExplicitUpdate;
         private int _explicitUpdateDepth;
         private bool _explicitUpdateDeliversInput;
+        private bool _updateTookWrites;
         private bool _subscribed;
 
         public InputSystemPlayerUpdateQueue(Func<bool> isPaused, Action<InputUpdateType> runExplicitUpdate)
@@ -50,6 +51,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!MainThreadSwitcher.IsMainThread)
             {
                 throw new InvalidOperationException("Input state writes must be queued on the Unity main thread.");
+            }
+
+            // Why fail fast: no player update runs outside Play Mode, so the write would wait for the next Play Mode
+            // and land there.
+            if (!EditorApplication.isPlaying)
+            {
+                throw new InvalidOperationException("Input state writes can only be queued in Play Mode.");
             }
 
             _pending.Add(new PendingWrite(device, apply));
@@ -84,6 +92,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _explicitUpdateDepth--;
         }
 
+        /// <summary>
+        /// Drops every queued write and stops listening for updates.
+        /// </summary>
+        public void DropAll()
+        {
+            _pending.Clear();
+            Unsubscribe();
+        }
+
         private void OnBeforeUpdate()
         {
             if (!InputUpdateTypeResolver.IsMatch(InputState.currentUpdateType, InputUpdateTypeResolver.Resolve()))
@@ -98,6 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            _updateTookWrites = true;
             ApplyPending();
         }
 
@@ -106,13 +124,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // write goes the same way once the pause ends.
         private void OnEditorUpdate()
         {
-            if (_pending.Count == 0 || _isPaused() || !InputUpdateTypeResolver.RequiresExplicitUpdate())
+            if (_pending.Count == 0
+                || !EditorApplication.isPlaying
+                || _isPaused()
+                || !InputUpdateTypeResolver.RequiresExplicitUpdate())
             {
                 return;
             }
 
+            _updateTookWrites = false;
             _runExplicitUpdate(InputUpdateTypeResolver.Resolve());
-            if (_pending.Count == 0)
+            // Why stop when the update took the writes: if one of them threw, the ones behind it wait for the next
+            // update, as they do everywhere else, instead of being forced through below.
+            if (_updateTookWrites)
             {
                 return;
             }
@@ -160,14 +184,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
         {
-            if (state != PlayModeStateChange.ExitingPlayMode)
+            // Why also on entering Edit Mode: a release can still be queued while Play Mode is ending, after the
+            // writes were dropped on leaving it.
+            if (state != PlayModeStateChange.ExitingPlayMode && state != PlayModeStateChange.EnteredEditMode)
             {
                 return;
             }
 
             // Why drop: no player update runs after Play Mode, and leaving Play Mode resets the simulated devices.
-            _pending.Clear();
-            Unsubscribe();
+            DropAll();
         }
 
         private void Subscribe()

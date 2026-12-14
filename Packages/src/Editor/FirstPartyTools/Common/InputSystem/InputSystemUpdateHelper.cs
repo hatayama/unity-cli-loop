@@ -49,6 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// reads, so gameplay reads it in that frame: the next player-loop input update, or, in update modes that
         /// have none, an explicit update run once the pause ends. Use it for releases around a pause. Writes apply in
         /// queue order; a write whose device has left the Input System is dropped, and leaving Play Mode drops all.
+        /// Call it on the main thread in Play Mode.
         /// </summary>
         public static void ApplyOnNextPlayerUpdate(InputDevice device, Action apply)
         {
@@ -187,6 +188,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static void ResetPauseProviderForTests()
         {
             isPausedProvider = () => EditorApplication.isPaused;
+        }
+
+        internal static void DropQueuedPlayerUpdateWritesForTests()
+        {
+            PlayerUpdateQueue.DropAll();
         }
 
         internal static void ConfigureTimeoutsForTests(int applyTimeoutMs, int frameObservationTimeoutMs)

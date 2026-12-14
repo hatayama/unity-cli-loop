@@ -42,6 +42,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
             MouseInputState.ReleaseAllButtons();
             KeyboardKeyState.ReleaseAllKeys();
+            // Why before base.TearDown: a failed test can leave releases queued for this test's Input System, and the
+            // queue must stop listening to it before it is replaced.
+            InputSystemUpdateHelper.DropQueuedPlayerUpdateWritesForTests();
             base.TearDown();
         }
 
