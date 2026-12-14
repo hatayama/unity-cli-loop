@@ -59,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Whether closing the last Play Mode view puts Screen and the cameras back at the windowless size, which
-        /// holds in a macOS or Linux batch Editor with a graphics device. Fixed for the Editor session.
+        /// holds in a batch Editor with a graphics device. Fixed for the Editor session.
         /// </summary>
         bool CanCloseToWindowlessSize();
 

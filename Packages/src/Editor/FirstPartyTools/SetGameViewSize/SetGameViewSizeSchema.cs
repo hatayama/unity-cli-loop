@@ -12,9 +12,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int? Height { get; set; }
 
         /// <summary>
-        /// When true, removes the size entries this tool added and restores the previous selection. In a macOS or
-        /// Linux batch Editor it also closes the Game View that a size change opened. Cannot be combined with
-        /// Width / Height.
+        /// When true, removes the size entries this tool added and restores the previous selection. In a batch Editor
+        /// it also closes the Game View that a size change opened. Cannot be combined with Width / Height.
         /// </summary>
         public bool Reset { get; set; } = false;
     }

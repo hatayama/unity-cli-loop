@@ -20,7 +20,7 @@ uloop set-game-view-size [--width <width> --height <height>] [--reset]
 |-----------|------|---------|-------------|
 | `--width` | integer | unset | Target Game View rendering width in pixels. Provide with `--height` to change the resolution. |
 | `--height` | integer | unset | Target Game View rendering height in pixels. Provide with `--width` to change the resolution. |
-| `--reset` | flag | - | Removes the `uloop` size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a macOS or Linux batch Editor it also closes the Game View that a size change opened. Cannot be combined with `--width` / `--height`. |
+| `--reset` | flag | - | Removes the `uloop` size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a batch Editor it also closes the Game View that a size change opened. Cannot be combined with `--width` / `--height`. |
 
 ## Output
 
