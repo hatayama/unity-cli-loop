@@ -13,6 +13,9 @@ func unityServerBusyMessage(fallback string, data serverBusyErrorData, requested
 	if isWaitingForStalledMainThread(data) {
 		return mainThreadWaitBusyMessage(requestedToolName, runningToolName, *data.SecondsSinceLastMainThreadTick)
 	}
+	if isCompileHeldUntilPlayModeEnds(data) {
+		return heldCompileBusyMessage(requestedToolName)
+	}
 	// Both the retrying tool path and commands that send once without retrying reach this
 	// message, so it must not claim that a retry already happened.
 	if data.RunningToolElapsedSeconds != nil {
