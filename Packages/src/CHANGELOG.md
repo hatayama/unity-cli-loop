@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.6](https://github.com/hatayama/unity-cli-loop/compare/v3.39.5...v3.39.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* A Windows batch Editor returns Screen to the windowless size after its Game window closes ([#3779](https://github.com/hatayama/unity-cli-loop/issues/3779)) ([16a9e61](https://github.com/hatayama/unity-cli-loop/commit/16a9e612f1a0922b63e77d47729429fa2aedfb8f))
+
 ## [3.39.5](https://github.com/hatayama/unity-cli-loop/compare/v3.39.4...v3.39.5) (2026-12-14)
 
 
