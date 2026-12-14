@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.17.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.0...uloop-project-runner-v3.17.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+
 ## [3.17.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.16.0...uloop-project-runner-v3.17.0) (2026-12-12)
 
 
