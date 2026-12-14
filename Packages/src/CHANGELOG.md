@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.7](https://github.com/hatayama/unity-cli-loop/compare/v3.39.6...v3.39.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* Rendering screenshots and Game View recordings work in a macOS or Linux GUI Editor with no Game view ([#3782](https://github.com/hatayama/unity-cli-loop/issues/3782)) ([7f5e4aa](https://github.com/hatayama/unity-cli-loop/commit/7f5e4aaaba0e6906ad6efc5a84e899b849be0988))
+
 ## [3.39.6](https://github.com/hatayama/unity-cli-loop/compare/v3.39.5...v3.39.6) (2026-12-14)
 
 
