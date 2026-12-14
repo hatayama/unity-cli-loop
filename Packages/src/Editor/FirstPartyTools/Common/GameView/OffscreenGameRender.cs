@@ -19,6 +19,41 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const int RenderedDisplayIndex = 0;
 
         /// <summary>
+        /// How the display's render size is set right before an offscreen render.
+        /// </summary>
+        internal enum DisplaySizeReset
+        {
+            /// <summary>Nothing is set. Only tests render offscreen in a GUI Editor, and its Play Mode views keep the size.</summary>
+            None,
+
+            /// <summary>Through the hidden host window a Windows batch Editor needs anyway.</summary>
+            ThroughHostWindow,
+
+            /// <summary>Through a view without a window, in macOS and Linux batch Editors.</summary>
+            WithoutWindow,
+        }
+
+        /// <summary>
+        /// Chooses how the render size is set before an offscreen render in the given Editor.
+        /// Why never WithoutWindow on Windows: that view has never run there, and on Windows a view opened and closed
+        /// before the render crashed that render until the host window painted again.
+        /// </summary>
+        internal static DisplaySizeReset ChooseDisplaySizeReset(bool isBatchMode, RuntimePlatform platform)
+        {
+            if (OffscreenRenderHostWindow.IsRequired(isBatchMode, platform))
+            {
+                return DisplaySizeReset.ThroughHostWindow;
+            }
+
+            if (!isBatchMode)
+            {
+                return DisplaySizeReset.None;
+            }
+
+            return DisplaySizeReset.WithoutWindow;
+        }
+
+        /// <summary>
         /// True only for a batch Editor with no Play Mode view that can render.
         /// Why not GUI: a GUI Editor reads its own Play Mode view, so its image keeps the user's window size.
         /// Why not with a view: an existing Play Mode view is the source the user chose, so it wins.
@@ -120,17 +155,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // stale size into a target of renderSize, and the image would come out misframed.
         private static void PrepareDisplayForRender(Vector2Int renderSize)
         {
-            if (OffscreenRenderHostWindow.IsRequired(Application.isBatchMode, Application.platform))
+            DisplaySizeReset reset = ChooseDisplaySizeReset(Application.isBatchMode, Application.platform);
+            if (reset == DisplaySizeReset.ThroughHostWindow)
             {
-                // Why the host window on Windows: the camera render crashes a Windows batch Editor unless a host
-                // window exists, and that window also sets the size.
-                // Why not the windowless view there: it was never run on Windows, where a view opened and closed
-                // before the render crashed that render until the host window painted again.
+                // Why the host window: the camera render crashes a Windows batch Editor unless a host window exists,
+                // and that window also sets the size.
                 OffscreenRenderHostWindow.PrepareForRender(renderSize);
                 return;
             }
 
-            PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
+            if (reset == DisplaySizeReset.WithoutWindow)
+            {
+                PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
+            }
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera

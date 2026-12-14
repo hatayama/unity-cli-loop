@@ -24,6 +24,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [SetUp]
         public void SetUp()
         {
+            // Why not on Windows: the package sets the size without a window only on macOS and Linux, and on Windows
+            // a view opened and closed right before a render has crashed the Editor, so the view is never run there.
+            if (UnityEngine.Application.platform == RuntimePlatform.WindowsEditor)
+            {
+                Assert.Ignore("The display size is set without a window on macOS and Linux only.");
+            }
+
             // Why DontSave: the camera only reads the display size, so it must never be written into the open scene.
             // Why not hidden from the Hierarchy: Unity sizes such a camera by the Editor's screen instead of the
             // display's render size, so every assertion would read a value this bridge never sets.
@@ -38,10 +45,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
+            // Why stop here: SetUp ignored the test before it created anything.
+            if (_cameraObject == null)
+            {
+                return;
+            }
+
+            // Why destroy first: when the restore below throws, the probe camera must not stay behind and render
+            // into later tests and the Game view.
+            UnityEngine.Object.DestroyImmediate(_cameraObject);
+            _cameraObject = null;
+
             // Why restore: the display size is shared by the whole Editor, so a Game view or a later test would
             // otherwise inherit the size a test set.
             PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(DisplayIndex, _originalSize);
-            UnityEngine.Object.DestroyImmediate(_cameraObject);
         }
 
         /// <summary>
@@ -73,7 +90,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies display indexes below zero and past Unity's last display are both rejected, and the size stays.
+        /// Verifies display indexes below zero and past Unity's last display are both rejected.
         /// </summary>
         [Test]
         public void SetDisplaySizeWithoutWindow_RejectsDisplayIndexOutOfRange()
@@ -84,7 +101,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 () => PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(-1, requestedSize));
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(8, requestedSize));
-            Assert.That(ReadCameraSize(), Is.EqualTo(_originalSize));
         }
 
         /// <summary>

@@ -97,6 +97,48 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a Windows batch Editor resets the render size through its hidden host window.
+        /// </summary>
+        [Test]
+        public void ChooseDisplaySizeResetUsesHostWindowForWindowsBatchEditor()
+        {
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.WindowsEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.ThroughHostWindow));
+        }
+
+        /// <summary>
+        /// Verifies macOS and Linux batch Editors reset the render size through a view without a window.
+        /// </summary>
+        [Test]
+        public void ChooseDisplaySizeResetUsesViewWithoutWindowForMacAndLinuxBatchEditors()
+        {
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.OSXEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.LinuxEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
+        }
+
+        /// <summary>
+        /// Verifies GUI Editors reset nothing, so the view without a window never runs on Windows, not even from tests.
+        /// </summary>
+        [Test]
+        public void ChooseDisplaySizeResetDoesNothingInGuiEditors()
+        {
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.WindowsEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.None));
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.OSXEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.None));
+            Assert.That(
+                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.LinuxEditor),
+                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.None));
+        }
+
+        /// <summary>
         /// Verifies RenderToTemporary leaves RenderTexture.active as the caller had it and returns a target sized like the Game view.
         /// </summary>
         [Test]
