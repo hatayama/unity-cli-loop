@@ -45,6 +45,33 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            OffscreenRenderHostWindow[] windows = FindHiddenAndPainted();
+            ApplyRenderSize(windows, renderSize);
+        }
+
+        /// <summary>
+        /// Sets both sizes a Play Mode view writes, the main size that Screen reports and display 1's render size,
+        /// through the hidden host window. Must run on the editor main thread, in an Editor where
+        /// <see cref="IsRequired"/> holds.
+        /// </summary>
+        // Why through this window: a Windows batch Editor has no other window to reach the setters through, and a view
+        // without a window, which macOS and Linux use instead, has crashed a later render on Windows.
+        internal static void ApplyPlayModeViewSize(Vector2Int size)
+        {
+            Debug.Assert(
+                IsRequired(Application.isBatchMode, Application.platform),
+                "only an Editor that needs the host window sets sizes through it");
+            OffscreenRenderHostWindow[] windows = FindHiddenAndPainted();
+            foreach (OffscreenRenderHostWindow window in windows)
+            {
+                PlayModeDisplaySizeBridge.SetMainPlayModeViewSize(window, size);
+                PlayModeDisplaySizeBridge.SetDisplaySize(window, OffscreenGameRender.RenderedDisplayIndex, size);
+            }
+        }
+
+        // Returns the host windows of the current Editor, opening one when there is none, each hidden and painted.
+        private static OffscreenRenderHostWindow[] FindHiddenAndPainted()
+        {
             // Why search instead of caching: the window outlives a domain reload while a static field does not.
             OffscreenRenderHostWindow[] existingWindows = Resources.FindObjectsOfTypeAll<OffscreenRenderHostWindow>();
             if (existingWindows.Length > 0)
@@ -54,8 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (WindowsWindowVisibility.HideCurrentProcessWindows(WindowTitle) > 0)
                 {
                     Paint(existingWindows);
-                    ApplyRenderSize(existingWindows, renderSize);
-                    return;
+                    return existingWindows;
                 }
 
                 DestroyWithoutOsWindow(existingWindows);
@@ -68,8 +94,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // the window on screen for that whole time.
                 OffscreenRenderHostWindow[] openedWindows = new OffscreenRenderHostWindow[] { openedWindow };
                 Paint(openedWindows);
-                ApplyRenderSize(openedWindows, renderSize);
-                return;
+                return openedWindows;
             }
 
             // Why close first: the window was shown but could not be found to hide it. Closing it leaves nothing
@@ -79,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why throw: rendering without the OS window crashes the whole Editor, so failing this one command
             // with a message is the safe outcome.
             throw new InvalidOperationException(
-                "The hidden host window for offscreen rendering could not be found, so the Game cameras cannot render in this batch Editor.");
+                "The hidden host window for offscreen rendering could not be found, so this batch Editor cannot render the Game cameras or set the Play Mode view size.");
         }
 
         // Why not Close: these instances have lost their OS window, and Close reaches for that window. Unity never
