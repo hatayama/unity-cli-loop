@@ -26,6 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int DefaultApplyTimeoutMilliseconds = UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS;
         private const int DefaultFrameObservationTimeoutMilliseconds = UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS;
 
+        private static readonly InputSystemPlayerUpdateQueue PlayerUpdateQueue = new InputSystemPlayerUpdateQueue();
         private static Func<bool> isPausedProvider = () => EditorApplication.isPaused;
         private static int applyTimeoutMilliseconds = DefaultApplyTimeoutMilliseconds;
         private static int frameObservationTimeoutMilliseconds = DefaultFrameObservationTimeoutMilliseconds;
@@ -41,6 +42,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return await InputSystemConfiguredUpdateApplier.ApplyOnNextConfiguredUpdate(apply, ct)
                 .ConfigureAwait(false);
         }
+
+        /// <summary>
+        /// Applies a device state write at the start of the next player input update, so gameplay reads it in that
+        /// frame. Use it for releases that must not wait on a configured-update subscription, such as releases
+        /// around a pause. Writes queued in the same Editor tick apply in queue order; Play Mode exit drops them.
+        /// </summary>
+        public static void ApplyOnNextPlayerUpdate(Action apply)
+        {
+            PlayerUpdateQueue.Enqueue(apply);
+        }
+
+        internal static int PendingPlayerUpdateWriteCount => PlayerUpdateQueue.PendingCount;
 
         public static int GetMinimumObservationFrameCount()
         {

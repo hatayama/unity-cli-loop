@@ -30,7 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (EditorApplication.isPaused)
             {
-                ReleaseButtonImmediately(mouse, button);
+                ReleaseButtonOnNextPlayerUpdate(mouse, button);
                 return InputSimulationWaitOutcome.Completed;
             }
 
@@ -60,12 +60,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Releases the button right away after a pause interrupted the press, once the pending apply
-        /// subscription has been disposed.
+        /// Releases the button at the start of the next player input update, for a release made while the Editor is
+        /// paused or after a pause interrupted the press and its pending apply subscription was disposed.
         /// </summary>
-        internal static void ReleaseButtonImmediatelyAfterPauseInterruption(Mouse mouse, RuntimeMouseButton button)
+        // Why not write now and run an explicit update: around a pause the Input System is in its Editor state, where
+        // the write never reaches gameplay as a release, overwrites the pointer position with the Editor's copy, and
+        // leaves a polled isPressed reading true. An explicit update would also stamp the release on an update step
+        // gameplay never reads.
+        internal static void ReleaseButtonOnNextPlayerUpdate(Mouse mouse, RuntimeMouseButton button)
         {
-            ReleaseButtonImmediately(mouse, button);
+            Debug.Assert(CanInjectMouseState(mouse), "mouse button can only be released while PlayMode has a mouse");
+            if (!CanInjectMouseState(mouse))
+            {
+                return;
+            }
+
+            InputSystemUpdateHelper.ApplyOnNextPlayerUpdate(() =>
+            {
+                // Why skip: the mouse was removed, or a newer hold of the same button started before this update.
+                if (!mouse.added || MouseInputState.IsButtonHeld(button))
+                {
+                    return;
+                }
+
+                MouseInputState.SetButtonState(mouse, button, false);
+            });
         }
 
         private static void ReleaseButtonImmediately(Mouse mouse, RuntimeMouseButton button)

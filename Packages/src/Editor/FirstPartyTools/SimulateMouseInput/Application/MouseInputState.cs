@@ -41,6 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _heldButtons.Remove(button);
         }
 
+        public bool IsButtonHeld(RuntimeMouseButton button) => _heldButtons.Contains(button);
+
         // StateEvent.From captures the full mouse state snapshot.
         // All currently held buttons must be written into every event
         // to avoid accidentally releasing them.
@@ -244,6 +246,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ServiceValue.SetButtonUp(button);
         }
+
+        public static bool IsButtonHeld(RuntimeMouseButton button) => ServiceValue.IsButtonHeld(button);
 
         public static void SetButtonState(Mouse mouse, RuntimeMouseButton button, bool pressed)
         {
