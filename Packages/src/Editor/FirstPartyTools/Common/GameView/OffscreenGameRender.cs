@@ -14,6 +14,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int DepthBufferBits = 24;
 
         /// <summary>
+        /// Display the offscreen render draws (GameViewBridge.RenderPlayModeCamerasInto renders display 0).
+        /// </summary>
+        internal const int RenderedDisplayIndex = 0;
+
+        /// <summary>
         /// True only for a batch Editor with no Play Mode view that can render.
         /// Why not GUI: a GUI Editor reads its own Play Mode view, so its image keeps the user's window size.
         /// Why not with a view: an existing Play Mode view is the source the user chose, so it wins.
@@ -84,10 +89,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             Vector2Int size = GetRenderSize();
             Debug.Assert(size.x > 0 && size.y > 0, "the Game view size must be positive");
-            // Why here: every offscreen render passes through this method, and a Windows batch Editor crashes in
-            // the camera render below unless a host window exists. It runs before the target is taken from the
-            // pool so that a failure leaves no texture behind.
-            OffscreenRenderHostWindow.PrepareForRender(size);
+            // Why here: every offscreen render passes through this method. It runs before the target is taken from
+            // the pool so that a failure leaves no texture behind.
+            PrepareDisplayForRender(size);
             RenderTexture target = RenderTexture.GetTemporary(size.x, size.y, DepthBufferBits, RenderTextureFormat.ARGB32);
             // Why restore: the Play Mode camera render changes RenderTexture.active, and the caller's reads would
             // otherwise run against the target.
@@ -109,6 +113,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     RenderTexture.ReleaseTemporary(target);
                 }
             }
+        }
+
+        // Why the size before every render: a Game window opened during Play Mode leaves its own size behind as the
+        // display's render size when it closes, and nothing else resets it. The cameras would then render for that
+        // stale size into a target of renderSize, and the image would come out misframed.
+        private static void PrepareDisplayForRender(Vector2Int renderSize)
+        {
+            if (OffscreenRenderHostWindow.IsRequired(Application.isBatchMode, Application.platform))
+            {
+                // Why the host window on Windows: the camera render crashes a Windows batch Editor unless a host
+                // window exists, and that window also sets the size.
+                // Why not the windowless view there: it was never run on Windows, where a view opened and closed
+                // before the render crashed that render until the host window painted again.
+                OffscreenRenderHostWindow.PrepareForRender(renderSize);
+                return;
+            }
+
+            PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera
