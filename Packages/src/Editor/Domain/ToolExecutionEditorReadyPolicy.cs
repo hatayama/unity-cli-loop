@@ -31,7 +31,9 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 return ToolExecutionEditorReadyDecision.Ready(toolName);
             }
 
-            if ((condition & GuardCondition.NotCompiling) != 0 && editorState.IsCompiling)
+            if ((condition & GuardCondition.NotCompiling) != 0
+                && editorState.IsCompiling
+                && !PassesHeldCompile(toolName, editorState))
             {
                 return ToolExecutionEditorReadyDecision.Busy(
                     UnityCompileOperationName,
@@ -56,6 +58,19 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             return ToolExecutionEditorReadyDecision.Ready(toolName);
         }
 
+        // Why control-play-mode passes a compile Unity holds until Play Mode ends: with Script Changes While Playing
+        // set to Recompile After Finished Playing, a compile requested in Play Mode does not start before Play Mode
+        // ends, so refusing the command that ends Play Mode left a batch Editor with no way out but a restart. No
+        // domain reload runs before that compile starts, so the command is as safe there as the toolbar's Play
+        // button. Why not dynamic code: the compile can start while that code still runs. Why IsPlaying again:
+        // the pass must never let Play start ahead of a compile, whatever the held flag says.
+        private static bool PassesHeldCompile(string toolName, ToolExecutionEditorState editorState)
+        {
+            return toolName == UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE
+                && editorState.IsPlaying
+                && editorState.IsCompileHeldUntilPlayModeEnds;
+        }
+
         private static GuardCondition GetCondition(string toolName)
         {
             switch (toolName)
@@ -75,17 +90,20 @@ namespace io.github.hatayama.UnityCliLoop.Domain
     internal readonly struct ToolExecutionEditorState
     {
         public readonly bool IsCompiling;
+        public readonly bool IsCompileHeldUntilPlayModeEnds;
         public readonly bool IsUpdating;
         public readonly bool IsPlaying;
         public readonly bool IsPaused;
 
         public ToolExecutionEditorState(
             bool isCompiling,
+            bool isCompileHeldUntilPlayModeEnds,
             bool isUpdating,
             bool isPlaying,
             bool isPaused)
         {
             IsCompiling = isCompiling;
+            IsCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds;
             IsUpdating = isUpdating;
             IsPlaying = isPlaying;
             IsPaused = isPaused;

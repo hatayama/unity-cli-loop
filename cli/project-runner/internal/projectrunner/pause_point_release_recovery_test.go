@@ -469,6 +469,62 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 	}
 }
 
+// Verifies a recovery compile refused in Play Mode is relayed with a next action that leads back to
+// enable-pause-point, not to the compile the refusal itself names, and keeps the refusal's code.
+func TestCompleteEnableWithReleaseRecovery_WhenCompileRefusedInPlayMode_PointsBackToEnablePausePoint(t *testing.T) {
+	originalSwitch := sendSetCodeOptimizationDebug
+	originalCompile := runFreshCompileForPausePointRecovery
+	t.Cleanup(func() {
+		sendSetCodeOptimizationDebug = originalSwitch
+		runFreshCompileForPausePointRecovery = originalCompile
+	})
+
+	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
+		return nil
+	}
+	runFreshCompileForPausePointRecovery = func(
+		ctx context.Context,
+		connection unityipc.Connection,
+		params map[string]any,
+		stdout io.Writer,
+		stderr io.Writer,
+	) int {
+		_, _ = stdout.Write([]byte(`{"Success":false,"ErrorCode":"COMPILE_BLOCKED_BY_PLAY_MODE",` +
+			`"Message":"refused in Play Mode",` +
+			`"NextActions":["Run 'uloop control-play-mode --action Stop' to leave Play Mode, then rerun 'uloop compile'."]}`))
+		return 1
+	}
+
+	var stdout bytes.Buffer
+	code := completeEnableWithReleaseRecovery(
+		context.Background(),
+		unityipc.Connection{ProjectRoot: t.TempDir()},
+		&stdout,
+		io.Discard,
+		func(writer io.Writer) int {
+			_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
+			return 1
+		},
+	)
+	if code != 1 {
+		t.Fatalf("expected the compile's exit code 1, got %d", code)
+	}
+	var relayed struct {
+		ErrorCode   string   `json:"ErrorCode"`
+		Message     string   `json:"Message"`
+		NextActions []string `json:"NextActions"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &relayed); err != nil {
+		t.Fatalf("relayed output is not JSON: %v (%q)", err, stdout.Bytes())
+	}
+	if relayed.ErrorCode != "COMPILE_BLOCKED_BY_PLAY_MODE" || relayed.Message != "refused in Play Mode" {
+		t.Fatalf("refusal fields changed: %+v", relayed)
+	}
+	if len(relayed.NextActions) != 1 || relayed.NextActions[0] != pausePointPlayModeRefusalNextAction {
+		t.Fatalf("NextActions = %q, want [%q]", relayed.NextActions, pausePointPlayModeRefusalNextAction)
+	}
+}
+
 // Verifies the recovery injection restates Message's warning count so its N matches the list it
 // points at, instead of leaving the count Unity computed before the switch note was added.
 func TestCompleteEnableWithReleaseRecovery_WhenUnityAlreadyWarned_RestatesMessageWarningCount(t *testing.T) {

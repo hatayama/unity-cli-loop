@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 editorRuntimeStatePort.IsCompiling,
+                editorRuntimeStatePort.IsCompileHeldUntilPlayModeEnds,
                 editorRuntimeStatePort.IsUpdating,
                 editorRuntimeStatePort.IsPlaying,
                 editorRuntimeStatePort.IsPaused);

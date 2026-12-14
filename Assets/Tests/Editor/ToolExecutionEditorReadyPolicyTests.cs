@@ -13,6 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that compile-time editor state is reported as a retryable tool busy decision.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: false,
                 isPlaying: false,
                 isPaused: false);
@@ -32,6 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that asset-update editor state is reported as a retryable tool busy decision.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: false,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: true,
                 isPaused: true);
@@ -53,6 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Verifies busy decisions copy live compile and import flags instead of inferring mutual exclusion.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: false,
                 isPaused: false);
@@ -72,6 +75,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that read-only tools bypass state guards that only protect mutating commands.
             ToolExecutionEditorState editorState = new ToolExecutionEditorState(
                 isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: false,
                 isUpdating: true,
                 isPlaying: false,
                 isPaused: false);
@@ -82,6 +86,114 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(decision.IsReady, Is.True);
             Assert.That(decision.RequestedToolName, Is.EqualTo("get-logs"));
+        }
+        /// <summary>
+        /// Verifies control-play-mode passes while Unity holds a compile until Play Mode ends, so a Stop can release
+        /// that compile.
+        /// </summary>
+        [Test]
+        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileHeld_ShouldReturnReadyDecision()
+        {
+            ToolExecutionEditorState editorState = new ToolExecutionEditorState(
+                isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: true,
+                isUpdating: false,
+                isPlaying: true,
+                isPaused: false);
+
+            ToolExecutionEditorReadyDecision decision = ToolExecutionEditorReadyPolicy.Evaluate(
+                UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE,
+                editorState);
+
+            Assert.That(decision.IsReady, Is.True);
+            Assert.That(decision.RequestedToolName, Is.EqualTo(UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE));
+        }
+
+        /// <summary>
+        /// Verifies a compile that is not held, such as one that has started in Play Mode, still blocks
+        /// control-play-mode, because a domain reload follows it.
+        /// </summary>
+        [Test]
+        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileRunning_ShouldReturnCompileBusyDecision()
+        {
+            ToolExecutionEditorState editorState = new ToolExecutionEditorState(
+                isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: false,
+                isUpdating: false,
+                isPlaying: true,
+                isPaused: false);
+
+            ToolExecutionEditorReadyDecision decision = ToolExecutionEditorReadyPolicy.Evaluate(
+                UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE,
+                editorState);
+
+            Assert.That(decision.IsReady, Is.False);
+            Assert.That(decision.RunningOperationName, Is.EqualTo("unity-compile"));
+        }
+
+        /// <summary>
+        /// Verifies the pass needs Play Mode: a held flag that disagrees with the play state never lets Play start
+        /// ahead of a compile.
+        /// </summary>
+        [Test]
+        public void Evaluate_WhenPlayModeControlRunsInEditModeWithCompileHeld_ShouldReturnCompileBusyDecision()
+        {
+            ToolExecutionEditorState editorState = new ToolExecutionEditorState(
+                isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: true,
+                isUpdating: false,
+                isPlaying: false,
+                isPaused: false);
+
+            ToolExecutionEditorReadyDecision decision = ToolExecutionEditorReadyPolicy.Evaluate(
+                UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE,
+                editorState);
+
+            Assert.That(decision.IsReady, Is.False);
+            Assert.That(decision.RunningOperationName, Is.EqualTo("unity-compile"));
+        }
+
+        /// <summary>
+        /// Verifies only control-play-mode passes a compile Unity holds until Play Mode ends; dynamic code stays
+        /// blocked because the compile can start while it runs.
+        /// </summary>
+        [Test]
+        public void Evaluate_WhenDynamicCodeRunsWhilePlayingWithCompileHeld_ShouldReturnCompileBusyDecision()
+        {
+            ToolExecutionEditorState editorState = new ToolExecutionEditorState(
+                isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: true,
+                isUpdating: false,
+                isPlaying: true,
+                isPaused: false);
+
+            ToolExecutionEditorReadyDecision decision = ToolExecutionEditorReadyPolicy.Evaluate(
+                UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE,
+                editorState);
+
+            Assert.That(decision.IsReady, Is.False);
+            Assert.That(decision.RunningOperationName, Is.EqualTo("unity-compile"));
+        }
+
+        /// <summary>
+        /// Verifies letting control-play-mode past a held compile keeps the asset-update guard.
+        /// </summary>
+        [Test]
+        public void Evaluate_WhenPlayModeControlRunsWhilePlayingWithCompileHeldDuringUpdate_ShouldReturnAssetUpdateBusyDecision()
+        {
+            ToolExecutionEditorState editorState = new ToolExecutionEditorState(
+                isCompiling: true,
+                isCompileHeldUntilPlayModeEnds: true,
+                isUpdating: true,
+                isPlaying: true,
+                isPaused: false);
+
+            ToolExecutionEditorReadyDecision decision = ToolExecutionEditorReadyPolicy.Evaluate(
+                UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE,
+                editorState);
+
+            Assert.That(decision.IsReady, Is.False);
+            Assert.That(decision.RunningOperationName, Is.EqualTo("unity-asset-database-update"));
         }
     }
 }

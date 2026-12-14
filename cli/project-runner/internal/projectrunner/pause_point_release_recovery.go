@@ -25,6 +25,13 @@ const compileAlreadyInProgressErrorCode = "COMPILE_ALREADY_IN_PROGRESS"
 
 const compileEditorUpdatingErrorCode = "COMPILE_EDITOR_UPDATING"
 
+const compileBlockedByPlayModeErrorCode = "COMPILE_BLOCKED_BY_PLAY_MODE"
+
+// pausePointPlayModeRefusalNextAction replaces the refusal's own next action, which reruns
+// 'uloop compile': the Debug switch already took effect, so leaving Play Mode is what lets Unity
+// run the recompile, and the command to come back to is the one the user ran.
+const pausePointPlayModeRefusalNextAction = "Run 'uloop control-play-mode --action Stop' to leave Play Mode; Unity then runs the Debug recompile it held. Then rerun 'uloop enable-pause-point'."
+
 var sendSetCodeOptimizationDebug = sendSetCodeOptimizationDebugFromUnity
 
 var waitPausePointRecoveryBusyRetry = waitContextDuration
@@ -258,10 +265,33 @@ func recoverReleaseCodeOptimization(
 	var compileOut bytes.Buffer
 	code := runFreshCompileForPausePointRecovery(ctx, connection, map[string]any{}, &compileOut, stderr)
 	if code != 0 {
-		relayCapturedOutput(stdout, compileOut.Bytes())
+		relayCapturedOutput(stdout, pointPlayModeRefusalBackToEnable(compileOut.Bytes()))
 		return code
 	}
 	return 0
+}
+
+// pointPlayModeRefusalBackToEnable rewrites the next action of a recovery compile refused in Play
+// Mode; any other output, including output it cannot parse, passes through unchanged.
+func pointPlayModeRefusalBackToEnable(raw []byte) []byte {
+	fields := map[string]json.RawMessage{}
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	errorCode := ""
+	if json.Unmarshal(fields["ErrorCode"], &errorCode) != nil || errorCode != compileBlockedByPlayModeErrorCode {
+		return raw
+	}
+	nextActions, err := json.Marshal([]string{pausePointPlayModeRefusalNextAction})
+	if err != nil {
+		return raw
+	}
+	fields["NextActions"] = nextActions
+	rewritten, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return rewritten
 }
 
 func completeEnableWithReleaseRecovery(
