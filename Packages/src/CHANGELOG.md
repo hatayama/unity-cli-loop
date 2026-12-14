@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.39.1](https://github.com/hatayama/unity-cli-loop/compare/v3.39.0...v3.39.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+* Reset the camera render size after a Game window closes in a Windows batch Editor ([#3758](https://github.com/hatayama/unity-cli-loop/issues/3758)) ([661e880](https://github.com/hatayama/unity-cli-loop/commit/661e8806429b8d39adc064ad9422dbdd4ea3eaef))
+
 ## [3.39.0](https://github.com/hatayama/unity-cli-loop/compare/v3.38.9...v3.39.0) (2026-12-12)
 
 
