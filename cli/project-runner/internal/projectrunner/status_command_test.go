@@ -375,6 +375,38 @@ func TestRunStatusCommandKeepsCompilingWhenTheCompileIsNotHeld(t *testing.T) {
 	assertStatusNextActions(t, report, []any{"Run uloop status again in a few seconds."})
 }
 
+// Verifies a Busy report keeps its own message and next actions while Unity also holds a compile,
+// because the running command is what refuses the next one; the held flag is still printed.
+func TestReportFromEditorResponseKeepsBusyGuidanceWhenACompileIsHeld(t *testing.T) {
+	elapsedSeconds := 12
+	held := editorStatusResponse{
+		IsBusy:                         true,
+		RunningToolName:                "run-tests",
+		RunningToolElapsedSeconds:      &elapsedSeconds,
+		RunningToolPhase:               "Executing",
+		HasEditorState:                 true,
+		IsPlaying:                      true,
+		IsCompiling:                    true,
+		IsCompileHeldUntilPlayModeEnds: true,
+	}
+	notHeld := held
+	notHeld.IsCompileHeldUntilPlayModeEnds = false
+
+	report := reportFromEditorResponse(held)
+	baseline := reportFromEditorResponse(notHeld)
+
+	if report.State != statusStateBusy {
+		t.Fatalf("State = %q, want %q", report.State, statusStateBusy)
+	}
+	if report.Message != baseline.Message || !reflect.DeepEqual(report.NextActions, baseline.NextActions) {
+		t.Fatalf("the held flag changed the Busy guidance:\n got: %q %#v\nwant: %q %#v",
+			report.Message, report.NextActions, baseline.Message, baseline.NextActions)
+	}
+	if report.IsCompileHeldUntilPlayModeEnds == nil || !*report.IsCompileHeldUntilPlayModeEnds {
+		t.Fatalf("IsCompileHeldUntilPlayModeEnds = %v, want true", report.IsCompileHeldUntilPlayModeEnds)
+	}
+}
+
 // statusTestAnyList converts expected strings to the []any a decoded JSON array holds.
 func statusTestAnyList(values []string) []any {
 	list := make([]any, 0, len(values))
