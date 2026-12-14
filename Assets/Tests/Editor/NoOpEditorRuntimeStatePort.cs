@@ -9,6 +9,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     internal sealed class NoOpEditorRuntimeStatePort : IEditorRuntimeStatePort
     {
         public bool IsCompiling => false;
+        public bool IsCompilePendingStart => false;
         public bool IsUpdating => false;
         public bool IsPlaying => false;
         public bool IsPaused => false;

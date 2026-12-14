@@ -31,7 +31,9 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 return ToolExecutionEditorReadyDecision.Ready(toolName);
             }
 
-            if ((condition & GuardCondition.NotCompiling) != 0 && editorState.IsCompiling)
+            if ((condition & GuardCondition.NotCompiling) != 0
+                && editorState.IsCompiling
+                && !PassesCompilePendingStart(toolName, editorState))
             {
                 return ToolExecutionEditorReadyDecision.Busy(
                     UnityCompileOperationName,
@@ -56,6 +58,18 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             return ToolExecutionEditorReadyDecision.Ready(toolName);
         }
 
+        // Why control-play-mode passes a compile that has not started in Play Mode: with Script Changes While
+        // Playing set to Recompile After Finished Playing, Unity holds a compile requested in Play Mode until Play
+        // Mode ends, so refusing the command that ends Play Mode left a batch Editor with no way out but a
+        // restart. No domain reload runs before the compile starts, so the command is as safe there as the
+        // toolbar's Play button. Why not dynamic code: the compile can start while that code still runs.
+        private static bool PassesCompilePendingStart(string toolName, ToolExecutionEditorState editorState)
+        {
+            return toolName == UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE
+                && editorState.IsPlaying
+                && editorState.IsCompilePendingStart;
+        }
+
         private static GuardCondition GetCondition(string toolName)
         {
             switch (toolName)
@@ -75,17 +89,20 @@ namespace io.github.hatayama.UnityCliLoop.Domain
     internal readonly struct ToolExecutionEditorState
     {
         public readonly bool IsCompiling;
+        public readonly bool IsCompilePendingStart;
         public readonly bool IsUpdating;
         public readonly bool IsPlaying;
         public readonly bool IsPaused;
 
         public ToolExecutionEditorState(
             bool isCompiling,
+            bool isCompilePendingStart,
             bool isUpdating,
             bool isPlaying,
             bool isPaused)
         {
             IsCompiling = isCompiling;
+            IsCompilePendingStart = isCompilePendingStart;
             IsUpdating = isUpdating;
             IsPlaying = isPlaying;
             IsPaused = isPaused;

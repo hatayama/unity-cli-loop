@@ -7,6 +7,11 @@ namespace io.github.hatayama.UnityCliLoop.Application
     public interface IEditorRuntimeStatePort
     {
         bool IsCompiling { get; }
+
+        /// <summary>
+        /// True when Unity has accepted a script compile that has not started yet (IsCompiling is also true).
+        /// </summary>
+        bool IsCompilePendingStart { get; }
         bool IsUpdating { get; }
         bool IsPlaying { get; }
         bool IsPaused { get; }
