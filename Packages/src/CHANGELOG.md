@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.5](https://github.com/hatayama/unity-cli-loop/compare/v3.39.4...v3.39.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* Play Mode in a macOS or Linux GUI Editor with no Game view uses the windowless size instead of a closed Game view's size ([#3777](https://github.com/hatayama/unity-cli-loop/issues/3777)) ([bfba2f3](https://github.com/hatayama/unity-cli-loop/commit/bfba2f305ae898d627455378273bc70428f6c4d6))
+
 ## [3.39.4](https://github.com/hatayama/unity-cli-loop/compare/v3.39.3...v3.39.4) (2026-12-14)
 
 
