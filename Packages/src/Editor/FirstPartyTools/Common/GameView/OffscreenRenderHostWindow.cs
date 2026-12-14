@@ -34,9 +34,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return isBatchMode && platform == RuntimePlatform.WindowsEditor;
         }
 
-        // Why display 0: it is the display the offscreen render draws (GameViewBridge.RenderPlayModeCamerasInto).
-        private const int RenderedDisplayIndex = 0;
-
         /// <summary>
         /// Makes sure the current Editor has a hidden host window when it needs one, and readies it for a render of
         /// renderSize. Must run on the editor main thread, right before the offscreen render.
@@ -148,16 +145,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why before every render: a Game window opened during Play Mode leaves its own size behind as the
-        // display's render size when it closes, and nothing else resets it. The cameras would then render for
-        // that stale size into a target of renderSize, and the image would come out misframed.
-        // Why through these windows: Unity reaches the setter through an Editor window's view, and this is the
-        // only window a batch Editor is sure to have.
+        // Why before every render: see OffscreenGameRender.PrepareDisplayForRender; a closed Game window leaves its
+        // size behind as the display's render size.
+        // Why through these windows: on Windows the size is set through the host window that was just painted,
+        // because that is the path verified there. macOS and Linux set it through a view without a window.
         private static void ApplyRenderSize(OffscreenRenderHostWindow[] windows, Vector2Int renderSize)
         {
             foreach (OffscreenRenderHostWindow window in windows)
             {
-                PlayModeDisplaySizeBridge.SetDisplaySize(window, RenderedDisplayIndex, renderSize);
+                PlayModeDisplaySizeBridge.SetDisplaySize(window, OffscreenGameRender.RenderedDisplayIndex, renderSize);
             }
         }
     }
