@@ -55,6 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(response.Success, Is.False);
             Assert.That(response.Message, Is.EqualTo("Window 'Inspector' not found (MatchMode: exact)"));
+            Assert.That(response.NextActions, Is.EqualTo(new[] { "Open the requested Unity window, then retry the screenshot." }));
             Assert.That(captureService.FindRequests, Is.EqualTo(new[] { "Inspector" }));
             Assert.That(captureService.CaptureCount, Is.EqualTo(0));
         }
@@ -76,6 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 response.Message,
                 Is.EqualTo("Neither Game nor Simulator window found; open the Game view or Device Simulator and retry"));
+            Assert.That(response.NextActions, Is.EqualTo(new[] { "Open the requested Unity window, then retry the screenshot." }));
             Assert.That(
                 captureService.FindRequests,
                 Is.EqualTo(new[]
@@ -83,6 +85,55 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME,
                     UnityCliLoopConstants.SCREENSHOT_SIMULATOR_WINDOW_NAME
                 }));
+        }
+
+        /// <summary>
+        /// What: in a batch Editor, a missing Game window says why no window is open and points to opening the Game
+        /// view or to a rendering capture in Play Mode, which needs no window.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenGameIsMissingInBatchEditor_PointsToGameViewAndRenderingCapture()
+        {
+            FakeWindowCaptureService captureService = new();
+            ScreenshotUseCase useCase = CreateBatchUseCase(captureService);
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(useCase.CaptureAsync(
+                CreateRequest(UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME),
+                CancellationToken.None));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(
+                response.Message,
+                Is.EqualTo("Neither Game nor Simulator window found; open the Game view or Device Simulator and retry. "
+                    + BatchEditorWindowGuidance.BatchModeSentence));
+            Assert.That(
+                response.NextActions,
+                Is.EqualTo(new[]
+                {
+                    BatchEditorWindowGuidance.OpenGameViewAction,
+                    "Or capture the game with `--capture-mode rendering` in Play Mode, which needs no window."
+                }));
+        }
+
+        /// <summary>
+        /// What: in a batch Editor, a missing named window says why no window is open and points to opening it from a
+        /// script, the only way a batch Editor gets a window other than the Game view.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenNamedWindowIsMissingInBatchEditor_PointsToOpeningItFromAScript()
+        {
+            FakeWindowCaptureService captureService = new();
+            ScreenshotUseCase useCase = CreateBatchUseCase(captureService);
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(useCase.CaptureAsync(
+                CreateRequest("Inspector"),
+                CancellationToken.None));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(
+                response.Message,
+                Is.EqualTo("Window 'Inspector' not found (MatchMode: exact). " + BatchEditorWindowGuidance.BatchModeSentence));
+            Assert.That(response.NextActions, Is.EqualTo(new[] { BatchEditorWindowGuidance.OpenWindowFromScriptAction }));
         }
 
         /// <summary>
@@ -209,7 +260,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private ScreenshotUseCase CreateUseCase(FakeWindowCaptureService captureService)
         {
-            return new ScreenshotUseCase(new EditModeStateReader(), captureService);
+            return new ScreenshotUseCase(new EditModeStateReader(false), captureService);
+        }
+
+        private ScreenshotUseCase CreateBatchUseCase(FakeWindowCaptureService captureService)
+        {
+            return new ScreenshotUseCase(new EditModeStateReader(true), captureService);
         }
 
         private ScreenshotSchema CreateRequest(string windowName)
@@ -225,8 +281,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private sealed class EditModeStateReader : IScreenshotEditorStateReader
         {
+            public EditModeStateReader(bool isBatchMode)
+            {
+                IsBatchMode = isBatchMode;
+            }
+
             public bool IsPlaying => false;
             public bool IsPaused => false;
+            public bool IsBatchMode { get; }
         }
 
         /// <summary>

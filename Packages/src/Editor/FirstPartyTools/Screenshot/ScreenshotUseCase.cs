@@ -389,21 +389,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (windows.Length == 0)
             {
-                string notFoundMessage = usedSimulatorFallback
-                    ? "Neither Game nor Simulator window found; open the Game view or Device Simulator and retry"
-                    : $"Window '{request.WindowName}' not found (MatchMode: {request.MatchMode})";
-
+                ScreenshotResponse notFoundResponse = ScreenshotWindowNotFound.CreateResponse(
+                    request.WindowName,
+                    request.MatchMode,
+                    usedSimulatorFallback,
+                    _editorStateReader.IsBatchMode);
                 VibeLogger.LogError(
                     "screenshot_window_not_found",
-                    notFoundMessage,
+                    notFoundResponse.Message,
                     correlationId: correlationId
                 );
-                return new ScreenshotResponse
-                {
-                    Success = false,
-                    Message = notFoundMessage,
-                    NextActions = new[] { "Open the requested Unity window, then retry the screenshot." }
-                };
+                return notFoundResponse;
             }
 
             string outputDirectory = ScreenshotFileWriter.EnsureOutputDirectoryExists(request.OutputDirectory);
