@@ -77,6 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 response.Message,
                 Is.EqualTo("Neither Game nor Simulator window found; open the Game view or Device Simulator and retry"));
+            Assert.That(response.NextActions, Is.EqualTo(new[] { "Open the requested Unity window, then retry the screenshot." }));
             Assert.That(
                 captureService.FindRequests,
                 Is.EqualTo(new[]
