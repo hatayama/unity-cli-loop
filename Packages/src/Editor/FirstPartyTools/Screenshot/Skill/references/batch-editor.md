@@ -22,7 +22,9 @@ These open a visible Game window in the batch Editor. Captures then read that wi
 
 The window stays visible on screen, which is why this is opt-in. It does not come back by itself on the next batch start.
 
-Closing the window is fine: the next windowless capture is back at 640x480. Until that capture, a script that reads a camera's pixel size still gets the closed window's size.
+Closing the window puts a macOS or Linux batch Editor back at 640x480: `Screen`, camera pixel sizes, captures, and input coordinates return to it within a frame in Play Mode, and the next Play Mode session starts at it.
+
+On Windows only the capture image returns to 640x480. `Screen` keeps the closed window's size until the Editor restarts, so UI is laid out for that size and clicks at annotated coordinates can miss. Restart the batch Editor after closing a Game window there.
 
 ## Why no window by default
 
