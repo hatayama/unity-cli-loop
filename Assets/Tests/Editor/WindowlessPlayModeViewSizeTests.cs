@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -9,9 +10,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
     /// Verifies which Editors keep the windowless Play Mode view size themselves, how each of them sets it, when a
-    /// Windows batch Editor resets it, and which of them close the Game view that set-game-view-size opened when it
-    /// resets. Each case changes one condition from an Editor that does, so a missing check cannot hide behind another
-    /// one.
+    /// Windows batch Editor resets it, which of them close the Game view that set-game-view-size opened when it
+    /// resets, and that the others refuse to set it. Each case changes one condition from an Editor that does, so a
+    /// missing check cannot hide behind another one.
     /// </summary>
     [TestFixture]
     public class WindowlessPlayModeViewSizeTests
@@ -253,5 +254,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(tracker.ObserveClosed(PlayModeViewKind.None), Is.True);
         }
 
+        /// <summary>
+        /// Verifies a Windows GUI Editor may not set the windowless size, because the only path left to it is the view
+        /// without a window that has crashed a later render on Windows.
+        /// </summary>
+        [Test]
+        public void RequireKeptHere_ForWindowsGuiEditor_Throws()
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => WindowlessPlayModeViewSize.RequireKeptHere(false, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11));
+        }
+
+        /// <summary>
+        /// Verifies an Editor without a graphics device may not set the windowless size, because neither path has run
+        /// there.
+        /// </summary>
+        [Test]
+        public void RequireKeptHere_WithoutGraphicsDevice_Throws()
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => WindowlessPlayModeViewSize.RequireKeptHere(true, RuntimePlatform.OSXEditor, GraphicsDeviceType.Null));
+        }
+
+        /// <summary>
+        /// Verifies the Editors that keep the windowless size may set it: a Windows batch Editor and a macOS GUI Editor.
+        /// </summary>
+        [Test]
+        public void RequireKeptHere_ForEditorsThatKeepSize_DoesNotThrow()
+        {
+            Assert.DoesNotThrow(
+                () => WindowlessPlayModeViewSize.RequireKeptHere(true, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11));
+            Assert.DoesNotThrow(
+                () => WindowlessPlayModeViewSize.RequireKeptHere(false, RuntimePlatform.OSXEditor, GraphicsDeviceType.Metal));
+        }
     }
 }

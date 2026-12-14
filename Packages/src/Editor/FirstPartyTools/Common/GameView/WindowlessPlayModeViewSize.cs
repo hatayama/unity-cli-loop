@@ -1,3 +1,5 @@
+using System;
+
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -118,11 +120,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Throws unless the given Editor is one that keeps the windowless size, the only Editors where setting it is
+        /// safe. The Play Mode view is not part of the check: callers decide whether a view is there.
+        /// </summary>
+        // Why throw and not assert: past this check a Windows GUI Editor would set the size through a view without a
+        // window, which has crashed a later render there, and an assert would only log before that.
+        internal static void RequireKeptHere(bool isBatchMode, RuntimePlatform platform, GraphicsDeviceType graphicsDevice)
+        {
+            if (IsKeptHere(isBatchMode, platform, PlayModeViewKind.None, graphicsDevice))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                $"This Editor ({platform}, batch mode: {isBatchMode}, graphics device: {graphicsDevice}) does not keep the windowless Play Mode view size, so it must not set it.");
+        }
+
+        /// <summary>
         /// Sets Screen's main size and display 1's render size to size in the current Editor, the way it keeps them.
-        /// Must run on the editor main thread, in an Editor where <see cref="IsKeptHere"/> holds for no view.
+        /// Must run on the editor main thread. Throws in an Editor that does not keep the windowless size; see
+        /// <see cref="RequireKeptHere"/>.
         /// </summary>
         internal static void ApplyForCurrentEditor(Vector2Int size)
         {
+            RequireKeptHere(Application.isBatchMode, Application.platform, SystemInfo.graphicsDeviceType);
             if (ChooseResetPath(Application.isBatchMode, Application.platform) == ResetPath.ThroughHostWindow)
             {
                 OffscreenRenderHostWindow.ApplyPlayModeViewSize(size);
