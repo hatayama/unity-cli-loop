@@ -3,7 +3,8 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Frame source for a batch Editor with no window: each frame renders the Game cameras offscreen and reads them back.
+    /// Frame source for an Editor with no Play Mode view, batch or GUI: each frame renders the Game cameras offscreen and
+    /// reads them back.
     /// </summary>
     internal sealed class OffscreenGameViewFrameSource : IGameViewFrameSource
     {

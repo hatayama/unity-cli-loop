@@ -7,7 +7,8 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Renders the Game cameras into a temporary RenderTexture for captures in a batch Editor, which has no Play Mode view to read.
+    /// Renders the Game cameras into a temporary RenderTexture for captures in an Editor with no Play Mode view to read:
+    /// a batch Editor, or a macOS or Linux GUI Editor whose Game view and Simulator are closed.
     /// </summary>
     internal static class OffscreenGameRender
     {
@@ -23,13 +24,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal enum DisplaySizeReset
         {
-            /// <summary>Nothing is set. Only tests render offscreen in a GUI Editor, and its Play Mode views keep the size.</summary>
+            /// <summary>Nothing is set, in a Windows GUI Editor. Only tests render offscreen there.</summary>
             None,
 
             /// <summary>Through the hidden host window a Windows batch Editor needs anyway.</summary>
             ThroughHostWindow,
 
-            /// <summary>Through a view without a window, in macOS and Linux batch Editors.</summary>
+            /// <summary>Through a view without a window, in macOS and Linux Editors, GUI or batch.</summary>
             WithoutWindow,
         }
 
@@ -45,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return DisplaySizeReset.ThroughHostWindow;
             }
 
-            if (!isBatchMode)
+            if (platform == RuntimePlatform.WindowsEditor)
             {
                 return DisplaySizeReset.None;
             }
@@ -54,19 +55,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// True only for a batch Editor with no Play Mode view that can render.
-        /// Why not GUI: a GUI Editor reads its own Play Mode view, so its image keeps the user's window size.
+        /// True for an Editor with no Play Mode view that keeps the windowless size: macOS and Linux Editors, GUI or
+        /// batch, and Windows batch Editors, each with a graphics device. There is no view to read in that state, and
+        /// the image then has the size Play Mode reports, so the image, Screen, and input coordinates agree.
+        /// Why not a Windows GUI Editor: it does not keep the windowless size, so its frames can use another size than
+        /// an offscreen render would.
         /// Why not with a view: an existing Play Mode view is the source the user chose, so it wins.
         /// Why not Null device: without a graphics device no camera renders, so the offscreen path would return black.
         /// </summary>
         internal static bool ShouldRender(
             bool isBatchMode,
+            RuntimePlatform platform,
             PlayModeViewKind currentView,
             GraphicsDeviceType graphicsDevice)
         {
-            return isBatchMode
-                && currentView == PlayModeViewKind.None
-                && graphicsDevice != GraphicsDeviceType.Null;
+            return WindowlessPlayModeViewSize.IsKeptHere(isBatchMode, platform, currentView, graphicsDevice);
         }
 
         /// <summary>
@@ -102,6 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             return ShouldRender(
                 Application.isBatchMode,
+                Application.platform,
                 PlayModeViewSwitchBridge.GetMainViewKind(),
                 SystemInfo.graphicsDeviceType);
         }
@@ -150,9 +154,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why the size before every render: a Game window opened during Play Mode leaves its own size behind as the
-        // display's render size when it closes, and nothing else resets it. The cameras would then render for that
-        // stale size into a target of renderSize, and the image would come out misframed.
+        // Why the size before every render: a Game window that closes during Play Mode leaves its own size behind as the
+        // display's render size, and a render before the windowless size is restored would frame the cameras for that
+        // stale size inside a target of renderSize.
         private static void PrepareDisplayForRender(Vector2Int renderSize)
         {
             DisplaySizeReset reset = ChooseDisplaySizeReset(Application.isBatchMode, Application.platform);

@@ -1,6 +1,6 @@
 # Batch Editor captures
 
-`uloop launch --batch` starts the Editor with no window. Game View captures then render differently from a GUI Editor. This page lists the limits and the ways to get a larger image.
+`uloop launch --batch` starts the Editor with no window. Game View captures then render differently from a GUI Editor with its Game view open. This page lists the limits and the ways to get a larger image. A GUI Editor with no Game view or Simulator is covered at the end.
 
 ## Without a window (default)
 
@@ -28,3 +28,9 @@ Closing the window puts the batch Editor back at 640x480: `Screen`, camera pixel
 ## Why no window by default
 
 A window in batch mode shows UI, and batch Editors are started so that they run without one. The offscreen path keeps the default windowless.
+
+## GUI Editor with no Game view
+
+A macOS or Linux GUI Editor whose Game view and Simulator are closed captures Play Mode the same way: rendering captures and Game View recordings render the cameras offscreen at 640x480 with overlay UI, and `GameViewWidth` and `GameViewHeight` report that size. A Game view opened and closed during Play Mode leaves no trace in later captures. With a Game view or Simulator open again, captures read that view at its size.
+
+A Windows GUI Editor has no offscreen path, because it does not keep the windowless size. Rendering captures and Game View recordings there fail until a Game view or Simulator is open, and Play Mode frames keep the size of the view that closed.
