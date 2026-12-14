@@ -63,6 +63,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 ReplayVerificationControllerBase.REPLAY_LOG_FILE));
             CleanupOverlayCanvases();
 
+            yield return PlayModeTestSceneCleanup.ReplaceWithEmptyScene(SCENE_PATH);
             yield return null;
         }
 
