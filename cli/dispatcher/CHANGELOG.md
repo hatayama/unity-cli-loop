@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.0...dispatcher-v3.21.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+
 ## [3.21.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.2...dispatcher-v3.21.0) (2026-12-12)
 
 
