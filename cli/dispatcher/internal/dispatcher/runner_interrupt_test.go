@@ -3,6 +3,8 @@ package dispatcher
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +80,71 @@ func TestRunInterruptibleRunnerKillsARunnerThatDoesNotFinish(t *testing.T) {
 	}
 	if elapsed := time.Since(startedAt); elapsed > 10*time.Second {
 		t.Fatalf("the runner was not killed after the grace period: %s", elapsed)
+	}
+}
+
+func TestRunRealCLICommandReportsAnInterruptBeforeTheRunnerStarts(t *testing.T) {
+	// Verifies an interrupt that comes before the runner starts is reported as one, and not as a broken installation.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stderr bytes.Buffer
+
+	code := runRealCLICommand(ctx, filepath.Join(t.TempDir(), "runner"), nil, &bytes.Buffer{}, &stderr)
+
+	if code != 1 || !strings.Contains(stderr.String(), "INTERRUPTED") {
+		t.Fatalf("unexpected result: code=%d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestKillOnLaterInterrupt(t *testing.T) {
+	// Verifies the signals of the first interrupt leave the runner alone, and that one after the window kills it, so a
+	// dispatcher that is asked twice leaves no runner behind.
+	const window = 300 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	signals := make(chan os.Signal, 1)
+	killed := make(chan time.Time, 1)
+	finished := make(chan struct{})
+	defer close(finished)
+	go killOnLaterInterrupt(ctx, signals, window, func() { killed <- time.Now() }, finished)
+
+	interruptedAt := time.Now()
+	signals <- os.Interrupt
+	cancel()
+	signals <- os.Interrupt
+	time.Sleep(2 * window)
+	signals <- os.Interrupt
+
+	select {
+	case killedAt := <-killed:
+		if killedAt.Sub(interruptedAt) < window {
+			t.Fatal("the first interrupt must leave the runner time to clean up")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a later interrupt must kill the runner")
+	}
+}
+
+func TestKillOnLaterInterruptEndsWithTheRunner(t *testing.T) {
+	// Verifies the watch ends when the runner has finished, whether or not it was interrupted.
+	for _, interrupted := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		if interrupted {
+			cancel()
+		}
+		finished := make(chan struct{})
+		ended := make(chan struct{})
+		go func() {
+			killOnLaterInterrupt(ctx, nil, time.Hour, func() { t.Error("a finished runner must not be killed") }, finished)
+			close(ended)
+		}()
+
+		close(finished)
+
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the watch did not end (interrupted=%v)", interrupted)
+		}
 	}
 }

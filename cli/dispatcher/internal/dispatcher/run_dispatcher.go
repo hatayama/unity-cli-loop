@@ -153,7 +153,7 @@ func runPinnedDispatcherProjectRunner(
 
 	realCLIPath, err := resolveDispatcherRealCLI(ctx, pin, stderr)
 	if err != nil {
-		clierrors.WriteErrorEnvelope(stderr, dispatcherRealCLIResolutionError(projectRoot, pin, err))
+		clierrors.WriteErrorEnvelope(stderr, interruptedErrorOr(err, dispatcherRealCLIResolutionError(projectRoot, pin, err)))
 		return 1
 	}
 
@@ -293,7 +293,7 @@ func resolveDispatcherProjectRoot(startPath string, explicitProjectPath string, 
 func runRealCLICommand(ctx context.Context, realCLIPath string, args []string, stdout io.Writer, stderr io.Writer) int {
 	code, err := runInterruptibleRunner(ctx, realCLIPath, args, stdout, stderr, runnerInterruptGrace)
 	if err != nil {
-		clierrors.WriteErrorEnvelope(stderr, clierrors.CLIError{
+		clierrors.WriteErrorEnvelope(stderr, interruptedErrorOr(err, clierrors.CLIError{
 			ErrorCode:   clierrors.ErrorCodeInternalError,
 			Phase:       clierrors.ErrorPhaseExecution,
 			Message:     "Failed to run resolved uloop CLI: " + err.Error(),
@@ -303,7 +303,7 @@ func runRealCLICommand(ctx context.Context, realCLIPath string, args []string, s
 			Details: map[string]any{
 				"ExecutablePath": realCLIPath,
 			},
-		})
+		}))
 		return 1
 	}
 	return code
