@@ -123,6 +123,25 @@ func TestBatchEditorToolChecksNeedTheExpectedRefusal(t *testing.T) {
 	}
 }
 
+// get-dialogs cannot look into Unity's windows on Linux, so there its platform refusal passes. Any other failure, such
+// as an Editor that does not answer, still fails the step.
+func TestBatchEditorToolChecksAcceptOnlyThePlatformRefusalFromGetDialogs(t *testing.T) {
+	outputDir := prepareBatchEditorOutputs(t)
+	writeTestFile(t, filepath.Join(outputDir, "get-dialogs.exit"), "1\n")
+	writeTestFile(t, filepath.Join(outputDir, "get-dialogs.stdout"), "")
+	writeTestFile(t, filepath.Join(outputDir, "get-dialogs.stderr"),
+		`{"Success":false,"Error":{"ErrorCode":"DIALOG_NOT_ANSWERABLE","Message":"looking for dialogs in Unity's windows is supported only on macOS and Windows"}}`+"\n")
+
+	code, report, _ := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: outputDir})
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0\n%s", code, report)
+	}
+
+	writeTestFile(t, filepath.Join(outputDir, "get-dialogs.stderr"), "Error: Unity is not reachable\n")
+
+	requireOnlyFailingStep(t, outputDir, "get-dialogs", "Error: Unity is not reachable")
+}
+
 // A failed harness is reported with its own FAIL line, without the terminal colors. Its last line can be something
 // else, such as the response it dumped, and stderr can hold a notice that has nothing to do with the failure.
 func TestBatchEditorToolChecksReportTheHarnessFailLine(t *testing.T) {

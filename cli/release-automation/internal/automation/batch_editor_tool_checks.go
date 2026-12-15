@@ -161,6 +161,15 @@ func checkLogsResponse(response batchEditorResponse) error {
 	return nil
 }
 
+// listsNoDialogs passes get-dialogs when it finds no dialog, or when it refuses because of the platform: it cannot
+// look into Unity's windows on Linux.
+func listsNoDialogs(output batchEditorStepOutput) error {
+	if refusesWith("supported only on macOS and Windows")(output) == nil {
+		return nil
+	}
+	return respondsWith(checkDialogsResponse)(output)
+}
+
 func checkDialogsResponse(response batchEditorResponse) error {
 	if response.Dialogs == nil {
 		return errors.New("the response has no Dialogs field")

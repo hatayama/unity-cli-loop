@@ -109,12 +109,14 @@ run_step launch-again launch --batch
 # Why first: an Editor on a machine without Unity preferences starts in Release. There a pause point cannot be armed
 # in Play Mode, as the harnesses do, and Unity leaves Release only in Edit Mode.
 run_step debug-optimization set-code-optimization debug
+# Why before the other commands: leaving Release makes Unity compile every script and reload the domain after the switch
+# has answered, and every command sent until then is rejected as busy.
+run_step compile compile
 run_step status status
 run_step list list --names
 run_step sync sync
 run_step hello-world hello-world --name Batch
 save_output open-scene-again open_scene "$CHECK_SCENE_PATH"
-run_step compile compile
 run_step find-game-objects find-game-objects --name-pattern CaptureMarks
 run_step get-hierarchy get-hierarchy --max-depth 0
 run_step clear-console clear-console
