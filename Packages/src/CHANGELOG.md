@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.10](https://github.com/hatayama/unity-cli-loop/compare/v3.39.9...v3.39.10) (2026-12-15)
+
+
+### Bug Fixes
+
+* Resuming Play Mode no longer opens a Game view in a batch Editor ([#3790](https://github.com/hatayama/unity-cli-loop/issues/3790)) ([1e968e5](https://github.com/hatayama/unity-cli-loop/commit/1e968e5cf4297692953e67c3a9dfa13de9e91631))
+
 ## [3.39.9](https://github.com/hatayama/unity-cli-loop/compare/v3.39.8...v3.39.9) (2026-12-15)
 
 
