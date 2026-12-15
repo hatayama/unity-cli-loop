@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using UnityEngine;
 using UnityEditor;
 
-using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -17,7 +16,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public class ScreenshotUseCase
     {
         private const int ANNOTATION_OVERLAY_RENDER_WAIT_FRAMES = 2;
-        private const int SHOWN_TAB_LAYOUT_WAIT_FRAMES = 2;
 
         private readonly IScreenshotEditorStateReader _editorStateReader;
         private readonly IEditorWindowCaptureService _windowCaptureService;
@@ -120,11 +118,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why before the annotations: showing the tab can change the Game view's size, which the element coordinates
             // and the image must share.
-            ScreenshotResponse tabTimeout =
-                await ShowCoveredGameTabAsync(editorContext, correlationId, ct).ConfigureAwait(false);
-            if (tabTimeout != null)
+            bool tabLaidOut = await EditorWindowCaptureUtility.ShowCoveredGameTabAsync(
+                UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
+                ct).ConfigureAwait(false);
+            if (!tabLaidOut)
             {
-                return tabTimeout;
+                return ScreenshotCaptureResults.CreateTimedOutResult("Game view tab", correlationId, new List<ScreenshotInfo>());
             }
 
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
@@ -243,27 +242,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return new ScreenshotResponse { Screenshots = screenshots };
-        }
-
-        // Returns the response to give up with when the shown tab does not lay out in time, otherwise null.
-        private static async Task<ScreenshotResponse> ShowCoveredGameTabAsync(
-            SynchronizationContext editorContext,
-            string correlationId,
-            CancellationToken ct)
-        {
-            if (!GameViewBridge.ShowMainPlayModeViewTabIfCovered())
-            {
-                return null;
-            }
-
-            bool laidOut = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
-                SHOWN_TAB_LAYOUT_WAIT_FRAMES,
-                UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
-                ct).ConfigureAwait(false);
-            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
-            return laidOut
-                ? null
-                : ScreenshotCaptureResults.CreateTimedOutResult("Game view tab", correlationId, new List<ScreenshotInfo>());
         }
 
         internal sealed class RenderingAnnotationCapture

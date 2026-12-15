@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private const int UNIFORM_COLOR_CAPTURE_ATTEMPTS = 3;
         private const int WINDOW_UNIFORM_RETRY_WAIT_FRAMES = 2;
+        private const int SHOWN_TAB_LAYOUT_WAIT_FRAMES = 2;
 
         /// <summary>
         /// Find all EditorWindows matching the given name (title bar text).
@@ -167,6 +168,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public static string[] GetOpenWindowNames()
         {
             return EditorWindowFinder.GetOpenWindowNames();
+        }
+
+        /// <summary>
+        /// Switches to the tab of the Game view or Device Simulator when another tab covers it, and waits for its layout.
+        /// Every rendering capture starts with this, because Unity does not render a covered view.
+        /// Must start on the editor main thread.
+        /// </summary>
+        /// <returns>False when the Editor frames for the layout did not come in time</returns>
+        internal static async Task<bool> ShowCoveredGameTabAsync(int frameWaitTimeoutMilliseconds, CancellationToken ct)
+        {
+            if (!GameViewBridge.ShowMainPlayModeViewTabIfCovered())
+            {
+                return true;
+            }
+
+            return await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                SHOWN_TAB_LAYOUT_WAIT_FRAMES,
+                frameWaitTimeoutMilliseconds,
+                ct).ConfigureAwait(false);
         }
 
         // Captures game rendering by reading the Play Mode view RenderTexture (PlayMode only).
