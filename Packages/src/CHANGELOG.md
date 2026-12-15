@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.9](https://github.com/hatayama/unity-cli-loop/compare/v3.39.8...v3.39.9) (2026-12-15)
+
+
+### Bug Fixes
+
+* Keyboard and mouse simulation works in a Windows batch Editor ([#3788](https://github.com/hatayama/unity-cli-loop/issues/3788)) ([16e9ef3](https://github.com/hatayama/unity-cli-loop/commit/16e9ef3ff61328b38d545eeb28a5c916517126a4))
+
 ## [3.39.8](https://github.com/hatayama/unity-cli-loop/compare/v3.39.7...v3.39.8) (2026-12-15)
 
 
