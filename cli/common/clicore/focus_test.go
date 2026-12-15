@@ -134,40 +134,6 @@ func TestRunFocusWindowRefusesBatchEditorWithoutFocusing(t *testing.T) {
 		"The Unity Editor for this project runs in batch mode, which focus-window does not support. A batch Editor is not throttled while unfocused, so no command needs the focus.")
 }
 
-// Verifies the focus outcome tells a batch Editor (nothing to focus) apart from a focus that really failed,
-// and both apart from a successful focus.
-func TestFocusProjectWindowReportsOutcome(t *testing.T) {
-	cases := []struct {
-		name     string
-		process  *UnityProcess
-		focusErr error
-		expected FocusWindowOutcome
-	}{
-		{name: "gui focused", process: &UnityProcess{Pid: 1}, expected: FocusWindowFocused},
-		{name: "batch editor", process: &UnityProcess{Pid: 2, Batch: true}, expected: FocusWindowBatchEditor},
-		{name: "focus failed", process: &UnityProcess{Pid: 3}, focusErr: fmt.Errorf("window denied"), expected: FocusWindowFailed},
-		{name: "no process", expected: FocusWindowFailed},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			deps := focusWindowDeps{
-				findRunningUnityProcess: func(context.Context, string) (*UnityProcess, error) {
-					return testCase.process, nil
-				},
-				focusUnityProcess: func(context.Context, int) error {
-					return testCase.focusErr
-				},
-			}
-
-			result := focusProjectWindow(context.Background(), t.TempDir(), deps)
-
-			if result.outcome != testCase.expected {
-				t.Fatalf("outcome = %v, want %v (message %q)", result.outcome, testCase.expected, result.message)
-			}
-		})
-	}
-}
-
 func assertFocusFailure(t *testing.T, code int, stdout string, stderr []byte, expectedMessage string) {
 	t.Helper()
 	if code != 1 || stdout != "" {

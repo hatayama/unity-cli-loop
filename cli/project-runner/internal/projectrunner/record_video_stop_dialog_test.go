@@ -42,7 +42,7 @@ func TestRunRecordVideoOneShotReportsTheRunningRecordingWhenADialogBlocksStop(t 
 
 			run := runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"})
 
-			requireRecordVideoCalls(t, fake, "focus", "start", "wait", "stop")
+			requireRecordVideoCalls(t, fake, "start", "wait", "stop")
 			if run.code != 1 || run.stdout != "" {
 				t.Fatalf("run = %+v, want exit 1 with nothing on stdout", run)
 			}

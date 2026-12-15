@@ -82,6 +82,24 @@ background).
 - An area smaller than one grid cell (1/64 of the frame width at most resolutions) does not register in the numbers;
   the burst sheet is the evidence for small elements.
 
+## Amendment (2026-12-15)
+
+The one-shot no longer focuses Unity. Raising the Editor took the screen away from the person using
+the machine, and it was there only because an unfocused Editor draws too slowly. A recording now
+wakes the Editor itself, once per output frame, from a timer thread.
+
+Measured on Unity 2022.3 on macOS, with another app in front, as frames captured out of frames
+encoded at 30 fps:
+
+| Recording | Without wake-ups | With wake-ups |
+|---|---|---|
+| Play Mode started by `control-play-mode` | 145 of 145 | not needed |
+| Scene window in Edit Mode | 32 of 95 | 142 of 144; 2937 of 2985 over 100 s |
+| Play Mode with Run In Background off | 43 of 127 | 129 of 131 |
+
+The wake-ups did not change the speed of a game that targets 10 fps. Restoring the previous app after
+focusing Unity was rejected: the window would still jump forward and back on every recording.
+
 ## Revisit When
 
 - (a) A configuration seen in real use costs more than 1.0 ms per captured frame on average.

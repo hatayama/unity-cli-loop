@@ -25,8 +25,7 @@ const (
 	// running; this bounds how long that last request may take on its own.
 	recordVideoOneShotStopTimeout = 10 * time.Second
 
-	recordVideoFocusWindowNote = "focus-window failed; the Editor may throttle drawing while unfocused"
-	recordVideoMarkWarning     = "The recording did not accept the mark (it may have stopped before the trigger returned, " +
+	recordVideoMarkWarning = "The recording did not accept the mark (it may have stopped before the trigger returned, " +
 		"or the Unity package predates --action mark); the burst sheet is anchored on the largest change instead."
 	recordVideoPausingAwaitWarning = "The pause point paused Play Mode; frames after the hit are identical. " +
 		"Use --mode trace when recording."
@@ -34,10 +33,9 @@ const (
 
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
-	sendRecordVideoStart             = sendRecordVideoStartDefault
-	sendRecordVideoRequest           = sendRecordVideoRequestDefault
-	focusProjectWindowForRecordVideo = clicore.FocusProjectWindow
-	waitForRecordVideo               = waitContextDuration
+	sendRecordVideoStart   = sendRecordVideoStartDefault
+	sendRecordVideoRequest = sendRecordVideoRequestDefault
+	waitForRecordVideo     = waitContextDuration
 )
 
 // errRecordVideoRequestRejected reports that a one-shot's own mark or stop request did not get past
@@ -47,12 +45,11 @@ var errRecordVideoRequestRejected = errors.New("the record-video request was rej
 // recordVideoOneShotReport is added to the stop response as OneShot so the caller sees what the
 // one-shot did around the recording.
 type recordVideoOneShotReport struct {
-	Seconds         int                      `json:"Seconds"`
-	FocusWindowNote string                   `json:"FocusWindowNote,omitempty"`
-	TriggerCommand  string                   `json:"TriggerCommand,omitempty"`
-	TriggerResult   *pausePointTriggerResult `json:"TriggerResult,omitempty"`
-	MarkAccepted    *bool                    `json:"MarkAccepted,omitempty"`
-	Warning         string                   `json:"Warning,omitempty"`
+	Seconds        int                      `json:"Seconds"`
+	TriggerCommand string                   `json:"TriggerCommand,omitempty"`
+	TriggerResult  *pausePointTriggerResult `json:"TriggerResult,omitempty"`
+	MarkAccepted   *bool                    `json:"MarkAccepted,omitempty"`
+	Warning        string                   `json:"Warning,omitempty"`
 }
 
 // recordVideoOneShotOutcome is how the steps between start and stop ended.
@@ -103,12 +100,6 @@ func runRecordVideoOneShot(
 	stderr io.Writer,
 ) int {
 	report := recordVideoOneShotReport{Seconds: options.seconds}
-	// An unfocused Editor throttles drawing, and the recording would then read as "no change". A batch Editor
-	// is never focused and is not throttled by focus, so it gets no note.
-	if focusProjectWindowForRecordVideo(ctx, connection.ProjectRoot) == clicore.FocusWindowFailed {
-		report.FocusWindowNote = recordVideoFocusWindowNote
-	}
-
 	startResult := sendRecordVideoStart(ctx, connection, recordVideoStartArgs(rest), startPath, stderr)
 	if startResult.exitCode != 0 {
 		// Nothing is recording, so neither the trigger nor a stop is sent.
