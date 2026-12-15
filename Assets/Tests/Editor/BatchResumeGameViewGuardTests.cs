@@ -20,7 +20,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void SkipsWindowLayout_WhenBatchEditorWithoutViewResumes_ReturnsTrue()
         {
             Assert.That(
-                BatchResumeGameViewGuard.SkipsWindowLayout(true, PauseState.Unpaused, PlayModeViewKind.None),
+                BatchResumeGameViewGuard.SkipsWindowLayout(true, true, PauseState.Unpaused, PlayModeViewKind.None),
                 Is.True);
         }
 
@@ -31,7 +31,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void SkipsWindowLayout_InGuiEditor_ReturnsFalse()
         {
             Assert.That(
-                BatchResumeGameViewGuard.SkipsWindowLayout(false, PauseState.Unpaused, PlayModeViewKind.None),
+                BatchResumeGameViewGuard.SkipsWindowLayout(false, true, PauseState.Unpaused, PlayModeViewKind.None),
+                Is.False);
+        }
+
+        /// <summary>
+        /// Verifies releasing the pause in Edit Mode changes nothing: Unity lays out no window then, so the mark would
+        /// stay behind.
+        /// </summary>
+        [Test]
+        public void SkipsWindowLayout_WhenUnpausedInEditMode_ReturnsFalse()
+        {
+            Assert.That(
+                BatchResumeGameViewGuard.SkipsWindowLayout(true, false, PauseState.Unpaused, PlayModeViewKind.None),
                 Is.False);
         }
 
@@ -42,7 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void SkipsWindowLayout_WhenPausing_ReturnsFalse()
         {
             Assert.That(
-                BatchResumeGameViewGuard.SkipsWindowLayout(true, PauseState.Paused, PlayModeViewKind.None),
+                BatchResumeGameViewGuard.SkipsWindowLayout(true, true, PauseState.Paused, PlayModeViewKind.None),
                 Is.False);
         }
 
@@ -55,7 +67,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void SkipsWindowLayout_WithPlayModeView_ReturnsFalse(PlayModeViewKind currentView)
         {
             Assert.That(
-                BatchResumeGameViewGuard.SkipsWindowLayout(true, PauseState.Unpaused, currentView),
+                BatchResumeGameViewGuard.SkipsWindowLayout(true, true, PauseState.Unpaused, currentView),
                 Is.False);
         }
     }

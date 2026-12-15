@@ -24,21 +24,33 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// True when Unity must skip its window layout for this pause change: a batch Editor resumes and has no Play
-        /// Mode view.
+        /// True when Unity must skip its window layout for this pause change: Play Mode resumes in a batch Editor that
+        /// has no Play Mode view.
         /// Why not in a GUI Editor: there the preference to open a Game view on Play is the person's choice.
+        /// Why not in Edit Mode: releasing the pause there lays out no window, so nothing would clear the mark.
         /// Why not with a Play Mode view: Unity opens no second one, and may lay out the one the user opened.
         /// </summary>
-        internal static bool SkipsWindowLayout(bool isBatchMode, PauseState change, PlayModeViewKind currentView)
+        internal static bool SkipsWindowLayout(
+            bool isBatchMode,
+            bool isPlaying,
+            PauseState change,
+            PlayModeViewKind currentView)
         {
-            return isBatchMode && change == PauseState.Unpaused && currentView == PlayModeViewKind.None;
+            return isBatchMode
+                && isPlaying
+                && change == PauseState.Unpaused
+                && currentView == PlayModeViewKind.None;
         }
 
         // Why not on pausing: Unity clears the mark after it has raised the event for a pause, but reads it after it has
         // raised the event for a resume.
         private static void OnPauseStateChanged(PauseState change)
         {
-            if (!SkipsWindowLayout(Application.isBatchMode, change, PlayModeViewSwitchBridge.GetMainViewKind()))
+            if (!SkipsWindowLayout(
+                    Application.isBatchMode,
+                    EditorApplication.isPlaying,
+                    change,
+                    PlayModeViewSwitchBridge.GetMainViewKind()))
             {
                 return;
             }

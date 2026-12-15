@@ -14,9 +14,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
     {
         private const string OpenGameViewOnPlayPreference = "OpenGameViewOnEnteringPlayMode";
 
+        private bool _startedWithoutView;
+
         [SetUp]
         public void SetUp()
         {
+            _startedWithoutView = false;
             if (!UnityEngine.Application.isBatchMode || PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None)
             {
                 Assert.Ignore("Only a batch Editor without a Play Mode view must stay without one.");
@@ -27,11 +30,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             {
                 Assert.Ignore("With the preference to open a Game view on Play turned off, Unity opens none on resume either.");
             }
+
+            _startedWithoutView = true;
         }
 
         [TearDown]
         public void TearDown()
         {
+            // Why stop here: TearDown also runs after SetUp ignored the test, and then an open view is the user's.
+            if (!_startedWithoutView)
+            {
+                return;
+            }
+
             EditorApplication.isPaused = false;
             if (PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None)
             {
