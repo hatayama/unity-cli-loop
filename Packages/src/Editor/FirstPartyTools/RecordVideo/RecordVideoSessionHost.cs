@@ -18,7 +18,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly Action<EditorApplication.CallbackFunction> _unsubscribeUpdate;
         private readonly Action _applyDefaultDirectoryRetention;
         private readonly Func<int, int, IRecordingFrameAnalyzer> _createAnalyzer;
+        private readonly Func<int, IDisposable> _startWakingEditor;
         private VideoRecordingSession _session;
+        private IDisposable _editorWaker;
         private bool _usedDefaultOutputPath;
         private bool _stopOnPlayModeExit;
 
@@ -28,7 +30,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Action<EditorApplication.CallbackFunction> subscribeUpdate,
             Action<EditorApplication.CallbackFunction> unsubscribeUpdate,
             Action applyDefaultDirectoryRetention,
-            Func<int, int, IRecordingFrameAnalyzer> createAnalyzer)
+            Func<int, int, IRecordingFrameAnalyzer> createAnalyzer,
+            Func<int, IDisposable> startWakingEditor)
         {
             Debug.Assert(createEncoder != null, "createEncoder must not be null");
             Debug.Assert(clock != null, "clock must not be null");
@@ -36,6 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(unsubscribeUpdate != null, "unsubscribeUpdate must not be null");
             Debug.Assert(applyDefaultDirectoryRetention != null, "applyDefaultDirectoryRetention must not be null");
             Debug.Assert(createAnalyzer != null, "createAnalyzer must not be null");
+            Debug.Assert(startWakingEditor != null, "startWakingEditor must not be null");
 
             _createEncoder = createEncoder;
             _clock = clock;
@@ -43,6 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _unsubscribeUpdate = unsubscribeUpdate;
             _applyDefaultDirectoryRetention = applyDefaultDirectoryRetention;
             _createAnalyzer = createAnalyzer;
+            _startWakingEditor = startWakingEditor;
         }
 
         internal bool IsRecording => _session != null && _session.Snapshot().IsRecording;
@@ -82,6 +87,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 quality);
             try
             {
+                // Started before the session exists, so a failure here leaves no half-started recording behind.
+                _editorWaker = _startWakingEditor(frameRate);
                 _session = new VideoRecordingSession(
                     encoder,
                     frameSource,
@@ -102,6 +109,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 if (_session == null)
                 {
+                    StopWakingEditor();
                     encoder.Dispose();
                 }
             }
@@ -114,6 +122,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return default;
             }
 
+            // Before the stop, which can throw while it closes the encoder and would leave the timer running.
+            StopWakingEditor();
             _session.Stop(reason);
             return FinishStoppedSession(reason);
         }
@@ -160,6 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private VideoRecordingSnapshot FinishStoppedSession(string reason)
         {
+            StopWakingEditor();
             _unsubscribeUpdate(OnEditorUpdate);
             VideoRecordingSnapshot snapshot = _session.Snapshot();
             try
@@ -184,6 +195,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _usedDefaultOutputPath = false;
                 _stopOnPlayModeExit = false;
             }
+        }
+
+        private void StopWakingEditor()
+        {
+            if (_editorWaker == null)
+            {
+                return;
+            }
+
+            _editorWaker.Dispose();
+            _editorWaker = null;
         }
 
         internal void OnPlayModeStateChanged(PlayModeStateChange state)

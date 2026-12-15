@@ -139,11 +139,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 source.FrameSource,
                 !isWindowRecording,
                 parameters.Quality);
-            return CreateResponse(
-                true,
-                RecordVideoConstants.StartedMessage,
-                RecordVideoAction.start,
-                snapshot);
+            bool isThrottled = await MeasureStartedRecordingAsync(parameters.FrameRate, ct).ConfigureAwait(false);
+            await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+            // The recording can end while it is measured, for example at a short --max-duration-seconds. Its update rate
+            // says nothing then, because nothing wakes the Editor any more.
+            bool isRecording = RecordVideoService.IsRecording;
+            isThrottled = isThrottled && isRecording;
+            RecordVideoResponse response = CreateResponse(
+                true, GetStartedMessage(isRecording, isThrottled), RecordVideoAction.start, snapshot);
+            response.IsRecording = isRecording;
+            response.ThrottledInBackground = isThrottled;
+            return response;
+        }
+
+        private static string GetStartedMessage(bool isRecording, bool isThrottled)
+        {
+            if (!isRecording)
+            {
+                return RecordVideoConstants.StartedAndEndedMessage;
+            }
+
+            return isThrottled ? RecordVideoConstants.StartedThrottledMessage : RecordVideoConstants.StartedMessage;
+        }
+
+        private static async Task<bool> MeasureStartedRecordingAsync(int frameRate, CancellationToken ct)
+        {
+            try
+            {
+                return await RecordingBackgroundThrottle.IsThrottledAsync(
+                    new EditorFocusStateProvider(),
+                    frameRate,
+                    EditorApplication.isPlaying ? Application.targetFrameRate : 0,
+                    () => EditorApplication.timeSinceStartup,
+                    (EditorApplication.CallbackFunction callback) => EditorApplication.update += callback,
+                    (EditorApplication.CallbackFunction callback) => EditorApplication.update -= callback,
+                    ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The caller went away before it got an answer, so nobody knows that this recording has to be stopped.
+                await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+                RecordVideoService.Stop(RecordVideoConstants.StoppedByCli);
+                throw;
+            }
         }
 
         private static async Task<RecordVideoSourceResolution> ResolveWindowSourceAsync(

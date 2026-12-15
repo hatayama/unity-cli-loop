@@ -15,6 +15,7 @@ Every action returns JSON containing:
 - `EncodedFrameCount`: Frames written to the encoder.
 - `SkippedFrameCount`: Frame slots that could not be captured (Game View closed or resized, or encoder refused a frame). The video keeps its timeline; skipped slots are simply missing.
 - `ElapsedSeconds`: Seconds since start (frozen after stop).
+- `ThrottledInBackground`: Returned by a successful `start` only. `true` means Unity updates too slowly behind other windows to keep `FrameRate`, so frames will be missing.
 - `StoppedBy`: Why the recording ended — `"cli"`, `"max-duration"`, `"play-mode-exit"`, `"window-closed"`, `"assembly-reload"`, or `"editor-quit"`. Omitted while recording.
 
 A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-stop) also returns:
@@ -27,7 +28,7 @@ A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-s
 
 Each entry of `BurstFrames` and `TimelineFrames` is `{CapturedIndex, EncodedFrame, Seconds}`. `Seconds` is the capture clock, the same clock as `MarkSeconds`. `EncodedFrame` is the frame number in the video. The two clocks can drift by a frame or more, so match frames by `EncodedFrame`.
 
-A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, `FocusWindowNote` when focusing Unity failed, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
+A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `FocusWindowNote` (only when Unity was too slow behind other windows: whether uloop could bring it to the front while recording), `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
 
 ## Reading the numbers
 
@@ -65,9 +66,11 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 ## Troubleshooting
 
 - `Success: false` with `Message` "A recording is already in progress" → run `stop` first, then `start` again.
-- `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop focus-window`) and make sure a camera renders.
+- `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop game-view-mode --to GameView`) and make sure a camera renders.
 - `SkippedFrameCount` growing while `EncodedFrameCount` stays flat → the Game View is closed, hidden, or resized. Restore it; recording resumes without restarting.
-- `EncodedFrameCount` far below `ElapsedSeconds × FrameRate` with few skips → the Editor is unfocused and throttling draws; run `uloop focus-window` before the next recording. The one-shot does this for you.
+- `CapturedFrameCount` far below `EncodedFrameCount` → the Editor drew fewer frames than the video needs, so frames repeat.
+  - `ThrottledInBackground: true`, or a `FocusWindowNote` → Unity is slow because it is behind other windows. For the Game View, stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it at full speed there. For `--window-name`, record with `--seconds` instead of `--action start`: it brings Unity to the front when needed. If the `FocusWindowNote` says that failed, as it always does on Linux, ask the user to bring Unity to the front, then record again.
+  - Otherwise the scene is too heavy: lower `--frame-rate` or lighten the scene.
 - `Success: false` with "Window '...' not found" → pick the right title from the `Open windows:` list in the message, or use `--match-mode prefix`.
 - `StoppedBy` is not `"cli"` → the recording ended on its own; the file is still valid up to that point.
 - A compile auto-stops and finalizes the recording (when Unity's Script Changes While Playing is `Recompile After Finished Playing`, the compile is refused instead and the recording continues). Exiting Play Mode stops a Game View recording; a `--window-name` recording keeps running.

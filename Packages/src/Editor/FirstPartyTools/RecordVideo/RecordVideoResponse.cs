@@ -31,6 +31,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public double ElapsedSeconds { get; set; }
 
+        /// <summary>
+        /// Set by a successful start only: whether Unity updates too slowly behind other windows to keep the frame rate.
+        /// The one-shot of the CLI reads it to decide whether to bring Unity to the front.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? ThrottledInBackground { get; set; }
+
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string StoppedBy { get; set; }
 
