@@ -90,7 +90,8 @@ func batchEditorSteps() []batchEditorStep {
 func RunBatchEditorToolOutputsCheck(stdout io.Writer, stderr io.Writer, options BatchEditorToolOutputsOptions) int {
 	info, err := os.Stat(options.OutputDir)
 	if err != nil || !info.IsDir() {
-		_, _ = fmt.Fprintf(stderr, "check-batch-editor-tool-outputs: %q is not a directory of capture outputs\n", options.OutputDir)
+		// Why not %q: it escapes every backslash, so a Windows path would no longer read as the path that was passed.
+		_, _ = fmt.Fprintf(stderr, "check-batch-editor-tool-outputs: %s is not a directory of capture outputs\n", options.OutputDir)
 		return 2
 	}
 

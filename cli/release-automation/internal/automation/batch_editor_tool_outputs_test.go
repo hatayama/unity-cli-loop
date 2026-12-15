@@ -629,9 +629,11 @@ func TestBatchEditorToolOutputsCheckRejectsUnusableOutputDir(t *testing.T) {
 		outputDirAt func(t *testing.T) string
 	}{
 		{
+			// The backslash makes this case fail on every OS when the message escapes the path, which %q does to
+			// every Windows path: the message must name the directory exactly as the caller passed it.
 			name: "missing",
 			outputDirAt: func(t *testing.T) string {
-				return filepath.Join(t.TempDir(), "missing")
+				return filepath.Join(t.TempDir(), `missing\outputs`)
 			},
 		},
 		{
