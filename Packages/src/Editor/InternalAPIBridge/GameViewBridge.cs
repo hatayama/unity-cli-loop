@@ -61,7 +61,30 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 
             // Why renderIMGUI is true: a GUI Editor's Game view draws OnGUI output, so a windowless capture without
             // it would silently miss UI that the same scene shows in a window. No gizmos: they are an Editor aid.
-            EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true);
+            // Why compile synchronously: while a shader variant compiles asynchronously, Unity draws with a cyan
+            // placeholder. A Game view keeps repainting until the real shader is ready, but a capture renders once,
+            // so it would keep the placeholder. Compiling synchronously for this one render shows the real shaders.
+            // Why the project setting: the Play Mode camera render takes the async compilation state from
+            // EditorSettings.asyncShaderCompilation itself, so changing ShaderUtil.allowAsyncCompilation around the
+            // call has no effect.
+            // Why restore the dirty flag too: the setter marks the project settings dirty even when the value is put
+            // back, and a dirty flag left behind would make the next save rewrite ProjectSettings/EditorSettings.asset.
+            UnityEngine.Object editorSettings = Unsupported.GetSerializedAssetInterfaceSingleton("EditorSettings");
+            bool wasDirty = EditorUtility.IsDirty(editorSettings);
+            bool allowedAsync = EditorSettings.asyncShaderCompilation;
+            EditorSettings.asyncShaderCompilation = false;
+            try
+            {
+                EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true);
+            }
+            finally
+            {
+                EditorSettings.asyncShaderCompilation = allowedAsync;
+                if (!wasDirty)
+                {
+                    EditorUtility.ClearDirty(editorSettings);
+                }
+            }
         }
 
         /// <summary>
