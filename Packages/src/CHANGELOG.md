@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.39.8](https://github.com/hatayama/unity-cli-loop/compare/v3.39.7...v3.39.8) (2026-12-15)
+
+
+### Bug Fixes
+
+* Rendering screenshots and Game View recordings are no longer upside down on OpenGL ([#3785](https://github.com/hatayama/unity-cli-loop/issues/3785)) ([127cf13](https://github.com/hatayama/unity-cli-loop/commit/127cf138e2aa9e06c3953b8554c8ebfb08a2ab57))
+* Screenshots and recordings without a Game view no longer show cyan placeholder shaders ([#3786](https://github.com/hatayama/unity-cli-loop/issues/3786)) ([e7cb793](https://github.com/hatayama/unity-cli-loop/commit/e7cb793f34d3a7d4ac92c8b4078c0e2a1a09e0c0))
+
 ## [3.39.7](https://github.com/hatayama/unity-cli-loop/compare/v3.39.6...v3.39.7) (2026-12-14)
 
 
