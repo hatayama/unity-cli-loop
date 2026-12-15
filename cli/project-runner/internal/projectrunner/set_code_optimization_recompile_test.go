@@ -84,6 +84,21 @@ func assertResponseText(t *testing.T, response map[string]any, field string, wan
 	}
 }
 
+func assertResponseMessage(t *testing.T, response map[string]any, want string) {
+	t.Helper()
+	if response["Message"] != want {
+		t.Fatalf("Message = %q, want %q", response["Message"], want)
+	}
+}
+
+// assertNoNextActions fails when an answer that asks for nothing still carries the field.
+func assertNoNextActions(t *testing.T, response map[string]any) {
+	t.Helper()
+	if nextActions, ok := response["NextActions"]; ok {
+		t.Fatalf("NextActions = %v, want no such field", nextActions)
+	}
+}
+
 // Verifies a switch out of Release answers only after the recompile, once a second switch finds Debug still set.
 func TestSetCodeOptimizationWaitsForTheRecompileAndConfirmsDebug(t *testing.T) {
 	fake := &fakeDebugSwitch{switchAnswers: []string{debugSwitchFromRelease, debugSwitchAlreadyDebug}}
@@ -94,7 +109,8 @@ func TestSetCodeOptimizationWaitsForTheRecompileAndConfirmsDebug(t *testing.T) {
 	if code != 0 || response["Success"] != true || response["Previous"] != "Release" || response["Current"] != "Debug" {
 		t.Fatalf("code=%d response=%v", code, response)
 	}
-	assertResponseText(t, response, "Message", setCodeOptimizationRecompiledMessage)
+	assertResponseMessage(t, response, setCodeOptimizationRecompiledMessage)
+	assertNoNextActions(t, response)
 	if !strings.Contains(stderr, setCodeOptimizationWaitingLine) {
 		t.Fatalf("stderr must say what the command waits for:\n%s", stderr)
 	}
@@ -113,7 +129,8 @@ func TestSetCodeOptimizationDoesNotWaitWhenDebugIsAlreadySet(t *testing.T) {
 	if code != 0 || response["Success"] != true || stderr != "" {
 		t.Fatalf("code=%d response=%v stderr=%q", code, response, stderr)
 	}
-	assertResponseText(t, response, "Message", setCodeOptimizationAlreadyDebugMessage)
+	assertResponseMessage(t, response, setCodeOptimizationAlreadyDebugMessage)
+	assertNoNextActions(t, response)
 }
 
 // Verifies a session that reads Debug while its recompile is still pending is not reported as done.
@@ -133,7 +150,7 @@ func TestSetCodeOptimizationWaitsWhenAnEarlierSwitchStillRecompiles(t *testing.T
 			if code != 0 {
 				t.Fatalf("code=%d response=%v", code, response)
 			}
-			assertResponseText(t, response, "Message", setCodeOptimizationRecompiledMessage)
+			assertResponseMessage(t, response, setCodeOptimizationRecompiledMessage)
 		})
 	}
 }
@@ -153,7 +170,8 @@ func TestSetCodeOptimizationWaitsAgainWhenUnityWentBackToRelease(t *testing.T) {
 	}
 }
 
-// Verifies a switch Unity takes back every time ends as a failure instead of waiting forever.
+// Verifies a switch Unity takes back every time ends as a failure, and only after the recompile that the
+// last confirming switch started, so the answer never leaves Unity busy.
 func TestSetCodeOptimizationFailsWhenUnityKeepsGoingBackToRelease(t *testing.T) {
 	fake := &fakeDebugSwitch{switchAnswers: []string{debugSwitchFromRelease, debugSwitchFromRelease, debugSwitchFromRelease}}
 
@@ -162,14 +180,14 @@ func TestSetCodeOptimizationFailsWhenUnityKeepsGoingBackToRelease(t *testing.T) 
 	assertDebugSwitchCalls(t, fake,
 		setCodeOptimizationDebugCommandName, "recompile",
 		setCodeOptimizationDebugCommandName, "recompile",
-		setCodeOptimizationDebugCommandName)
+		setCodeOptimizationDebugCommandName, "recompile")
 	if code != 1 || response["Success"] != false {
 		t.Fatalf("code=%d response=%v", code, response)
 	}
 	if _, ok := response["Current"]; ok {
 		t.Fatalf("a failed switch must not report Debug as the current mode: %v", response)
 	}
-	assertResponseText(t, response, "Message", setCodeOptimizationRevertedMessage)
+	assertResponseMessage(t, response, setCodeOptimizationRevertedMessage)
 	assertResponseText(t, response, "NextActions", "uloop compile")
 }
 
@@ -187,7 +205,7 @@ func TestSetCodeOptimizationReportsARecompileHeldByPlayMode(t *testing.T) {
 	if code != 0 || response["Success"] != true || response["Current"] != "Debug" {
 		t.Fatalf("code=%d response=%v", code, response)
 	}
-	assertResponseText(t, response, "Message", setCodeOptimizationHeldMessage)
+	assertResponseMessage(t, response, setCodeOptimizationHeldMessage)
 	assertResponseText(t, response, "NextActions", "uloop control-play-mode --action Stop")
 	if strings.Contains(toJSON(t, response["NextActions"]), "rerun 'uloop compile'") {
 		t.Fatalf("the compile command's own next action must not be passed on: %v", response["NextActions"])
@@ -212,7 +230,7 @@ func TestSetCodeOptimizationFailsWithTheCompileErrors(t *testing.T) {
 		t.Fatalf("a failed switch must not report Debug as the current mode: %v", response)
 	}
 	assertResponseText(t, response, "Errors", "CS1002")
-	assertResponseText(t, response, "Message", setCodeOptimizationRecompileFailedMessage)
+	assertResponseMessage(t, response, setCodeOptimizationRecompileFailedMessage)
 	assertResponseText(t, response, "NextActions", "uloop set-code-optimization debug")
 }
 
@@ -226,7 +244,7 @@ func TestSetCodeOptimizationKeepsTheFailedCompilesOwnGuidance(t *testing.T) {
 
 	_, response, _ := fake.run(t, "debug")
 
-	assertResponseText(t, response, "Message", setCodeOptimizationRecompileFailedMessage+" Unity said no.")
+	assertResponseMessage(t, response, setCodeOptimizationRecompileFailedMessage+" Unity said no.")
 	assertResponseText(t, response, "NextActions", `["Do this first.","`)
 }
 
@@ -247,14 +265,18 @@ func TestSetCodeOptimizationLeavesAnErrorTheCompileReportedOnStderr(t *testing.T
 
 // Verifies output that is not a JSON object reaches stdout unchanged with the compile's exit code.
 func TestSetCodeOptimizationPassesUnreadableCompileOutputThrough(t *testing.T) {
-	fake := &fakeDebugSwitch{switchAnswers: []string{debugSwitchFromRelease}, recompileCode: 3, recompileOutput: "not json"}
-	var stdout, stderr bytes.Buffer
+	for _, output := range []string{"not json", "null"} {
+		t.Run(output, func(t *testing.T) {
+			fake := &fakeDebugSwitch{switchAnswers: []string{debugSwitchFromRelease}, recompileCode: 3, recompileOutput: output}
+			var stdout, stderr bytes.Buffer
 
-	code := runSetCodeOptimizationCommandWithDependencies(
-		context.Background(), unityipc.Connection{ProjectRoot: t.TempDir()}, []string{"debug"}, &stdout, &stderr, fake.dependencies())
+			code := runSetCodeOptimizationCommandWithDependencies(
+				context.Background(), unityipc.Connection{ProjectRoot: t.TempDir()}, []string{"debug"}, &stdout, &stderr, fake.dependencies())
 
-	if code != 3 || stdout.String() != "not json" {
-		t.Fatalf("code=%d stdout=%q", code, stdout.String())
+			if code != 3 || strings.TrimSpace(stdout.String()) != output {
+				t.Fatalf("code=%d stdout=%q", code, stdout.String())
+			}
+		})
 	}
 }
 

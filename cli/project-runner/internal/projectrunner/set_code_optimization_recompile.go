@@ -19,7 +19,7 @@ const (
 	setCodeOptimizationAlreadyDebugMessage    = "Code Optimization was already Debug, so Unity did not recompile."
 	setCodeOptimizationHeldMessage            = "Code Optimization is set to Debug, but Unity holds the recompile until Play Mode ends, so the scripts still run as compiled before the switch."
 	setCodeOptimizationRecompileFailedMessage = "Unity did not finish recompiling the scripts in Debug, so Debug is not in effect; after compile errors Unity goes back to Release."
-	setCodeOptimizationRevertedMessage        = "Unity went back to Release after each recompile, so Debug is not in effect."
+	setCodeOptimizationRevertedMessage        = "Unity went back to Release twice. The last recompile has finished, but this command did not check whether it stayed in Debug."
 )
 
 const (
@@ -27,10 +27,10 @@ const (
 	setCodeOptimizationFailedNextAction = "Once `uloop compile` succeeds, run `uloop set-code-optimization debug` again."
 )
 
-// Why a second recompile is worth it: the first one compiles the scripts Unity knows, so it fails, and
+// Why a second check is worth it: the first recompile compiles the scripts Unity knows, so it fails, and
 // Unity goes back to Release, when an edited script needs a new file Unity has not imported yet. The
 // wait imports that file, and the switch after it can work. A third would only repeat the second.
-const setCodeOptimizationMaxRecompiles = 2
+const setCodeOptimizationMaxChecks = 2
 
 // debugSwitchAnswer is Unity's answer to one Debug switch. Previous and Current differ exactly when the
 // switch changed the mode, and then Unity owes a recompile.
@@ -92,10 +92,15 @@ func finishDebugSwitch(
 	}
 
 	_, _ = fmt.Fprintln(stderr, setCodeOptimizationWaitingLine)
-	for recompiles := 1; ; recompiles++ {
+	for checks := 0; ; checks++ {
 		var compileOutput bytes.Buffer
 		if code := dependencies.recompile(ctx, connection, map[string]any{}, &compileOutput, stderr); code != 0 {
 			return writeUnfinishedRecompile(stdout, first, compileOutput.Bytes(), code)
+		}
+		// Why only after the wait: the last check found Release, so its switch started one more recompile,
+		// and an answer before that ends would leave Unity busy.
+		if checks == setCodeOptimizationMaxChecks {
+			return writeFailedDebugSwitch(stdout, first, map[string]json.RawMessage{}, setCodeOptimizationRevertedMessage, 1)
 		}
 		// Why send the switch to read the mode: in Debug it changes nothing, and when Unity went back to
 		// Release it is the next attempt. Why the session command after --startup too: the preference
@@ -106,9 +111,6 @@ func finishDebugSwitch(
 		}
 		if !confirmed.changedMode() {
 			return writeDebugSwitchAnswer(stdout, first.fields, setCodeOptimizationRecompiledMessage)
-		}
-		if recompiles == setCodeOptimizationMaxRecompiles {
-			return writeFailedDebugSwitch(stdout, first, map[string]json.RawMessage{}, setCodeOptimizationRevertedMessage, 1)
 		}
 	}
 }
