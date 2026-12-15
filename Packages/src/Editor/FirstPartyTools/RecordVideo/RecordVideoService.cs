@@ -1,6 +1,7 @@
 using System.IO;
 using UnityEditor;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -22,7 +23,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             callback => EditorApplication.update += callback,
             callback => EditorApplication.update -= callback,
             ApplyDefaultDirectoryRetention,
-            (width, height) => new RecordingFrameAnalyzer(width, height));
+            (width, height) => new RecordingFrameAnalyzer(width, height),
+            frameRate => new RecordingEditorWaker(frameRate, EditorApplicationTickBridge.SignalTick));
 
         internal static bool IsRecording => ServiceValue.IsRecording;
 

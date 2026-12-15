@@ -26,6 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private int _retentionCount;
         private RecordVideoSessionHost _host;
         private List<FakeRecordingFrameAnalyzer> _analyzers;
+        private List<FakeEditorWaker> _wakers;
 
         [SetUp]
         public void SetUp()
@@ -47,6 +48,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _unsubscribeCount = 0;
             _retentionCount = 0;
             _analyzers = new List<FakeRecordingFrameAnalyzer>();
+            _wakers = new List<FakeEditorWaker>();
             _host = new RecordVideoSessionHost(
                 CreateEncoder,
                 ReadClock,
@@ -57,7 +59,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     _updateCallbacks.Remove(callback);
                 },
                 () => _retentionCount++,
-                CreateAnalyzer);
+                CreateAnalyzer,
+                frameRate =>
+                {
+                    FakeEditorWaker waker = new FakeEditorWaker(frameRate);
+                    _wakers.Add(waker);
+                    return waker;
+                });
         }
 
         [TearDown]
@@ -137,6 +145,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
             Assert.That(_host.IsRecording, Is.False);
             Assert.That(_updateCallbacks, Is.Empty);
+            Assert.That(_wakers, Is.Empty);
         }
 
         /// <summary>
@@ -175,6 +184,77 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(lastRecording.Snapshot.StoppedBy, Is.EqualTo(RecordVideoConstants.StoppedByMaxDuration));
             Assert.That(_retentionCount, Is.EqualTo(1));
             Assert.That(_host.GetSnapshot().OutputPath, Is.Null);
+        }
+
+        /// <summary>
+        /// What: the Editor is woken at the recording's frame rate while it records, and no longer after a CLI stop.
+        /// </summary>
+        [Test]
+        public void Stop_ByCli_EndsTheWakeUpsStartedAtTheFrameRate()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+
+            Assert.That(_wakers.Count, Is.EqualTo(1));
+            Assert.That(_wakers[0].FrameRate, Is.EqualTo(30));
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(0));
+
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the wake-ups end when the recording stops on its own at its maximum duration.
+        /// </summary>
+        [Test]
+        public void EditorUpdate_WhenMaxDurationReached_EndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _now = 11.0;
+
+            _updateCallbacks[0]();
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the wake-ups end before an assembly reload, so no timer outlives the recording's domain.
+        /// </summary>
+        [Test]
+        public void OnBeforeAssemblyReload_WhileRecording_EndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+
+            _host.OnBeforeAssemblyReload();
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: a second recording gets its own wake-ups, and stopping it does not end the first one's again.
+        /// </summary>
+        [Test]
+        public void Start_AfterAStoppedRecording_StartsNewWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "first.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+            StartRecording(Path.Combine(_outputDirectory, "second.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+
+            Assert.That(_wakers.Count, Is.EqualTo(2));
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_wakers[1].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: one wake-up per output frame, rounded down to whole milliseconds and never zero.
+        /// </summary>
+        [TestCase(1, 1000)]
+        [TestCase(30, 33)]
+        [TestCase(60, 16)]
+        public void WakeUpInterval_FollowsTheFrameRate(int frameRate, int expectedMilliseconds)
+        {
+            Assert.That(RecordingEditorWaker.IntervalMilliseconds(frameRate), Is.EqualTo(expectedMilliseconds));
         }
 
         /// <summary>
@@ -459,6 +539,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public int FrameRate { get; }
             public bool UseVp8 { get; }
             public RecordVideoQuality Quality { get; }
+        }
+
+        private sealed class FakeEditorWaker : IDisposable
+        {
+            internal FakeEditorWaker(int frameRate)
+            {
+                FrameRate = frameRate;
+            }
+
+            internal int FrameRate { get; }
+
+            internal int DisposeCallCount { get; private set; }
+
+            public void Dispose()
+            {
+                DisposeCallCount++;
+            }
         }
 
         private sealed class FakeVideoFrameEncoder : IVideoFrameEncoder
