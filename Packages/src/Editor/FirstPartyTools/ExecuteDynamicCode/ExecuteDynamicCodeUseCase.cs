@@ -160,7 +160,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 response.EditorPlaying,
                 _editorFocusStateProvider.IsFocused,
                 response.EditorPaused,
-                _editorFocusStateProvider.IsBatchMode);
+                _editorFocusStateProvider.IsBatchMode,
+                _editorFocusStateProvider.RunsInBackground);
         }
 
         private static void LogExecutionStart(

@@ -75,7 +75,7 @@ Returns JSON:
 - `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, `Context` (the line the error is on, with a ^ under the error; a line of the wrapped code when the error is outside your snippet), optional `Hint` and `Suggestions`
 - `ErrorMessage`: string — top-level failure summary (empty on success)
 - `UpdatedCode` (string, optional): the wrapped form actually compiled; present only when a compilation error points outside your snippet (for example at a hoisted using directive)
-- `Warning` (string, optional): Set when Play Mode is running while the Unity Editor is unfocused. Progress may be throttled; run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress.
+- `Warning` (string, optional): Set when Play Mode runs slowly because the Unity Editor is unfocused and Run In Background is off. Follow the advice in it; `uloop focus-window` is not needed.
 
 To retain an intermediate value across a later exception, opt in before the risky code:
 

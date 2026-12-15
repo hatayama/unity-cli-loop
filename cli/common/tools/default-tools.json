@@ -149,7 +149,7 @@
     },
     {
       "name": "focus-window",
-      "description": "Bring the Unity Editor window to front. Use when Unity must be visible for visual checks or user-facing interaction.",
+      "description": "Bring the Unity Editor window to front. Use only when the user asks to see Unity, or when a uloop warning or error says to. It takes the user's screen, and captures, input, and Play Mode work without it.",
       "inputSchema": {
         "type": "object",
         "properties": {}
