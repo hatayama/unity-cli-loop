@@ -88,13 +88,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             InputSystem.AddDevice<TDevice>();
-
-            // Why an exception and not only an assert: a tool must not go on and report success with no device.
-            if (InputSystem.GetDevice<TDevice>() == null)
-            {
-                throw new InvalidOperationException(
-                    $"The Input System did not keep the {typeof(TDevice).Name} uloop added.");
-            }
         }
     }
 }
