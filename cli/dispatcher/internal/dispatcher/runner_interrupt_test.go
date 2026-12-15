@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -85,11 +84,16 @@ func TestRunInterruptibleRunnerKillsARunnerThatDoesNotFinish(t *testing.T) {
 
 func TestRunRealCLICommandReportsAnInterruptBeforeTheRunnerStarts(t *testing.T) {
 	// Verifies an interrupt that comes before the runner starts is reported as one, and not as a broken installation.
+	// An executable that exists, because Windows looks for the file before it looks at the context.
+	executablePath, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var stderr bytes.Buffer
 
-	code := runRealCLICommand(ctx, filepath.Join(t.TempDir(), "runner"), nil, &bytes.Buffer{}, &stderr)
+	code := runRealCLICommand(ctx, executablePath, nil, &bytes.Buffer{}, &stderr)
 
 	if code != 1 || !strings.Contains(stderr.String(), "INTERRUPTED") {
 		t.Fatalf("unexpected result: code=%d stderr=%s", code, stderr.String())
