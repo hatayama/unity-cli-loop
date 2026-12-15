@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.13](https://github.com/hatayama/unity-cli-loop/compare/v3.39.12...v3.39.13) (2026-12-15)
+
+
+### Bug Fixes
+
+* Play Mode started by uloop now keeps its speed behind other windows with Unity's default settings ([#3800](https://github.com/hatayama/unity-cli-loop/issues/3800)) ([942e8dd](https://github.com/hatayama/unity-cli-loop/commit/942e8ddabea4c9f90f09bd1de412e1c256a91b48))
+
 ## [3.39.12](https://github.com/hatayama/unity-cli-loop/compare/v3.39.11...v3.39.12) (2026-12-15)
 
 
