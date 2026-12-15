@@ -19,6 +19,16 @@ const batchEditorFixtureDir = "testdata/batch_editor_tool_outputs"
 var batchEditorStepNames = []string{
 	"launch", "open-scene", "play", "screenshot-without-view", "record-without-view", "stop", "keeper-tests",
 	"play-again", "open-view", "screenshot-with-view", "close-view", "screenshot-after-view-closed", "stop-again",
+	"restart", "launch-again", "debug-optimization", "status", "list", "sync", "hello-world", "open-scene-again",
+	"compile", "find-game-objects", "get-hierarchy", "clear-console", "write-log", "get-logs", "get-dialogs",
+	"refuse-focus-window", "refuse-edit-mode-capture", "refuse-window-capture", "refuse-window-recording",
+	"play-for-input", "simulate-keyboard", "simulate-mouse-input", "pause", "enable-watch", "step-frame",
+	"get-watch-values", "clear-watch", "resume", "stop-after-input", "edit-mode-tests", "play-mode-tests",
+	"harness-key-state-after-pause-interruption", "harness-pause-point-trigger", "harness-resume-play-paused-arm",
+	"harness-physics-callback-existing-instance", "harness-annotated-screenshot-mismatch", "harness-hot-reload",
+	"harness-hot-reload-added-member", "harness-hot-reload-signature-change",
+	"harness-hot-reload-wired-value-persistence", "harness-patched-method-pause-point-capture",
+	"cancelled-tests", "cancel",
 }
 
 var (

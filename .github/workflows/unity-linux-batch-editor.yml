@@ -1,8 +1,9 @@
 name: Linux Batch Editor Tools
 
-# Runs the Game View tools against a batch Editor in the Linux container that CI and Docker users run Unity in,
-# judges what they returned, and uploads the captures. Run it by hand. It also runs on pull requests that change it
-# or the files it runs, because workflow_dispatch reaches a workflow only once it is on the default branch.
+# Runs uloop's tools, the PlayMode tests, and the regression harnesses that need no window against a batch Editor in
+# the Linux container that CI and Docker users run Unity in, judges what they returned, and uploads the captures.
+# Run it by hand. It also runs on pull requests that change it or the files it runs, because workflow_dispatch
+# reaches a workflow only once it is on the default branch.
 on:
   workflow_dispatch:
   pull_request:
@@ -11,6 +12,11 @@ on:
       - .github/workflows/unity-linux-batch-editor.yml
       - scripts/linux-batch-editor-container.sh
       - scripts/capture-batch-editor-tool-outputs.sh
+      - scripts/resolve-dev-uloop.sh
+      - scripts/regression-harness-*.sh
+      - '!scripts/regression-harness-*focus-return*.sh'
+      - '!scripts/regression-harness-modal-window-close.sh'
+      - Assets/RegressionHarness/**
       - Assets/Scenes/GameViewCaptureCheckScene.unity
       - cli/release-automation/cmd/check-batch-editor-tool-outputs/**
       - cli/release-automation/internal/automation/batch_editor_*.go
@@ -23,7 +29,7 @@ jobs:
   linux-batch-editor-tools:
     name: Linux batch Editor tools
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     env:
       # Dependabot and fork pull requests cannot read the Unity license secrets.
       HAS_UNITY_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
@@ -61,9 +67,9 @@ jobs:
       # step reads them on the runner.
       - name: Run the tools in a Linux batch Editor
         if: env.HAS_UNITY_LICENSE == 'true'
-        # Longer than the container's own limits (a 20-minute import and a 15-minute run, after the image pull and the
+        # Longer than the container's own limits (a 20-minute import and a 30-minute run, after the image pull and the
         # activation), so a hung Editor is stopped inside the container and the license is still returned.
-        timeout-minutes: 55
+        timeout-minutes: 65
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}

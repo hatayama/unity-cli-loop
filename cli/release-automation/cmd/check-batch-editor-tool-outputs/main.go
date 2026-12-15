@@ -1,6 +1,7 @@
 // check-batch-editor-tool-outputs judges what scripts/capture-batch-editor-tool-outputs.sh saved from a batch
-// Editor run: every command must have exited 0 and reported the expected state, and every capture must show the
-// check scene's marks at the expected size. It prints a Markdown report and exits 1 when any step failed.
+// Editor run: every command must have reported the expected state or refused as a batch Editor should, every
+// regression harness must have passed, and every capture must show the check scene's marks at the expected size. It
+// prints a Markdown report and exits 1 when any step failed.
 package main
 
 import (
