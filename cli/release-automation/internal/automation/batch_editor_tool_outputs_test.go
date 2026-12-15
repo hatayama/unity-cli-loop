@@ -23,12 +23,12 @@ var batchEditorStepNames = []string{
 	"find-game-objects", "get-hierarchy", "clear-console", "write-log", "get-logs", "get-dialogs",
 	"refuse-focus-window", "refuse-edit-mode-capture", "refuse-window-capture", "refuse-window-recording",
 	"play-for-input", "simulate-keyboard", "simulate-mouse-input", "pause", "enable-watch", "step-frame",
-	"get-watch-values", "clear-watch", "resume", "stop-after-input", "edit-mode-tests", "play-mode-tests",
+	"get-watch-values", "clear-watch", "resume", "no-view-after-resume", "stop-after-input", "edit-mode-tests", "play-mode-tests",
 	"harness-key-state-after-pause-interruption", "harness-pause-point-trigger", "harness-resume-play-paused-arm",
 	"harness-physics-callback-existing-instance", "harness-annotated-screenshot-mismatch", "harness-hot-reload",
 	"harness-hot-reload-added-member", "harness-hot-reload-signature-change",
 	"harness-hot-reload-wired-value-persistence", "harness-patched-method-pause-point-capture",
-	"cancelled-tests", "cancel",
+	"no-view-after-harnesses", "cancelled-tests", "cancel",
 }
 
 var (

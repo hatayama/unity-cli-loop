@@ -36,6 +36,8 @@ func TestBatchEditorToolChecksFailOnlyTheToolWithoutAnEffect(t *testing.T) {
 		{name: "step left the pause", step: "step-frame", old: `"IsPaused":true`, replacement: `"IsPaused":false`, detail: "not paused"},
 		{name: "Play Mode still paused", step: "resume", old: `"IsPaused":false`, replacement: `"IsPaused":true`, detail: "still paused"},
 		{name: "resume response without IsPaused", step: "resume", old: `"IsPaused":false,`, replacement: ``, detail: "no IsPaused"},
+		{name: "resume opened a Game view", step: "no-view-after-resume", old: `"View":"None"`, replacement: `"View":"GameView"`, detail: "GameView"},
+		{name: "a harness left a Game view", step: "no-view-after-harnesses", old: `"View":"None"`, replacement: `"View":"GameView"`, detail: "GameView"},
 		{name: "no watch cleared", step: "clear-watch", old: `"ClearedCount":1`, replacement: `"ClearedCount":0`, detail: "cleared 0"},
 		{name: "a test failed", step: "play-mode-tests", old: `"FailedCount":0`, replacement: `"FailedCount":2`, detail: "2 test(s) failed"},
 		{name: "cancel found nothing to cancel", step: "cancel", old: `"Outcome":"Cancelled"`, replacement: `"Outcome":"NothingRunning"`, detail: "NothingRunning"},

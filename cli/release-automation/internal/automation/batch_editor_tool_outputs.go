@@ -133,6 +133,7 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "get-watch-values", judge: respondsWith(checkWatchValuesResponse)},
 		{name: "clear-watch", judge: respondsWith(checkClearWatchResponse)},
 		{name: "resume", judge: respondsWith(pausedCheck(false))},
+		{name: "no-view-after-resume", judge: respondsWith(gameViewCheck("None"))},
 		{name: "stop-after-input", judge: respondsWith(playModeCheck(false))},
 		{name: "edit-mode-tests", judge: respondsWith(testSuiteCheck(1))},
 		{name: "play-mode-tests", judge: respondsWith(testSuiteCheck(minimumPlayModeTests))},
@@ -146,6 +147,7 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "harness-hot-reload-signature-change", judge: harnessPassed},
 		{name: "harness-hot-reload-wired-value-persistence", judge: harnessPassed},
 		{name: "harness-patched-method-pause-point-capture", judge: harnessPassed},
+		{name: "no-view-after-harnesses", judge: respondsWith(gameViewCheck("None"))},
 		{name: "cancelled-tests", judge: refusesWith("TOOL_CANCELLED")},
 		{name: "cancel", judge: respondsWith(checkCancelResponse)},
 	}

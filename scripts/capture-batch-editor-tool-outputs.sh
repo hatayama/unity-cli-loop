@@ -139,6 +139,9 @@ run_step step-frame control-play-mode --action Step
 run_step get-watch-values get-watch-values --id frame
 run_step clear-watch clear-watch --all
 run_step resume control-play-mode --action Resume
+# Why here: with Unity's default preferences a resume can open a Game view, and every later step would then render at its
+# size instead of the windowless one.
+run_step no-view-after-resume game-view-mode
 run_step stop-after-input control-play-mode --action Stop
 
 run_step edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
@@ -155,6 +158,8 @@ run_harness hot-reload-added-member HotReloadAddedMember
 run_harness hot-reload-signature-change HotReloadSignatureChange
 run_harness hot-reload-wired-value-persistence HotReloadWiredValuePersistence
 run_harness patched-method-pause-point-capture PatchedMethodPausePointCapture
+# Why again: pause points and the harnesses resume Play Mode in other ways than the resume command.
+run_step no-view-after-harnesses game-view-mode
 
 # Why last: a cancelled test run stops halfway, which could disturb the steps after it.
 run_step cancelled-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode &
