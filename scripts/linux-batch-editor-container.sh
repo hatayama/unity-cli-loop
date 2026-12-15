@@ -98,4 +98,4 @@ timeout 1200 unity-editor -batchmode -quit \
     -logFile "$OUTPUT_DIR/unity-import.log" \
     -projectPath "$PROJECT_PATH"
 
-timeout 900 sh "$SCRIPT_DIR/capture-batch-editor-tool-outputs.sh" "$ULOOP_BIN" "$OUTPUT_DIR"
+timeout 1800 sh "$SCRIPT_DIR/capture-batch-editor-tool-outputs.sh" "$ULOOP_BIN" "$OUTPUT_DIR"

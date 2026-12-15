@@ -20,10 +20,20 @@ This harness makes a trap's repro steps a permanent, re-runnable asset instead.
 
 ## Execution
 
-These scenarios require a running Unity Editor with the trap scene open, so
-they are not part of automated CI. Run them manually (or via an agent) before
-merging a PR that touches the pause-point, simulate-keyboard, or hot-reload
-code paths the scenario covers.
+These scenarios require a running Unity Editor with the trap scene open. Run
+them manually (or via an agent) before merging a PR that touches the
+pause-point, simulate-keyboard, or hot-reload code paths the scenario covers:
+no CI job runs them on such a PR by itself.
+
+The `Linux Batch Editor Tools` workflow runs them in a Linux batch Editor. Start
+it by hand for a branch that changes `Packages/src`; on its own it runs only for
+pull requests that change the workflow, the harnesses, or their scenes. It
+leaves out three scripts: the two focus-return ones need an Editor window to
+focus, and `modal-window-close` runs only on macOS.
+
+Scripts that start the development binary find it through
+`scripts/resolve-dev-uloop.sh`. The others call `uloop` from `PATH`, so put
+`dist/<platform>` first on `PATH` to check this checkout's build.
 
 ## Existing scenarios
 

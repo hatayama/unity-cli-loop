@@ -44,6 +44,31 @@ type batchEditorResponse struct {
 	FailedCount       int
 	SkippedCount      int
 	View              string
+	Restarted         bool
+	AlreadyRunning    bool
+	Current           string
+	State             string
+	Results           []batchEditorNamedObject
+	Hierarchy         []batchEditorHierarchy
+	// DisplayedCount is a pointer because the step after the clear expects zero, which a missing field must not give.
+	DisplayedCount *int
+	// Dialogs is a pointer because a missing field must fail, while the expected list is empty.
+	Dialogs           *[]struct{ Title string }
+	PressEdgeObserved bool
+	Action            string
+	GameViewWidth     float64
+	GameViewHeight    float64
+	// InjectedUnityPositionX and Y are where the click reached the game, counted from the bottom left.
+	InjectedUnityPositionX  float64
+	InjectedUnityPositionY  float64
+	InterruptedByPausePoint bool
+	ResumedFromPause        bool
+	// IsPaused is a pointer for the same reason as IsPlaying: the resume step expects false.
+	IsPaused        *bool
+	Watches         []batchEditorWatch
+	ClearedCount    int
+	Outcome         string
+	RunningToolName string
 }
 
 // batchEditorScreenshot is one capture in a screenshot response.
@@ -53,10 +78,17 @@ type batchEditorScreenshot struct {
 	Height    int
 }
 
-// batchEditorStep is one command the capture script runs, with the check its saved response must pass.
+// batchEditorStep is one command the capture script runs, with the judgement its saved output must pass.
 type batchEditorStep struct {
 	name  string
-	check func(response batchEditorResponse) error
+	judge func(output batchEditorStepOutput) error
+}
+
+// batchEditorStepOutput is what the capture script saved from one command.
+type batchEditorStepOutput struct {
+	exitCode int
+	stdout   string
+	stderr   string
 }
 
 // batchEditorStepResult is one report row. An empty failure means the step passed.
@@ -69,19 +101,65 @@ type batchEditorStepResult struct {
 // needs a row here; until it has one, the check fails on its saved exit code instead of ignoring it.
 func batchEditorSteps() []batchEditorStep {
 	return []batchEditorStep{
-		{name: "launch", check: checkLaunchResponse},
-		{name: "open-scene", check: checkOpenSceneResponse},
-		{name: "play", check: playModeCheck(true)},
-		{name: "screenshot-without-view", check: screenshotCheck(640, 480)},
-		{name: "record-without-view", check: recordingCheck(640, 480)},
-		{name: "stop", check: playModeCheck(false)},
-		{name: "keeper-tests", check: checkTestRunResponse},
-		{name: "play-again", check: playModeCheck(true)},
-		{name: "open-view", check: gameViewCheck("GameView")},
-		{name: "screenshot-with-view", check: screenshotCheck(1000, 400)},
-		{name: "close-view", check: gameViewCheck("None")},
-		{name: "screenshot-after-view-closed", check: screenshotCheck(640, 480)},
-		{name: "stop-again", check: playModeCheck(false)},
+		{name: "launch", judge: respondsWith(checkLaunchResponse)},
+		{name: "open-scene", judge: respondsWith(checkOpenSceneResponse)},
+		{name: "play", judge: respondsWith(playModeCheck(true))},
+		{name: "screenshot-without-view", judge: respondsWith(screenshotCheck(640, 480))},
+		{name: "record-without-view", judge: respondsWith(recordingCheck(640, 480))},
+		{name: "stop", judge: respondsWith(playModeCheck(false))},
+		{name: "keeper-tests", judge: respondsWith(checkTestRunResponse)},
+		{name: "play-again", judge: respondsWith(playModeCheck(true))},
+		{name: "open-view", judge: respondsWith(gameViewCheck("GameView"))},
+		{name: "screenshot-with-view", judge: respondsWith(screenshotCheck(1000, 400))},
+		{name: "close-view", judge: respondsWith(gameViewCheck("None"))},
+		{name: "screenshot-after-view-closed", judge: respondsWith(screenshotCheck(640, 480))},
+		{name: "stop-again", judge: respondsWith(playModeCheck(false))},
+		{name: "restart", judge: respondsWith(checkRestartResponse)},
+		{name: "launch-again", judge: respondsWith(checkLaunchAgainResponse)},
+		{name: "debug-optimization", judge: respondsWith(checkDebugOptimizationResponse)},
+		{name: "compile", judge: respondsWith(checkSucceeded)},
+		{name: "status", judge: respondsWith(checkStatusResponse)},
+		{name: "list", judge: printsText("hot-reload\n")},
+		{name: "sync", judge: printsText("Tools synced")},
+		{name: "hello-world", judge: respondsWith(messageCheck("Hello, Batch!"))},
+		{name: "open-scene-again", judge: respondsWith(checkOpenSceneResponse)},
+		{name: "find-game-objects", judge: respondsWith(checkFindGameObjectsResponse)},
+		{name: "get-hierarchy", judge: respondsWith(checkHierarchyResponse)},
+		{name: "write-log", judge: respondsWith(checkSucceeded)},
+		{name: "get-logs", judge: respondsWith(logsCheck(1))},
+		{name: "clear-console", judge: respondsWith(checkSucceeded)},
+		{name: "get-logs-after-clear", judge: respondsWith(logsCheck(0))},
+		{name: "get-dialogs", judge: listsNoDialogs},
+		{name: "refuse-focus-window", judge: refusesWith("runs in batch mode")},
+		{name: "refuse-edit-mode-capture", judge: refusesWith("require PlayMode")},
+		{name: "refuse-window-capture", judge: refusesWith("runs in batch mode")},
+		{name: "refuse-window-recording", judge: refusesWith("runs in batch mode")},
+		{name: "play-for-input", judge: respondsWith(playModeCheck(true))},
+		{name: "simulate-keyboard", judge: respondsWith(checkKeyPressResponse)},
+		{name: "simulate-mouse-input", judge: respondsWith(checkClickResponse)},
+		{name: "pause", judge: respondsWith(pausedCheck(true))},
+		{name: "enable-watch", judge: respondsWith(checkSucceeded)},
+		{name: "step-frame", judge: respondsWith(pausedCheck(true))},
+		{name: "get-watch-values", judge: respondsWith(checkWatchValuesResponse)},
+		{name: "clear-watch", judge: respondsWith(checkClearWatchResponse)},
+		{name: "resume", judge: respondsWith(checkResumeResponse)},
+		{name: "no-view-after-resume", judge: respondsWith(gameViewCheck("None"))},
+		{name: "stop-after-input", judge: respondsWith(playModeCheck(false))},
+		{name: "edit-mode-tests", judge: respondsWith(testSuiteCheck(1))},
+		{name: "play-mode-tests", judge: respondsWith(testSuiteCheck(minimumPlayModeTests))},
+		{name: "harness-key-state-after-pause-interruption", judge: harnessPassed},
+		{name: "harness-pause-point-trigger", judge: harnessPassed},
+		{name: "harness-resume-play-paused-arm", judge: harnessPassed},
+		{name: "harness-physics-callback-existing-instance", judge: harnessPassed},
+		{name: "harness-annotated-screenshot-mismatch", judge: harnessPassed},
+		{name: "harness-hot-reload", judge: harnessPassed},
+		{name: "harness-hot-reload-added-member", judge: harnessPassed},
+		{name: "harness-hot-reload-signature-change", judge: harnessPassed},
+		{name: "harness-hot-reload-wired-value-persistence", judge: harnessPassed},
+		{name: "harness-patched-method-pause-point-capture", judge: harnessPassed},
+		{name: "no-view-after-harnesses", judge: respondsWith(gameViewCheck("None"))},
+		{name: "cancelled-tests", judge: refusesWith("TOOL_CANCELLED")},
+		{name: "cancel", judge: respondsWith(checkCancelResponse)},
 	}
 }
 
@@ -128,23 +206,32 @@ func evaluateBatchEditorStep(outputDir string, step batchEditorStep) string {
 	if failure != "" {
 		return failure
 	}
-	// Why a missing stdout is read as empty: the exit code already says the command ran, and an empty response
-	// then fails as not JSON, which says more than a file error.
+	// Why a missing file is read as empty: the exit code already says the command ran, and an empty response then
+	// fails as not JSON, which says more than a file error.
 	stdout, _ := os.ReadFile(filepath.Join(outputDir, step.name+".stdout"))
-	if exitCode != 0 {
-		return fmt.Sprintf("exit %d: %s", exitCode, failureHint(outputDir, step.name, stdout))
-	}
-	var response batchEditorResponse
-	if err := decodeLastJSONLine(stdout, &response); err != nil {
-		return err.Error()
-	}
-	if response.Success != nil && !*response.Success {
-		return "the command reported a failure: " + truncateHint(response.Message)
-	}
-	if err := step.check(response); err != nil {
+	stderr, _ := os.ReadFile(filepath.Join(outputDir, step.name+".stderr"))
+	output := batchEditorStepOutput{exitCode: exitCode, stdout: string(stdout), stderr: string(stderr)}
+	if err := step.judge(output); err != nil {
 		return err.Error()
 	}
 	return ""
+}
+
+// respondsWith passes a command that exited 0 with a JSON response that check accepts.
+func respondsWith(check func(batchEditorResponse) error) func(batchEditorStepOutput) error {
+	return func(output batchEditorStepOutput) error {
+		if output.exitCode != 0 {
+			return exitError(output, failureHint(output))
+		}
+		var response batchEditorResponse
+		if err := decodeLastJSONLine(output.stdout, &response); err != nil {
+			return err
+		}
+		if response.Success != nil && !*response.Success {
+			return errors.New("the command reported a failure: " + truncateHint(response.Message))
+		}
+		return check(response)
+	}
 }
 
 // readStepExitCode returns the saved exit code, or a failure text when the step never ran or the code is unreadable.
@@ -180,13 +267,12 @@ func unknownBatchEditorSteps(outputDir string, known map[string]bool) []batchEdi
 
 // failureHint names why a command failed: its response's Message when it has one, otherwise the first line it
 // wrote to stderr.
-func failureHint(outputDir string, stepName string, stdout []byte) string {
+func failureHint(output batchEditorStepOutput) string {
 	var response batchEditorResponse
-	if decodeLastJSONLine(stdout, &response) == nil && response.Message != "" {
+	if decodeLastJSONLine(output.stdout, &response) == nil && response.Message != "" {
 		return truncateHint(response.Message)
 	}
-	stderr, _ := os.ReadFile(filepath.Join(outputDir, stepName+".stderr"))
-	for _, line := range strings.Split(string(stderr), "\n") {
+	for _, line := range strings.Split(output.stderr, "\n") {
 		if strings.TrimSpace(line) != "" {
 			return truncateHint(strings.TrimSpace(line))
 		}
@@ -204,8 +290,8 @@ func truncateHint(hint string) string {
 
 // decodeLastJSONLine decodes the last non-empty line of output. Why the last line: launch prints progress lines
 // before its JSON response; every other command prints only the response.
-func decodeLastJSONLine(output []byte, response *batchEditorResponse) error {
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+func decodeLastJSONLine(output string, response *batchEditorResponse) error {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
 	last := strings.TrimSpace(lines[len(lines)-1])
 	if err := json.Unmarshal([]byte(last), response); err != nil {
 		return fmt.Errorf("response is not JSON: %q", truncateHint(last))

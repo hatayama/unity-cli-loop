@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
-# Starts a batch Editor for this project and runs the Game View tools against it in a fixed order, saving what
-# each command printed. It judges nothing and keeps going after a failed command, so one run shows every tool
-# that failed; `go run ./cmd/check-batch-editor-tool-outputs` in cli/release-automation judges the saved files.
+# Starts a batch Editor for this project and runs uloop's tools against it in a fixed order, saving what each
+# command printed: first the Game View tools, then, in a restarted Editor, the other tools, the PlayMode tests, and
+# the regression harnesses that work without a window. It judges nothing and keeps going after a failed command, so
+# one run shows every tool that failed; `go run ./cmd/check-batch-editor-tool-outputs` in cli/release-automation
+# judges the saved files.
 # The Linux Batch Editor Tools workflow runs it in a Linux container; it also runs as is on macOS.
 #
 # Usage: sh scripts/capture-batch-editor-tool-outputs.sh <uloop-binary> <output-dir>
@@ -11,6 +13,7 @@ set -eu
 #   - No Editor is running for this project (launch starts a fresh batch Editor)
 #   - The Unity version in ProjectVersion.txt is installed where uloop launch looks for it
 #   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode
+#   - jq is installed (the regression harnesses read responses with it)
 #
 # The Editor keeps running afterwards; quit it with `<uloop-binary> launch -q`.
 
@@ -33,32 +36,134 @@ mkdir -p "$OUTPUT_DIR"
 
 # Why stdout, stderr and the exit code go to separate files: stderr carries progress text, and mixed into the
 # JSON it would make the check misread the response.
-run_step() {
+save_output() {
     step_name="$1"
     shift
     printf '== %s: %s\n' "$step_name" "$*"
     set +e
-    "$ULOOP_BIN" "$@" --project-path "$PROJECT_PATH" >"$OUTPUT_DIR/$step_name.stdout" 2>"$OUTPUT_DIR/$step_name.stderr"
+    "$@" >"$OUTPUT_DIR/$step_name.stdout" 2>"$OUTPUT_DIR/$step_name.stderr"
     step_status=$?
     set -e
     printf '%s\n' "$step_status" >"$OUTPUT_DIR/$step_name.exit"
     printf '   exit %s\n' "$step_status"
 }
 
+run_uloop() {
+    "$ULOOP_BIN" "$@" --project-path "$PROJECT_PATH"
+}
+
+run_step() {
+    run_step_name="$1"
+    shift
+    save_output "$run_step_name" run_uloop "$@"
+}
+
+open_scene() {
+    run_uloop execute-dynamic-code --code "UnityEditor.SceneManagement.EditorSceneManager.OpenScene(\"$1\"); return UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;"
+}
+
+# Why open the scene here: the harnesses expect their scene to be open already.
+# Why change PATH: some harnesses call uloop by name, which must be the binary under test.
+open_scene_and_run_harness() {
+    open_scene "$2" || return 1
+    PATH="$(dirname -- "$ULOOP_BIN"):$PATH" sh "$SCRIPT_DIR/regression-harness-$1.sh" --project-path "$PROJECT_PATH"
+}
+
+run_harness() {
+    save_output "harness-$1" open_scene_and_run_harness "$1" "Assets/RegressionHarness/$2/$2.unity"
+}
+
+# Waits until the Editor runs run-tests, for at most 60 seconds: a cancel sent earlier would find nothing to cancel.
+wait_for_running_tests() {
+    attempt=0
+    while [ "$attempt" -lt 60 ]; do
+        if run_uloop status 2>/dev/null | grep -q '"RunningToolName":"run-tests"'; then
+            return 0
+        fi
+        sleep 1
+        attempt=$((attempt + 1))
+    done
+}
+
 run_step launch launch --batch --log-file "$OUTPUT_DIR/unity-editor.log"
 # Why open a scene: a fresh batch Editor starts with an empty scene and no camera, so every capture would be black.
 # The scene's overlay marks let the check confirm the framing and that overlay UI is drawn.
-run_step open-scene execute-dynamic-code --code "UnityEditor.SceneManagement.EditorSceneManager.OpenScene(\"$CHECK_SCENE_PATH\"); return UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;"
+save_output open-scene open_scene "$CHECK_SCENE_PATH"
 run_step play control-play-mode --action Play
 run_step screenshot-without-view screenshot --capture-mode rendering
 run_step record-without-view record-video --seconds 2
 run_step stop control-play-mode --action Stop
 # Why before any Game view opens: with a view open the keeper test ignores itself.
 run_step keeper-tests run-tests --test-mode PlayMode --filter-type class --filter-value WindowlessPlayModeViewSizeKeeperTests
-# Why last: opening a real window is the least proven operation in a Linux batch Editor.
+# Why after every windowless capture: an Editor that has shown a Game view is no longer in its fresh state.
 run_step play-again control-play-mode --action Play
 run_step open-view set-game-view-size --width 1000 --height 400
 run_step screenshot-with-view screenshot --capture-mode rendering
 run_step close-view set-game-view-size --reset
 run_step screenshot-after-view-closed screenshot --capture-mode rendering
 run_step stop-again control-play-mode --action Stop
+
+# Why restart: the steps below must not depend on the window opened above, and a restart is a launch option to check.
+run_step restart launch --restart --batch --log-file "$OUTPUT_DIR/unity-editor-restarted.log"
+run_step launch-again launch --batch
+# Why first: an Editor on a machine without Unity preferences starts in Release. There a pause point cannot be armed
+# in Play Mode, as the harnesses do, and Unity leaves Release only in Edit Mode.
+run_step debug-optimization set-code-optimization debug
+# Why before the other commands: leaving Release makes Unity compile every script and reload the domain after the switch
+# has answered, and every command sent until then is rejected as busy.
+run_step compile compile
+run_step status status
+run_step list list --names
+run_step sync sync
+run_step hello-world hello-world --name Batch
+save_output open-scene-again open_scene "$CHECK_SCENE_PATH"
+run_step find-game-objects find-game-objects --name-pattern CaptureMarks
+run_step get-hierarchy get-hierarchy --max-depth 0
+run_step write-log execute-dynamic-code --code "UnityEngine.Debug.Log(\"batch tool check\"); return \"logged\";"
+run_step get-logs get-logs --log-type Log --search-text "batch tool check"
+run_step clear-console clear-console
+run_step get-logs-after-clear get-logs --log-type Log --search-text "batch tool check"
+run_step get-dialogs get-dialogs
+
+# These commands must refuse: they need a window or Play Mode, which a batch Editor in Edit Mode does not have.
+run_step refuse-focus-window focus-window
+run_step refuse-edit-mode-capture screenshot --capture-mode rendering
+run_step refuse-window-capture screenshot --window-name Inspector
+run_step refuse-window-recording record-video --window-name Inspector --seconds 1
+
+run_step play-for-input control-play-mode --action Play
+run_step simulate-keyboard simulate-keyboard --action Press --key Space
+run_step simulate-mouse-input simulate-mouse-input --action Click --x 100 --y 100
+run_step pause control-play-mode --action Pause
+run_step enable-watch enable-watch --id frame --expression "UnityEngine.Time.frameCount"
+run_step step-frame control-play-mode --action Step
+run_step get-watch-values get-watch-values --id frame
+run_step clear-watch clear-watch --all
+run_step resume control-play-mode --action Resume
+# Why here: with Unity's default preferences a resume can open a Game view, and every later step would then render at its
+# size instead of the windowless one.
+run_step no-view-after-resume game-view-mode
+run_step stop-after-input control-play-mode --action Stop
+
+run_step edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
+run_step play-mode-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode
+
+# Left out: the two focus-return harnesses need a window to focus, and modal-window-close runs only on macOS.
+run_harness key-state-after-pause-interruption KeyStateAfterPauseInterruption
+run_harness pause-point-trigger KeyStateAfterPauseInterruption
+run_harness resume-play-paused-arm KeyStateAfterPauseInterruption
+run_harness physics-callback-existing-instance PhysicsCallbackExistingInstance
+run_harness annotated-screenshot-mismatch AnnotatedScreenshotMismatch
+run_harness hot-reload HotReload
+run_harness hot-reload-added-member HotReloadAddedMember
+run_harness hot-reload-signature-change HotReloadSignatureChange
+run_harness hot-reload-wired-value-persistence HotReloadWiredValuePersistence
+run_harness patched-method-pause-point-capture PatchedMethodPausePointCapture
+# Why again: pause points and the harnesses resume Play Mode in other ways than the resume command.
+run_step no-view-after-harnesses game-view-mode
+
+# Why last: a cancelled test run stops halfway, which could disturb the steps after it.
+run_step cancelled-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode &
+wait_for_running_tests
+run_step cancel cancel
+wait
