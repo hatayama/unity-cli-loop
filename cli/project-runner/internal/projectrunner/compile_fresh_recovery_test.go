@@ -500,7 +500,7 @@ func TestFreshCompileRecoveryStopsDetectingOnTheLastAttempt(t *testing.T) {
 	if result.exitCode != 1 || len(result.result) != 0 {
 		t.Fatalf("unexpected result: %#v", result)
 	}
-	if !strings.Contains(stderr, context.Canceled.Error()) {
+	if !strings.Contains(stderr, "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr)
 	}
 }
@@ -526,7 +526,7 @@ func TestFreshCompileWithoutRecoveryDoesNotResend(t *testing.T) {
 	if result.exitCode != 1 || len(result.result) != 0 {
 		t.Fatalf("unexpected result: %#v", result)
 	}
-	if !strings.Contains(stderr.String(), context.Canceled.Error()) {
+	if !strings.Contains(stderr.String(), "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr.String())
 	}
 	if queries := scenario.queriesOf(0); queries != 6 {
@@ -593,7 +593,7 @@ func TestFreshCompileRecoveryKeepsWaitingForALostRequestWhenLittleWaitTimeIsLeft
 	if result.exitCode != 1 {
 		t.Fatalf("exit code = %d, want 1", result.exitCode)
 	}
-	if !strings.Contains(stderr, context.Canceled.Error()) {
+	if !strings.Contains(stderr, "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr)
 	}
 }

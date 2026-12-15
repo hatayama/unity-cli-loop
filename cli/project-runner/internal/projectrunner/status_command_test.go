@@ -293,7 +293,7 @@ func TestRunStatusCommandStopsWhenCancelledBeforeSecondProbe(t *testing.T) {
 
 	select {
 	case run := <-runs:
-		assertStatusError(t, run, "context canceled")
+		assertStatusError(t, run, "INTERRUPTED")
 	case <-time.After(5 * time.Second):
 		t.Fatal("status did not stop within 5s after its context was cancelled")
 	}

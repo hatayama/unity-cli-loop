@@ -1492,7 +1492,7 @@ func TestRunPausePointWaitAfterEnableReportsWaitError(t *testing.T) {
 	if code != 1 || stdout.Len() != 0 {
 		t.Fatalf("code=%d stdout=%q", code, stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "canceled") {
+	if !strings.Contains(stderr.String(), "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr.String())
 	}
 }

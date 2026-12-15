@@ -380,7 +380,7 @@ func TestFinishRunTestsRecoveredResultReportsFailures(t *testing.T) {
 		timeout    time.Duration
 		wantStderr string
 	}{
-		{name: "cancelled", ctx: cancelled, timeout: time.Minute, wantStderr: "canceled"},
+		{name: "cancelled", ctx: cancelled, timeout: time.Minute, wantStderr: "INTERRUPTED"},
 		{name: "timed out", ctx: context.Background(), timeout: 0, wantStderr: runTestsWaitTimeoutErrorCode},
 	}
 	for _, testCase := range cases {
