@@ -49,7 +49,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// Verifies that reading an sRGB Play Mode view RenderTexture in Linear color
-        /// space preserves sRGB brightness in the output bytes and flips vertically.
+        /// space preserves sRGB brightness in the output bytes and, on graphics APIs whose
+        /// UVs start at the top, flips it vertically the way the Game view does on screen.
         /// </summary>
         [Test]
         public void ReadPlayModeViewTexture_WithSrgbSourceInLinearColorSpace_PreservesBrightnessAndFlips()
@@ -84,6 +85,56 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Color32 actualTop = result.GetPixel(0, SIZE - 1);
                 AssertColor32Near(actualBottom, topColor, 5);
                 AssertColor32Near(actualTop, bottomColor, 5);
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(sourceRt);
+                UnityEngine.Object.DestroyImmediate(source);
+                if (result != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(result);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Verifies that the Play Mode view render is flipped vertically only when the
+        /// graphics API's UVs start at the top, matching how the Game view draws it.
+        /// </summary>
+        [Test]
+        public void ReadPlayModeViewTexture_FlipsOnlyWhenUvStartsAtTop()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("Blit does not run on the Null graphics device.");
+            }
+
+            const int SIZE = 4;
+            Texture2D source = new(SIZE, SIZE, TextureFormat.RGB24, false);
+            for (int y = 0; y < SIZE; y++)
+            {
+                Color32 rowColor = y < SIZE / 2 ? new Color32(255, 0, 0, 255) : new Color32(0, 0, 255, 255);
+                for (int x = 0; x < SIZE; x++)
+                {
+                    source.SetPixel(x, y, rowColor);
+                }
+            }
+
+            source.Apply();
+
+            RenderTextureDescriptor descriptor = new(SIZE, SIZE, RenderTextureFormat.ARGB32, 0);
+            descriptor.sRGB = true;
+            RenderTexture sourceRt = RenderTexture.GetTemporary(descriptor);
+            Texture2D result = null;
+            try
+            {
+                Graphics.Blit(source, sourceRt);
+                result = EditorWindowCaptureUtility.ReadPlayModeViewTexture(sourceRt, 1.0f);
+                bool bottomIsRed = IsRedDominant(result.GetPixel(0, 0));
+                bool topIsRed = IsRedDominant(result.GetPixel(0, SIZE - 1));
+                bool expectFlipped = SystemInfo.graphicsUVStartsAtTop;
+                Assert.That(bottomIsRed, Is.EqualTo(!expectFlipped));
+                Assert.That(topIsRed, Is.EqualTo(expectFlipped));
             }
             finally
             {
@@ -151,6 +202,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 Assert.Ignore($"sRGB RenderTexture blits need a real GPU; skipped on {deviceType}.");
             }
+        }
+
+        // Compares channels coarsely so sRGB rounding on software rasterizers cannot flip the verdict.
+        private static bool IsRedDominant(Color color)
+        {
+            return color.r > color.b;
         }
 
         private static void AssertColor32Near(Color32 actual, Color32 expected, int tolerance)
