@@ -1019,7 +1019,7 @@ func TestPausePointRecoveryCompileReportsCancellationWhileWaiting(t *testing.T) 
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
-	if !strings.Contains(stderr, context.Canceled.Error()) {
+	if !strings.Contains(stderr, "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr)
 	}
 	if stdout != "" {
