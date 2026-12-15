@@ -103,10 +103,10 @@ func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_RelaysItReformat
 // recovery Warning onto the successful non-await output.
 func TestCompleteEnableWithReleaseRecovery_WhenReleaseError_RecoversAndJoinsWarning(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 
 	switchCount := 0
@@ -115,7 +115,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenReleaseError_RecoversAndJoinsWarn
 		return nil
 	}
 	freshCompileCount := 0
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -166,15 +166,15 @@ func TestCompleteEnableWithReleaseRecovery_WhenReleaseError_RecoversAndJoinsWarn
 // Verifies non-await recovery appends the switch note onto a present empty Warnings array.
 func TestCompleteEnableWithReleaseRecovery_WhenEmptyWarnings_AppendsSwitchEntry(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -218,15 +218,15 @@ func TestCompleteEnableWithReleaseRecovery_WhenEmptyWarnings_AppendsSwitchEntry(
 // Verifies a failed resend is relayed re-formatted for stdout and enable is not sent a third time.
 func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithoutThirdSend(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -272,17 +272,17 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 // Verifies recovery calls the fresh compile function rather than the attach-capable compile entry.
 func TestRecoverReleaseCodeOptimization_CallsFreshCompileNotAttach(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
 	freshCalled := false
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -315,7 +315,7 @@ func TestRunEnablePausePointAndAwait_WhenReleaseError_RecoversAndListsSwitchWarn
 	originalFetch := fetchMatchingLogs
 	originalSend := sendEnablePausePointIPC
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	pausePointStatusPoll = time.Millisecond
 	t.Cleanup(func() {
 		queryPausePointStatus = originalQuery
@@ -323,7 +323,7 @@ func TestRunEnablePausePointAndAwait_WhenReleaseError_RecoversAndListsSwitchWarn
 		fetchMatchingLogs = originalFetch
 		sendEnablePausePointIPC = originalSend
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 
 	statusResponses := []pausePointStatusResponse{
@@ -361,7 +361,7 @@ func TestRunEnablePausePointAndAwait_WhenReleaseError_RecoversAndListsSwitchWarn
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -419,10 +419,10 @@ func TestRunEnablePausePointAndAwait_WhenReleaseError_RecoversAndListsSwitchWarn
 // Verifies a failed recovery compile relays its stdout buffer re-formatted for stdout and does not resend enable.
 func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesNotResend(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
@@ -430,7 +430,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 	}
 	compileFailure := []byte("{\n  \"Success\": false,\n  \"ErrorCount\": 1,\n  \"Message\": \"compile failed\"\n}\n")
 	wantCompileFailure := []byte(`{"Success":false,"ErrorCount":1,"Message":"compile failed"}` + "\n")
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -473,16 +473,16 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 // enable-pause-point, not to the compile the refusal itself names, and keeps the refusal's code.
 func TestCompleteEnableWithReleaseRecovery_WhenCompileRefusedInPlayMode_PointsBackToEnablePausePoint(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -564,15 +564,15 @@ func stubPausePointRecoverySwitchAndCompile(t *testing.T) {
 	t.Helper()
 
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 	sendSetCodeOptimizationDebug = func(ctx context.Context, connection unityipc.Connection) error {
 		return nil
 	}
-	runFreshCompileForPausePointRecovery = func(
+	runDebugSwitchRecompile = func(
 		ctx context.Context,
 		connection unityipc.Connection,
 		params map[string]any,
@@ -731,8 +731,8 @@ func serverBusyRPCError(t *testing.T) error {
 // succeeds, and replaces the retry wait with one that records the waits requested in between.
 func stubFreshCompileSends(t *testing.T, errs []error, waitErr error) (compileSendFunc, *int, *[]time.Duration) {
 	t.Helper()
-	originalWait := waitPausePointRecoveryBusyRetry
-	t.Cleanup(func() { waitPausePointRecoveryBusyRetry = originalWait })
+	originalWait := waitDebugSwitchBusyRetry
+	t.Cleanup(func() { waitDebugSwitchBusyRetry = originalWait })
 	sends := 0
 	waits := []time.Duration{}
 	send := func(context.Context, unityipc.Connection, string, map[string]any, unityipc.ProgressFunc, time.Duration) (unityipc.UnitySendOutcome, error) {
@@ -742,7 +742,7 @@ func stubFreshCompileSends(t *testing.T, errs []error, waitErr error) (compileSe
 		}
 		return unityipc.UnitySendOutcome{RequestDispatched: true, Result: json.RawMessage(`{"Success":true}`)}, nil
 	}
-	waitPausePointRecoveryBusyRetry = func(_ context.Context, duration time.Duration) error {
+	waitDebugSwitchBusyRetry = func(_ context.Context, duration time.Duration) error {
 		waits = append(waits, duration)
 		return waitErr
 	}
@@ -800,10 +800,10 @@ const pausePointRecoveryCompileSuccess = `{"Success":true}`
 // records each wait it was asked for.
 func stubPausePointRecoveryBusyRetryWaits(t *testing.T) *[]time.Duration {
 	t.Helper()
-	originalWait := waitPausePointRecoveryBusyRetry
-	t.Cleanup(func() { waitPausePointRecoveryBusyRetry = originalWait })
+	originalWait := waitDebugSwitchBusyRetry
+	t.Cleanup(func() { waitDebugSwitchBusyRetry = originalWait })
 	waits := []time.Duration{}
-	waitPausePointRecoveryBusyRetry = func(_ context.Context, duration time.Duration) error {
+	waitDebugSwitchBusyRetry = func(_ context.Context, duration time.Duration) error {
 		waits = append(waits, duration)
 		return nil
 	}
@@ -820,7 +820,7 @@ func runPausePointRecoveryCompile(
 ) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := runFreshCompileForPausePointRecoveryWithDeps(ctx, unreachableConnection(t.TempDir()), params, &stdout, &stderr, deps)
+	code := runDebugSwitchRecompileWithDeps(ctx, unreachableConnection(t.TempDir()), params, &stdout, &stderr, deps)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -1030,15 +1030,15 @@ func TestPausePointRecoveryCompileReportsCancellationWhileWaiting(t *testing.T) 
 // Verifies a failed Debug switch stops recovery before any compile runs.
 func TestRecoverReleaseCodeOptimizationStopsWhenSwitchFails(t *testing.T) {
 	originalSwitch := sendSetCodeOptimizationDebug
-	originalCompile := runFreshCompileForPausePointRecovery
+	originalCompile := runDebugSwitchRecompile
 	t.Cleanup(func() {
 		sendSetCodeOptimizationDebug = originalSwitch
-		runFreshCompileForPausePointRecovery = originalCompile
+		runDebugSwitchRecompile = originalCompile
 	})
 	sendSetCodeOptimizationDebug = func(context.Context, unityipc.Connection) error {
 		return io.ErrUnexpectedEOF
 	}
-	runFreshCompileForPausePointRecovery = func(context.Context, unityipc.Connection, map[string]any, io.Writer, io.Writer) int {
+	runDebugSwitchRecompile = func(context.Context, unityipc.Connection, map[string]any, io.Writer, io.Writer) int {
 		t.Fatal("compile must not run after a failed switch")
 		return 0
 	}
