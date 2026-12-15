@@ -1,108 +1,110 @@
 using System;
-using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using UnityEditor;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies when a starting recording reports that the Editor is too slow behind other windows.
-    /// The Editor is simulated by how many updates it runs per second.
+    /// Verifies when a starting recording is measured, against which rate, and that the measuring always ends.
     /// </summary>
     public class RecordingBackgroundThrottleTests
     {
         private const int NoGameLimit = -1;
+        private EditorApplication.CallbackFunction _update;
+        private double _seconds;
 
-        // Verifies the update rates measured on real Editors: one woken once per frame keeps the frame rate, one that
-        // Unity slows down behind other windows does not.
-        [TestCase(30, 29.5, false)]
-        [TestCase(60, 59.0, false)]
-        [TestCase(30, 800.0, false)]
-        [TestCase(30, 10.0, true)]
-        [TestCase(30, 19.0, true)]
-        [TestCase(60, 29.5, true)]
-        [TestCase(15, 10.0, true)]
-        [TestCase(10, 10.5, false)]
-        [TestCase(1, 10.0, false)]
-        public async Task IsThrottledAsync_ComparesTheUpdateRateWithTheFrameRate(
-            int frameRate, double updatesPerSecond, bool expected)
+        [SetUp]
+        public void SetUp()
         {
-            SimulatedEditor editor = new SimulatedEditor(updatesPerSecond);
-
-            bool throttled = await RecordingBackgroundThrottle.IsThrottledAsync(
-                BehindOtherWindows(), frameRate, NoGameLimit, editor.WaitUpdates);
-
-            Assert.That(throttled, Is.EqualTo(expected));
+            _update = null;
+            _seconds = 0.0;
         }
 
-        // Verifies a game that limits itself below the recording's frame rate is compared with its own limit: bringing
-        // Unity to the front would not make it faster.
-        [TestCase(30.0, false)]
+        // Verifies a slow Editor behind other windows is reported as throttled and a fast one is not, and that neither
+        // leaves the update callback behind.
         [TestCase(10.0, true)]
-        public async Task IsThrottledAsync_WhenTheGameLimitsItsFrameRate_ComparesWithThatLimit(
+        [TestCase(29.0, false)]
+        public async Task IsThrottledAsync_WhenUnityIsBehindOtherWindows_MeasuresItsUpdates(
             double updatesPerSecond, bool expected)
         {
-            SimulatedEditor editor = new SimulatedEditor(updatesPerSecond);
+            Task<bool> measuring = Measure(BehindOtherWindows(), 30, NoGameLimit, CancellationToken.None);
+            RunUpdatesUntilUnsubscribed(updatesPerSecond);
 
-            bool throttled = await RecordingBackgroundThrottle.IsThrottledAsync(
-                BehindOtherWindows(), 60, 30, editor.WaitUpdates);
-
-            Assert.That(throttled, Is.EqualTo(expected));
+            Assert.That(await measuring, Is.EqualTo(expected));
         }
 
-        // Verifies one slow moment, such as the encoder's first frame, is not taken for a slow Editor.
-        [Test]
-        public async Task IsThrottledAsync_WhenOnlyTheFirstWaitIsSlow_ReportsNotThrottled()
+        // Verifies a game that limits itself below the recording's frame rate is compared with its own limit, because
+        // bringing Unity to the front would not make it faster, and that a higher limit changes nothing.
+        [TestCase(60, 30, 29.0, false)]
+        [TestCase(60, 30, 10.0, true)]
+        [TestCase(30, 60, 29.0, false)]
+        public async Task IsThrottledAsync_WhenTheGameLimitsItsFrameRate_ComparesWithTheLowerRate(
+            int frameRate, int gameFrameRateLimit, double updatesPerSecond, bool expected)
         {
-            Queue<bool> waits = new Queue<bool>(new[] { false, true });
+            Task<bool> measuring = Measure(BehindOtherWindows(), frameRate, gameFrameRateLimit, CancellationToken.None);
+            RunUpdatesUntilUnsubscribed(updatesPerSecond);
 
-            bool throttled = await RecordingBackgroundThrottle.IsThrottledAsync(
-                BehindOtherWindows(), 30, NoGameLimit, (int updates, int milliseconds) => Task.FromResult(waits.Dequeue()));
-
-            Assert.That(throttled, Is.False);
+            Assert.That(await measuring, Is.EqualTo(expected));
         }
 
-        // Verifies a focused Editor and a batch Editor are never measured: neither is slowed down for being behind
-        // other windows, so a slow one is slow for another reason.
+        // Verifies a focused Editor and a batch Editor are not measured: neither is slowed down for being behind other
+        // windows.
         [TestCase(true, false)]
         [TestCase(false, true)]
-        public async Task IsThrottledAsync_WhenTheEditorIsNotBehindOtherWindows_DoesNotMeasure(
+        public async Task IsThrottledAsync_WhenUnityIsNotBehindOtherWindows_DoesNotMeasure(
             bool isFocused, bool isBatchMode)
         {
-            bool throttled = await RecordingBackgroundThrottle.IsThrottledAsync(
-                new FakeFocusState(isFocused, isBatchMode),
-                30,
-                NoGameLimit,
-                (int updates, int milliseconds) => throw new InvalidOperationException("must not measure"));
+            bool throttled = await Measure(
+                new FakeFocusState(isFocused, isBatchMode), 30, NoGameLimit, CancellationToken.None);
 
             Assert.That(throttled, Is.False);
+            Assert.That(_update, Is.Null);
+        }
+
+        // Verifies a caller that goes away ends the measuring, and that the next update removes the callback.
+        [Test]
+        public void IsThrottledAsync_WhenCancelled_EndsAndUnsubscribes()
+        {
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            Task<bool> measuring = Measure(BehindOtherWindows(), 30, NoGameLimit, cancellation.Token);
+
+            cancellation.Cancel();
+            RunUpdatesUntilUnsubscribed(10.0);
+
+            Assert.That(async () => await measuring, Throws.InstanceOf<OperationCanceledException>());
+        }
+
+        private Task<bool> Measure(
+            IEditorFocusStateProvider focusState, int frameRate, int gameFrameRateLimit, CancellationToken ct)
+        {
+            return RecordingBackgroundThrottle.IsThrottledAsync(
+                focusState,
+                frameRate,
+                gameFrameRateLimit,
+                () => _seconds,
+                (EditorApplication.CallbackFunction callback) => _update += callback,
+                (EditorApplication.CallbackFunction callback) => _update -= callback,
+                ct);
+        }
+
+        private void RunUpdatesUntilUnsubscribed(double updatesPerSecond)
+        {
+            for (int update = 0; update < 1000 && _update != null; update++)
+            {
+                _seconds += 1.0 / updatesPerSecond;
+                _update();
+            }
+
+            Assert.That(_update, Is.Null, "the measuring must remove its update callback");
         }
 
         private static IEditorFocusStateProvider BehindOtherWindows()
         {
             return new FakeFocusState(isFocused: false, isBatchMode: false);
-        }
-
-        /// <summary>
-        /// An Editor that updates at a steady rate. The first update of a wait can come at once, as it does when the
-        /// wait starts just before an update.
-        /// </summary>
-        private sealed class SimulatedEditor
-        {
-            private readonly double _updatesPerSecond;
-
-            internal SimulatedEditor(double updatesPerSecond)
-            {
-                _updatesPerSecond = updatesPerSecond;
-            }
-
-            internal Task<bool> WaitUpdates(int updates, int milliseconds)
-            {
-                double neededMilliseconds = (updates - 1) * 1000.0 / _updatesPerSecond;
-                return Task.FromResult(neededMilliseconds <= milliseconds);
-            }
         }
 
         private sealed class FakeFocusState : IEditorFocusStateProvider

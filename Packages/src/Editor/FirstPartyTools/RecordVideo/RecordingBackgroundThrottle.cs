@@ -1,5 +1,7 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using UnityEditor;
 
 using Debug = UnityEngine.Debug;
 
@@ -13,48 +15,61 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class RecordingBackgroundThrottle
     {
-        private const int WindowMilliseconds = 250;
-
-        // More than one window, so a single slow moment such as the encoder's first frame does not decide.
-        private const int WindowCount = 4;
-
-        // Below 1 because a woken Editor reaches 97 to 98 percent of the frame rate, and not much lower because a slowed
-        // one reaches about a third of 30 fps.
-        private const double RequiredShareOfFrameRate = 0.8;
-
         /// <summary>
-        /// <paramref name="gameFrameRateLimit"/> is the limit the running game set for itself, zero or less for none.
-        /// <paramref name="waitForUpdates"/> gets a number of Editor updates and a time limit in milliseconds, and tells
-        /// whether the updates came in time.
+        /// Must be called on the main thread. <paramref name="gameFrameRateLimit"/> is the limit the running game set for
+        /// itself, zero or less for none. The clock and the update subscription are injected for tests.
         /// </summary>
         internal static async Task<bool> IsThrottledAsync(
             IEditorFocusStateProvider focusState,
             int frameRate,
             int gameFrameRateLimit,
-            Func<int, int, Task<bool>> waitForUpdates)
+            Func<double> clock,
+            Action<EditorApplication.CallbackFunction> subscribeUpdate,
+            Action<EditorApplication.CallbackFunction> unsubscribeUpdate,
+            CancellationToken ct)
         {
             Debug.Assert(focusState != null, "focusState must not be null");
-            Debug.Assert(frameRate > 0, "frameRate must be positive");
-            Debug.Assert(waitForUpdates != null, "waitForUpdates must not be null");
+            Debug.Assert(clock != null, "clock must not be null");
+            Debug.Assert(subscribeUpdate != null, "subscribeUpdate must not be null");
+            Debug.Assert(unsubscribeUpdate != null, "unsubscribeUpdate must not be null");
+            ct.ThrowIfCancellationRequested();
 
+            // Neither is slowed down for being behind other windows, so a slow one is slow for another reason.
             if (focusState.IsFocused || focusState.IsBatchMode)
             {
                 return false;
             }
 
             int reachableFrameRate = gameFrameRateLimit > 0 ? Math.Min(frameRate, gameFrameRateLimit) : frameRate;
-            // One more than the intervals to measure: the first update can come right after the wait starts.
-            int updates = (int)Math.Ceiling(
-                reachableFrameRate * RequiredShareOfFrameRate * WindowMilliseconds / 1000.0) + 1;
-            for (int window = 0; window < WindowCount; window++)
+            RecordingPaceMeter meter = new RecordingPaceMeter(reachableFrameRate, clock());
+            TaskCompletionSource<bool> keepsPace =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Why the updates are watched and not awaited one by one: each wait would ask the Editor for an extra update
+            // and make a slow one look faster.
+            void ObserveUpdate()
             {
-                if (await waitForUpdates(updates, WindowMilliseconds).ConfigureAwait(false))
+                if (!keepsPace.Task.IsCompleted)
                 {
-                    return false;
+                    meter.Observe(clock());
+                }
+
+                if (meter.KeepsPace.HasValue)
+                {
+                    keepsPace.TrySetResult(meter.KeepsPace.Value);
+                }
+
+                // A cancellation completes the task on another thread, where the subscription must not be touched.
+                if (keepsPace.Task.IsCompleted)
+                {
+                    unsubscribeUpdate(ObserveUpdate);
                 }
             }
 
-            return true;
+            subscribeUpdate(ObserveUpdate);
+            using (ct.Register(() => keepsPace.TrySetCanceled(ct)))
+            {
+                return !await keepsPace.Task.ConfigureAwait(false);
+            }
         }
     }
 }

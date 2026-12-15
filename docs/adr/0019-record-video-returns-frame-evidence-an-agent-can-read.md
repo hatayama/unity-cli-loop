@@ -103,8 +103,8 @@ Frames captured out of frames encoded at 30 fps on macOS, with Unity not focused
 
 | Unity | Scene window in Edit Mode | Play Mode started by hand, Run In Background off | Play Mode started by `control-play-mode` |
 |---|---|---|---|
-| 2022.3.62f3 | 68 of 70 | 70 of 70 | 62 of 62 |
-| 6000.3.15f1 | 34 of 100, needs the front | 33 of 97, needs the front | 63 of 63 |
+| 2022.3.62f3 | 73 of 75 | 73 of 74 | 63 of 63 |
+| 6000.3.15f1 | 33 of 97, needs the front | 33 of 97, needs the front | 63 of 63 |
 
 The wake-ups also had no effect on 6000.0.85f2, 6000.5.8f1 and 6000.6.0f1, and worked on 6000.3.27f2.
 Without them, the Scene window gave 32 of 95 on 2022.3.62f3.

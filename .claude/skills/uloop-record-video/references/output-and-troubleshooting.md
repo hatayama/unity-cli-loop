@@ -69,7 +69,7 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 - `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop game-view-mode --to GameView`) and make sure a camera renders.
 - `SkippedFrameCount` growing while `EncodedFrameCount` stays flat → the Game View is closed, hidden, or resized. Restore it; recording resumes without restarting.
 - `CapturedFrameCount` far below `EncodedFrameCount` → the Editor drew fewer frames than the video needs, so frames repeat.
-  - `ThrottledInBackground: true`, or a `FocusWindowNote` saying Unity could not be brought to the front → Unity is slow because it is behind other windows. For the Game View, stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it at full speed there. For `--window-name`, record with `--seconds`, which brings Unity to the front when needed.
+  - `ThrottledInBackground: true`, or a `FocusWindowNote` → Unity is slow because it is behind other windows. For the Game View, stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it at full speed there. For `--window-name`, record with `--seconds` instead of `--action start`: it brings Unity to the front when needed. If the `FocusWindowNote` says that failed, as it always does on Linux, ask the user to bring Unity to the front, then record again.
   - Otherwise the scene is too heavy: lower `--frame-rate` or lighten the scene.
 - `Success: false` with "Window '...' not found" → pick the right title from the `Open windows:` list in the message, or use `--match-mode prefix`.
 - `StoppedBy` is not `"cli"` → the recording ended on its own; the file is still valid up to that point.
