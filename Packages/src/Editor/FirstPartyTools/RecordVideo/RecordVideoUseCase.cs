@@ -146,13 +146,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool isRecording = RecordVideoService.IsRecording;
             isThrottled = isThrottled && isRecording;
             RecordVideoResponse response = CreateResponse(
-                true,
-                isThrottled ? RecordVideoConstants.StartedThrottledMessage : RecordVideoConstants.StartedMessage,
-                RecordVideoAction.start,
-                snapshot);
+                true, GetStartedMessage(isRecording, isThrottled), RecordVideoAction.start, snapshot);
             response.IsRecording = isRecording;
             response.ThrottledInBackground = isThrottled;
             return response;
+        }
+
+        private static string GetStartedMessage(bool isRecording, bool isThrottled)
+        {
+            if (!isRecording)
+            {
+                return RecordVideoConstants.StartedAndEndedMessage;
+            }
+
+            return isThrottled ? RecordVideoConstants.StartedThrottledMessage : RecordVideoConstants.StartedMessage;
         }
 
         private static async Task<bool> MeasureStartedRecordingAsync(int frameRate, CancellationToken ct)
