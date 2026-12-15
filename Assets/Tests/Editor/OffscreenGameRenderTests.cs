@@ -322,10 +322,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         // Puts the project setting and its dirty flag back as the test found them, because both are Editor-wide and
         // would otherwise leak into other tests or into ProjectSettings/EditorSettings.asset.
+        // Why set the dirty flag explicitly: a test may have cleared it on purpose, and putting back a value the setting
+        // already holds is not guaranteed to mark it dirty again.
         private static void RestoreEditorSettings(Object editorSettings, bool setting, bool dirty)
         {
             EditorSettings.asyncShaderCompilation = setting;
-            if (!dirty)
+            if (dirty)
+            {
+                EditorUtility.SetDirty(editorSettings);
+            }
+            else
             {
                 EditorUtility.ClearDirty(editorSettings);
             }
