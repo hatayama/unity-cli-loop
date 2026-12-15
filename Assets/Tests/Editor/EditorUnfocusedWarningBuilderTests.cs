@@ -112,21 +112,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: an unfocused Editor in Play Mode returns the exact progress hint.
+        /// What: an unfocused Editor in Play Mode with Run In Background off returns the exact progress hint.
         /// </summary>
         [Test]
-        public void BuildPlayModeProgressHint_WhenPlayingAndEditorIsUnfocused_ReturnsExactHint()
+        public void BuildPlayModeProgressHint_WhenUnfocusedAndRunInBackgroundIsOff_ReturnsExactHint()
         {
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: false,
                 isPaused: false,
-                isBatchMode: false);
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(
                 hint,
                 Is.EqualTo(
-                    "The Unity Editor is unfocused while Play Mode is running, so Play Mode progress may be throttled. Run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
+                    "Play Mode runs slowly while the Unity Editor is unfocused, because Run In Background is off. Stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it running at full speed, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
         }
 
         /// <summary>
@@ -139,7 +140,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isPlaying: false,
                 isEditorFocused: false,
                 isPaused: false,
-                isBatchMode: false);
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -154,7 +156,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isPlaying: true,
                 isEditorFocused: true,
                 isPaused: false,
-                isBatchMode: false);
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -169,7 +172,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isPlaying: true,
                 isEditorFocused: false,
                 isPaused: true,
-                isBatchMode: false);
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -184,7 +188,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isPlaying: true,
                 isEditorFocused: false,
                 isPaused: false,
-                isBatchMode: true);
+                isBatchMode: true,
+                runsInBackground: false);
+
+            Assert.That(hint, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: an unfocused Editor in Play Mode with Run In Background on emits no progress hint, because it runs at
+        /// full speed behind other applications.
+        /// </summary>
+        [Test]
+        public void BuildPlayModeProgressHint_WhenRunInBackgroundIsOn_ReturnsEmpty()
+        {
+            string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
+                isPlaying: true,
+                isEditorFocused: false,
+                isPaused: false,
+                isBatchMode: false,
+                runsInBackground: true);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }

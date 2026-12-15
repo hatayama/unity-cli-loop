@@ -3,14 +3,16 @@ using UnityEditor;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Reads whether the Unity Editor is the active application, and whether it runs in batch mode, where focus
-    /// does not apply.
+    /// Reads whether the Unity Editor is the active application, and what decides whether losing focus slows it:
+    /// batch mode and Run In Background.
     /// </summary>
     public interface IEditorFocusStateProvider
     {
         bool IsFocused { get; }
 
         bool IsBatchMode { get; }
+
+        bool RunsInBackground { get; }
     }
 
     /// <summary>
@@ -21,5 +23,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public bool IsFocused => EditorApplication.isFocused;
 
         public bool IsBatchMode => UnityEngine.Application.isBatchMode;
+
+        public bool RunsInBackground => UnityEngine.Application.runInBackground;
     }
 }

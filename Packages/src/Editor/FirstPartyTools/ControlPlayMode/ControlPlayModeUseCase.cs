@@ -403,7 +403,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             _editorStateService.IsPlaying,
                             _editorFocusStateProvider.IsFocused,
                             _editorStateService.IsPaused,
-                            _editorFocusStateProvider.IsBatchMode)
+                            _editorFocusStateProvider.IsBatchMode,
+                            _editorFocusStateProvider.RunsInBackground)
                         : string.Empty)
             };
             PlayModeStopReasonResponseFiller.CopyConfirmedIfNeeded(response, action, wasAlreadyStopped);
