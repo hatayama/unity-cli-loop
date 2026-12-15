@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.12](https://github.com/hatayama/unity-cli-loop/compare/v3.39.11...v3.39.12) (2026-12-15)
+
+
+### Bug Fixes
+
+* Agents are no longer told to bring Unity to the front when nothing needs it ([#3797](https://github.com/hatayama/unity-cli-loop/issues/3797)) ([e58e653](https://github.com/hatayama/unity-cli-loop/commit/e58e65371b8207ec97a8e08ce9d7b2199a9eb99e))
+
 ## [3.39.11](https://github.com/hatayama/unity-cli-loop/compare/v3.39.10...v3.39.11) (2026-12-15)
 
 
