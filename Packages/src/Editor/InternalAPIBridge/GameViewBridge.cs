@@ -105,6 +105,34 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         /// <summary>
+        /// Brings the tab of the main Play Mode view to the front of its dock area when another tab covers it.
+        /// Why: Unity does not render a covered view, so its RenderTexture keeps the last picture from before.
+        /// This does not bring Unity itself to the front.
+        /// </summary>
+        /// <returns>True when the tab was covered; the view then needs Editor frames to lay out and render</returns>
+        public static bool ShowMainPlayModeViewTabIfCovered()
+        {
+            EnsureMembersResolved();
+
+            EditorWindow playModeView = FindMainPlayModeView();
+            return playModeView != null && ShowTabIfCovered(playModeView);
+        }
+
+        internal static bool ShowTabIfCovered(EditorWindow window)
+        {
+            Debug.Assert(window != null, "window must not be null");
+
+            // Despite its name, hasFocus tells whether the window is the visible tab of its dock area.
+            if (window.hasFocus)
+            {
+                return false;
+            }
+
+            window.ShowTab();
+            return true;
+        }
+
+        /// <summary>
         /// Clears the Play Mode view RT immediately after overlay hide.
         /// Why: scenes with no camera never rewrite m_TargetTexture, so a deactivated Screen Space
         /// Overlay leaves its last composite in the RT forever.
