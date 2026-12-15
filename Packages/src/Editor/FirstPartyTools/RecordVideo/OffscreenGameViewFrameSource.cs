@@ -36,7 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RenderTexture renderTexture = OffscreenGameRender.RenderToTemporary();
             try
             {
-                PlayModeViewFrameSource.ReadPlayModeViewTexture(renderTexture, destination);
+                PlayModeViewReadback.ReadUpright(renderTexture, destination);
                 return true;
             }
             finally
