@@ -1,11 +1,15 @@
 ---
 name: uloop-focus-window
-description: "Bring the Unity Editor window to front. Use when Unity must be visible for visual checks or user-facing interaction."
+description: "Bring the Unity Editor window to front. Use only when the user asks to see Unity, or when a uloop warning or error says to. It takes the user's screen, and captures, input, and Play Mode work without it."
 ---
 
 # uloop focus-window
 
 Bring Unity Editor window to front using OS-level commands.
+
+## When not to use it
+
+This takes the screen and the keyboard away from what the user is doing. Do not run it before `uloop screenshot`, `uloop record-video`, `uloop simulate-keyboard`, or `uloop simulate-mouse-*`, or to keep Play Mode running: they work while Unity is behind other windows, hidden, or minimized.
 
 ## Usage
 
@@ -22,5 +26,4 @@ Returns JSON with:
 
 ## Notes
 
-- Useful before `uloop screenshot` to ensure the target window is visible
 - A batch Editor (`uloop launch --batch`) is not supported: the command fails there and focuses nothing, even after a Game window was opened in it. A batch Editor is not throttled while unfocused, so captures, recordings, and Play Mode do not need the focus

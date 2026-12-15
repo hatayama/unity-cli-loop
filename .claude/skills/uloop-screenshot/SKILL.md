@@ -74,7 +74,7 @@ With no Game view or Simulator (a batch Editor, or a macOS/Linux GUI Editor with
 
 ## Notes
 
-- Use `uloop focus-window` first if needed
+- Unity can stay behind other windows; skip focus-window
 - Target window must be open in Unity Editor
 - Window name matching is always case-insensitive
 - Before using --prefab-path, read [references/prefab-capture.md](references/prefab-capture.md).
