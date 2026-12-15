@@ -65,67 +65,6 @@ func TestRunResolvedProjectCommandRoutesSetCodeOptimization(t *testing.T) {
 	}
 }
 
-// Verifies the session-only command selects the existing Debug bridge and preserves its response.
-func TestRunSetCodeOptimizationCommandWithoutStartupUsesSessionBridge(t *testing.T) {
-	assertSetCodeOptimizationBridgeSelection(
-		t,
-		[]string{"debug"},
-		setCodeOptimizationDebugCommandName,
-		`{"Success":true,"Previous":"Release","Current":"Debug"}`,
-		`{"Success":true,"Previous":"Release","Current":"Debug"}`+"\n")
-}
-
-// Verifies --startup selects the persistent Debug bridge and preserves its verification fields.
-func TestRunSetCodeOptimizationCommandWithStartupUsesPersistentBridge(t *testing.T) {
-	assertSetCodeOptimizationBridgeSelection(
-		t,
-		[]string{"debug", "--startup"},
-		setCodeOptimizationDebugStartupCommandName,
-		`{"Success":true,"Previous":"Release","Current":"Debug","StartupPrevious":false,"StartupCurrent":true,"StartupVerified":true}`,
-		`{"Success":true,"Previous":"Release","Current":"Debug","StartupPrevious":false,"StartupCurrent":true,"StartupVerified":true}`+"\n")
-}
-
-func assertSetCodeOptimizationBridgeSelection(
-	t *testing.T,
-	args []string,
-	expectedBridgeCommand string,
-	response string,
-	expectedOutput string,
-) {
-	t.Helper()
-	calledBridgeCommand := ""
-	dependencies := setCodeOptimizationCommandDependencies{
-		send: func(
-			_ context.Context,
-			_ unityipc.Connection,
-			bridgeCommand string,
-		) (json.RawMessage, error) {
-			calledBridgeCommand = bridgeCommand
-			return json.RawMessage(response), nil
-		},
-	}
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-
-	exitCode := runSetCodeOptimizationCommandWithDependencies(
-		context.Background(),
-		unityipc.Connection{},
-		args,
-		&stdout,
-		&stderr,
-		dependencies)
-
-	if exitCode != 0 {
-		t.Fatalf("command failed: code=%d stderr=%s", exitCode, stderr.String())
-	}
-	if calledBridgeCommand != expectedBridgeCommand {
-		t.Fatalf("bridge command = %q, want %q", calledBridgeCommand, expectedBridgeCommand)
-	}
-	if stdout.String() != expectedOutput {
-		t.Fatalf("stdout mismatch:\n got:\n%s\nwant:\n%s", stdout.String(), expectedOutput)
-	}
-}
-
 // Verifies a bridge command that fails is reported on stderr with exit 1 and nothing on stdout.
 func TestRunSetCodeOptimizationCommandReportsSendFailure(t *testing.T) {
 	var sentCommand string

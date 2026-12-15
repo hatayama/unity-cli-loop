@@ -19,7 +19,7 @@ const batchEditorFixtureDir = "testdata/batch_editor_tool_outputs"
 var batchEditorStepNames = []string{
 	"launch", "open-scene", "play", "screenshot-without-view", "record-without-view", "stop", "keeper-tests",
 	"play-again", "open-view", "screenshot-with-view", "close-view", "screenshot-after-view-closed", "stop-again",
-	"restart", "launch-again", "debug-optimization", "compile", "status", "list", "sync", "hello-world", "open-scene-again",
+	"restart", "launch-again", "debug-optimization", "status", "compile", "list", "sync", "hello-world", "open-scene-again",
 	"find-game-objects", "get-hierarchy", "write-log", "get-logs", "clear-console", "get-logs-after-clear",
 	"get-dialogs",
 	"refuse-focus-window", "refuse-edit-mode-capture", "refuse-window-capture", "refuse-window-recording",
