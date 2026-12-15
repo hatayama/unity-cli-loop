@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Threading;
 using UnityEditor;
 
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
@@ -24,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             callback => EditorApplication.update -= callback,
             ApplyDefaultDirectoryRetention,
             (width, height) => new RecordingFrameAnalyzer(width, height),
-            frameRate => new RecordingEditorWaker(frameRate, EditorApplicationTickBridge.SignalTick));
+            frameRate => RecordingEditorWaker.Start(frameRate, EditorApplicationTickBridge.SignalTick, StartTimer));
 
         internal static bool IsRecording => ServiceValue.IsRecording;
 
@@ -74,6 +76,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static VideoRecordingSnapshot GetSnapshot()
         {
             return ServiceValue.GetSnapshot();
+        }
+
+        // Disposing the timer does not wait for a callback that is already running. That is fine here: a late wake-up
+        // only makes the Editor run its next update sooner.
+        private static IDisposable StartTimer(Action callback, int intervalMilliseconds)
+        {
+            return new Timer(_ => callback(), null, intervalMilliseconds, intervalMilliseconds);
         }
 
         private static void ApplyDefaultDirectoryRetention()

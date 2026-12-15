@@ -87,6 +87,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 quality);
             try
             {
+                // Started before the session exists, so a failure here leaves no half-started recording behind.
+                _editorWaker = _startWakingEditor(frameRate);
                 _session = new VideoRecordingSession(
                     encoder,
                     frameSource,
@@ -101,13 +103,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 LastCompletedRecordingStore.Clear();
                 _unsubscribeUpdate(OnEditorUpdate);
                 _subscribeUpdate(OnEditorUpdate);
-                _editorWaker = _startWakingEditor(frameRate);
                 return _session.Snapshot();
             }
             finally
             {
                 if (_session == null)
                 {
+                    StopWakingEditor();
                     encoder.Dispose();
                 }
             }
@@ -120,6 +122,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return default;
             }
 
+            // Before the stop, which can throw while it closes the encoder and would leave the timer running.
+            StopWakingEditor();
             _session.Stop(reason);
             return FinishStoppedSession(reason);
         }
@@ -166,8 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private VideoRecordingSnapshot FinishStoppedSession(string reason)
         {
-            _editorWaker.Dispose();
-            _editorWaker = null;
+            StopWakingEditor();
             _unsubscribeUpdate(OnEditorUpdate);
             VideoRecordingSnapshot snapshot = _session.Snapshot();
             try
@@ -192,6 +195,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _usedDefaultOutputPath = false;
                 _stopOnPlayModeExit = false;
             }
+        }
+
+        private void StopWakingEditor()
+        {
+            if (_editorWaker == null)
+            {
+                return;
+            }
+
+            _editorWaker.Dispose();
+            _editorWaker = null;
         }
 
         internal void OnPlayModeStateChanged(PlayModeStateChange state)

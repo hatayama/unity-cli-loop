@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private RecordVideoSessionHost _host;
         private List<FakeRecordingFrameAnalyzer> _analyzers;
         private List<FakeEditorWaker> _wakers;
+        private bool _wakerThrows;
 
         [SetUp]
         public void SetUp()
@@ -49,6 +50,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _retentionCount = 0;
             _analyzers = new List<FakeRecordingFrameAnalyzer>();
             _wakers = new List<FakeEditorWaker>();
+            _wakerThrows = false;
             _host = new RecordVideoSessionHost(
                 CreateEncoder,
                 ReadClock,
@@ -62,6 +64,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 CreateAnalyzer,
                 frameRate =>
                 {
+                    if (_wakerThrows)
+                    {
+                        throw new InvalidOperationException("waker failed");
+                    }
+
                     FakeEditorWaker waker = new FakeEditorWaker(frameRate);
                     _wakers.Add(waker);
                     return waker;
@@ -145,7 +152,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
             Assert.That(_host.IsRecording, Is.False);
             Assert.That(_updateCallbacks, Is.Empty);
-            Assert.That(_wakers, Is.Empty);
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -184,6 +191,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(lastRecording.Snapshot.StoppedBy, Is.EqualTo(RecordVideoConstants.StoppedByMaxDuration));
             Assert.That(_retentionCount, Is.EqualTo(1));
             Assert.That(_host.GetSnapshot().OutputPath, Is.Null);
+        }
+
+        /// <summary>
+        /// What: when the wake-ups cannot start, Start disposes the encoder, subscribes nothing, and stays idle.
+        /// </summary>
+        [Test]
+        public void Start_WhenTheWakeUpsCannotStart_DisposesEncoderAndStaysIdle()
+        {
+            _wakerThrows = true;
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false));
+
+            Assert.That(exception.Message, Is.EqualTo("waker failed"));
+            Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_updateCallbacks, Is.Empty);
+            Assert.That(_host.IsRecording, Is.False);
+        }
+
+        /// <summary>
+        /// What: the wake-ups end even when closing the encoder fails, so no timer is left running.
+        /// </summary>
+        [Test]
+        public void Stop_WhenClosingTheEncoderFails_StillEndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _encoders[0].DisposeThrows = true;
+
+            Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -247,14 +285,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: one wake-up per output frame, rounded down to whole milliseconds and never zero.
+        /// What: the wake-up timer fires once per output frame (whole milliseconds, rounded down), each firing wakes
+        /// the Editor, and the caller gets the timer itself to end them.
         /// </summary>
         [TestCase(1, 1000)]
         [TestCase(30, 33)]
         [TestCase(60, 16)]
-        public void WakeUpInterval_FollowsTheFrameRate(int frameRate, int expectedMilliseconds)
+        public void StartWakingEditor_RunsATimerAtTheFrameRate(int frameRate, int expectedMilliseconds)
         {
-            Assert.That(RecordingEditorWaker.IntervalMilliseconds(frameRate), Is.EqualTo(expectedMilliseconds));
+            int wakeCount = 0;
+            int intervalMilliseconds = 0;
+            Action timerCallback = null;
+            FakeEditorWaker timer = new FakeEditorWaker(frameRate);
+
+            IDisposable started = RecordingEditorWaker.Start(
+                frameRate,
+                () => wakeCount++,
+                (callback, milliseconds) =>
+                {
+                    timerCallback = callback;
+                    intervalMilliseconds = milliseconds;
+                    return timer;
+                });
+            timerCallback();
+            timerCallback();
+
+            Assert.That(intervalMilliseconds, Is.EqualTo(expectedMilliseconds));
+            Assert.That(wakeCount, Is.EqualTo(2));
+            Assert.That(started, Is.SameAs(timer));
         }
 
         /// <summary>
@@ -568,6 +626,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             internal int DisposeCallCount { get; private set; }
 
+            internal bool DisposeThrows { get; set; }
+
             public int Width { get; }
 
             public int Height { get; }
@@ -580,6 +640,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public void Dispose()
             {
                 DisposeCallCount++;
+                if (DisposeThrows)
+                {
+                    throw new InvalidOperationException("encoder dispose failed");
+                }
             }
         }
 
