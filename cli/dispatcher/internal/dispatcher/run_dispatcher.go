@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -292,16 +291,8 @@ func resolveDispatcherProjectRoot(startPath string, explicitProjectPath string, 
 }
 
 func runRealCLICommand(ctx context.Context, realCLIPath string, args []string, stdout io.Writer, stderr io.Writer) int {
-	command := exec.CommandContext(ctx, realCLIPath, args...)
-	command.Stdout = stdout
-	command.Stderr = stderr
-	command.Stdin = os.Stdin
-	command.Env = os.Environ()
-	if err := command.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return exitErr.ExitCode()
-		}
+	code, err := runInterruptibleRunner(ctx, realCLIPath, args, stdout, stderr, runnerInterruptGrace)
+	if err != nil {
 		clierrors.WriteErrorEnvelope(stderr, clierrors.CLIError{
 			ErrorCode:   clierrors.ErrorCodeInternalError,
 			Phase:       clierrors.ErrorPhaseExecution,
@@ -315,7 +306,7 @@ func runRealCLICommand(ctx context.Context, realCLIPath string, args []string, s
 		})
 		return 1
 	}
-	return 0
+	return code
 }
 
 func dispatcherPinResolutionError(projectRoot string, cause error) clierrors.CLIError {
