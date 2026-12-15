@@ -28,11 +28,12 @@ const batchEditorCheckScenePath = "Assets/Scenes/GameViewCaptureCheckScene.unity
 // own fields and leaves the rest at their zero values.
 type batchEditorResponse struct {
 	// Success is nil for a command whose response has no Success field, such as control-play-mode.
-	Success           *bool
-	Message           string
-	Ready             bool
-	Result            string
-	IsPlaying         bool
+	Success *bool
+	Message string
+	Ready   bool
+	Result  string
+	// IsPlaying is a pointer because a missing field must fail the stop steps, which expect false.
+	IsPlaying         *bool
 	Screenshots       []batchEditorScreenshot
 	Width             int
 	Height            int
@@ -227,7 +228,10 @@ func checkOpenSceneResponse(response batchEditorResponse) error {
 
 func playModeCheck(wantPlaying bool) func(batchEditorResponse) error {
 	return func(response batchEditorResponse) error {
-		if response.IsPlaying == wantPlaying {
+		if response.IsPlaying == nil {
+			return errors.New("the response has no IsPlaying field")
+		}
+		if *response.IsPlaying == wantPlaying {
 			return nil
 		}
 		if wantPlaying {

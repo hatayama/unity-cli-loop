@@ -34,7 +34,7 @@ func checkCaptureMarks(path string, width int, height int) error {
 
 	redCenter := image.Pt(width-captureMarkMargin-captureRedMarkSize/2, captureMarkMargin+captureRedMarkSize/2)
 	if !isMarkRed(capture.At(redCenter.X, redCenter.Y)) {
-		return fmt.Errorf("no red mark at %v: the frame is black, misses the overlay UI, or is laid out for another size", redCenter)
+		return fmt.Errorf("no red mark at %v: the frame is black, upside down, misses the overlay UI, or is laid out for another size", redCenter)
 	}
 	pastRedMark := image.Pt(width-captureMarkMargin-captureRedMarkSize-10, redCenter.Y)
 	if isMarkRed(capture.At(pastRedMark.X, pastRedMark.Y)) {
@@ -51,30 +51,61 @@ func checkCaptureMarks(path string, width int, height int) error {
 	return nil
 }
 
-// checkTimelineSheetMarks fails unless the recording's timeline sheet shows both marks, which a black recording or
-// one without the overlay UI does not.
+// checkTimelineSheetMarks fails unless the recording's timeline sheet shows both marks with the red one above and to
+// the right of the green one, as in the check scene. A black recording, one without the overlay UI, and one whose
+// frames are upside down or mirrored each fail. Every tile lays out its frame the same way, so the marks' average
+// positions keep that order however many tiles the sheet has.
 func checkTimelineSheetMarks(path string) error {
 	sheet, err := decodePNG(path)
 	if err != nil {
 		return err
 	}
-	redPixels := 0
-	greenPixels := 0
+	red, green := countMarkPixels(sheet)
+	if red.count < minimumTimelineMarkPixels || green.count < minimumTimelineMarkPixels {
+		return fmt.Errorf("the timeline sheet shows %d red and %d green mark pixels, want at least %d of each: the recorded frames are black or miss the overlay UI", red.count, green.count, minimumTimelineMarkPixels)
+	}
+	redCenter := red.center()
+	greenCenter := green.center()
+	if redCenter.Y >= greenCenter.Y || redCenter.X <= greenCenter.X {
+		return fmt.Errorf("the timeline sheet shows the red mark around %v and the green mark around %v, want red above and right of green: the recorded frames are upside down or mirrored", redCenter, greenCenter)
+	}
+	return nil
+}
+
+// markPixels counts one mark's pixels and sums their coordinates, so the mark's average position can be compared
+// with the other mark's.
+type markPixels struct {
+	count int
+	sumX  int
+	sumY  int
+}
+
+func (pixels *markPixels) add(x int, y int) {
+	pixels.count++
+	pixels.sumX += x
+	pixels.sumY += y
+}
+
+// center is the mark's average position. The caller checks count is positive first.
+func (pixels markPixels) center() image.Point {
+	return image.Pt(pixels.sumX/pixels.count, pixels.sumY/pixels.count)
+}
+
+func countMarkPixels(sheet image.Image) (markPixels, markPixels) {
+	red := markPixels{}
+	green := markPixels{}
 	bounds := sheet.Bounds()
 	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 		for x := bounds.Min.X; x < bounds.Max.X; x++ {
 			pixel := sheet.At(x, y)
 			if isMarkRed(pixel) {
-				redPixels++
+				red.add(x, y)
 			} else if isMarkGreen(pixel) {
-				greenPixels++
+				green.add(x, y)
 			}
 		}
 	}
-	if redPixels < minimumTimelineMarkPixels || greenPixels < minimumTimelineMarkPixels {
-		return fmt.Errorf("the timeline sheet shows %d red and %d green mark pixels, want at least %d of each: the recorded frames are black or miss the overlay UI", redPixels, greenPixels, minimumTimelineMarkPixels)
-	}
-	return nil
+	return red, green
 }
 
 func decodePNG(path string) (image.Image, error) {

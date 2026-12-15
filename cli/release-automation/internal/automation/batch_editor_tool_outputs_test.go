@@ -118,6 +118,38 @@ func fillRect(target *image.NRGBA, area image.Rectangle, fill color.NRGBA) {
 	}
 }
 
+// flippedVertically returns source upside down, as an OpenGL Editor captured the check scene before the flip fix.
+func flippedVertically(source *image.NRGBA) *image.NRGBA {
+	bounds := source.Bounds()
+	flipped := image.NewNRGBA(bounds)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			flipped.SetNRGBA(x, bounds.Max.Y-1-(y-bounds.Min.Y), source.NRGBAAt(x, y))
+		}
+	}
+	return flipped
+}
+
+// mirrored returns source flipped left to right.
+func mirrored(source *image.NRGBA) *image.NRGBA {
+	bounds := source.Bounds()
+	flipped := image.NewNRGBA(bounds)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			flipped.SetNRGBA(bounds.Max.X-1-(x-bounds.Min.X), y, source.NRGBAAt(x, y))
+		}
+	}
+	return flipped
+}
+
+// writeTimelineSheet replaces the recording's timeline sheet with sheet.
+func writeTimelineSheet(t *testing.T, outputDir string, sheet image.Image) {
+	t.Helper()
+	var recording struct{ TimelineSheetPath string }
+	readStepResponse(t, outputDir, "record-without-view", &recording)
+	writeCaptureImage(t, recording.TimelineSheetPath, sheet)
+}
+
 func writeCaptureImage(t *testing.T, path string, capture image.Image) {
 	t.Helper()
 	var encoded bytes.Buffer
@@ -199,12 +231,28 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 		detail  string
 	}{
 		{
-			name: "screenshot response at a stale size",
+			name: "screenshot response at a stale width",
 			step: "screenshot-without-view",
 			breakIt: func(t *testing.T, outputDir string) {
-				replaceInStep(t, outputDir, "screenshot-without-view", `"Width":640,"Height":480`, `"Width":800,"Height":600`)
+				replaceInStep(t, outputDir, "screenshot-without-view", `"Width":640,"Height":480`, `"Width":800,"Height":480`)
 			},
-			detail: "800x600",
+			detail: "capture is 800x480",
+		},
+		{
+			name: "screenshot response at a stale height",
+			step: "screenshot-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "screenshot-without-view", `"Width":640,"Height":480`, `"Width":640,"Height":600`)
+			},
+			detail: "capture is 640x600",
+		},
+		{
+			name: "upside-down capture",
+			step: "screenshot-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-without-view"), flippedVertically(markedCapture(640, 480, 640, 480)))
+			},
+			detail: "red mark",
 		},
 		{
 			name: "black capture",
@@ -326,6 +374,68 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 			detail: "800x480",
 		},
 		{
+			name: "recording at a stale height",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "record-without-view", `"Height":480,`, `"Height":600,`)
+			},
+			detail: "recording is 640x600",
+		},
+		{
+			name: "recording with an empty video file",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				var recording struct{ OutputPath string }
+				readStepResponse(t, outputDir, "record-without-view", &recording)
+				writeTestFile(t, recording.OutputPath, "")
+			},
+			detail: "missing or empty",
+		},
+		{
+			name: "upside-down recording",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				writeTimelineSheet(t, outputDir, flippedVertically(markedCapture(320, 240, 320, 240)))
+			},
+			detail: "upside down or mirrored",
+		},
+		{
+			name: "mirrored recording",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				writeTimelineSheet(t, outputDir, mirrored(markedCapture(320, 240, 320, 240)))
+			},
+			detail: "upside down or mirrored",
+		},
+		{
+			name: "recording without the red mark",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				sheet := markedCapture(320, 240, 320, 240)
+				fillRect(sheet, image.Rect(200, 20, 300, 120), skyColor)
+				writeTimelineSheet(t, outputDir, sheet)
+			},
+			detail: "shows 0 red",
+		},
+		{
+			name: "recording without the green mark",
+			step: "record-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				sheet := markedCapture(320, 240, 320, 240)
+				fillRect(sheet, image.Rect(20, 160, 180, 220), skyColor)
+				writeTimelineSheet(t, outputDir, sheet)
+			},
+			detail: "and 0 green",
+		},
+		{
+			name: "stop response without IsPlaying",
+			step: "stop",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "stop", `"IsPlaying":false,`, ``)
+			},
+			detail: "no IsPlaying",
+		},
+		{
 			name: "recording without a video file",
 			step: "record-without-view",
 			breakIt: func(t *testing.T, outputDir string) {
@@ -354,12 +464,29 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 			detail: "no test ran",
 		},
 		{
-			name: "image file at another size than the response says",
+			name: "image file wider than the response says",
 			step: "screenshot-without-view",
 			breakIt: func(t *testing.T, outputDir string) {
-				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-without-view"), markedCapture(800, 600, 800, 600))
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-without-view"), markedCapture(800, 480, 800, 480))
 			},
-			detail: "image file is 800x600",
+			detail: "image file is 800x480",
+		},
+		{
+			name: "image file taller than the response says",
+			step: "screenshot-without-view",
+			breakIt: func(t *testing.T, outputDir string) {
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-without-view"), markedCapture(640, 600, 640, 600))
+			},
+			detail: "image file is 640x600",
+		},
+		{
+			name: "screenshot response with two images",
+			step: "screenshot-after-view-closed",
+			breakIt: func(t *testing.T, outputDir string) {
+				shot := `{"ImagePath":"capture.png","Width":640,"Height":480}`
+				writeTestFile(t, filepath.Join(outputDir, "screenshot-after-view-closed.stdout"), `{"Success":true,"Screenshots":[`+shot+`,`+shot+`]}`+"\n")
+			},
+			detail: "want one screenshot, got 2",
 		},
 		{
 			name: "capture laid out for a taller frame",
@@ -494,18 +621,42 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 	}
 }
 
-// A missing output directory is a usage error, not a failed run, so the caller can tell a broken workflow from a
-// broken tool.
-func TestBatchEditorToolOutputsCheckRejectsMissingOutputDir(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing")
-
-	code, _, stderr := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: missing})
-
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
+// An output directory that is missing or is a file is a usage error, not a failed run, so the caller can tell a
+// broken workflow from a broken tool.
+func TestBatchEditorToolOutputsCheckRejectsUnusableOutputDir(t *testing.T) {
+	cases := []struct {
+		name        string
+		outputDirAt func(t *testing.T) string
+	}{
+		{
+			name: "missing",
+			outputDirAt: func(t *testing.T) string {
+				return filepath.Join(t.TempDir(), "missing")
+			},
+		},
+		{
+			name: "a file",
+			outputDirAt: func(t *testing.T) string {
+				path := filepath.Join(t.TempDir(), "outputs.txt")
+				writeTestFile(t, path, "not a directory")
+				return path
+			},
+		},
 	}
-	if !strings.Contains(stderr, missing) {
-		t.Fatalf("stderr does not name the directory: %q", stderr)
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			outputDir := testCase.outputDirAt(t)
+
+			code, _, stderr := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: outputDir})
+
+			if code != 2 {
+				t.Fatalf("exit code = %d, want 2", code)
+			}
+			if !strings.Contains(stderr, outputDir) {
+				t.Fatalf("stderr does not name the directory: %q", stderr)
+			}
+		})
 	}
 }
 
