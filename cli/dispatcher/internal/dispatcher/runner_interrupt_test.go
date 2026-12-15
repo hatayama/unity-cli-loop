@@ -105,7 +105,8 @@ func TestKillOnLaterInterrupt(t *testing.T) {
 	// dispatcher that is asked twice leaves no runner behind.
 	const window = 300 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	signals := make(chan os.Signal, 1)
+	// Room for every signal below, so that a watch that ends too early fails the test instead of blocking it.
+	signals := make(chan os.Signal, 3)
 	killed := make(chan time.Time, 1)
 	finished := make(chan struct{})
 	defer close(finished)
