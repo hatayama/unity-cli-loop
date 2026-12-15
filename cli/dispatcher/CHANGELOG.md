@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.21.3](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.2...dispatcher-v3.21.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* Ctrl+C lets a uloop command clean up, so an interrupted recording stops ([#3802](https://github.com/hatayama/unity-cli-loop/issues/3802)) ([8f1b919](https://github.com/hatayama/unity-cli-loop/commit/8f1b91924b89c92baab80a8cbcc8f3fe8b450069))
+* Recording a clip brings Unity to the front only when frames would be missed, and gives the front back ([#3799](https://github.com/hatayama/unity-cli-loop/issues/3799)) ([50623c9](https://github.com/hatayama/unity-cli-loop/commit/50623c9087cb3640fe78a3e3c6989eb5114b83b6))
+* The app you were using comes back to the front after uloop wakes Unity on macOS ([#3801](https://github.com/hatayama/unity-cli-loop/issues/3801)) ([969096d](https://github.com/hatayama/unity-cli-loop/commit/969096d3c976b3feefa5fdf0ef3553621dca2014))
+
 ## [3.21.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.1...dispatcher-v3.21.2) (2026-12-14)
 
 
