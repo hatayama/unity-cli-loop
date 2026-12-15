@@ -145,6 +145,15 @@ run_step resume control-play-mode --action Resume
 run_step no-view-after-resume game-view-mode
 run_step stop-after-input control-play-mode --action Stop
 
+# Why change the settings: this project turns off the domain reload on entering Play Mode and already runs in the
+# background, so it cannot show whether uloop's own Run In Background survives that reload, as Unity's defaults need.
+run_step use-default-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = false; UnityEditor.PlayerSettings.runInBackground = false; return \"default\";"
+run_step play-with-reload control-play-mode --action Play
+run_step runs-in-background execute-dynamic-code --code "return UnityEngine.Application.runInBackground ? \"on\" : \"off\";"
+run_step stop-after-reload control-play-mode --action Stop
+run_step project-setting-after-play execute-dynamic-code --code "return UnityEditor.PlayerSettings.runInBackground ? \"on\" : \"off\";"
+run_step restore-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = true; UnityEditor.PlayerSettings.runInBackground = true; return \"restored\";"
+
 run_step edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
 run_step play-mode-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode
 

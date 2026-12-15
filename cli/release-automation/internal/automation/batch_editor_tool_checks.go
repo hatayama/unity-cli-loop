@@ -133,6 +133,16 @@ func messageCheck(text string) func(batchEditorResponse) error {
 	}
 }
 
+// resultCheck passes when the C# snippet a step ran returned want.
+func resultCheck(want string) func(batchEditorResponse) error {
+	return func(response batchEditorResponse) error {
+		if response.Result != want {
+			return fmt.Errorf("the result is %q, want %q", response.Result, want)
+		}
+		return nil
+	}
+}
+
 func checkFindGameObjectsResponse(response batchEditorResponse) error {
 	return requireNamedObject(response.Results)
 }
