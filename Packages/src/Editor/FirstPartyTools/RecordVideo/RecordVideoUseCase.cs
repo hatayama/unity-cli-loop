@@ -139,11 +139,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 source.FrameSource,
                 !isWindowRecording,
                 parameters.Quality);
-            return CreateResponse(
+            bool isThrottled = await RecordingBackgroundThrottle.IsThrottledAsync(
+                new EditorFocusStateProvider(),
+                parameters.FrameRate,
+                EditorApplication.isPlaying ? Application.targetFrameRate : 0,
+                WaitForUpdatesOfStartedRecording).ConfigureAwait(false);
+            await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+            RecordVideoResponse response = CreateResponse(
                 true,
-                RecordVideoConstants.StartedMessage,
+                isThrottled ? RecordVideoConstants.StartedThrottledMessage : RecordVideoConstants.StartedMessage,
                 RecordVideoAction.start,
                 snapshot);
+            response.ThrottledInBackground = isThrottled;
+            return response;
+        }
+
+        // Why no cancellation: the recording is already running, so the caller must get the answer that says so.
+        private static async Task<bool> WaitForUpdatesOfStartedRecording(int updates, int timeoutMilliseconds)
+        {
+            // A wait that timed out continues on a timer thread, and the next one must start on the main thread.
+            await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+            return await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                updates,
+                timeoutMilliseconds,
+                CancellationToken.None).ConfigureAwait(false);
         }
 
         private static async Task<RecordVideoSourceResolution> ResolveWindowSourceAsync(

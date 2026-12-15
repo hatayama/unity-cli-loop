@@ -26,6 +26,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string NoRecordingMessage = "No recording is in progress.";
         internal const string InvalidActionMessage = "Action must be Start, Stop, Status, or Mark.";
         internal const string StartedMessage = "Recording started.";
+        internal const string StartedThrottledMessage =
+            "Recording started, but Unity updates too slowly behind other windows to keep the frame rate, so frames will be "
+            + "missing. Stop it and record with --seconds: that brings Unity to the front while recording and then gives "
+            + "the front back.";
         internal const string StoppedMessage = "Recording stopped.";
         internal const string MarkedMessageFormat = "Marked at {0:F2} s.";
         internal const string StatusRecordingMessage = "Recording is in progress.";

@@ -45,11 +45,13 @@ var errRecordVideoRequestRejected = errors.New("the record-video request was rej
 // recordVideoOneShotReport is added to the stop response as OneShot so the caller sees what the
 // one-shot did around the recording.
 type recordVideoOneShotReport struct {
-	Seconds        int                      `json:"Seconds"`
-	TriggerCommand string                   `json:"TriggerCommand,omitempty"`
-	TriggerResult  *pausePointTriggerResult `json:"TriggerResult,omitempty"`
-	MarkAccepted   *bool                    `json:"MarkAccepted,omitempty"`
-	Warning        string                   `json:"Warning,omitempty"`
+	Seconds int `json:"Seconds"`
+	// FocusWindowNote is set only when Unity was too slow behind other windows, and says what was done about it.
+	FocusWindowNote string                   `json:"FocusWindowNote,omitempty"`
+	TriggerCommand  string                   `json:"TriggerCommand,omitempty"`
+	TriggerResult   *pausePointTriggerResult `json:"TriggerResult,omitempty"`
+	MarkAccepted    *bool                    `json:"MarkAccepted,omitempty"`
+	Warning         string                   `json:"Warning,omitempty"`
 }
 
 // recordVideoOneShotOutcome is how the steps between start and stop ended.
@@ -88,8 +90,9 @@ func runRecordVideoCommand(
 	return runRecordVideoOneShot(ctx, connection, options, rest, startPath, stdout, stderr)
 }
 
-// runRecordVideoOneShot keeps one invariant on every exit after a successful start: the recording is
-// stopped by this command, with a context the caller's cancellation cannot cut short.
+// runRecordVideoOneShot keeps two invariants on every exit after a successful start, with contexts the
+// caller's cancellation cannot cut short: the recording is stopped by this command, and an Editor it
+// brought to the front gives the front back.
 func runRecordVideoOneShot(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -108,6 +111,9 @@ func runRecordVideoOneShot(
 		}
 		return startResult.exitCode
 	}
+
+	giveFrontBack := focusThrottledRecording(ctx, connection, startResult.result, &report)
+	defer giveFrontBack()
 
 	spinner := clicore.NewToolSpinner(stderr, recordVideoOneShotSpinnerName)
 	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, startPath, &report)

@@ -128,11 +128,12 @@ type recordVideoOneShotPayload struct {
 	BurstAnchor string `json:"BurstAnchor"`
 	Message     string `json:"Message"`
 	OneShot     struct {
-		Seconds        int             `json:"Seconds"`
-		TriggerCommand string          `json:"TriggerCommand"`
-		TriggerResult  json.RawMessage `json:"TriggerResult"`
-		MarkAccepted   *bool           `json:"MarkAccepted"`
-		Warning        string          `json:"Warning"`
+		Seconds         int             `json:"Seconds"`
+		FocusWindowNote string          `json:"FocusWindowNote"`
+		TriggerCommand  string          `json:"TriggerCommand"`
+		TriggerResult   json.RawMessage `json:"TriggerResult"`
+		MarkAccepted    *bool           `json:"MarkAccepted"`
+		Warning         string          `json:"Warning"`
 	} `json:"OneShot"`
 }
 

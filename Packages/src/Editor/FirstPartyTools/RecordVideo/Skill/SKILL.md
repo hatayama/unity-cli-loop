@@ -10,7 +10,7 @@ Record the Game View during Play Mode, or any Editor window with `--window-name`
 
 ## Workflow
 
-1. A Game View recording needs Play Mode (`uloop control-play-mode --action Play`); `--window-name` does not. Unity can stay behind other windows.
+1. A Game View recording needs Play Mode (`uloop control-play-mode --action Play`); `--window-name` does not. Do not focus Unity first: step 2 brings it to the front only when it would miss frames, and gives the front back.
 2. `uloop record-video --seconds 3 --trigger "simulate-keyboard --action Press --key Space"` (the trigger is a uloop command without the leading `uloop`): starts, runs the trigger, marks the moment it returns, waits, stops, and prints one JSON.
 3. Read the PNG at `BurstSheetPath`: up to 32 consecutive frames, 4 columns, top-left first. `BurstFrames` gives each tile's `EncodedFrame` and `Seconds`; `BurstAnchor: "mark"` centers it on the trigger, `"largest-change"` on the biggest change.
 4. Read the PNG at `TimelineSheetPath`: the whole recording at even spacing, 5 columns.

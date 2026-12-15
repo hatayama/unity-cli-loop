@@ -6,7 +6,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Wakes the Editor once per output frame until the returned timer is disposed, so a recording keeps its frame
-    /// rate while Unity is behind other applications.
+    /// rate while Unity is behind other applications. On some Unity versions the wake-ups have no effect;
+    /// RecordingBackgroundThrottle measures that after the start.
     /// Why needed: an unfocused Editor runs its update about 10 times a second in Edit Mode, and in Play Mode with
     /// Run In Background off, so a 30 fps recording would capture every third frame and miss short glitches.
     /// Why not bring Unity to the front instead: that takes the screen away from what the user is doing.

@@ -82,23 +82,32 @@ background).
 - An area smaller than one grid cell (1/64 of the frame width at most resolutions) does not register in the numbers;
   the burst sheet is the evidence for small elements.
 
-## Amendment (2026-12-15)
+## Amendment (2026-12-16)
 
-The one-shot no longer focuses Unity. Raising the Editor took the screen away from the person using
-the machine, and it was there only because an unfocused Editor draws too slowly. A recording now
-wakes the Editor itself, once per output frame, from a timer thread.
+The one-shot no longer focuses Unity on every recording. That took the screen away from the person
+using the machine, and it was there only because an Editor behind other windows can draw too slowly.
 
-Measured on Unity 2022.3 on macOS, with another app in front, as frames captured out of frames
-encoded at 30 fps:
+A recording now does two things instead:
 
-| Recording | Without wake-ups | With wake-ups |
-|---|---|---|
-| Play Mode started by `control-play-mode` | 145 of 145 | not needed |
-| Scene window in Edit Mode | 32 of 95 | 142 of 144; 2937 of 2985 over 100 s |
-| Play Mode with Run In Background off | 43 of 127 | 129 of 131 |
+1. It wakes the Editor once per output frame from a timer thread.
+2. It measures, right after it starts, whether the Editor updates often enough for the frame rate. Only
+   when it does not, the one-shot brings Unity to the front before the trigger runs, and gives the front
+   back after the recording stops. An app the user has moved to in the meantime keeps the front.
 
-The wake-ups did not change the speed of a game that targets 10 fps. Restoring the previous app after
-focusing Unity was rejected: the window would still jump forward and back on every recording.
+The decision is measured on every recording because neither the Unity version nor Run In Background
+predicts it. The wake-ups work on some versions and do nothing on others, and turning Run In Background
+on during Play Mode has no effect on 6000.3.15f1 and 6000.5.8f1 although the setting reads as on.
+
+Frames captured out of frames encoded at 30 fps on macOS, with Unity not focused and the wake-ups on.
+"Needs the front" is what the measurement after the start decided:
+
+| Unity | Scene window in Edit Mode | Play Mode started by hand, Run In Background off | Play Mode started by `control-play-mode` |
+|---|---|---|---|
+| 2022.3.62f3 | 68 of 70 | 70 of 70 | 62 of 62 |
+| 6000.3.15f1 | 34 of 100, needs the front | 33 of 97, needs the front | 63 of 63 |
+
+The wake-ups also had no effect on 6000.0.85f2, 6000.5.8f1 and 6000.6.0f1, and worked on 6000.3.27f2.
+Without them, the Scene window gave 32 of 95 on 2022.3.62f3.
 
 ## Revisit When
 
