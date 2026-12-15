@@ -50,10 +50,19 @@ type batchEditorResponse struct {
 	State             string
 	Results           []batchEditorNamedObject
 	Hierarchy         []batchEditorHierarchy
-	DisplayedCount    int
+	// DisplayedCount is a pointer because the step after the clear expects zero, which a missing field must not give.
+	DisplayedCount *int
 	// Dialogs is a pointer because a missing field must fail, while the expected list is empty.
 	Dialogs           *[]struct{ Title string }
 	PressEdgeObserved bool
+	Action            string
+	GameViewWidth     float64
+	GameViewHeight    float64
+	// InjectedUnityPositionX and Y are where the click reached the game, counted from the bottom left.
+	InjectedUnityPositionX  float64
+	InjectedUnityPositionY  float64
+	InterruptedByPausePoint bool
+	ResumedFromPause        bool
 	// IsPaused is a pointer for the same reason as IsPlaying: the resume step expects false.
 	IsPaused        *bool
 	Watches         []batchEditorWatch
@@ -116,9 +125,10 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "open-scene-again", judge: respondsWith(checkOpenSceneResponse)},
 		{name: "find-game-objects", judge: respondsWith(checkFindGameObjectsResponse)},
 		{name: "get-hierarchy", judge: respondsWith(checkHierarchyResponse)},
-		{name: "clear-console", judge: respondsWith(checkSucceeded)},
 		{name: "write-log", judge: respondsWith(checkSucceeded)},
-		{name: "get-logs", judge: respondsWith(checkLogsResponse)},
+		{name: "get-logs", judge: respondsWith(logsCheck(1))},
+		{name: "clear-console", judge: respondsWith(checkSucceeded)},
+		{name: "get-logs-after-clear", judge: respondsWith(logsCheck(0))},
 		{name: "get-dialogs", judge: listsNoDialogs},
 		{name: "refuse-focus-window", judge: refusesWith("runs in batch mode")},
 		{name: "refuse-edit-mode-capture", judge: refusesWith("require PlayMode")},
@@ -126,13 +136,13 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "refuse-window-recording", judge: refusesWith("runs in batch mode")},
 		{name: "play-for-input", judge: respondsWith(playModeCheck(true))},
 		{name: "simulate-keyboard", judge: respondsWith(checkKeyPressResponse)},
-		{name: "simulate-mouse-input", judge: respondsWith(checkSucceeded)},
+		{name: "simulate-mouse-input", judge: respondsWith(checkClickResponse)},
 		{name: "pause", judge: respondsWith(pausedCheck(true))},
 		{name: "enable-watch", judge: respondsWith(checkSucceeded)},
 		{name: "step-frame", judge: respondsWith(pausedCheck(true))},
 		{name: "get-watch-values", judge: respondsWith(checkWatchValuesResponse)},
 		{name: "clear-watch", judge: respondsWith(checkClearWatchResponse)},
-		{name: "resume", judge: respondsWith(pausedCheck(false))},
+		{name: "resume", judge: respondsWith(checkResumeResponse)},
 		{name: "no-view-after-resume", judge: respondsWith(gameViewCheck("None"))},
 		{name: "stop-after-input", judge: respondsWith(playModeCheck(false))},
 		{name: "edit-mode-tests", judge: respondsWith(testSuiteCheck(1))},

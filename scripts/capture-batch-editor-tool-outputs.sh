@@ -119,9 +119,10 @@ run_step hello-world hello-world --name Batch
 save_output open-scene-again open_scene "$CHECK_SCENE_PATH"
 run_step find-game-objects find-game-objects --name-pattern CaptureMarks
 run_step get-hierarchy get-hierarchy --max-depth 0
-run_step clear-console clear-console
 run_step write-log execute-dynamic-code --code "UnityEngine.Debug.Log(\"batch tool check\"); return \"logged\";"
 run_step get-logs get-logs --log-type Log --search-text "batch tool check"
+run_step clear-console clear-console
+run_step get-logs-after-clear get-logs --log-type Log --search-text "batch tool check"
 run_step get-dialogs get-dialogs
 
 # These commands must refuse: they need a window or Play Mode, which a batch Editor in Edit Mode does not have.

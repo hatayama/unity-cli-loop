@@ -1,1 +1,1 @@
-{"ClearedLogCount":0,"ClearedCounts":{"ErrorCount":0,"WarningCount":0,"LogCount":0},"Message":"Console was already empty","ErrorMessage":"","Success":true}
+{"ClearedLogCount":3,"ClearedCounts":{"ErrorCount":0,"WarningCount":0,"LogCount":3},"Message":"Successfully cleared 3 console logs (Errors: 0, Warnings: 0, Logs: 3)","ErrorMessage":"","Success":true}

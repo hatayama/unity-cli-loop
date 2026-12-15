@@ -154,11 +154,16 @@ func requireNamedObject(objects []batchEditorNamedObject) error {
 	return fmt.Errorf("%s is not among the %d object(s) found", batchEditorObjectName, len(objects))
 }
 
-func checkLogsResponse(response batchEditorResponse) error {
-	if response.DisplayedCount != 1 {
-		return fmt.Errorf("found %d log(s), want the one that was written", response.DisplayedCount)
+func logsCheck(wantCount int) func(batchEditorResponse) error {
+	return func(response batchEditorResponse) error {
+		if response.DisplayedCount == nil {
+			return errors.New("the response has no DisplayedCount field")
+		}
+		if *response.DisplayedCount != wantCount {
+			return fmt.Errorf("found %d log(s), want %d", *response.DisplayedCount, wantCount)
+		}
+		return nil
 	}
-	return nil
 }
 
 // listsNoDialogs passes get-dialogs when it finds no dialog, or when it refuses because of the platform: it cannot
@@ -187,6 +192,36 @@ func checkKeyPressResponse(response batchEditorResponse) error {
 	return nil
 }
 
+// checkClickResponse passes a click that reached the game where the capture script aimed: 100 px from the left and the
+// top of the windowless 640x480 view. The game counts y from the bottom.
+func checkClickResponse(response batchEditorResponse) error {
+	if response.Action != "Click" {
+		return fmt.Errorf("the action was %q, want Click", response.Action)
+	}
+	if response.InterruptedByPausePoint {
+		return errors.New("a pause point interrupted the click")
+	}
+	if response.GameViewWidth != 640 || response.GameViewHeight != 480 {
+		return fmt.Errorf("the click was placed in a %gx%g view, want 640x480", response.GameViewWidth, response.GameViewHeight)
+	}
+	if response.InjectedUnityPositionX != 100 || response.InjectedUnityPositionY != 380 {
+		return fmt.Errorf("the click reached the game at (%g, %g), want (100, 380)", response.InjectedUnityPositionX, response.InjectedUnityPositionY)
+	}
+	return nil
+}
+
+// checkResumeResponse also asks whether there was a pause to end: Resume starts Play Mode when none is running, so
+// the state alone would pass after a failed play or pause step.
+func checkResumeResponse(response batchEditorResponse) error {
+	if err := pausedCheck(false)(response); err != nil {
+		return err
+	}
+	if !response.ResumedFromPause {
+		return errors.New("the game was not paused before the resume")
+	}
+	return nil
+}
+
 func pausedCheck(wantPaused bool) func(batchEditorResponse) error {
 	return func(response batchEditorResponse) error {
 		if response.IsPaused == nil {
@@ -194,9 +229,9 @@ func pausedCheck(wantPaused bool) func(batchEditorResponse) error {
 		}
 		if *response.IsPaused != wantPaused {
 			if wantPaused {
-				return errors.New("Play Mode is not paused")
+				return errors.New("the game is not paused")
 			}
-			return errors.New("Play Mode is still paused")
+			return errors.New("the game is still paused")
 		}
 		return playModeCheck(true)(response)
 	}
