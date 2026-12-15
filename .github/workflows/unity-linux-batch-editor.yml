@@ -2,10 +2,13 @@ name: Linux Batch Editor Tools
 
 # Runs uloop's tools, the PlayMode tests, and the regression harnesses that need no window against a batch Editor in
 # the Linux container that CI and Docker users run Unity in, judges what they returned, and uploads the captures.
-# Run it by hand. It also runs on pull requests that change it or the files it runs, because workflow_dispatch
-# reaches a workflow only once it is on the default branch.
+# It runs on main every night, because no other scheduled job runs the PlayMode tests or the harnesses. Run it by hand
+# for a branch that changes Packages/src. It also runs on pull requests that change it or the files it runs, because
+# workflow_dispatch reaches a workflow only once it is on the default branch.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '37 20 * * *'
   pull_request:
     branches: [ main ]
     paths:
@@ -35,6 +38,14 @@ jobs:
       HAS_UNITY_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
       OUTPUT_DIR: artifacts/batch-editor-tool-outputs
     steps:
+      # Why not on pull requests: those without the secrets cannot run Unity. A nightly or manual run without them would
+      # skip every step below and pass without checking anything.
+      - name: Require the Unity license
+        if: env.HAS_UNITY_LICENSE != 'true' && github.event_name != 'pull_request'
+        run: |
+          echo "::error::The UNITY_LICENSE secret is not set, so no tool was checked."
+          exit 1
+
       - name: Checkout repository
         if: env.HAS_UNITY_LICENSE == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
