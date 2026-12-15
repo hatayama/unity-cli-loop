@@ -32,6 +32,11 @@ func classifyTypedError(err error, context ErrorContext) (CLIError, bool) {
 		return classifiable.ToCLIError(context), true
 	}
 
+	// Before the connection errors, because an interrupted connection attempt says nothing about Unity.
+	if isInterrupted(err) {
+		return interruptedError(context), true
+	}
+
 	if classifiedError, ok := classifyUnityConnectionError(err, context); ok {
 		return classifiedError, true
 	}
