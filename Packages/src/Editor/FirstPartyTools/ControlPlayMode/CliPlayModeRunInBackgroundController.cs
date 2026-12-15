@@ -83,14 +83,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// and an orphaned active flag after Play has already ended must not stick forever.
         /// Returns the value to apply, or null when no write is needed.
         /// </summary>
-        public bool? OnEditorStartup(bool isPlaying)
+        public bool? OnEditorStartup(bool isInOrEnteringPlayMode)
         {
             if (!_store.IsActive)
             {
                 return null;
             }
 
-            if (isPlaying)
+            if (isInOrEnteringPlayMode)
             {
                 return true;
             }
