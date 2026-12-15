@@ -34,9 +34,10 @@ func FocusUnityProcessWithRestore(ctx context.Context, pid int) (RestoreFocusFun
 	if previous == 0 {
 		return nil, nil
 	}
-	return func(restoreCtx context.Context) error {
-		return restoreWindowsForegroundWindow(restoreCtx, previous)
-	}, nil
+	return restoreUnlessFocusMoved(
+		func(context.Context) bool { return readForegroundPID() == uint32(pid) },
+		func(restoreCtx context.Context) error { return restoreWindowsForegroundWindow(restoreCtx, previous) },
+	), nil
 }
 
 func focusUnityWindow(ctx context.Context, pid int) error {
