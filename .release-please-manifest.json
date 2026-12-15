@@ -1,5 +1,5 @@
 {
-  "Packages/src": "3.39.10",
+  "Packages/src": "3.39.11",
   "cli/dispatcher": "3.21.2",
   "cli/project-runner": "3.17.3"
 }

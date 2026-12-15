@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.11](https://github.com/hatayama/unity-cli-loop/compare/v3.39.10...v3.39.11) (2026-12-15)
+
+
+### Bug Fixes
+
+* set-code-optimization now waits until Unity has recompiled in Debug ([#3794](https://github.com/hatayama/unity-cli-loop/issues/3794)) ([f2fc56a](https://github.com/hatayama/unity-cli-loop/commit/f2fc56a6af3582ee28325e62ffdd3fdc87ecd6d2))
+
 ## [3.39.10](https://github.com/hatayama/unity-cli-loop/compare/v3.39.9...v3.39.10) (2026-12-15)
 
 
