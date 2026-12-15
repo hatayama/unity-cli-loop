@@ -35,6 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsTestFrameworkStartup.Initialize();
 #endif
 #if ULOOP_HAS_INPUT_SYSTEM
+            BatchEditorInputDevices.InitializeForEditorStartup();
             RecordInputEditorStartup.Initialize();
             ReplayInputEditorStartup.Initialize();
             SimulateKeyboardEditorStartup.Initialize();
