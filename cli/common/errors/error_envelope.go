@@ -26,6 +26,7 @@ const (
 	errorCodeUnityRPCError                   = "UNITY_RPC_ERROR"
 	errorCodeUnityServerBusy                 = "UNITY_SERVER_BUSY"
 	errorCodeToolCancelled                   = "TOOL_CANCELLED"
+	errorCodeInterrupted                     = "INTERRUPTED"
 	errorCodeMainThreadBlocked               = "MAIN_THREAD_BLOCKED"
 	ErrorCodeCLIUpdateRequired               = "CLI_UPDATE_REQUIRED"
 	ErrorCodeV2ProjectDetected               = "V2_PROJECT_DETECTED"
@@ -290,7 +291,7 @@ func unityServerNotRespondingAfterDispatchError(err UnityServerNotRespondingErro
 		NextActions: []string{
 			"Check Unity Console logs and project state because Unity may have received the request.",
 			"Retry only after confirming the previous command did not run or has finished.",
-			"Run `uloop focus-window` if Unity appears stalled in the background.",
+			"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
 		},
 		Details: map[string]any{
 			"Endpoint": err.Endpoint,

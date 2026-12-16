@@ -998,16 +998,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static string[] CreateReferencePaths()
         {
-            UnityEditor.Compilation.Assembly targetAssembly = null;
             string testAssemblyName = typeof(HotReloadIntroducedTypeCompilerTests).Assembly.GetName().Name;
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == testAssemblyName)
-                {
-                    targetAssembly = assembly;
-                    break;
-                }
-            }
+            UnityEditor.Compilation.Assembly targetAssembly =
+                HotReloadCompilationAssemblies.FindByName(testAssemblyName);
 
             Assert.That(targetAssembly, Is.Not.Null, "Test compilation assembly must exist.");
             List<string> references = new List<string>();

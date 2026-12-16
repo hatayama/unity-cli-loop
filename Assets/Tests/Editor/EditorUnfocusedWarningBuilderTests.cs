@@ -19,7 +19,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: false,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(
                 warning,
@@ -37,7 +38,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: null,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(
                 warning,
@@ -55,7 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: true,
                 isPressAction: true,
                 pressEdgeObserved: false,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -70,7 +73,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: false,
                 pressEdgeObserved: null,
-                isSuccessful: true);
+                isSuccessful: true,
+                isBatchMode: false);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -85,26 +89,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 isEditorFocused: false,
                 isPressAction: true,
                 pressEdgeObserved: null,
-                isSuccessful: false);
+                isSuccessful: false,
+                isBatchMode: false);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
 
         /// <summary>
-        /// What: an unfocused Editor in Play Mode returns the exact progress hint.
+        /// What: a batch Editor does not advise focus-window for an unobserved press edge, because focus-window does not act on it.
         /// </summary>
         [Test]
-        public void BuildPlayModeProgressHint_WhenPlayingAndEditorIsUnfocused_ReturnsExactHint()
+        public void BuildKeyboardInputWarning_WhenBatchModeAndPressEdgeIsFalse_ReturnsEmpty()
+        {
+            string warning = EditorUnfocusedWarningBuilder.BuildKeyboardInputWarning(
+                isEditorFocused: false,
+                isPressAction: true,
+                pressEdgeObserved: false,
+                isSuccessful: true,
+                isBatchMode: true);
+
+            Assert.That(warning, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: an unfocused Editor in Play Mode with Run In Background off returns the exact progress hint.
+        /// </summary>
+        [Test]
+        public void BuildPlayModeProgressHint_WhenUnfocusedAndRunInBackgroundIsOff_ReturnsExactHint()
         {
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: false,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(
                 hint,
                 Is.EqualTo(
-                    "The Unity Editor is unfocused while Play Mode is running, so Play Mode progress may be throttled. Run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
+                    "Play Mode runs slowly while the Unity Editor is unfocused, because Run In Background is off. Stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it running at full speed, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
         }
 
         /// <summary>
@@ -116,7 +139,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: false,
                 isEditorFocused: false,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -130,7 +155,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: true,
-                isPaused: false);
+                isPaused: false,
+                isBatchMode: false,
+                runsInBackground: false);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }
@@ -144,7 +171,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
                 isPlaying: true,
                 isEditorFocused: false,
-                isPaused: true);
+                isPaused: true,
+                isBatchMode: false,
+                runsInBackground: false);
+
+            Assert.That(hint, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: a batch Editor in unfocused Play Mode emits no progress hint, because it is not throttled while unfocused.
+        /// </summary>
+        [Test]
+        public void BuildPlayModeProgressHint_WhenBatchModeAndPlayingUnfocused_ReturnsEmpty()
+        {
+            string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
+                isPlaying: true,
+                isEditorFocused: false,
+                isPaused: false,
+                isBatchMode: true,
+                runsInBackground: false);
+
+            Assert.That(hint, Is.EqualTo(string.Empty));
+        }
+
+        /// <summary>
+        /// What: an unfocused Editor in Play Mode with Run In Background on emits no progress hint, because it runs at
+        /// full speed behind other applications.
+        /// </summary>
+        [Test]
+        public void BuildPlayModeProgressHint_WhenRunInBackgroundIsOn_ReturnsEmpty()
+        {
+            string hint = EditorUnfocusedWarningBuilder.BuildPlayModeProgressHint(
+                isPlaying: true,
+                isEditorFocused: false,
+                isPaused: false,
+                isBatchMode: false,
+                runsInBackground: true);
 
             Assert.That(hint, Is.EqualTo(string.Empty));
         }

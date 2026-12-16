@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/ui"
@@ -19,17 +18,18 @@ const pausePointReleaseCodeOptimizationErrorCode = "PAUSE_POINT_RELEASE_CODE_OPT
 
 const pausePointAutoDebugSwitchWarning = "Code Optimization was Release; switched to Debug and recompiled before arming the pause point. On every Editor restart the setting goes back to the 'Code Optimization On Startup' preference (Release unless that preference was changed), and each re-switch costs a full script recompile. Once the current task reaches a natural stopping point, suggest making Debug permanent: with the user's approval, run uloop set-code-optimization debug --startup (machine-wide: applies to every Unity project on this machine; only your project's C# script execution slows down, mainly during Play Mode - the Unity Editor itself is not slowed)."
 
-const pausePointRecoveryCompileBusyRetryInterval = 2 * time.Second
-
 const compileAlreadyInProgressErrorCode = "COMPILE_ALREADY_IN_PROGRESS"
 
 const compileEditorUpdatingErrorCode = "COMPILE_EDITOR_UPDATING"
 
+const compileBlockedByPlayModeErrorCode = "COMPILE_BLOCKED_BY_PLAY_MODE"
+
+// pausePointPlayModeRefusalNextAction replaces the refusal's own next action, which reruns
+// 'uloop compile': the Debug switch already took effect, so leaving Play Mode is what lets Unity
+// run the recompile, and the command to come back to is the one the user ran.
+const pausePointPlayModeRefusalNextAction = "Run 'uloop control-play-mode --action Stop' to leave Play Mode; Unity then runs the Debug recompile it held. Then rerun 'uloop enable-pause-point'."
+
 var sendSetCodeOptimizationDebug = sendSetCodeOptimizationDebugFromUnity
-
-var waitPausePointRecoveryBusyRetry = waitContextDuration
-
-var runFreshCompileForPausePointRecovery = runFreshCompileForPausePointRecoveryDefault
 
 type pausePointEnableFailureProbe struct {
 	Success   bool   `json:"Success"`
@@ -142,105 +142,6 @@ func encodePausePointField(fields map[string]json.RawMessage, key string, value 
 	return nil
 }
 
-func waitContextDuration(ctx context.Context, duration time.Duration) error {
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
-
-// Why a dedicated retry instead of the existing 10s busy window: assignment to
-// CodeOptimization.Debug schedules a recompile, so the recovery compile send
-// stays busy until that build finishes. The budget matches compile wait timeout
-// so a large-project rebuild can complete; non-busy errors fail immediately.
-func sendCompileWithBusyRetry(
-	ctx context.Context,
-	connection unityipc.Connection,
-	send compileSendFunc,
-	method string,
-	params map[string]any,
-	progress unityipc.ProgressFunc,
-	responseTimeout time.Duration,
-	budget time.Duration,
-) (unityipc.UnitySendOutcome, error) {
-	deadline := time.Now().Add(budget)
-	for {
-		outcome, err := send(ctx, connection, method, params, progress, responseTimeout)
-		if err == nil || !isUnityServerBusyRPCError(err) {
-			return outcome, err
-		}
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return outcome, err
-		}
-		wait := pausePointRecoveryCompileBusyRetryInterval
-		if wait > remaining {
-			wait = remaining
-		}
-		if waitErr := waitPausePointRecoveryBusyRetry(ctx, wait); waitErr != nil {
-			return outcome, waitErr
-		}
-	}
-}
-
-func runFreshCompileForPausePointRecoveryDefault(
-	ctx context.Context,
-	connection unityipc.Connection,
-	params map[string]any,
-	stdout io.Writer,
-	stderr io.Writer,
-) int {
-	return runFreshCompileForPausePointRecoveryWithDeps(ctx, connection, params, stdout, stderr, defaultCompileWaitDeps())
-}
-
-// runFreshCompileForPausePointRecoveryWithDeps compiles for pause-point recovery. The compile the
-// Debug switch scheduled keeps Unity busy, so a send rejected as server_busy is sent again for as
-// long as the wait allows; a request Unity lost or rejected as busy is sent again the way
-// 'uloop compile' sends it again, under a new request ID.
-func runFreshCompileForPausePointRecoveryWithDeps(
-	ctx context.Context,
-	connection unityipc.Connection,
-	params map[string]any,
-	stdout io.Writer,
-	stderr io.Writer,
-	deps compileWaitDeps,
-) int {
-	// Why read the wait first: it is also the budget for sending a server_busy send again.
-	waitTimeout, err := compileWaitTimeoutFromParams(params)
-	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
-			ProjectRoot: connection.ProjectRoot,
-			Command:     clicore.CompileCommandName,
-		})
-		return 1
-	}
-	deadline := time.Now().Add(waitTimeout)
-	// Why take the send out first: reading it after deps.sendCompile is replaced would wrap the wrapper.
-	inner := compileSendOrDefault(deps)
-	deps.sendCompile = func(
-		sendCtx context.Context,
-		sendConnection unityipc.Connection,
-		method string,
-		sendParams map[string]any,
-		progress unityipc.ProgressFunc,
-		responseTimeout time.Duration,
-	) (unityipc.UnitySendOutcome, error) {
-		return sendCompileWithBusyRetry(
-			sendCtx, sendConnection, inner, method, sendParams, progress, responseTimeout, time.Until(deadline))
-	}
-	result := runFreshCompileRecoveringWithDeps(ctx, connection, params, stderr, deps)
-	// Why nothing on success: the enable response is the command's output, and the caller writes the
-	// compile result only when the compile failed.
-	if result.exitCode == 0 {
-		return 0
-	}
-	return writeCompileExecutionResult(stdout, result)
-}
-
 func recoverReleaseCodeOptimization(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -256,12 +157,35 @@ func recoverReleaseCodeOptimization(
 	}
 
 	var compileOut bytes.Buffer
-	code := runFreshCompileForPausePointRecovery(ctx, connection, map[string]any{}, &compileOut, stderr)
+	code := runDebugSwitchRecompile(ctx, connection, map[string]any{}, &compileOut, stderr)
 	if code != 0 {
-		relayCapturedOutput(stdout, compileOut.Bytes())
+		relayCapturedOutput(stdout, pointPlayModeRefusalBackToEnable(compileOut.Bytes()))
 		return code
 	}
 	return 0
+}
+
+// pointPlayModeRefusalBackToEnable rewrites the next action of a recovery compile refused in Play
+// Mode; any other output, including output it cannot parse, passes through unchanged.
+func pointPlayModeRefusalBackToEnable(raw []byte) []byte {
+	fields := map[string]json.RawMessage{}
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	errorCode := ""
+	if json.Unmarshal(fields["ErrorCode"], &errorCode) != nil || errorCode != compileBlockedByPlayModeErrorCode {
+		return raw
+	}
+	nextActions, err := json.Marshal([]string{pausePointPlayModeRefusalNextAction})
+	if err != nil {
+		return raw
+	}
+	fields["NextActions"] = nextActions
+	rewritten, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return rewritten
 }
 
 func completeEnableWithReleaseRecovery(

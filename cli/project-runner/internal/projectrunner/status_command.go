@@ -92,6 +92,7 @@ type editorStatusResponse struct {
 	IsPlaying                      bool    `json:"IsPlaying"`
 	IsPaused                       bool    `json:"IsPaused"`
 	IsCompiling                    bool    `json:"IsCompiling"`
+	IsCompileHeldUntilPlayModeEnds bool    `json:"IsCompileHeldUntilPlayModeEnds"`
 	IsUpdating                     bool    `json:"IsUpdating"`
 	SecondsSinceLastMainThreadTick float64 `json:"SecondsSinceLastMainThreadTick"`
 	// Only Unity 6000.7 and later report dialogs; a package that predates the field leaves it nil.
@@ -113,6 +114,7 @@ type statusReport struct {
 	IsPlaying                      *bool          `json:"IsPlaying,omitempty"`
 	IsPaused                       *bool          `json:"IsPaused,omitempty"`
 	IsCompiling                    *bool          `json:"IsCompiling,omitempty"`
+	IsCompileHeldUntilPlayModeEnds *bool          `json:"IsCompileHeldUntilPlayModeEnds,omitempty"`
 	IsUpdating                     *bool          `json:"IsUpdating,omitempty"`
 	SecondsSinceLastMainThreadTick *float64       `json:"SecondsSinceLastMainThreadTick,omitempty"`
 	Dialogs                        []statusDialog `json:"Dialogs,omitempty"`
@@ -367,6 +369,7 @@ func reportFromEditorResponse(response editorStatusResponse) statusReport {
 	}
 	report := newStatusReport(state, editorStateMessage(state, response))
 	addEditorStateFields(&report, response)
+	applyHeldCompileGuidance(&report, state, response)
 	if state == statusStateBusy {
 		report.RunningToolName = response.RunningToolName
 		report.RunningToolElapsedSeconds = response.RunningToolElapsedSeconds

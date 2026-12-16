@@ -113,6 +113,27 @@ func TestRunFocusWindowReportsLookupFailures(t *testing.T) {
 	}
 }
 
+// Verifies focus-window on a batch Editor fails with the no-window message and never tries to focus, because
+// focus-window does not act on a batch Editor and reporting it as focused would be false.
+func TestRunFocusWindowRefusesBatchEditorWithoutFocusing(t *testing.T) {
+	deps := focusWindowDeps{
+		findRunningUnityProcess: func(context.Context, string) (*UnityProcess, error) {
+			return &UnityProcess{Pid: 777, Batch: true}, nil
+		},
+		focusUnityProcess: func(context.Context, int) error {
+			t.Fatal("focus must not be attempted on a batch Editor")
+			return nil
+		},
+	}
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	code := runFocusWindow(context.Background(), t.TempDir(), &stdout, &stderr, deps)
+
+	assertFocusFailure(t, code, stdout.String(), stderr.Bytes(),
+		"The Unity Editor for this project runs in batch mode, which focus-window does not support. A batch Editor is not throttled while unfocused, so no command needs the focus.")
+}
+
 func assertFocusFailure(t *testing.T, code int, stdout string, stderr []byte, expectedMessage string) {
 	t.Helper()
 	if code != 1 || stdout != "" {

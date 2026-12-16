@@ -1,0 +1,143 @@
+name: Linux Batch Editor Tools
+
+# Runs uloop's tools, the PlayMode tests, and the regression harnesses that need no window against a batch Editor in
+# the Linux container that CI and Docker users run Unity in, judges what they returned, and uploads the captures.
+# It runs on main every night, because no other scheduled job runs the PlayMode tests or the harnesses. Run it by hand
+# for a branch that changes Packages/src. It also runs on pull requests that change it or the files it runs, because
+# workflow_dispatch reaches a workflow only once it is on the default branch.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 20 * * *'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - .github/workflows/unity-linux-batch-editor.yml
+      - scripts/linux-batch-editor-container.sh
+      - scripts/capture-batch-editor-tool-outputs.sh
+      - scripts/resolve-dev-uloop.sh
+      - scripts/regression-harness-*.sh
+      - '!scripts/regression-harness-*focus-return*.sh'
+      - '!scripts/regression-harness-modal-window-close.sh'
+      - Assets/RegressionHarness/**
+      - Assets/Scenes/GameViewCaptureCheckScene.unity
+      - cli/release-automation/cmd/check-batch-editor-tool-outputs/**
+      - cli/release-automation/internal/automation/batch_editor_*.go
+      - cli/release-automation/internal/automation/testdata/batch_editor_tool_outputs/**
+
+permissions:
+  contents: read
+
+jobs:
+  linux-batch-editor-tools:
+    name: Linux batch Editor tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    env:
+      # Dependabot and fork pull requests cannot read the Unity license secrets.
+      HAS_UNITY_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+      OUTPUT_DIR: artifacts/batch-editor-tool-outputs
+    steps:
+      # Why not on pull requests: those without the secrets cannot run Unity. A nightly or manual run without them would
+      # skip every step below and pass without checking anything.
+      - name: Require the Unity license
+        if: env.HAS_UNITY_LICENSE != 'true' && github.event_name != 'pull_request'
+        run: |
+          echo "::error::The UNITY_LICENSE secret is not set, so no tool was checked."
+          exit 1
+
+      - name: Checkout repository
+        if: env.HAS_UNITY_LICENSE == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - name: Setup Go
+        if: env.HAS_UNITY_LICENSE == 'true'
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: cli/.go-version
+          cache: false
+
+      - name: Build the uloop CLI
+        if: env.HAS_UNITY_LICENSE == 'true'
+        run: sh scripts/build-go-cli.sh
+
+      # Why ProjectVersion.txt: the container must run the Editor version the project is committed with, which is
+      # also the version uloop launch looks for.
+      - name: Resolve the Unity image
+        if: env.HAS_UNITY_LICENSE == 'true'
+        run: |
+          set -eu
+          UNITY_VERSION=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
+          test -n "$UNITY_VERSION"
+          echo "UNITY_IMAGE=unityci/editor:ubuntu-$UNITY_VERSION-linux-il2cpp-3" >> "$GITHUB_ENV"
+
+      # Why the workspace is mounted at its own path: the responses name captures by absolute path, and the check
+      # step reads them on the runner.
+      - name: Run the tools in a Linux batch Editor
+        if: env.HAS_UNITY_LICENSE == 'true'
+        # Longer than the container's own limits (a 20-minute import and a 30-minute run, after the image pull and the
+        # activation), so a hung Editor is stopped inside the container and the license is still returned.
+        timeout-minutes: 65
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          docker run --rm \
+            --workdir "$GITHUB_WORKSPACE" \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            --env UNITY_LICENSE \
+            --env UNITY_EMAIL \
+            --env UNITY_PASSWORD \
+            --env ULOOP_DEBUG=1 \
+            "$UNITY_IMAGE" \
+            sh scripts/linux-batch-editor-container.sh "$GITHUB_WORKSPACE/$OUTPUT_DIR"
+
+      - name: Check the tool outputs
+        if: always() && env.HAS_UNITY_LICENSE == 'true'
+        working-directory: cli/release-automation
+        run: go run ./cmd/check-batch-editor-tool-outputs --dir "$GITHUB_WORKSPACE/$OUTPUT_DIR" --summary "$GITHUB_STEP_SUMMARY"
+
+      # Why: artifacts of a public repository can be downloaded by anyone and are not masked the way the job log is.
+      - name: Check the uploads for credentials
+        id: credential-scan
+        if: always() && env.HAS_UNITY_LICENSE == 'true'
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -eu
+          LICENSE_VALUE=$(printf '%s' "$UNITY_LICENSE" | tr '\n' ' ' | sed -n 's/.*<DeveloperData Value="\([^"]*\)"\/>.*/\1/p')
+          SERIAL=$(printf '%s' "$LICENSE_VALUE" | base64 -d | tail -c +5 | tr -d '\r\n')
+          test -n "$SERIAL"
+          test -n "$UNITY_EMAIL"
+          test -n "$UNITY_PASSWORD"
+          mkdir -p "$OUTPUT_DIR" .uloop/outputs
+          # grep exits 0 when a file matches, 1 when none does, and 2 when it could not read a file.
+          set +e
+          grep -rlF -e "$UNITY_EMAIL" -e "$UNITY_PASSWORD" -e "$SERIAL" "$OUTPUT_DIR" .uloop/outputs
+          GREP_STATUS=$?
+          set -e
+          if [ "$GREP_STATUS" -eq 0 ]; then
+            echo "::error::A file to upload contains a Unity credential, so nothing was uploaded."
+            exit 1
+          fi
+          if [ "$GREP_STATUS" -ne 1 ]; then
+            echo "::error::The files to upload could not all be checked for credentials, so nothing was uploaded."
+            exit 1
+          fi
+
+      - name: Upload the tool outputs
+        if: always() && env.HAS_UNITY_LICENSE == 'true' && steps.credential-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Linux batch Editor tool outputs
+          path: |
+            ${{ env.OUTPUT_DIR }}
+            .uloop/outputs
+          include-hidden-files: true
+          if-no-files-found: warn

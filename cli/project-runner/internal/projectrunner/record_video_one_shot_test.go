@@ -20,7 +20,6 @@ const (
 // recordVideoOneShotFake replaces every request the one-shot makes and records them in order.
 type recordVideoOneShotFake struct {
 	calls         []string
-	focusCode     int
 	startResponse string
 	markResponse  string
 	markErr       error
@@ -53,21 +52,15 @@ func (fake *recordVideoOneShotFake) install(t *testing.T) {
 	t.Helper()
 	originalStart := sendRecordVideoStart
 	originalRequest := sendRecordVideoRequest
-	originalFocus := runFocusWindowForRecordVideo
 	originalWait := waitForRecordVideo
 	originalDispatch := dispatchPausePointTriggerCommand
 	t.Cleanup(func() {
 		sendRecordVideoStart = originalStart
 		sendRecordVideoRequest = originalRequest
-		runFocusWindowForRecordVideo = originalFocus
 		waitForRecordVideo = originalWait
 		dispatchPausePointTriggerCommand = originalDispatch
 	})
 
-	runFocusWindowForRecordVideo = func(context.Context, string, io.Writer, io.Writer) int {
-		fake.calls = append(fake.calls, "focus")
-		return fake.focusCode
-	}
 	sendRecordVideoStart = func(_ context.Context, _ unityipc.Connection, args []string, _ string, _ io.Writer) toolExecutionResult {
 		fake.calls = append(fake.calls, "start")
 		fake.startArgs = args
@@ -189,18 +182,18 @@ func requireMarkAccepted(t *testing.T, payload recordVideoOneShotPayload, want b
 	}
 }
 
-// Verifies --seconds alone focuses, starts, waits that long, and stops, without a trigger or mark.
+// Verifies --seconds alone starts, waits that long, and stops, without a trigger or mark.
 func TestRunRecordVideoOneShot_TimedOnly_StartsWaitsStops(t *testing.T) {
 	fake := newRecordVideoOneShotFake()
 	fake.install(t)
 
 	payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"}))
 
-	requireRecordVideoCalls(t, fake, "focus", "start", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "wait", "stop")
 	if fake.waitDuration != 3*time.Second || payload.OneShot.Seconds != 3 {
 		t.Fatalf("wait = %v, Seconds = %d", fake.waitDuration, payload.OneShot.Seconds)
 	}
-	if payload.OneShot.TriggerCommand != "" || payload.OneShot.MarkAccepted != nil || payload.OneShot.FocusWindowNote != "" {
+	if payload.OneShot.TriggerCommand != "" || payload.OneShot.MarkAccepted != nil {
 		t.Fatalf("OneShot = %+v, want only Seconds", payload.OneShot)
 	}
 	if strings.Join(fake.startArgs, " ") != "--action start" {
@@ -232,7 +225,7 @@ func TestRunRecordVideoOneShot_RunsTriggerThenMarksThenWaitsThenStops(t *testing
 	payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(),
 		[]string{"--seconds", "2", "--trigger", "simulate-keyboard --action Press --key Space", "--quality", "low"}))
 
-	requireRecordVideoCalls(t, fake, "focus", "start", "trigger:simulate-keyboard", "mark", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "trigger:simulate-keyboard", "mark", "wait", "stop")
 	requireMarkAccepted(t, payload, true)
 	if fake.waitDuration != 2*time.Second {
 		t.Fatalf("wait = %v", fake.waitDuration)
@@ -255,7 +248,7 @@ func TestRunRecordVideoOneShot_TraceAwaitTrigger_MarksOnHit(t *testing.T) {
 	payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(),
 		[]string{"--trigger", "enable-pause-point --file A.cs --line 3 --mode trace --await"}))
 
-	requireRecordVideoCalls(t, fake, "focus", "start", "trigger:enable-pause-point", "mark", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "trigger:enable-pause-point", "mark", "wait", "stop")
 	requireMarkAccepted(t, payload, true)
 	if payload.BurstAnchor != "mark" || payload.OneShot.Warning != "" {
 		t.Fatalf("payload = %+v", payload)
@@ -273,7 +266,7 @@ func TestRunRecordVideoOneShot_AutoStoppedDuringTrigger_WarnsMarkNotAccepted(t *
 	payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(),
 		[]string{"--trigger", "enable-pause-point --file A.cs --line 3 --mode trace --await"}))
 
-	requireRecordVideoCalls(t, fake, "focus", "start", "trigger:enable-pause-point", "mark", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "trigger:enable-pause-point", "mark", "wait", "stop")
 	requireMarkAccepted(t, payload, false)
 	if payload.OneShot.Warning != recordVideoMarkWarning || payload.StoppedBy != "max-duration" {
 		t.Fatalf("payload = %+v", payload)
@@ -290,7 +283,7 @@ func TestRunRecordVideoOneShot_MarkRejected_ContinuesWithMarkAcceptedFalse(t *te
 	run := runRecordVideoOneShotForTest(context.Background(), []string{"--trigger", "simulate-keyboard --key C"})
 
 	payload := decodeRecordVideoOneShotStdout(t, run)
-	requireRecordVideoCalls(t, fake, "focus", "start", "trigger:simulate-keyboard", "mark", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "trigger:simulate-keyboard", "mark", "wait", "stop")
 	requireMarkAccepted(t, payload, false)
 	if run.stderr != "" {
 		t.Fatalf("stderr = %q, want empty", run.stderr)
@@ -320,7 +313,7 @@ func TestRunRecordVideoOneShot_AwaitTriggerPausingMode_WarnsAndContinues(t *test
 	payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(),
 		[]string{"--trigger", "await-pause-point --id marker"}))
 
-	requireRecordVideoCalls(t, fake, "focus", "start", "trigger:await-pause-point", "mark", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "trigger:await-pause-point", "mark", "wait", "stop")
 	if payload.OneShot.Warning != recordVideoPausingAwaitWarning {
 		t.Fatalf("Warning = %q", payload.OneShot.Warning)
 	}
@@ -375,7 +368,7 @@ func TestRunRecordVideoOneShot_TriggerFailures_StopWithoutMarkAndFail(t *testing
 				recordVideoTriggerFailedErrorCode)
 
 			command := strings.Fields(testCase.trigger)[0]
-			requireRecordVideoCalls(t, fake, "focus", "start", "trigger:"+command, "stop")
+			requireRecordVideoCalls(t, fake, "start", "trigger:"+command, "stop")
 			if recording.StoppedBy != "cli" || len(recording.OneShot.TriggerResult) == 0 || recording.OneShot.MarkAccepted != nil {
 				t.Fatalf("recording = %+v", recording)
 			}
@@ -387,8 +380,6 @@ func TestRunRecordVideoOneShot_TriggerFailures_StopWithoutMarkAndFail(t *testing
 // else is sent: no trigger, no mark, no stop.
 func TestRunRecordVideoOneShot_StartFails_DoesNotTriggerOrStop(t *testing.T) {
 	const startFailure = `{"Success":false,"Message":"Game View recording requires Play Mode."}`
-	originalFocus := runFocusWindowForRecordVideo
-	runFocusWindowForRecordVideo = func(context.Context, string, io.Writer, io.Writer) int { return 0 }
 	originalDispatch := dispatchPausePointTriggerCommand
 	dispatchPausePointTriggerCommand = func(context.Context, unityipc.Connection, string, []string, string, io.Writer, io.Writer) int {
 		t.Fatal("the trigger must not run after a failed start")
@@ -400,7 +391,6 @@ func TestRunRecordVideoOneShot_StartFails_DoesNotTriggerOrStop(t *testing.T) {
 		return toolExecutionResult{}, nil
 	}
 	t.Cleanup(func() {
-		runFocusWindowForRecordVideo = originalFocus
 		dispatchPausePointTriggerCommand = originalDispatch
 		sendRecordVideoRequest = originalRequest
 	})
@@ -470,19 +460,19 @@ func TestRunRecordVideoOneShot_Cancelled_StillStops(t *testing.T) {
 		{
 			name:      "CancelledDuringTrigger_StillStops",
 			args:      []string{"--trigger", "simulate-keyboard --key C"},
-			wantCalls: []string{"focus", "start", "trigger:simulate-keyboard", "stop"},
+			wantCalls: []string{"start", "trigger:simulate-keyboard", "stop"},
 			arm:       func(fake *recordVideoOneShotFake, cancel context.CancelFunc) { fake.onTrigger = cancel },
 		},
 		{
 			name:      "CancelledDuringMark_StillStops",
 			args:      []string{"--trigger", "simulate-keyboard --key C"},
-			wantCalls: []string{"focus", "start", "trigger:simulate-keyboard", "mark", "stop"},
+			wantCalls: []string{"start", "trigger:simulate-keyboard", "mark", "stop"},
 			arm:       func(fake *recordVideoOneShotFake, cancel context.CancelFunc) { fake.onMark = cancel },
 		},
 		{
 			name:      "CancelledDuringWait_StillStops",
 			args:      []string{"--seconds", "3"},
-			wantCalls: []string{"focus", "start", "wait", "stop"},
+			wantCalls: []string{"start", "wait", "stop"},
 			arm: func(fake *recordVideoOneShotFake, cancel context.CancelFunc) {
 				fake.onWait = func(ctx context.Context) error {
 					cancel()
@@ -512,34 +502,8 @@ func TestRunRecordVideoOneShot_Cancelled_StillStops(t *testing.T) {
 	}
 }
 
-// Verifies a failed focus-window is noted and does not stop the one-shot, and a successful one adds
-// no note.
-func TestRunRecordVideoOneShot_FocusWindow_NotesOnlyFailure(t *testing.T) {
-	for _, testCase := range []struct {
-		name      string
-		focusCode int
-		wantNote  string
-	}{
-		{name: "FocusWindowFails_ContinuesWithNote", focusCode: 1, wantNote: recordVideoFocusWindowNote},
-		{name: "FocusWindowSucceeds_NoNote", focusCode: 0, wantNote: ""},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			fake := newRecordVideoOneShotFake()
-			fake.focusCode = testCase.focusCode
-			fake.install(t)
-
-			payload := decodeRecordVideoOneShotStdout(t, runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"}))
-
-			requireRecordVideoCalls(t, fake, "focus", "start", "wait", "stop")
-			if payload.OneShot.FocusWindowNote != testCase.wantNote {
-				t.Fatalf("FocusWindowNote = %q, want %q", payload.OneShot.FocusWindowNote, testCase.wantNote)
-			}
-		})
-	}
-}
-
 // Verifies an invalid one-shot flag, including an empty value (an unset shell variable), is
-// reported before anything is focused or sent, instead of being read as an absent flag.
+// reported before anything is sent, instead of being read as an absent flag.
 func TestRunRecordVideoCommand_InvalidOneShotFlag_SendsNothing(t *testing.T) {
 	for _, testCase := range []struct {
 		args     []string
@@ -668,5 +632,5 @@ func TestRunRecordVideoOneShot_StopRequestFails_ReportsError(t *testing.T) {
 	if run.code != 1 || run.stdout != "" || !strings.Contains(run.stderr, errRecordVideoRequestRejected.Error()) {
 		t.Fatalf("run = %+v", run)
 	}
-	requireRecordVideoCalls(t, fake, "focus", "start", "wait", "stop")
+	requireRecordVideoCalls(t, fake, "start", "wait", "stop")
 }

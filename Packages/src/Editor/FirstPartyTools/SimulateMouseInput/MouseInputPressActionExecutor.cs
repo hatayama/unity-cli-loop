@@ -269,8 +269,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Writes the release straight into the device after a pause discarded the queued one, and
-        /// reports the paused outcome.
+        /// Queues the release for the first input update after the pause that gameplay reads, because the pause
+        /// discarded the configured-update apply, and reports the paused outcome.
         /// </summary>
         private static async Task<InputSimulationWaitOutcome> ReleaseHeldButtonAfterPause(
             Mouse mouse,
@@ -279,10 +279,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why: ApplyOnNextConfiguredUpdate already disposed the pending apply subscription when it
             // returned Paused, so a release routed through it again is discarded and the button stays
-            // held until the next command. Writing after that dispose also keeps a queued edge from
-            // re-applying the press once the Editor resumes.
+            // held until the next command. Queuing the release after that dispose also keeps a queued edge
+            // from re-applying the press once the Editor resumes.
             await InputSystemUpdateHelper.SwitchToMainThreadIfNeeded(ct);
-            MouseInputMainThreadCleanup.ReleaseButtonImmediatelyAfterPauseInterruption(mouse, button);
+            MouseInputMainThreadCleanup.ReleaseButtonOnNextPlayerUpdate(mouse, button);
             MouseInputState.SetButtonUp(button);
             SimulateMouseInputOverlayState.Clear();
             return InputSimulationWaitOutcome.Paused;

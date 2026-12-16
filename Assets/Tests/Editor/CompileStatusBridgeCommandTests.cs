@@ -316,6 +316,71 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.HasResult, Is.True);
         }
 
+        /// <summary>
+        /// Verifies a compile refused in Play Mode is released to the CLI while Unity still reports a compile it
+        /// holds until Play Mode ends; otherwise the CLI waits out its 10-minute timeout.
+        /// </summary>
+        [Test]
+        public void BuildResponse_WhenStoredResultIsCompileBlockedByPlayMode_IsReadyWhileUnityStillReportsCompiling()
+        {
+            _compileResultSessionRepository.StoreCompileResult(
+                "compile_test_request",
+                forceRecompile: false,
+                resultJson: "{\"Success\":false,\"ErrorCode\":\"" +
+                    CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText + "\"}",
+                completedAtUtc: System.DateTime.UtcNow,
+                isFollowedByReload: false);
+
+            GetCompileStatusResponse response = CompileStatusBridgeCommand.BuildResponse(
+                "compile_test_request",
+                isCompiling: true,
+                isUpdating: false,
+                isDomainReloadInProgress: false,
+                isSnapshotCaptureHolding: false,
+                compileStartPendingSeconds: 0d,
+                _compileSessionLifecycleService,
+                _compileResultSessionRepository,
+                _pendingCompileSessionRepository,
+                _reloadDurationMonitor);
+
+            Assert.That(response.Ready, Is.True);
+            Assert.That(response.HasResult, Is.True);
+            Assert.That(
+                response.Result["ErrorCode"]?.ToString(),
+                Is.EqualTo(CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText));
+        }
+
+        /// <summary>
+        /// Verifies the Play Mode refusal lifts only the isCompiling gate: an asset refresh in progress still
+        /// holds it back, as it does for every other stored result.
+        /// </summary>
+        [Test]
+        public void BuildResponse_WhenStoredResultIsCompileBlockedByPlayMode_StaysNotReadyWhileEditorIsUpdating()
+        {
+            _compileResultSessionRepository.StoreCompileResult(
+                "compile_test_request",
+                forceRecompile: false,
+                resultJson: "{\"Success\":false,\"ErrorCode\":\"" +
+                    CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText + "\"}",
+                completedAtUtc: System.DateTime.UtcNow,
+                isFollowedByReload: false);
+
+            GetCompileStatusResponse response = CompileStatusBridgeCommand.BuildResponse(
+                "compile_test_request",
+                isCompiling: true,
+                isUpdating: true,
+                isDomainReloadInProgress: false,
+                isSnapshotCaptureHolding: false,
+                compileStartPendingSeconds: 0d,
+                _compileSessionLifecycleService,
+                _compileResultSessionRepository,
+                _pendingCompileSessionRepository,
+                _reloadDurationMonitor);
+
+            Assert.That(response.Ready, Is.False);
+            Assert.That(response.HasResult, Is.True);
+        }
+
         [Test]
         public void BuildResponse_WhenStoredResultHasAnotherErrorCode_StaysNotReadyWhileCompiling()
         {

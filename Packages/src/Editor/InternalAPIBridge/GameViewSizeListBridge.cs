@@ -50,7 +50,9 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             PlayModeView mainView = PlayModeView.GetMainPlayModeView();
             Debug.Assert(mainView == null || mainView is GameView, "the main Play Mode view must be a Game View or absent");
             // Same fallback as PlayModeWindow.SetCustomRenderingResolution when no Play Mode view exists.
-            GameView gameView = mainView as GameView ?? EditorWindow.CreateWindow<GameView>();
+            // Why Unity's null check and not ??: after the last Play Mode view closes, Unity keeps returning that
+            // destroyed view as the main one, and ?? would apply the size to it instead of opening a window.
+            GameView gameView = mainView != null ? (GameView)mainView : EditorWindow.CreateWindow<GameView>();
 
             // Mirrors GameView.SetCustomResolution, except that Unity matches the first entry whose display
             // text starts with the base name and would overwrite a user entry such as "uloop-phone".

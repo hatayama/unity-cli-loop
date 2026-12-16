@@ -41,7 +41,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             RegisterPlayModeCallback();
 
-            bool? desiredRunInBackground = _controller.OnEditorStartup(EditorApplication.isPlaying);
+            // Why not isPlaying: Unity reloads the domain while it enters Play Mode, before isPlaying turns true. Reading
+            // it here would end the override before the game starts, so the game would run slowly behind other windows,
+            // and the project would keep the overridden value after Play Mode.
+            bool? desiredRunInBackground =
+                _controller.OnEditorStartup(EditorApplication.isPlayingOrWillChangePlaymode);
             if (desiredRunInBackground.HasValue)
             {
                 _setRunInBackground(desiredRunInBackground.Value);

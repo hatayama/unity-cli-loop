@@ -56,5 +56,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         void RememberSelection(string displayText);
 
         void ClearRememberedSelection();
+
+        /// <summary>
+        /// Whether closing the last Play Mode view puts Screen and the cameras back at the windowless size, which
+        /// holds in a batch Editor with a graphics device. Fixed for the Editor session.
+        /// </summary>
+        bool CanCloseToWindowlessSize();
+
+        /// <summary>
+        /// Identity of the main Play Mode view window, stable for the Editor session. Precondition: the kind is
+        /// not None.
+        /// </summary>
+        string GetMainViewIdentity();
+
+        /// <summary>Identity remembered by <see cref="RememberOpenedGameView"/>, or null when none.</summary>
+        string ReadOpenedGameView();
+
+        /// <summary>Remembers a Game View this tool opened, for the rest of the Editor session.</summary>
+        void RememberOpenedGameView(string identity);
+
+        void ForgetOpenedGameView();
+
+        /// <summary>
+        /// Closes the main Play Mode view. Precondition: the kind is GameView. Postcondition: the kind is None.
+        /// </summary>
+        void CloseMainView();
     }
 }

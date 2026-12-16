@@ -16,6 +16,8 @@ type launchStartupTimeoutError struct {
 	// safeModePromptIgnored is whether launch pressed Ignore on Unity's Safe Mode prompt before the
 	// wait ran out of time.
 	safeModePromptIgnored bool
+	// batch is whether the Editor launch waited for runs in batch mode, which launch never focuses.
+	batch bool
 }
 
 // launchReadiness is what a launch wait that ended saw on the way.
@@ -39,11 +41,12 @@ func (err launchStartupTimeoutError) Unwrap() error {
 }
 
 // waitForLaunchReadinessWithDeps waits for the Editor launch opened or found, pressing Ignore once on
-// Unity's Safe Mode prompt; restart is whether launch ran with --restart.
+// Unity's Safe Mode prompt; restart is whether launch ran with --restart, and batch is whether the Editor it
+// waits for runs in batch mode.
 // Why only a dialog stop and a startup timeout report the pressed prompt: every other end is an error
 // clicore builds, and reporting it there would change an error type the project runner shares.
 func waitForLaunchReadinessWithDeps(
-	ctx context.Context, projectRoot string, restart bool, deps launchDeps,
+	ctx context.Context, projectRoot string, restart bool, batch bool, deps launchDeps,
 ) (launchReadiness, error) {
 	answerer := newSafeModePromptAnswerer(projectRoot, deps)
 	err := deps.waitForToolReadiness(ctx, projectRoot, launchReadinessTimeout, answerer.findDialogs, launchDialogLookSchedule())
@@ -72,6 +75,7 @@ func waitForLaunchReadinessWithDeps(
 		projectRoot:           projectRoot,
 		cause:                 err,
 		safeModePromptIgnored: answerer.ignored,
+		batch:                 batch,
 	}
 }
 
@@ -98,8 +102,17 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 		NextActions: []string{
 			"Wait for Unity to finish importing assets, compiling scripts, or reloading the domain.",
 			"After the Editor becomes responsive, continue with the uloop command you wanted to run.",
-			"If Unity appears stuck, focus the Editor and check the Console or Editor log.",
+			launchStuckAction(err.batch),
 		},
 		Details: details,
 	}
+}
+
+// launchStuckAction is the last-resort advice for an Editor that seems stuck. Why a batch Editor gets other
+// words: launch never focuses it and it starts without a Console window, so only the log is left to read.
+func launchStuckAction(batch bool) string {
+	if batch {
+		return "If Unity appears stuck, check the Editor log."
+	}
+	return "If Unity appears stuck, focus the Editor and check the Console or Editor log."
 }

@@ -1,6 +1,24 @@
 package unityprocess
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+// lsappinfoLongPID and lsappinfoLongBundlePath are what macOS 27.2 prints for `lsappinfo info -only`: every field of
+// the long listing, with [ NULL ] for those that were not asked for.
+const (
+	lsappinfoLongPID = "[ NULL ]  [ NULL ]  \n" +
+		"    bundleID=[ NULL ] \n" +
+		"    bundle path=[ NULL ] \n" +
+		"    executable path=[ NULL ] \n" +
+		"    pid = 61295 !cgsConnection !signalled type=[ NULL ]  flavor=[ NULL ]  Version=[ NULL ]  Arch=!!none \n\n"
+	lsappinfoLongBundlePath = "[ NULL ]  ASN:0x0-0x110e10d: (in front) \n" +
+		"    bundleID=[ NULL ] \n" +
+		"    bundle path=\"/Applications/Some App.app\"\n" +
+		"    executable path=[ NULL ] \n" +
+		" !cgsConnection !signalled type=[ NULL ]  flavor=[ NULL ]  Version=[ NULL ]  Arch=!!none \n\n"
+)
 
 // Verifies parseLsappinfoFrontASN strips the trailing colon from a valid ASN and rejects empty or malformed input.
 func TestParseLsappinfoFrontASN(t *testing.T) {
@@ -54,7 +72,8 @@ func TestParseLsappinfoFindASN(t *testing.T) {
 	}
 }
 
-// Verifies parseLsappinfoPID reads the quoted pid field and returns 0 when the value is missing or not an integer.
+// Verifies parseLsappinfoPID reads the pid from the one-line and the long output, and returns 0 when the value is
+// missing or not an integer.
 func TestParseLsappinfoPID(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -67,6 +86,10 @@ func TestParseLsappinfoPID(t *testing.T) {
 		{name: "empty", input: "", want: 0},
 		{name: "garbage", input: "pid=61295", want: 0},
 		{name: "non-integer", input: `"pid"=abc`, want: 0},
+		{name: "long output", input: lsappinfoLongPID, want: 61295},
+		{name: "long output with CRLF", input: strings.ReplaceAll(lsappinfoLongPID, "\n", "\r\n"), want: 61295},
+		{name: "long output without a pid", input: lsappinfoLongBundlePath, want: 0},
+		{name: "long output, non-integer", input: "    pid = [ NULL ]  type=[ NULL ] \n", want: 0},
 	}
 
 	for _, testCase := range cases {
@@ -79,7 +102,8 @@ func TestParseLsappinfoPID(t *testing.T) {
 	}
 }
 
-// Verifies parseLsappinfoBundlePath extracts the quoted path and returns empty for empty or malformed input.
+// Verifies parseLsappinfoBundlePath reads the path from the one-line and the long output, and returns empty for
+// empty or malformed input.
 func TestParseLsappinfoBundlePath(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -92,6 +116,9 @@ func TestParseLsappinfoBundlePath(t *testing.T) {
 		{name: "empty", input: "", want: ""},
 		{name: "garbage", input: "LSBundlePath=/Applications/cmux.app", want: ""},
 		{name: "missing closing quote", input: `"LSBundlePath"="/Applications/cmux.app`, want: ""},
+		{name: "long output", input: lsappinfoLongBundlePath, want: "/Applications/Some App.app"},
+		{name: "long output with CRLF", input: strings.ReplaceAll(lsappinfoLongBundlePath, "\n", "\r\n"), want: "/Applications/Some App.app"},
+		{name: "long output without a path", input: lsappinfoLongPID, want: ""},
 	}
 
 	for _, testCase := range cases {

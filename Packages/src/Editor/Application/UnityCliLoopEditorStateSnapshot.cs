@@ -14,6 +14,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
         private static bool _isPaused;
         private static bool _hasCompileState;
         private static bool _isCompiling;
+        private static bool _isCompileHeldUntilPlayModeEnds;
         private static bool _isUpdating;
 
         internal static (bool HasValue, bool IsPlaying, bool IsPaused) GetPlayState()
@@ -44,31 +45,33 @@ namespace io.github.hatayama.UnityCliLoop.Application
             SetPlayState(isPlaying, isPaused);
         }
 
-        internal static (bool HasValue, bool IsCompiling, bool IsUpdating) GetCompileState()
+        internal static (bool HasValue, bool IsCompiling, bool IsCompileHeldUntilPlayModeEnds, bool IsUpdating) GetCompileState()
         {
             lock (StateLock)
             {
                 return (
                     HasValue: _hasCompileState,
                     IsCompiling: _isCompiling,
+                    IsCompileHeldUntilPlayModeEnds: _isCompileHeldUntilPlayModeEnds,
                     IsUpdating: _isUpdating);
             }
         }
 
         // Why: same single production caller as SetPlayState, for the same reason.
-        internal static void SetCompileState(bool isCompiling, bool isUpdating)
+        internal static void SetCompileState(bool isCompiling, bool isCompileHeldUntilPlayModeEnds, bool isUpdating)
         {
             lock (StateLock)
             {
                 _hasCompileState = true;
                 _isCompiling = isCompiling;
+                _isCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds;
                 _isUpdating = isUpdating;
             }
         }
 
-        internal static void SetCompileStateForTesting(bool isCompiling, bool isUpdating)
+        internal static void SetCompileStateForTesting(bool isCompiling, bool isCompileHeldUntilPlayModeEnds, bool isUpdating)
         {
-            SetCompileState(isCompiling, isUpdating);
+            SetCompileState(isCompiling, isCompileHeldUntilPlayModeEnds, isUpdating);
         }
 
         internal static void ClearForTesting()
@@ -80,6 +83,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 _isPaused = false;
                 _hasCompileState = false;
                 _isCompiling = false;
+                _isCompileHeldUntilPlayModeEnds = false;
                 _isUpdating = false;
             }
         }

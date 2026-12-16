@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -86,21 +87,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             RecordVideoSourceResolution source = isWindowRecording
                 ? await ResolveWindowSourceAsync(parameters, ct).ConfigureAwait(false)
-                : ResolvePlayModeViewSource(parameters);
-            if (isWindowRecording)
-            {
-                // ConfigureAwait(false) above leaves the continuation off Unity's context, and
-                // everything below touches Editor state.
-                await MainThreadSwitcher.SwitchToMainThread(ct);
-            }
+                : await ResolvePlayModeViewSourceAsync(parameters, ct).ConfigureAwait(false);
+            // ConfigureAwait(false) above leaves the continuation off Unity's context, and everything below touches
+            // Editor state.
+            await MainThreadSwitcher.SwitchToMainThread(ct);
 
             if (source.FailureMessage != null)
             {
                 return CreateFailure(RecordVideoAction.start, source.FailureMessage);
             }
 
-            // Re-checked because the window path awaits editor frames, during which another
-            // command can start its own recording.
+            // Re-checked because showing a tab awaits editor frames, during which another command can start its own
+            // recording.
             if (RecordVideoService.IsRecording)
             {
                 return CreateResponse(
@@ -138,11 +136,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 source.FrameSource,
                 !isWindowRecording,
                 parameters.Quality);
-            return CreateResponse(
-                true,
-                RecordVideoConstants.StartedMessage,
-                RecordVideoAction.start,
-                snapshot);
+            bool isThrottled = await MeasureStartedRecordingAsync(parameters.FrameRate, ct).ConfigureAwait(false);
+            await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+            // The recording can end while it is measured, for example at a short --max-duration-seconds. Its update rate
+            // says nothing then, because nothing wakes the Editor any more.
+            bool isRecording = RecordVideoService.IsRecording;
+            isThrottled = isThrottled && isRecording;
+            RecordVideoResponse response = CreateResponse(
+                true, GetStartedMessage(isRecording, isThrottled), RecordVideoAction.start, snapshot);
+            response.IsRecording = isRecording;
+            response.ThrottledInBackground = isThrottled;
+            return response;
+        }
+
+        private static string GetStartedMessage(bool isRecording, bool isThrottled)
+        {
+            if (!isRecording)
+            {
+                return RecordVideoConstants.StartedAndEndedMessage;
+            }
+
+            return isThrottled ? RecordVideoConstants.StartedThrottledMessage : RecordVideoConstants.StartedMessage;
+        }
+
+        private static async Task<bool> MeasureStartedRecordingAsync(int frameRate, CancellationToken ct)
+        {
+            try
+            {
+                return await RecordingBackgroundThrottle.IsThrottledAsync(
+                    new EditorFocusStateProvider(),
+                    frameRate,
+                    EditorApplication.isPlaying ? Application.targetFrameRate : 0,
+                    () => EditorApplication.timeSinceStartup,
+                    (EditorApplication.CallbackFunction callback) => EditorApplication.update += callback,
+                    (EditorApplication.CallbackFunction callback) => EditorApplication.update -= callback,
+                    ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The caller went away before it got an answer, so nobody knows that this recording has to be stopped.
+                await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+                RecordVideoService.Stop(RecordVideoConstants.StoppedByCli);
+                throw;
+            }
         }
 
         private static async Task<RecordVideoSourceResolution> ResolveWindowSourceAsync(
@@ -184,14 +220,83 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RecordVideoConstants.DefaultWindowFileNamePrefix);
         }
 
+        // Why name the Play Mode path: in a batch Editor it records the game offscreen, with no window to open.
+        private const string RecordGameWithoutWindowSentence =
+            "To record the game without a window, run record-video in Play Mode without --window-name.";
+
         private static string WindowNotFoundMessage(RecordVideoSchema parameters)
         {
-            string openWindows = string.Join(", ", EditorWindowFinder.GetOpenWindowNames());
-            return $"Window '{parameters.WindowName}' not found (MatchMode: {parameters.MatchMode}). Open windows: {openWindows}";
+            return DescribeMissingWindow(
+                parameters.WindowName,
+                parameters.MatchMode,
+                EditorWindowFinder.GetOpenWindowNames(),
+                UnityEngine.Application.isBatchMode);
         }
 
-        private static RecordVideoSourceResolution ResolvePlayModeViewSource(RecordVideoSchema parameters)
+        /// <summary>
+        /// Message for a --window-name recording whose window is not open. In a batch Editor it also says why no window
+        /// is open and how to record the game without one.
+        /// </summary>
+        internal static string DescribeMissingWindow(
+            string windowName,
+            WindowMatchMode matchMode,
+            IEnumerable<string> openWindowNames,
+            bool isBatchMode)
         {
+            string openWindows = string.Join(", ", openWindowNames);
+            // Why "none": a batch Editor often has no window at all, and an empty list read as a cut-off message.
+            if (openWindows.Length == 0)
+            {
+                openWindows = "none";
+            }
+
+            string message = BatchEditorWindowGuidance.DescribeMissingWindow(
+                $"Window '{windowName}' not found (MatchMode: {matchMode}). Open windows: {openWindows}",
+                isBatchMode);
+            if (!isBatchMode)
+            {
+                return message;
+            }
+
+            return message + " " + RecordGameWithoutWindowSentence;
+        }
+
+        private static async Task<RecordVideoSourceResolution> ResolvePlayModeViewSourceAsync(
+            RecordVideoSchema parameters,
+            CancellationToken ct)
+        {
+            // Why before the offscreen check: without a graphics device no camera renders, and the Play Mode view
+            // fallback below would blame the Game View instead of the device.
+            if (OffscreenGameRender.IsBatchWithoutGraphicsDeviceForCurrentEditor())
+            {
+                return RecordVideoSourceResolution.Failure(OffscreenGameRender.NoGraphicsDeviceMessage);
+            }
+
+            // Why offscreen first: with no Play Mode view, as in a batch Editor or a GUI Editor whose Game view is
+            // closed, the Play Mode view RT does not exist.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();
+                return RecordVideoSourceResolution.Success(
+                    new OffscreenGameViewFrameSource(parameters.ResolutionScale),
+                    offscreenSize.x,
+                    offscreenSize.y,
+                    RecordVideoOutputPathResolver.DefaultFileNamePrefix);
+            }
+
+            if (GameViewBridge.ShowMainPlayModeViewTabIfCovered())
+            {
+                bool laidOut = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                    WindowLayoutWaitFrames,
+                    UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
+                    ct).ConfigureAwait(false);
+                await MainThreadSwitcher.SwitchToMainThread(ct);
+                if (!laidOut)
+                {
+                    return RecordVideoSourceResolution.Failure(RecordVideoConstants.WindowLayoutTimedOutMessage);
+                }
+            }
+
             RenderTexture renderTexture = GameViewBridge.GetRenderTexture();
             if (renderTexture == null)
             {

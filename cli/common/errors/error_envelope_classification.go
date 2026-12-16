@@ -32,6 +32,11 @@ func classifyTypedError(err error, context ErrorContext) (CLIError, bool) {
 		return classifiable.ToCLIError(context), true
 	}
 
+	// Before the connection errors, because an interrupted connection attempt says nothing about Unity.
+	if isInterrupted(err) {
+		return interruptedError(context), true
+	}
+
 	if classifiedError, ok := classifyUnityConnectionError(err, context); ok {
 		return classifiedError, true
 	}
@@ -79,7 +84,7 @@ func unityServerNotRespondingCLIError(err UnityServerNotRespondingError, context
 		Command:     context.Command,
 		NextActions: []string{
 			"Wait and retry; Unity may be starting, importing assets, compiling, or reloading scripts.",
-			"Run `uloop focus-window` if Unity appears stalled in the background.",
+			"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
 			"Confirm that the command targets the intended Unity project and the Editor package is installed.",
 		},
 		Details: map[string]any{

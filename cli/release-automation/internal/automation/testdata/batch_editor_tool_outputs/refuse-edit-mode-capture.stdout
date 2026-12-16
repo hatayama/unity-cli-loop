@@ -1,0 +1,1 @@
+{"Screenshots":[],"Message":"Rendering screenshots require PlayMode, but Unity is currently in EditMode.","ResolvedCaptureMode":"rendering","NextActions":["Start PlayMode with `uloop control-play-mode --action Play`, then retry the rendering screenshot."],"ScreenshotCount":0,"Success":false}

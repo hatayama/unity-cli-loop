@@ -393,16 +393,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static Assembly FindCompilationAssembly()
         {
-            foreach (Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == AssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("Compilation assembly was not found.");
-            return null;
+            Assembly assembly = HotReloadCompilationAssemblies.FindByName(AssemblyName);
+            Assert.That(assembly, Is.Not.Null, "Compilation assembly was not found.");
+            return assembly;
         }
 
         private static void SeedActiveAddedMember(string projectRelativePath)

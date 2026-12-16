@@ -65,6 +65,8 @@ run_uloop control-play-mode --action Pause > /dev/null
 log "Arming + awaiting with --resume-play --trigger on $MARKER_FILE:$MARKER_LINE..."
 # Why: TimeoutSeconds is not frozen during a manual Pause, so keep the window
 # generous enough for resume + trigger + hit under a slow Editor tick.
+# Why stdout only: the CLI prints a wait notice on stderr before a blocking pause-point wait, and jq reads
+# this file as JSON.
 run_uloop enable-pause-point \
     --file "$MARKER_FILE" \
     --line "$MARKER_LINE" \
@@ -72,7 +74,7 @@ run_uloop enable-pause-point \
     --await \
     --resume-play \
     --trigger "simulate-keyboard --action Press --key Space --duration $PRESS_DURATION" \
-    > "$RESULT_FILE" 2>&1 || true
+    > "$RESULT_FILE" || true
 
 SUCCESS="$(jq -r '.Success' "$RESULT_FILE")"
 STATUS="$(jq -r '.Status' "$RESULT_FILE")"

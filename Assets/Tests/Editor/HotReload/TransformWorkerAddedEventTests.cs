@@ -6,8 +6,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using UnityEditor.Compilation;
-
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -513,16 +511,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static UnityEditor.Compilation.Assembly FindCompilationAssembly()
         {
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == TestAssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("CompilationPipeline assembly not found.");
-            return null;
+            UnityEditor.Compilation.Assembly assembly = HotReloadCompilationAssemblies.FindByName(TestAssemblyName);
+            Assert.That(assembly, Is.Not.Null, "CompilationPipeline assembly not found.");
+            return assembly;
         }
 
         private static string[] BuildAbsoluteReferencePaths(string[] allReferences, string targetDllPath)

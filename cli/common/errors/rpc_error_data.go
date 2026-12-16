@@ -15,6 +15,7 @@ type serverBusyErrorData struct {
 	SecondsSinceLastMainThreadTick *float64 `json:"secondsSinceLastMainThreadTick"`
 	RunningToolElapsedSeconds      *int     `json:"runningToolElapsedSeconds"`
 	RunningToolPhase               string   `json:"runningToolPhase"`
+	IsCompileHeldUntilPlayModeEnds *bool    `json:"isCompileHeldUntilPlayModeEnds"`
 }
 
 // Mirrors Packages/src/Editor/Infrastructure/Api/CliUpdateRequiredErrorData.cs public properties.

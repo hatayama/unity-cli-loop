@@ -499,7 +499,7 @@ func TestRunHotReloadReportsACancelWhileWaitingForTheEditor(t *testing.T) {
 	if run.code != 1 || run.compileCalls != 0 {
 		t.Fatalf("exit code = %d, compile calls = %d, want 1 and 0", run.code, run.compileCalls)
 	}
-	if !strings.Contains(run.stderr, context.Canceled.Error()) {
+	if !strings.Contains(run.stderr, "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancel: %q", run.stderr)
 	}
 	fields := run.stdoutFields(t)

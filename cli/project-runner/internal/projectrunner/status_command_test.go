@@ -293,7 +293,7 @@ func TestRunStatusCommandStopsWhenCancelledBeforeSecondProbe(t *testing.T) {
 
 	select {
 	case run := <-runs:
-		assertStatusError(t, run, "context canceled")
+		assertStatusError(t, run, "INTERRUPTED")
 	case <-time.After(5 * time.Second):
 		t.Fatal("status did not stop within 5s after its context was cancelled")
 	}
@@ -335,6 +335,85 @@ func TestRunStatusCommandReportsCompilingBeforeImporting(t *testing.T) {
 	assertStatusFields(t, report, statusTestEditorStateFields...)
 	assertStatusMessage(t, report, "Unity is compiling scripts; a domain reload follows.")
 	assertStatusRequestCount(t, server, 1)
+}
+
+// Verifies a compile Unity holds until Play Mode ends is reported with the step that ends the hold,
+// since running uloop status again would report the same state until Play Mode ends.
+func TestRunStatusCommandReportsACompileHeldUntilPlayModeEnds(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t, map[string]any{
+		"IsPlaying":                      true,
+		"IsCompiling":                    true,
+		"IsCompileHeldUntilPlayModeEnds": true,
+	}))
+
+	run := runStatusForTest(context.Background(), server.connection, nil, statusTestDeps(t))
+
+	report := assertStatusReport(t, run, "Compiling")
+	assertStatusFields(t, report, append([]string{"IsCompileHeldUntilPlayModeEnds"}, statusTestEditorStateFields...)...)
+	assertStatusValue(t, report, "IsCompileHeldUntilPlayModeEnds", true)
+	assertStatusMessage(t, report, heldCompileStatusMessage)
+	assertStatusNextActions(t, report, statusTestAnyList(heldCompileStatusNextActions))
+	assertStatusRequestCount(t, server, 1)
+}
+
+// Verifies a compile in Play Mode that Unity does not hold, as under the other Script Changes While
+// Playing settings, keeps the ordinary Compiling report and prints no held flag.
+func TestRunStatusCommandKeepsCompilingWhenTheCompileIsNotHeld(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	server := startFakeUnityResultServer(t, projectRoot, editorStatusBridgeCommandName, editorStatusResultJSON(t, map[string]any{
+		"IsPlaying":                      true,
+		"IsCompiling":                    true,
+		"IsCompileHeldUntilPlayModeEnds": false,
+	}))
+
+	run := runStatusForTest(context.Background(), server.connection, nil, statusTestDeps(t))
+
+	report := assertStatusReport(t, run, "Compiling")
+	assertStatusFields(t, report, statusTestEditorStateFields...)
+	assertStatusMessage(t, report, "Unity is compiling scripts; a domain reload follows.")
+	assertStatusNextActions(t, report, []any{"Run uloop status again in a few seconds."})
+}
+
+// Verifies a Busy report keeps its own message and next actions while Unity also holds a compile,
+// because the running command is what refuses the next one; the held flag is still printed.
+func TestReportFromEditorResponseKeepsBusyGuidanceWhenACompileIsHeld(t *testing.T) {
+	elapsedSeconds := 12
+	held := editorStatusResponse{
+		IsBusy:                         true,
+		RunningToolName:                "run-tests",
+		RunningToolElapsedSeconds:      &elapsedSeconds,
+		RunningToolPhase:               "Executing",
+		HasEditorState:                 true,
+		IsPlaying:                      true,
+		IsCompiling:                    true,
+		IsCompileHeldUntilPlayModeEnds: true,
+	}
+	notHeld := held
+	notHeld.IsCompileHeldUntilPlayModeEnds = false
+
+	report := reportFromEditorResponse(held)
+	baseline := reportFromEditorResponse(notHeld)
+
+	if report.State != statusStateBusy {
+		t.Fatalf("State = %q, want %q", report.State, statusStateBusy)
+	}
+	if report.Message != baseline.Message || !reflect.DeepEqual(report.NextActions, baseline.NextActions) {
+		t.Fatalf("the held flag changed the Busy guidance:\n got: %q %#v\nwant: %q %#v",
+			report.Message, report.NextActions, baseline.Message, baseline.NextActions)
+	}
+	if report.IsCompileHeldUntilPlayModeEnds == nil || !*report.IsCompileHeldUntilPlayModeEnds {
+		t.Fatalf("IsCompileHeldUntilPlayModeEnds = %v, want true", report.IsCompileHeldUntilPlayModeEnds)
+	}
+}
+
+// statusTestAnyList converts expected strings to the []any a decoded JSON array holds.
+func statusTestAnyList(values []string) []any {
+	list := make([]any, 0, len(values))
+	for _, value := range values {
+		list = append(list, value)
+	}
+	return list
 }
 
 // Verifies an asset import without a compile is ImportingAssets.

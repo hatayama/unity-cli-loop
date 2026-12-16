@@ -20,16 +20,27 @@ This harness makes a trap's repro steps a permanent, re-runnable asset instead.
 
 ## Execution
 
-These scenarios require a running Unity Editor with the trap scene open, so
-they are not part of automated CI. Run them manually (or via an agent) before
-merging a PR that touches the pause-point, simulate-keyboard, or hot-reload
-code paths the scenario covers.
+These scenarios require a running Unity Editor with the trap scene open. Run
+them manually (or via an agent) before merging a PR that touches the
+pause-point, simulate-keyboard, or hot-reload code paths the scenario covers:
+no CI job runs them on such a PR by itself.
+
+The `Linux Batch Editor Tools` workflow runs them in a Linux batch Editor, on
+`main` every night. Start it by hand for a branch that changes `Packages/src`;
+among pull requests it runs on its own only for those that change the workflow,
+the harnesses, or their scenes. It leaves out three scripts: the two
+focus-return ones need an Editor window to focus, and `modal-window-close` runs
+only on macOS.
+
+Scripts that start the development binary find it through
+`scripts/resolve-dev-uloop.sh`. The others call `uloop` from `PATH`, so put
+`dist/<platform>` first on `PATH` to check this checkout's build.
 
 ## Existing scenarios
 
 | Trap | Scene | Script |
 |------|-------|--------|
-| Key state after a pause-point interruption: (1) Press reports `InterruptedByPausePoint`, (2) resume within the apply-timeout window after interrupt must not re-press, (3) after a >6s pause `ReleaseAll` while still paused restores keys without clearing captures, then a fresh Press succeeds | `Assets/RegressionHarness/KeyStateAfterPauseInterruption/` | `scripts/regression-harness-key-state-after-pause-interruption.sh` |
+| Key state after a pause-point interruption: (1) Press reports `InterruptedByPausePoint` and `PressDeliveredToGame`, (2) resume within the apply-timeout window after interrupt must not re-press, (3) after a >6s pause `ReleaseAll` while still paused restores keys without clearing captures, then a fresh Press succeeds | `Assets/RegressionHarness/KeyStateAfterPauseInterruption/` | `scripts/regression-harness-key-state-after-pause-interruption.sh` |
 | `await-pause-point --trigger` hits within the marker timeout instead of waiting out the triggered command's full duration | `Assets/RegressionHarness/KeyStateAfterPauseInterruption/` (reused) | `scripts/regression-harness-pause-point-trigger.sh` |
 | `enable-pause-point --await --resume-play --trigger` resumes a manually paused PlayMode before firing the input trigger and hits within the marker timeout | `Assets/RegressionHarness/KeyStateAfterPauseInterruption/` (reused) | `scripts/regression-harness-resume-play-paused-arm.sh` |
 | A pause point armed on a physics message method (or a method called one hop from one) can miss a GameObject that already existed before arming. The miss itself is environment-dependent and does not reproduce deterministically (see below) -- the harness runs three scenarios (direct/OnCollisionEnter2D, indirect callee with priming, and OnTriggerEnter2D), each triggering a fresh contact after arming and classifying the result from the component's own hit counter plus `IsHit` | `Assets/RegressionHarness/PhysicsCallbackExistingInstance/` | `scripts/regression-harness-physics-callback-existing-instance.sh` |

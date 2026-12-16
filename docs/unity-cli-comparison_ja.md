@@ -144,6 +144,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 - Unity 7.0 以降でのダイアログのコマンド。公式の `editor dialog` のコマンドに応答するのは、この版以降の Editor だけ。
 - Unity が前面のときのテストの実行。この場合、公式の `test run` が始まる前に、Auto Refresh が編集されたスクリプトを取り込む
 - 既定の `run-tests --unsaved-changes save`
+- 公式 CLI の `unity open --batchmode` と `unity build`。README のこの 2 つの行は、公式 CLI 1.3.0 の help とリリースノートに書いてあることを書いた
 
 ## 計測のやり直し方
 

@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "CodeQL",
-          "semanticVersion": "2.27.1"
+          "semanticVersion": "2.27.6"
         }
       },
       "results": [
@@ -27,7 +27,7 @@
         }
       ],
       "properties": {
-        "probeQueryPack": "codeql/csharp-queries@1.10.0",
+        "probeQueryPack": "codeql/csharp-queries@1.11.2",
         "probeQuerySuite": "security-extended"
       }
     }

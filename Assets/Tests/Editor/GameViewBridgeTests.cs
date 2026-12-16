@@ -1,5 +1,7 @@
+using System;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
@@ -55,6 +57,56 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             // Verifies PlayModeView type/method/field resolution completes without throwing.
             Assert.DoesNotThrow(() => GameViewBridge.GetRenderTexture());
+        }
+
+        [Test]
+        public void ShowTabIfCovered_WhenAnotherTabCoversTheWindow_ShowsItOnce()
+        {
+            // Verifies a covered tab is brought to the front of its dock area, and that a visible one is left alone.
+            // A dock area without a container window, so the test also runs in a batch Editor and opens nothing on screen.
+            Type dockAreaType = typeof(EditorWindow).Assembly.GetType("UnityEditor.DockArea");
+            ScriptableObject dockArea = ScriptableObject.CreateInstance(dockAreaType);
+            CoveredWindow covered = ScriptableObject.CreateInstance<CoveredWindow>();
+            CoveringWindow covering = ScriptableObject.CreateInstance<CoveringWindow>();
+            try
+            {
+                AddTab(dockArea, covered);
+                AddTab(dockArea, covering);
+                covering.ShowTab();
+                Assert.That(covered.hasFocus, Is.False, "the test needs the second tab in front of the first");
+
+                bool wasCovered = GameViewBridge.ShowTabIfCovered(covered);
+                bool wasCoveredAgain = GameViewBridge.ShowTabIfCovered(covered);
+
+                Assert.That(wasCovered, Is.True);
+                Assert.That(covered.hasFocus, Is.True);
+                Assert.That(wasCoveredAgain, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(covering);
+                UnityEngine.Object.DestroyImmediate(covered);
+                UnityEngine.Object.DestroyImmediate(dockArea);
+            }
+        }
+
+        private static void AddTab(ScriptableObject dockArea, EditorWindow window)
+        {
+            MethodInfo addTab = dockArea.GetType().GetMethod(
+                "AddTab",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null,
+                new[] { typeof(EditorWindow), typeof(bool) },
+                null);
+            addTab.Invoke(dockArea, new object[] { window, false });
+        }
+
+        private sealed class CoveredWindow : EditorWindow
+        {
+        }
+
+        private sealed class CoveringWindow : EditorWindow
+        {
         }
     }
 }
