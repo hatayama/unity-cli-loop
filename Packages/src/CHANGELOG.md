@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.39.14](https://github.com/hatayama/unity-cli-loop/compare/v3.39.13...v3.39.14) (2026-12-16)
+
+
+### Bug Fixes
+
+* Recording a clip brings Unity to the front only when frames would be missed, and gives the front back ([#3799](https://github.com/hatayama/unity-cli-loop/issues/3799)) ([50623c9](https://github.com/hatayama/unity-cli-loop/commit/50623c9087cb3640fe78a3e3c6989eb5114b83b6))
+* Screenshots and recordings show the current game when another tab covers the Game tab ([#3806](https://github.com/hatayama/unity-cli-loop/issues/3806)) ([ff6ab36](https://github.com/hatayama/unity-cli-loop/commit/ff6ab36b150b6be1a9cd40522c4256092f20e2e8))
+
 ## [3.39.13](https://github.com/hatayama/unity-cli-loop/compare/v3.39.12...v3.39.13) (2026-12-15)
 
 
