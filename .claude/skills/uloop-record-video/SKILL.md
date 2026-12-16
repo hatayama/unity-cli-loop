@@ -35,6 +35,8 @@ Record the broken state first and check the symptom shows in the sheets or numbe
 
 In a batch Editor (`uloop launch --batch`, no window), or a macOS or Linux GUI Editor with its Game view and Simulator closed, a Game View recording needs no window: the Game cameras render offscreen at 640x480 with overlay UI, and `--resolution-scale` still applies. A Windows GUI Editor still needs a Game view or Simulator open. `--window-name` recordings fail until that window is open. For a larger size, open a Game window first with `uloop game-view-mode --to GameView` (or `uloop set-game-view-size`); recordings then use its size.
 
+When another tab covers the Game view, `start` first switches to its tab, because Unity does not render a covered one.
+
 ## Tool Reference
 
 ```bash

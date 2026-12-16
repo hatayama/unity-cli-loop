@@ -87,21 +87,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             RecordVideoSourceResolution source = isWindowRecording
                 ? await ResolveWindowSourceAsync(parameters, ct).ConfigureAwait(false)
-                : ResolvePlayModeViewSource(parameters);
-            if (isWindowRecording)
-            {
-                // ConfigureAwait(false) above leaves the continuation off Unity's context, and
-                // everything below touches Editor state.
-                await MainThreadSwitcher.SwitchToMainThread(ct);
-            }
+                : await ResolvePlayModeViewSourceAsync(parameters, ct).ConfigureAwait(false);
+            // ConfigureAwait(false) above leaves the continuation off Unity's context, and everything below touches
+            // Editor state.
+            await MainThreadSwitcher.SwitchToMainThread(ct);
 
             if (source.FailureMessage != null)
             {
                 return CreateFailure(RecordVideoAction.start, source.FailureMessage);
             }
 
-            // Re-checked because the window path awaits editor frames, during which another
-            // command can start its own recording.
+            // Re-checked because showing a tab awaits editor frames, during which another command can start its own
+            // recording.
             if (RecordVideoService.IsRecording)
             {
                 return CreateResponse(
@@ -264,7 +261,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return message + " " + RecordGameWithoutWindowSentence;
         }
 
-        private static RecordVideoSourceResolution ResolvePlayModeViewSource(RecordVideoSchema parameters)
+        private static async Task<RecordVideoSourceResolution> ResolvePlayModeViewSourceAsync(
+            RecordVideoSchema parameters,
+            CancellationToken ct)
         {
             // Why before the offscreen check: without a graphics device no camera renders, and the Play Mode view
             // fallback below would blame the Game View instead of the device.
@@ -283,6 +282,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     offscreenSize.x,
                     offscreenSize.y,
                     RecordVideoOutputPathResolver.DefaultFileNamePrefix);
+            }
+
+            if (GameViewBridge.ShowMainPlayModeViewTabIfCovered())
+            {
+                bool laidOut = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                    WindowLayoutWaitFrames,
+                    UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
+                    ct).ConfigureAwait(false);
+                await MainThreadSwitcher.SwitchToMainThread(ct);
+                if (!laidOut)
+                {
+                    return RecordVideoSourceResolution.Failure(RecordVideoConstants.WindowLayoutTimedOutMessage);
+                }
             }
 
             RenderTexture renderTexture = GameViewBridge.GetRenderTexture();

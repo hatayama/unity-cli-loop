@@ -68,6 +68,7 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 - `Success: false` with `Message` "A recording is already in progress" → run `stop` first, then `start` again.
 - `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop game-view-mode --to GameView`) and make sure a camera renders.
 - `SkippedFrameCount` growing while `EncodedFrameCount` stays flat → the Game View is closed, hidden, or resized. Restore it; recording resumes without restarting.
+- No frame changes although the game moves → another tab was opened over the Game view during the recording, so Unity stopped rendering it. Switch back to the Game tab and record again.
 - `CapturedFrameCount` far below `EncodedFrameCount` → the Editor drew fewer frames than the video needs, so frames repeat.
   - `ThrottledInBackground: true`, or a `FocusWindowNote` → Unity is slow because it is behind other windows. For the Game View, stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it at full speed there. For `--window-name`, record with `--seconds` instead of `--action start`: it brings Unity to the front when needed. If the `FocusWindowNote` says that failed, as it always does on Linux, ask the user to bring Unity to the front, then record again.
   - Otherwise the scene is too heavy: lower `--frame-rate` or lighten the scene.

@@ -36,7 +36,7 @@ See [references/match-modes.md](references/match-modes.md) for exact / prefix / 
 
 ## Window Name
 
-The window name is the text displayed in the window's title bar (tab). Common names: Game, Simulator, Scene, Console, Inspector, Project, Hierarchy, Animation, Animator, Profiler. Custom EditorWindow titles are also supported.
+The window name is the text in the window's title bar (tab). Common names: Game, Simulator, Scene, Console, Inspector, Project, Hierarchy, Animation, Animator, Profiler. Custom EditorWindow titles work too. When another tab covers the window or the Game view, the capture first switches to its tab.
 
 ## Device Simulator
 
@@ -48,14 +48,13 @@ The window name is the text displayed in the window's title bar (tab). Common na
 
 Returns JSON with:
 
-- `ScreenshotCount`: Number of windows captured
+- `ScreenshotCount`: Number of images
 - `ResolvedCaptureMode`: `"window"`, `"rendering"`, or `"prefab"` — the mode actually used after resolving `auto`
 - `Warning`: Appears for window captures taken while Play Mode is running with at least one image, and for any image captured while Play Mode is paused (UGUI/canvas content may show the frame rendered before the pause; run `uloop control-play-mode --action Step` once and capture again to refresh it).
 - `Screenshots`: Array of screenshot info, each containing:
   - `ImagePath`: Absolute path to the saved PNG file. Empty (`""`) when `--elements-only` is used because no image file is written; `FileSizeBytes`, `Width`, and `Height` are then `0`, while `GameViewWidth`/`GameViewHeight` and `AnnotatedElements` still carry real values. When it is non-empty, always open the file named here — the output directory accumulates every past capture, so guessing the newest file with directory listing (`ls -t` or similar) can silently pick a stale screenshot from an earlier run.
-  - `FileSizeBytes`: Size of the saved file in bytes
-  - `Width`: Captured image width in pixels
-  - `Height`: Captured image height in pixels
+  - `FileSizeBytes`: Saved file size in bytes
+  - `Width`, `Height`: Captured image size in pixels
   - `ImageCoordinateSystem`: `"top-left-game-view"`, `"top-left-window"`, or `"top-left-prefab-image"`
   - `ResolutionScale`: Resolution scale used for capture
   - `ImageToInputOffsetY`: Y offset used for top-left-game-view coordinate conversion
@@ -66,7 +65,7 @@ Returns JSON with:
 
 For `AnnotatedElements` / `RaycastLayerSummaries` fields and gameView coordinate conversion, read [references/annotated-elements.md](references/annotated-elements.md) before using screenshot coordinates with mouse simulation tools.
 
-When multiple windows match (e.g., multiple Inspector windows or when using `contains` mode), all matching windows are captured with numbered filenames (e.g., `Inspector_1_*.png`, `Inspector_2_*.png`).
+When multiple windows match (e.g., several Inspectors, or `contains` mode), all matching windows are captured with numbered filenames (e.g., `Inspector_1_*.png`, `Inspector_2_*.png`).
 
 ## No Game view
 

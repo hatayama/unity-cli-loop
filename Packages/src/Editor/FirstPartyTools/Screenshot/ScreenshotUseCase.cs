@@ -116,6 +116,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
             }
 
+            // Why before the annotations: showing the tab can change the Game view's size, which the element coordinates
+            // and the image must share.
+            bool tabLaidOut = await EditorWindowCaptureUtility.ShowCoveredGameTabAsync(
+                UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS,
+                ct).ConfigureAwait(false);
+            if (!tabLaidOut)
+            {
+                return ScreenshotCaptureResults.CreateTimedOutResult("Game view tab", correlationId, new List<ScreenshotInfo>());
+            }
+
+            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
+
             RenderingAnnotationCapture annotationCapture = new();
             if (request.AnnotateElements)
             {
