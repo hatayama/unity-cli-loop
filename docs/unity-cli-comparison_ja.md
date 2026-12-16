@@ -2,7 +2,7 @@
 
 [English](unity-cli-comparison.md) | 日本語
 
-この文書は、[README](../README_ja.md) の比較表で（実測）と書いた行の裏付けです。環境、コマンド、生の結果を記録しているので、どちらかのツールが新しい版を出したときに同じ計測をやり直せます。最初の計測は 2026-12-05 に Pipeline 1.0.1 で行い、2026-12-16 に Pipeline 1.1.0 で、ウィンドウのある Editor と batch mode の Editor の両方で測り直しました。
+この文書は、[README](../README_ja.md) の比較表の裏付けです。環境、コマンド、生の結果を記録しているので、どちらかのツールが新しい版を出したときに同じ計測をやり直せます。最初の計測は 2026-12-05 に Pipeline 1.0.1 で行い、2026-12-16 に Pipeline 1.1.0 で、ウィンドウのある Editor と batch mode の Editor の両方で測り直しました。
 
 ## 版と環境
 
@@ -11,11 +11,11 @@
 - uloop：Unity パッケージ 3.39.14、dispatcher 3.21.3、project runner 3.17.4（2026-12-05 はパッケージ 3.37.0、dispatcher 3.18.4、project runner 3.15.0）。
 - macOS の Editor で計測した。入力とコードの変更は Play Mode、ダイアログは Edit Mode（ビルドしたプレイヤーではない）。ウィンドウのある Editor では Game ビューは 2361x826 だった。batch mode での計測は別の節に書いた。
 - テスト用の画面：Play Mode に入ると、下のプローブのスクリプトが Screen Space - Overlay の Canvas を作り、uGUI の Button（クリック回数をログに出す）、ドラッグ用の箱（`IBeginDragHandler` / `IDragHandler` / `IEndDragHandler`。ドラッグすると箱が動く）、長押し用の箱（`IPointerDownHandler` / `IPointerUpHandler`。押されていた秒数をログに出す）を置く。キーは 3 つの読み方で同時にログに出す：(a) デバイスを直接読む `Keyboard.current.spaceKey.wasPressedThisFrame` / `isPressed`、(b) InputAction のポーリング `action.WasPressedThisFrame()` / `action.IsPressed()`、(c) InputAction のコールバック `started` / `performed` / `canceled`。
-- 2026-12-05 は、コンパイル、テスト、出力量、スキルを、同じ日に同じ版で、2 回目の計測として測った。行に書いていない限り Edit Mode。2026-12-16 は、スキルとコマンドの往復時間のほかをすべて測り直した。Unity はずっと背面（ほかのアプリケーションが前面）だった。テストはこの文書の最後にあるプローブのテスト。
+- 2026-12-05 は、コンパイル、テスト、出力量、スキルを、同じ日に同じ版で、2 回目の計測として測った。行に書いていない限り Edit Mode。2026-12-16 は、入力、コードの変更、ダイアログ、コンパイル、テスト（失敗したテストだけの再実行を除く）、出力量を測り直し、batch mode の計測を加えた。Unity はずっと背面（ほかのアプリケーションが前面）だった。テストはこの文書の最後にあるプローブのテスト。
 
 ## 結果：公式 Unity CLI
 
-使ったコマンドは `unity command runtime simulate_pointer` と `unity command runtime simulate_key` で、Pipeline は 1.1.0 です。Unity はずっと背面で、Game ビューにフォーカスする操作はしていません。
+使ったコマンドは `unity command runtime simulate_pointer` と `unity command runtime simulate_key` で、Pipeline は 1.1.0 です。Unity はずっと背面で、Game ビューにフォーカスする操作はしていません。コマンドはそれぞれ 0.72〜1.1 秒かかりました。
 
 | 操作 | 結果 |
 |---|---|
@@ -69,7 +69,7 @@ Unity は背面で、ほかのアプリケーションが前面にありまし�
 | `uloop press-dialog-button --label Cancel` | Cancel を押した。ダイアログは閉じた | 0.6 s |
 | `uloop status`（押したあと） | `Ready` | 0.1 s |
 
-2026-12-16 に Pipeline 1.1.0 で測り直しても、結果は同じでした。`unity status` は 4.9 s で `unreachable` と報告し、`console status` は 1.0 s で応答し、`scene list_open` は 60.8 s でタイムアウトしてモーダルダイアログが開いていると返しました。ダイアログのタイトルは空でした。`uloop get-hierarchy` は 1.3 s で `BLOCKED_BY_DIALOG` で止まり、`uloop press-dialog-button` は 0.8 s でダイアログを閉じました。このときは `EditorApplication.update` からダイアログを開きました。`delayCall` で予約したダイアログは、Unity が背面のあいだは開きませんでした。
+2026-12-16 に Pipeline 1.1.0 で測り直しても、結果は同じでした。`unity status` は 4.9 s で `unreachable` と報告し、`console status` は 1.0 s で応答し、`scene list_open` は 60.8 s でタイムアウトしてモーダルダイアログが開いていると返しました。ダイアログのタイトルは空でした。`uloop get-hierarchy` は 1.3 s で `BLOCKED_BY_DIALOG` で止まり、`uloop press-dialog-button` は 0.8 s でダイアログを閉じました。このときは `EditorApplication.update` からダイアログを開きました。`delayCall` で予約したダイアログは、Unity が背面のあいだは開きませんでした。1.1.0 の変更履歴には、ダイアログが開いていてタイムアウトしたコマンドがダイアログの名前を示す、とあります（UUM-162523）。ただしパッケージの中でダイアログを追う部分は Unity 6000.7 以降でだけコンパイルされる（`EditorDialogStateMirror.cs` 全体が `#if UNITY_6000_7_OR_NEWER` の中にある）ので、6000.5 でタイトルが空だったことと合います。
 
 ## 結果：コンパイル
 
@@ -117,7 +117,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 | コマンド名のタイプミス `scene get_hierarchyy` / `get-hierarchyy` | 2,351 バイト | 474 バイト |
 | オプションのタイプミス `console get --tial 5` / `get-logs --max-cont 5` | 725 バイト | 411 バイト |
 
-2 行目のスタックトレースの深さは、ログを出した uloop のコード実行器で決まります。そのため、この行の公式の数字は 2026-12-05（パッケージ 3.37.0）の 50,674 バイトから増えました。2026-12-05 には、コマンド名のタイプミスは公式が 90 バイト（候補 1 つ）、uloop が 624 バイト（候補 5 つと `NextActions`）でした。Pipeline 1.1.0 では、知らないコマンド名に対して、そのグループのコマンドの一覧を返します。ダイアログの結果の `editor dialog` でも同じでした。
+2 行目のスタックトレースの深さは、ログを出した uloop のコード実行器で決まります。そのため、この行の公式の数字は 2026-12-05（パッケージ 3.37.0）の 50,674 バイトから増えました。2026-12-05 には、コマンド名のタイプミスは公式が 90 バイト（候補 1 つ）、uloop が 624 バイト（候補 5 つと `NextActions`）でした。Pipeline 1.1.0 では、知らないコマンド名に対して、意図していそうなコマンドを、それぞれの効果と説明付きで返します（UUM-163269）。`editor dialog` のときは、`editor` グループのコマンドが全部並びました。
 
 ## 結果：batch mode
 
@@ -127,7 +127,7 @@ Unity が編集されたスクリプトを取り込むのは、Auto Refresh が�
 - B：`uloop launch --batch` で起動した Editor。コマンドラインには `-batchmode -ignorecompilererrors` があった。
 - C：B の Editor に公式のコマンドを送ったもの。`unity status` はこの Editor を `ready` と表示したので、1 つの Editor でコマンドを比べられた。A の Editor にも uloop のコマンドは応答した。
 
-batch mode の Editor はシーンを開かずに起動したので、先に SampleScene を開きました。画面はどのセッションでも 640x480 でした。Play Mode はフレームレートの上限なし（1 秒に約 5,000 フレーム）で動いたので、下の押していた時間は実時間の秒数で、フレーム数にはあまり意味がありません。
+batch mode の Editor はシーンを開かずに起動したので、先に SampleScene を開きました。起動したときの画面は、どのセッションでも 640x480 でした。Play Mode はフレームレートの上限なし（1 秒に約 5,000 フレーム）で動いたので、下の押していた時間は実時間の秒数で、フレーム数にはあまり意味がありません。
 
 | 操作 | 公式（セッション A と C） | uloop（セッション B） |
 |---|---|---|
@@ -151,7 +151,7 @@ batch mode の Editor はシーンを開かずに起動したので、先に Sam
 ## 差が見られなかったもの
 
 - コンパイルの時間（上のコンパイルの結果を参照）。
-- Play Mode の開始：`editor.playmode start` は 1.2 s で戻り、直後に `isPlaying` は true だった。
+- Play Mode の開始：`editor.playmode start` は 1.2 s で戻り、直後に `isPlaying` は true だった（2026-12-05）。
 - EditMode のテストの実行時間：15.0 s と 14.5 s（2026-12-16 は 15 s と 14 s）。
 - コマンド名のタイプミス：どちらも正しいコマンドを提案した（2026-12-05）。
 
@@ -160,7 +160,7 @@ batch mode の Editor はシーンを開かずに起動したので、先に Sam
 - Pipeline パッケージを 0.8.0-exp.1 から 1.0.1 に上げると、1.0 で `[CodeReload]` が `[MethodReload]`（名前空間 `Unity.Pipeline.MethodReload`）に改名されたため、既存のスクリプトがコンパイルできなくなり、Editor は「Enter Safe Mode?」の確認で止まった。`unity status --until-ready --timeout 400` は `starting` を報告し続け、ダイアログには触れなかった。`unity pipeline editors` は `serverReachable=false` を示し、`safeMode` の列は空だった。
 - Unity 6000.5.8f1 では、`unity command editor dialog` は `No command named 'editor dialog' is available.` を返した。公式 CLI のリリースノート（1.0.0-beta.16、2026-11-03）には "In Unity Editor versions that support it" と "needs an Editor that serves its own endpoint" とある。CLI 1.3.0 のリリースノートには "Only Unity 7.0 Editors answer these commands." とある。
 - 公式 CLI 1.3.0 の `unity open` には、Editor がコマンドを受け付けられるようになるまで待つ `--until-ready` がある。
-- 公式の `test run`（`filter` は部分一致、`filter-type` は TestName、Assembly、Category のいずれか）、`console get`（`tail` / `level` / `since`）、`scene get_hierarchy`（シーン全体）、`editor.playmode start` / `pause` / `stop`（1 フレームずつ進める手段はない）は、Pipeline 1.0 のコマンドリファレンスでも既存の表の行のとおりだった。Pipeline 1.1.0 の `scene get_hierarchy` は、`root`（GameObject か Prefab アセット）と `depth` も受け付ける。
+- 公式の `test run`（`filter` は部分一致、`filter-type` は TestName、Assembly、Category のいずれか）、`console get`（`tail` / `level` / `since`）、`scene get_hierarchy`（シーン全体）、`editor.playmode start` / `pause` / `stop`（1 フレームずつ進める手段はない）は、Pipeline 1.0 のコマンドリファレンスでも既存の表の行のとおりだった。Pipeline 1.1.0 の `scene get_hierarchy` は、`root`（GameObject か Prefab アセット）、`depth`、`include-components` も受け付ける。
 - コマンドの往復時間（ウォームアップを 1 回したあとの 5 回の中央値。Editor は Edit Mode で何もしておらず、背面）：`unity command console get --tail 10` は 0.71 s、`uloop get-logs --max-count 10` は 0.10 s。`unity command scene get_hierarchy` は 0.84 s、`uloop get-hierarchy` は 0.10 s。2026-12-05 に測り直すと、公式は 1.05 s と 1.08 s、uloop はどちらも 0.10 s だった（`get-logs` は別の 5 回で 0.17 s）。同じ 2 つの公式のコマンドを、1 つのプロセスが Editor につながったままになる `unity shell --protocol ndjson` で送ると、0.06 s と 0.16 s だった。shell の起動から最初の応答までは 0.31 s。`unity --version` は 0.03 s なので、1 回ずつ実行したときの時間のうち、プロセスの起動のぶんはわずかだった。
 - EditMode のプローブの実行が `TakesFiveSeconds` にある間、実行開始の 2 s 後と 4 s 後に送った `unity command scene list_open` は、実行を待ってから、2 回ともテストの一時シーン（名前とパスが空、ルートオブジェクト 2 個）を返した。同じように送った `uloop get-hierarchy` は、実行を待って SampleScene（GameObject 8 個）を返した。2 つは別のコマンドで、これは 2 回の試行で見たもの。
 - 非同期の PlayMode の実行のあと、最後の `unity command test status --result-only` は "Unknown error"（exit 6）を返し、`--result-only` なしの `test status` は結果を返した。公式ドキュメントに出てくる `test results` は "No command named 'test results'" を返した。どれも 1 回だけ見たもの。

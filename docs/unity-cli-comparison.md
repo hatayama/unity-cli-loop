@@ -2,7 +2,7 @@
 
 English | [日本語](unity-cli-comparison_ja.md)
 
-This document backs the rows marked (measured) in the comparison tables of the README: it records the setup, the commands, and the raw results, so the same measurement can be repeated when either tool releases a new version. First measured on 2026-12-05 with Pipeline 1.0.1; measured again on 2026-12-16 with Pipeline 1.1.0, in an Editor with its window and in batch mode.
+This document backs the comparison tables of the README: it records the setup, the commands, and the raw results, so the same measurement can be repeated when either tool releases a new version. First measured on 2026-12-05 with Pipeline 1.0.1; measured again on 2026-12-16 with Pipeline 1.1.0, in an Editor with its window and in batch mode.
 
 ## Versions and setup
 
@@ -11,11 +11,11 @@ This document backs the rows marked (measured) in the comparison tables of the R
 - uloop: Unity package 3.39.14, dispatcher 3.21.3, project runner 3.17.4 (on 2026-12-05: package 3.37.0, dispatcher 3.18.4, project runner 3.15.0).
 - Measured in the Editor on macOS: Play Mode for input and code changes, Edit Mode for dialogs (not in a built Player). The Game view was 2361x826 in the Editor with its window. The batch mode runs are described in their own section.
 - Test surface: when Play Mode starts, the probe script below creates a Screen Space - Overlay Canvas with a uGUI Button (logs the click count), a drag box (`IBeginDragHandler` / `IDragHandler` / `IEndDragHandler`; dragging moves the box), and a hold box (`IPointerDownHandler` / `IPointerUpHandler`; logs how many seconds it was held). Keys are logged through three readings at once: (a) reading the device directly, `Keyboard.current.spaceKey.wasPressedThisFrame` / `isPressed`; (b) polling an InputAction, `action.WasPressedThisFrame()` / `action.IsPressed()`; (c) InputAction callbacks, `started` / `performed` / `canceled`.
-- On 2026-12-05, compiling, tests, output sizes, and skills were measured in a second round on the same day, with the same versions, in Edit Mode unless a row says otherwise. On 2026-12-16 everything except skills and command round trips was measured again. Unity was in the background (another application in front) throughout. The tests are the probe tests at the end of this document.
+- On 2026-12-05, compiling, tests, output sizes, and skills were measured in a second round on the same day, with the same versions, in Edit Mode unless a row says otherwise. On 2026-12-16 input, code changes, dialogs, compiling, tests (except rerunning failed tests), and output sizes were measured again, and batch mode was added. Unity was in the background (another application in front) throughout. The tests are the probe tests at the end of this document.
 
 ## Results: official Unity CLI
 
-Commands: `unity command runtime simulate_pointer` and `unity command runtime simulate_key`, with Pipeline 1.1.0. Unity stayed in the background, and nothing focused the Game view.
+Commands: `unity command runtime simulate_pointer` and `unity command runtime simulate_key`, with Pipeline 1.1.0. Unity stayed in the background, and nothing focused the Game view. Each command took 0.72 to 1.1 seconds.
 
 | Operation | Result |
 |---|---|
@@ -69,7 +69,7 @@ A dialog was opened with `EditorUtility.DisplayDialog("Probe dialog", ..., "OK",
 | `uloop press-dialog-button --label Cancel` | Pressed Cancel; the dialog closed | 0.6 s |
 | `uloop status` (after the press) | `Ready` | 0.1 s |
 
-Measured again on 2026-12-16 with Pipeline 1.1.0, with the same results: `unity status` reported `unreachable` after 4.9 s, `console status` answered in 1.0 s, and `scene list_open` timed out after 60.8 s saying a modal dialog is open, with an empty dialog title. `uloop get-hierarchy` stopped with `BLOCKED_BY_DIALOG` in 1.3 s, and `uloop press-dialog-button` closed the dialog in 0.8 s. This time the dialog was opened from `EditorApplication.update`: one scheduled with `delayCall` did not open while Unity was in the background.
+Measured again on 2026-12-16 with Pipeline 1.1.0, with the same results: `unity status` reported `unreachable` after 4.9 s, `console status` answered in 1.0 s, and `scene list_open` timed out after 60.8 s saying a modal dialog is open, with an empty dialog title. `uloop get-hierarchy` stopped with `BLOCKED_BY_DIALOG` in 1.3 s, and `uloop press-dialog-button` closed the dialog in 0.8 s. This time the dialog was opened from `EditorApplication.update`: one scheduled with `delayCall` did not open while Unity was in the background. The 1.1.0 changelog says a command that times out while a dialog is open names the dialog (UUM-162523); the part of the package that tracks dialogs is compiled only on Unity 6000.7 or later (`EditorDialogStateMirror.cs` is wrapped in `#if UNITY_6000_7_OR_NEWER`), which fits the empty title on 6000.5.
 
 ## Results: compiling
 
@@ -117,7 +117,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 | A mistyped command, `scene get_hierarchyy` / `get-hierarchyy` | 2,351 bytes | 474 bytes |
 | A mistyped option, `console get --tial 5` / `get-logs --max-cont 5` | 725 bytes | 411 bytes |
 
-The stack depth in the second row comes from the uloop code runner that logged, so the official figure there grew from 50,674 bytes on 2026-12-05 (package 3.37.0). On 2026-12-05 the mistyped command printed 90 bytes with one suggestion (official) and 624 bytes with five suggestions and `NextActions` (uloop); with Pipeline 1.1.0 an unknown command name answers with the list of the commands in its group, as `editor dialog` did in the dialog results.
+The stack depth in the second row comes from the uloop code runner that logged, so the official figure there grew from 50,674 bytes on 2026-12-05 (package 3.37.0). On 2026-12-05 the mistyped command printed 90 bytes with one suggestion (official) and 624 bytes with five suggestions and `NextActions` (uloop); with Pipeline 1.1.0 an unknown command name answers with the commands it may mean, each with its effect and description (UUM-163269); for `editor dialog` that was every command in the `editor` group.
 
 ## Results: batch mode
 
@@ -127,7 +127,7 @@ Measured on 2026-12-16 on macOS with Pipeline 1.1.0 and uloop package 3.39.14, i
 - B: started with `uloop launch --batch`. Its command line had `-batchmode -ignorecompilererrors`.
 - C: the official commands sent to the Editor of session B. `unity status` listed it as `ready`, so the commands could be compared on one Editor. The uloop commands also answered in session A.
 
-Batch Editors opened no scene, so SampleScene was opened first. The screen was 640x480 in both kinds of session, and Play Mode ran with no frame-rate cap (about 5,000 frames per second), so the hold durations below are wall-clock seconds and the frame counts mean little.
+Batch Editors opened no scene, so SampleScene was opened first. The screen started at 640x480 in both kinds of session, and Play Mode ran with no frame-rate cap (about 5,000 frames per second), so the hold durations below are wall-clock seconds and the frame counts mean little.
 
 | Operation | Official (sessions A and C) | uloop (session B) |
 |---|---|---|
@@ -151,7 +151,7 @@ Batch Editors opened no scene, so SampleScene was opened first. The screen was 6
 ## No difference found
 
 - Compile time (see the compiling results above).
-- Starting Play Mode: `editor.playmode start` returned in 1.2 s, and `isPlaying` was true right after.
+- Starting Play Mode: `editor.playmode start` returned in 1.2 s, and `isPlaying` was true right after (2026-12-05).
 - EditMode test run time: 15.0 s and 14.5 s (15 s and 14 s on 2026-12-16).
 - A mistyped command name: both suggested the right command (2026-12-05).
 
@@ -160,7 +160,7 @@ Batch Editors opened no scene, so SampleScene was opened first. The screen was 6
 - Updating the Pipeline package from 0.8.0-exp.1 to 1.0.1 broke compilation of existing scripts, because 1.0 renamed `[CodeReload]` to `[MethodReload]` (namespace `Unity.Pipeline.MethodReload`), and the Editor stopped at the "Enter Safe Mode?" prompt. `unity status --until-ready --timeout 400` kept reporting `starting` and did not touch the dialog. `unity pipeline editors` showed `serverReachable=false` with an empty `safeMode` column.
 - `unity command editor dialog` returned `No command named 'editor dialog' is available.` on Unity 6000.5.8f1. The official CLI release notes (1.0.0-beta.16, 2026-11-03) say "In Unity Editor versions that support it" and "needs an Editor that serves its own endpoint". The CLI 1.3.0 release notes say "Only Unity 7.0 Editors answer these commands."
 - `unity open` in the official CLI 1.3.0 has `--until-ready`, which waits until the Editor can take commands.
-- The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference. In Pipeline 1.1.0, `scene get_hierarchy` also takes `root` (a GameObject or a prefab asset) and `depth`.
+- The official `test run` (`filter` is a partial match; `filter-type` is TestName, Assembly, or Category), `console get` (`tail` / `level` / `since`), `scene get_hierarchy` (a whole scene), and `editor.playmode start` / `pause` / `stop` (no single-frame step) match the existing table rows in the Pipeline 1.0 command reference. In Pipeline 1.1.0, `scene get_hierarchy` also takes `root` (a GameObject or a prefab asset), `depth`, and `include-components`.
 - Command round trip, median of five runs after one warm-up run, with the Editor idle in Edit Mode and in the background: `unity command console get --tail 10` took 0.71 s and `uloop get-logs --max-count 10` took 0.10 s; `unity command scene get_hierarchy` took 0.84 s and `uloop get-hierarchy` took 0.10 s. Measured again on 2026-12-05, the official commands took 1.05 s and 1.08 s, and uloop took 0.10 s for both (0.17 s for `get-logs` in another set of five runs). The same two official commands sent through `unity shell --protocol ndjson`, where one process stays connected to the Editor, took 0.06 s and 0.16 s; the first answer came 0.31 s after the shell started. `unity --version` took 0.03 s, so starting the process accounts for little of the one-shot time.
 - While the EditMode probe run was in `TakesFiveSeconds`, `unity command scene list_open` sent 2 s and 4 s after the run started waited for the run, then returned the test's temporary scene (empty name and path, 2 root objects) both times. `uloop get-hierarchy`, sent the same way, waited for the run and returned SampleScene (8 GameObjects). The two commands differ, and this was seen in two attempts.
 - After the asynchronous PlayMode run, the last `unity command test status --result-only` returned "Unknown error" (exit 6), while `test status` without `--result-only` returned the results; `test results`, which the official documentation mentions, returned "No command named 'test results'". Each was seen once.
