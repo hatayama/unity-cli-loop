@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.39.15](https://github.com/hatayama/unity-cli-loop/compare/v3.39.14...v3.39.15) (2026-12-16)
+
+
+### Bug Fixes
+
+* set-game-view-size no longer opens a window in a batch Editor ([#3809](https://github.com/hatayama/unity-cli-loop/issues/3809)) ([bad5c7e](https://github.com/hatayama/unity-cli-loop/commit/bad5c7e2307dcd7a044e0e229492ad86112f4ac9))
+
 ## [3.39.14](https://github.com/hatayama/unity-cli-loop/compare/v3.39.13...v3.39.14) (2026-12-16)
 
 
