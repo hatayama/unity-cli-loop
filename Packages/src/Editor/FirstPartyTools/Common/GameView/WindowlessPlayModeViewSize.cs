@@ -155,11 +155,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static void ResetForCurrentEditor()
         {
-            WindowlessSizeSetting.Clear();
             if (IsKeptInCurrentEditor(PlayModeViewSwitchBridge.GetMainViewKind()))
             {
-                ApplyForCurrentEditor(OffscreenGameRender.GetRenderSize());
+                // Why ask Unity itself here: every other reader still answers the size that is being reset.
+                // Why apply before forgetting it: if applying fails, the tools must keep using the size that Screen
+                // and the cameras still have.
+                Vector2 unitySize = Handles.GetMainGameViewSize();
+                ApplyForCurrentEditor(new Vector2Int(Mathf.RoundToInt(unitySize.x), Mathf.RoundToInt(unitySize.y)));
             }
+
+            WindowlessSizeSetting.Clear();
         }
 
         /// <summary>

@@ -37,6 +37,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string RemovedNoneMessage = "No 'uloop' size entry was found in the Game View size list.";
         private const string ResetNoneTail = "No Play Mode view is open, so there was no selection to restore.";
 
+        // Why 10: Unity never makes a Game View smaller. Below it, a capture with the smallest --resolution-scale would
+        // round down to no pixels at all.
+        private const int MinWindowlessEdgeLength = 10;
+
         private readonly ISetGameViewSizePort _port;
 
         public SetGameViewSizeUseCase(ISetGameViewSizePort port)
@@ -212,6 +216,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private SetGameViewSizeResponse ApplyWithoutWindow(uint width, uint height)
         {
+            if (width < MinWindowlessEdgeLength || height < MinWindowlessEdgeLength)
+            {
+                return Rejected(
+                    PlayModeViewKind.None,
+                    $"Width and Height must be at least {MinWindowlessEdgeLength}, the smallest size Unity gives a Game View.");
+            }
+
             int maxEdgeLength = _port.GetMaxWindowlessEdgeLength();
             // Why reject here: the size would be kept, and every later capture would fail to get a texture that large.
             if (width > maxEdgeLength || height > maxEdgeLength)
@@ -278,11 +289,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             (uint Width, uint Height) previous = CurrentSizes(PlayModeViewKind.None);
             int removed = _port.RemoveOwnedSizes();
             _port.ClearRememberedSelection();
-            string tail = ResetNoneTail;
+            string message = RemovedPart(removed) + ResetNoneTail;
             if (_port.CanSizeWithoutWindow())
             {
                 _port.ResetWindowlessSize();
-                tail = RendersWithoutWindowSentence(_port.GetWindowlessSize());
+                // Why silent when no entry was there: a size set without a window adds none, so saying that none was
+                // found would read as a failed reset.
+                message = (removed > 0 ? RemovedPart(removed) : string.Empty)
+                    + RendersWithoutWindowSentence(_port.GetWindowlessSize());
             }
 
             SetGameViewSizeResponse response = CreateResponse(
@@ -290,7 +304,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 PlayModeViewKind.None,
                 previous,
                 CurrentSizes(PlayModeViewKind.None),
-                RemovedPart(removed) + tail);
+                message);
             response.Removed = removed;
             return response;
         }

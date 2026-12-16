@@ -406,6 +406,46 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies --reset of a size set without a window does not say that no size entry was found, which would read
+        /// as a failed reset.
+        /// </summary>
+        [Test]
+        public void Execute_ResetWithoutEntriesWhereWindowless_ReportsOnlyTheSize()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                WindowlessSize = (1920, 1080)
+            };
+
+            SetGameViewSizeResponse response = Execute(port, ResetRequest());
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Removed, Is.Zero);
+            Assert.That(response.Message, Is.EqualTo("This batch Editor renders without a window at 640x480."));
+        }
+
+        /// <summary>
+        /// Verifies a windowless size with a side below Unity's own minimum for a Game View is refused, and that the
+        /// minimum itself is accepted.
+        /// </summary>
+        [Test]
+        public void Execute_SetBelowSmallestGameViewWhereWindowless_FailsWithoutSideEffects()
+        {
+            FakeSetGameViewSizePort port = new() { Kind = PlayModeViewKind.None, SizesWithoutWindow = true };
+
+            SetGameViewSizeResponse tooNarrow = Execute(port, Request(9, 480));
+            SetGameViewSizeResponse tooLow = Execute(port, Request(640, 9));
+
+            Assert.That(tooNarrow.Success, Is.False);
+            Assert.That(tooLow.Success, Is.False);
+            Assert.That(tooNarrow.Message, Is.EqualTo("Width and Height must be at least 10, the smallest size Unity gives a Game View."));
+            Assert.That(port.Calls, Is.Empty);
+            Assert.That(Execute(port, Request(10, 10)).Success, Is.True);
+        }
+
+        /// <summary>
         /// Verifies a size change on an open Game View changes that view, not the size used without a window.
         /// </summary>
         [Test]

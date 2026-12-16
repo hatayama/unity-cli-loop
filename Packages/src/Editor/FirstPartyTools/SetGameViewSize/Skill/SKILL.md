@@ -26,7 +26,7 @@ uloop set-game-view-size [--width <width> --height <height>] [--reset]
 
 Returns JSON containing:
 
-- `Success`: `false` when the Device Simulator (or another non-Game View window) is the Play Mode view and a change or reset was requested, when only one of `--width` / `--height` is given, when a value is not positive or is above the largest texture a batch Editor can render, or when `--reset` is combined with a size. Nothing changes in those cases.
+- `Success`: `false` when the Device Simulator (or another non-Game View window) is the Play Mode view and a change or reset was requested, when only one of `--width` / `--height` is given, when a value is not positive, when a batch Editor without a window gets a value below 10 or above its largest texture, or when `--reset` is combined with a size. Nothing changes in those cases.
 - `View`: Play Mode view after the request: `GameView`, `Simulator`, `None` (no Play Mode view open, the usual state of a batch Editor), or `Other` (a third-party Play Mode view).
 - `PreviousWidth` / `PreviousHeight`: Rendering resolution before the request. With no Play Mode view open it is the windowless size in a batch Editor and `0` in a GUI Editor.
 - `CurrentWidth` / `CurrentHeight`: Rendering resolution after the request.
