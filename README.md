@@ -34,7 +34,7 @@ Unity CLI Loop is built around three core ideas:
 
 # Official Unity CLI and uloop
 
-The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside an open Editor while it writes code, and there it goes further: it supports Unity 2022.3 and later, gives finer options for the same tasks, and adds tools for finding out why something went wrong.
+The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside a running Editor (a windowless batch mode Editor too) while it writes code, and there it goes further: it supports Unity 2022.3 and later, gives finer options for the same tasks, and adds tools for finding out why something went wrong.
 
 The official Unity CLI also reaches into running development builds of the Player, including on devices. `uloop` works only in the Editor, and in exchange it takes care of the finer details there.
 
@@ -54,9 +54,10 @@ The official Unity CLI also reaches into running development builds of the Playe
 | Read the Console | `console get`: set a minimum severity and how many of the newest entries to return, and follow only new entries with a cursor. But every entry carries its stack trace, with no way to leave it out, so the newest 20 logs from game code were 9,796 bytes even with `--result-only` | `get-logs`: filter by type, and **search the text or stack traces with plain text or a regex**. **Stack traces only when asked**, so the same 20 logs were 2,240 bytes (7,099 with stack traces) |
 | Capture the screen | `capture`: the Game view, the Scene view, or any open Editor window. Camera captures include Screen Space - Overlay UI on URP and HDRP. A single UI Toolkit element only on Unity 6000.7+. But without `--output-path` it returns the PNG inline as base64, so a 1280x720 Game view capture came to 42,231 bytes | `screenshot`: the Game view or any Editor window (Console, Inspector, and so on). **Labels clickable UI elements and 3D colliders with the coordinates to click**. Can also **render a prefab on its own**. Saves the PNG to a file and returns only its path, so the result was 827 bytes |
 | Restart the Editor | `unity close`, then `unity open --until-ready` | `launch -r`: **one command**, and it waits until the Editor can take commands |
+| Run the Editor without a window | `unity open --batchmode`: starts the Editor with no window and keeps it running until `unity close` stops it. With `--until-ready` it waits until the Editor can take commands. On Linux with no display it starts without graphics (official CLI 1.3.0 help and release notes) | `launch --batch`: starts the Editor with no window and waits until it can take commands. Captures and records the Game cameras in Play Mode at 640x480 with no window (capturing an Editor window still needs that window), and keyboard and mouse input still reach the game. Starts even when scripts do not compile. Graphics stay enabled for the captures, so on Linux it needs an X display (Xvfb, for example) |
 | Control Play Mode | `editor.playmode start` / `pause` / `stop` | `control-play-mode`: also **step one frame at a time**, and choose what happens to unsaved scene changes |
 | Run C# in the Editor | `script eval`: whole scripts with `using` lines, top-level methods and types, and `await`; `--file` runs a `.cs` file and `--dry-run` only compiles; `script run` runs a project `.cs` file with JSON arguments | `execute-dynamic-code`: statements only, with no class or method wrappers, plus JSON parameters and `await`, and **can wait through a domain reload the code triggers** (`--wait-for-domain-reload`) |
-| Build a player | `unity build --target`: builds in the open Editor | Call `BuildPipeline.BuildPlayer` through `execute-dynamic-code`. It takes only a short C# snippet, so uloop has no dedicated command; set the target, scenes, and build options directly through the Unity API |
+| Build a player | `unity build --target`: builds in the Editor that has the project open, or starts the Editor in batch mode when none does. With `--execute-method`, `--profile`, and some other options, the Editor must be closed (official CLI 1.3.0 help and release notes) | Call `BuildPipeline.BuildPlayer` through `execute-dynamic-code`. It takes only a short C# snippet, so uloop has no dedicated command; set the target, scenes, and build options directly through the Unity API |
 | Record Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` | Call `ProfilerDriver` (recording) and `MemoryProfiler.TakeSnapshot` (snapshots) through `execute-dynamic-code`. It takes only a short C# snippet, so uloop has no dedicated command; use the Unity API directly |
 | Read the scene | `scene get_hierarchy`: a whole scene | `get-hierarchy`: **start from a GameObject or the current selection, and limit the depth** |
 
@@ -92,7 +93,7 @@ Each clip is a real Claude Code session driving a small voxel game through `uloo
 
 ## Launch Unity: `launch`
 
-`uloop launch` opens the project in the Unity version it specifies and returns once the Editor can take commands.
+`uloop launch` opens the project in the Unity version it specifies and returns once the Editor can take commands. `uloop launch --batch` starts it in batch mode with no window, and most commands work as usual.
 
 https://github.com/user-attachments/assets/9e1edafe-07e6-4439-862f-4bbe6ff86f0f
 
@@ -351,6 +352,9 @@ uloop launch -p Android
 
 # Quit running Unity and restart
 uloop launch -r
+
+# Launch with no window (batch mode)
+uloop launch --batch
 
 # Execute compilation
 uloop compile
