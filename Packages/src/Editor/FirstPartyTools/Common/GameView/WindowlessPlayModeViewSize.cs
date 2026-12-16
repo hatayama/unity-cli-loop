@@ -200,7 +200,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Sets Screen's main size and display 1's render size to size in the current Editor, the way it keeps them.
+        /// Sets Screen's main size and display 1's render size to size in the current Editor, the way it keeps them, and
+        /// makes Unity forget a closed view, whose size UI Toolkit panels would keep otherwise.
         /// Must run on the editor main thread. Throws in an Editor that does not keep the windowless size; see
         /// <see cref="RequireKeptHere"/>.
         /// </summary>
@@ -210,11 +211,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (ChooseResetPath(Application.isBatchMode, Application.platform) == ResetPath.ThroughHostWindow)
             {
                 OffscreenRenderHostWindow.ApplyPlayModeViewSize(size);
-                return;
+            }
+            else
+            {
+                PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(size);
+                PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, size);
             }
 
-            PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(size);
-            PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, size);
+            PlayModeViewSwitchBridge.ForgetClosedMainView();
         }
 
         // Why on entering Play Mode: a view closed in Edit Mode left its size behind, and no Play Mode tick sees that

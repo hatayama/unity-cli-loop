@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
@@ -35,6 +36,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         private static readonly Vector2Int SetSize = new Vector2Int(1000, 400);
 
         private GameObject _cameraObject;
+        private GameObject _panelObject;
+        private PanelSettings _panelSettings;
         private EditorWindow _openedGameView;
         private bool _leftStaleSize;
         private WindowlessSizeScope _sizeScope;
@@ -59,6 +62,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             {
                 UnityEngine.Object.Destroy(_cameraObject);
                 _cameraObject = null;
+            }
+
+            if (_panelObject != null)
+            {
+                UnityEngine.Object.Destroy(_panelObject);
+                UnityEngine.Object.Destroy(_panelSettings);
+                _panelObject = null;
+                _panelSettings = null;
             }
 
             if (_openedGameView != null)
@@ -86,14 +97,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
         /// <summary>
         /// Verifies the size a Game view leaves behind when it closes during Play Mode is replaced by the windowless
-        /// size within a few frames, both in Screen and in a camera's pixel size.
+        /// size within a few frames, in Screen, in a camera's pixel size, and in a UI Toolkit panel.
         /// </summary>
         [UnityTest]
         public IEnumerator StaleSizeDuringPlayMode_IsReplacedByWindowlessSize()
         {
             Vector2Int windowlessSize = OffscreenGameRender.GetRenderSize();
-            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
-            Camera camera = _cameraObject.GetComponent<Camera>();
+            CreateReaders();
 
             _leftStaleSize = true;
             StaleSizeProbe probe = new StaleSizeProbe(windowlessSize);
@@ -111,8 +121,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
             // Why check the stale size arrived: without it the test would pass even when nothing reached Screen.
             Assert.That(probe.SawStaleScreen, Is.True, "a stale size must reach Screen, or this test proves nothing");
-            Assert.That(new Vector2Int(Screen.width, Screen.height), Is.EqualTo(windowlessSize));
-            Assert.That(new Vector2Int(camera.pixelWidth, camera.pixelHeight), Is.EqualTo(windowlessSize));
+            yield return WaitForSize(windowlessSize);
+            AssertEveryReaderSees(windowlessSize);
+            // Why check this too: only newer Unity versions lay panels out for the closed view, so on the others the
+            // panel size alone would not show that the view is still remembered.
+            Assert.That(PlayModeViewSwitchBridge.ForgetClosedMainView(), Is.False, "the keeper must have forgotten the closed view");
         }
 
         /// <summary>
@@ -125,14 +138,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             StartFromDefaultSize();
             Vector2Int defaultSize = OffscreenGameRender.GetRenderSize();
             Assert.That(defaultSize, Is.Not.EqualTo(SetSize), "the size under test must differ from the default");
-            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
+            CreateReaders();
 
             WindowlessPlayModeViewSize.SetForCurrentEditor(SetSize);
-            yield return WaitForScreen(SetSize);
+            yield return WaitForSize(SetSize);
             AssertEveryReaderSees(SetSize);
 
             WindowlessPlayModeViewSize.ResetForCurrentEditor();
-            yield return WaitForScreen(defaultSize);
+            yield return WaitForSize(defaultSize);
             AssertEveryReaderSees(defaultSize);
         }
 
@@ -144,9 +157,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         public IEnumerator SetSize_ReturnsAfterGameViewCloses()
         {
             StartFromDefaultSize();
-            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
+            CreateReaders();
             WindowlessPlayModeViewSize.SetForCurrentEditor(SetSize);
-            yield return WaitForScreen(SetSize);
+            yield return WaitForSize(SetSize);
 
             StaleSizeProbe probe = new StaleSizeProbe(SetSize);
             yield return OpenAndCloseGameView(
@@ -159,7 +172,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 });
             Assert.That(probe.SawStaleScreen, Is.True, "the Game view's own size must reach Screen, or this test proves nothing");
 
-            yield return WaitForScreen(SetSize);
+            yield return WaitForSize(SetSize);
             AssertEveryReaderSees(SetSize);
         }
 
@@ -173,16 +186,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             _sizeScope = new WindowlessSizeScope();
         }
 
-        private static IEnumerator WaitForScreen(Vector2Int size)
+        private void CreateReaders()
+        {
+            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
+            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            _panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+            _panelSettings.scale = 1f;
+            _panelObject = new GameObject("WindowlessPanelProbe");
+            // Why inactive at first: a document without panel settings logs a warning when it is enabled.
+            _panelObject.SetActive(false);
+            _panelObject.AddComponent<UIDocument>().panelSettings = _panelSettings;
+            _panelObject.SetActive(true);
+        }
+
+        private IEnumerator WaitForSize(Vector2Int size)
         {
             for (int frame = 0; frame < MaxFramesToWait; frame++)
             {
                 yield return null;
-                if (new Vector2Int(Screen.width, Screen.height) == size)
+                if (new Vector2Int(Screen.width, Screen.height) == size && GetPanelSize() == size)
                 {
                     yield break;
                 }
             }
+        }
+
+        private Vector2 GetPanelSize()
+        {
+            return _panelObject.GetComponent<UIDocument>().rootVisualElement.panel.visualTree.layout.size;
         }
 
         private void AssertEveryReaderSees(Vector2Int size)
@@ -190,6 +221,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Camera camera = _cameraObject.GetComponent<Camera>();
             Assert.That(new Vector2Int(Screen.width, Screen.height), Is.EqualTo(size));
             Assert.That(new Vector2Int(camera.pixelWidth, camera.pixelHeight), Is.EqualTo(size));
+            Assert.That(GetPanelSize(), Is.EqualTo((Vector2)size), "UI Toolkit panel");
             Assert.That(OffscreenGameRender.GetRenderSize(), Is.EqualTo(size));
             Assert.That(GameViewCoordinateUtility.GetMainGameViewSize(), Is.EqualTo((Vector2)size));
         }
