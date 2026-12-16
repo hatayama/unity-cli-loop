@@ -628,7 +628,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
         private static Vector2 GameViewCenter()
         {
-            Vector2 size = Handles.GetMainGameViewSize();
+            Vector2 size = GameViewCoordinateUtility.GetMainGameViewSize();
             return new Vector2(Mathf.Round(size.x / 2f), Mathf.Round(size.y / 2f));
         }
 

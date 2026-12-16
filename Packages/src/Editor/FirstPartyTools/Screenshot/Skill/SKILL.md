@@ -69,7 +69,7 @@ When multiple windows match (e.g., several Inspectors, or `contains` mode), all 
 
 ## No Game view
 
-With no Game view or Simulator (a batch Editor, or a macOS/Linux GUI Editor without them), rendering captures are 640x480 with overlay UI, and a batch Editor fails window captures. For a larger image, run `uloop game-view-mode --to GameView` first. See [references/batch-editor.md](references/batch-editor.md).
+With no Game view or Simulator (a batch Editor, or a macOS/Linux GUI Editor without them), rendering captures are 640x480 with overlay UI, and a batch Editor fails window captures. For a larger image, run `uloop set-game-view-size` first. See [references/batch-editor.md](references/batch-editor.md).
 
 ## Notes
 

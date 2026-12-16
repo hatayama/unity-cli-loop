@@ -44,6 +44,8 @@ type batchEditorResponse struct {
 	FailedCount       int
 	SkippedCount      int
 	View              string
+	CurrentWidth      int
+	CurrentHeight     int
 	Restarted         bool
 	AlreadyRunning    bool
 	Current           string
@@ -71,11 +73,15 @@ type batchEditorResponse struct {
 	RunningToolName string
 }
 
-// batchEditorScreenshot is one capture in a screenshot response.
+// batchEditorScreenshot is one capture in a screenshot response. GameViewWidth and GameViewHeight are the size that
+// coordinates read off the image are sent back in, and ImageToInputOffsetY is the shift between the two.
 type batchEditorScreenshot struct {
-	ImagePath string
-	Width     int
-	Height    int
+	ImagePath           string
+	Width               int
+	Height              int
+	GameViewWidth       float64
+	GameViewHeight      float64
+	ImageToInputOffsetY float64
 }
 
 // batchEditorStep is one command the capture script runs, with the judgement its saved output must pass.
@@ -109,10 +115,17 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "stop", judge: respondsWith(playModeCheck(false))},
 		{name: "keeper-tests", judge: respondsWith(checkTestRunResponse)},
 		{name: "play-again", judge: respondsWith(playModeCheck(true))},
+		{name: "set-size", judge: respondsWith(gameViewSizeCheck("None", 1000, 400))},
+		{name: "screenshot-at-set-size", judge: respondsWith(screenshotCheck(1000, 400))},
+		{name: "record-at-set-size", judge: respondsWith(recordingCheck(1000, 400))},
+		{name: "click-at-set-size", judge: respondsWith(clickCheck(clickAim{viewWidth: 1000, viewHeight: 400, x: 900, y: 300}))},
 		{name: "open-view", judge: respondsWith(gameViewCheck("GameView"))},
-		{name: "screenshot-with-view", judge: respondsWith(screenshotCheck(1000, 400))},
-		{name: "close-view", judge: respondsWith(gameViewCheck("None"))},
-		{name: "screenshot-after-view-closed", judge: respondsWith(screenshotCheck(640, 480))},
+		{name: "size-view", judge: respondsWith(gameViewSizeCheck("GameView", 800, 500))},
+		{name: "screenshot-with-view", judge: respondsWith(screenshotCheck(800, 500))},
+		{name: "close-view", judge: respondsWith(resultCheck("closed"))},
+		{name: "screenshot-after-view-closed", judge: respondsWith(screenshotCheck(1000, 400))},
+		{name: "reset-size", judge: respondsWith(gameViewSizeCheck("None", 640, 480))},
+		{name: "screenshot-after-reset", judge: respondsWith(screenshotCheck(640, 480))},
 		{name: "stop-again", judge: respondsWith(playModeCheck(false))},
 		{name: "restart", judge: respondsWith(checkRestartResponse)},
 		{name: "launch-again", judge: respondsWith(checkLaunchAgainResponse)},
@@ -136,7 +149,7 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "refuse-window-recording", judge: refusesWith("runs in batch mode")},
 		{name: "play-for-input", judge: respondsWith(playModeCheck(true))},
 		{name: "simulate-keyboard", judge: respondsWith(checkKeyPressResponse)},
-		{name: "simulate-mouse-input", judge: respondsWith(checkClickResponse)},
+		{name: "simulate-mouse-input", judge: respondsWith(clickCheck(clickAim{viewWidth: 640, viewHeight: 480, x: 100, y: 100}))},
 		{name: "pause", judge: respondsWith(pausedCheck(true))},
 		{name: "enable-watch", judge: respondsWith(checkSucceeded)},
 		{name: "step-frame", judge: respondsWith(pausedCheck(true))},
@@ -343,6 +356,12 @@ func screenshotCheck(width int, height int) func(batchEditorResponse) error {
 		if shot.Width != width || shot.Height != height {
 			return fmt.Errorf("capture is %dx%d, want %dx%d", shot.Width, shot.Height, width, height)
 		}
+		if shot.GameViewWidth != float64(width) || shot.GameViewHeight != float64(height) {
+			return fmt.Errorf("the capture reports a %gx%g view, want %dx%d", shot.GameViewWidth, shot.GameViewHeight, width, height)
+		}
+		if shot.ImageToInputOffsetY != 0 {
+			return fmt.Errorf("the capture reports an input offset of %g, want 0", shot.ImageToInputOffsetY)
+		}
 		return checkCaptureMarks(shot.ImagePath, width, height)
 	}
 }
@@ -381,6 +400,19 @@ func gameViewCheck(wantView string) func(batchEditorResponse) error {
 	return func(response batchEditorResponse) error {
 		if response.View != wantView {
 			return fmt.Errorf("the Play Mode view is %s, want %s", response.View, wantView)
+		}
+		return nil
+	}
+}
+
+// gameViewSizeCheck passes a set-game-view-size response that left wantView showing at width x height.
+func gameViewSizeCheck(wantView string, width int, height int) func(batchEditorResponse) error {
+	return func(response batchEditorResponse) error {
+		if err := gameViewCheck(wantView)(response); err != nil {
+			return err
+		}
+		if response.CurrentWidth != width || response.CurrentHeight != height {
+			return fmt.Errorf("the size is %dx%d, want %dx%d", response.CurrentWidth, response.CurrentHeight, width, height)
 		}
 		return nil
 	}

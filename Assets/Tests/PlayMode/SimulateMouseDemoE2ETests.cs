@@ -21,7 +21,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
     {
         private const string SCENE_PATH = "Assets/Scenes/SimulateMouseDemoScene.unity";
         private const string FIXTURE_DIR = "Assets/Tests/PlayMode/Fixtures/SimulateMouseDemoScene";
-        private const string FIXTURE_GAME_VIEW_SIZE = "1920x1080";
+        private const int FIXTURE_WIDTH = 1920;
+        private const int FIXTURE_HEIGHT = 1080;
 
         // Why far longer than the recording: the replay advances by frames, so on a machine that renders in software it
         // took three times the recorded time. The limit only has to end a replay that never completes.
@@ -29,13 +30,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
         private bool _replayCompleted;
         private GameViewSizeFixture _gameViewSizeFixture;
+        private WindowlessSizeScope _windowlessSizeScope;
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
             _replayCompleted = false;
             InputReplayer.AddReplayCompletedHandler(OnReplayCompleted);
-            _gameViewSizeFixture = new GameViewSizeFixture(FIXTURE_GAME_VIEW_SIZE);
+            // Why not a Game view in every Editor: a batch Editor has no window, and opening one for this test would
+            // show it on the screen of the person running the tests.
+            if (WindowlessSizeScope.IsAvailable())
+            {
+                _windowlessSizeScope = new WindowlessSizeScope();
+                WindowlessPlayModeViewSize.SetForCurrentEditor(new Vector2Int(FIXTURE_WIDTH, FIXTURE_HEIGHT));
+            }
+            else
+            {
+                _gameViewSizeFixture = new GameViewSizeFixture($"{FIXTURE_WIDTH}x{FIXTURE_HEIGHT}");
+            }
 
             AsyncOperation loadOp = EditorSceneManager.LoadSceneAsyncInPlayMode(
                 SCENE_PATH,
@@ -73,6 +85,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             {
                 _gameViewSizeFixture.Restore();
                 _gameViewSizeFixture = null;
+            }
+
+            if (_windowlessSizeScope != null)
+            {
+                _windowlessSizeScope.Restore();
+                _windowlessSizeScope = null;
             }
 
             yield return PlayModeTestSceneCleanup.ReplaceWithEmptyScene(SCENE_PATH);

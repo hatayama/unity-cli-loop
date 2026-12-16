@@ -116,7 +116,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static Vector2Int GetRenderSize()
         {
-            Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
             return new Vector2Int(Mathf.RoundToInt(gameViewSize.x), Mathf.RoundToInt(gameViewSize.y));
         }
 

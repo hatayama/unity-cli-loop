@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using UnityEditor;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -19,7 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void InputToScreen_WithTopLeftCoordinates_FlipsYAgainstCurrentGameViewHeight()
         {
             Vector2 inputPosition = new(12.5f, 37.25f);
-            float gameViewHeight = Handles.GetMainGameViewSize().y;
+            float gameViewHeight = GameViewCoordinateUtility.GetMainGameViewSize().y;
 
             Vector2 screenPosition = MouseUiCoordinateConverter.InputToScreen(inputPosition);
 

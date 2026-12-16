@@ -202,22 +202,32 @@ func checkKeyPressResponse(response batchEditorResponse) error {
 	return nil
 }
 
-// checkClickResponse passes a click that reached the game where the capture script aimed: 100 px from the left and the
-// top of the windowless 640x480 view. The game counts y from the bottom.
-func checkClickResponse(response batchEditorResponse) error {
-	if response.Action != "Click" {
-		return fmt.Errorf("the action was %q, want Click", response.Action)
+// clickAim is where the capture script clicks: x and y from the top left of a viewWidth x viewHeight view.
+type clickAim struct {
+	viewWidth  float64
+	viewHeight float64
+	x          float64
+	y          float64
+}
+
+// clickCheck passes a click that reached the game where the capture script aimed. The game counts y from the bottom.
+func clickCheck(aim clickAim) func(batchEditorResponse) error {
+	return func(response batchEditorResponse) error {
+		if response.Action != "Click" {
+			return fmt.Errorf("the action was %q, want Click", response.Action)
+		}
+		if response.InterruptedByPausePoint {
+			return errors.New("a pause point interrupted the click")
+		}
+		if response.GameViewWidth != aim.viewWidth || response.GameViewHeight != aim.viewHeight {
+			return fmt.Errorf("the click was placed in a %gx%g view, want %gx%g", response.GameViewWidth, response.GameViewHeight, aim.viewWidth, aim.viewHeight)
+		}
+		wantY := aim.viewHeight - aim.y
+		if response.InjectedUnityPositionX != aim.x || response.InjectedUnityPositionY != wantY {
+			return fmt.Errorf("the click reached the game at (%g, %g), want (%g, %g)", response.InjectedUnityPositionX, response.InjectedUnityPositionY, aim.x, wantY)
+		}
+		return nil
 	}
-	if response.InterruptedByPausePoint {
-		return errors.New("a pause point interrupted the click")
-	}
-	if response.GameViewWidth != 640 || response.GameViewHeight != 480 {
-		return fmt.Errorf("the click was placed in a %gx%g view, want 640x480", response.GameViewWidth, response.GameViewHeight)
-	}
-	if response.InjectedUnityPositionX != 100 || response.InjectedUnityPositionY != 380 {
-		return fmt.Errorf("the click reached the game at (%g, %g), want (100, 380)", response.InjectedUnityPositionX, response.InjectedUnityPositionY)
-	}
-	return nil
 }
 
 // checkResumeResponse also asks whether there was a pause to end: Resume starts Play Mode when none is running, so
