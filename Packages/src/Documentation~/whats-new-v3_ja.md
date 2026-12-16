@@ -104,6 +104,9 @@ uloop press-dialog-button --label "Save"
 - **`run-tests`** — `--filter-type class` で1つのクラスのテストだけを実行でき、`--rerun-failed` で前回失敗したテストと結果が不確定だったテストだけを再実行できます。`--unsaved-changes` で、実行前に未保存のSceneとPrefab Stageの変更をどう扱うかを選べます。保存する（デフォルト）、実行を失敗させる、破棄する、の3つです。PlayModeテストでは、`--respect-enter-play-mode-settings` を付けると、Domain Reloadを強制的にオフにせず、プロジェクトのEnter Play Mode設定のまま実行します。
 - **`screenshot` と `simulate-mouse-ui`** — `--annotate-elements` がuGUI要素に加えてUI Toolkitのコントロールにもラベルを付けるようになり、`simulate-mouse-ui` でそのラベルの座標にあるUI Toolkitのコントロールをクリック・ドラッグできます。`screenshot --prefab-path` は、PrefabやモデルのアセットをPrefab Modeで開かずに、隔離したプレビューシーンに単体で描画します。開いているシーンには触れません。
 - **`launch`** — `uloop launch -r`（再起動）と `-q`（終了）は、まずUnity自身に終了を依頼するので、ウィンドウレイアウトが保たれます。未保存のシーンの変更は保存ダイアログを出さずに破棄されます。Unityを強制終了するのは、依頼を受け付けられないときと、30秒以内に終了しなかったときだけです。複数のEditorを同時に動かすときは、`--log-file` でEditorごとに別のログファイルへ書き出せます。
+- **ウィンドウなしのEditor（`launch --batch`）** — `uloop launch --batch` は、ウィンドウを出さないbatch modeでUnityを起動するので、作業中の画面を取りません。ほとんどのコマンドはそのまま使えます。ウィンドウがなくても、`screenshot`（renderingモード）と `record-video` はPlayModeのGameカメラを640x480で撮れます。大きく撮りたいときは、`uloop game-view-mode --to GameView` でGameウィンドウを開きます（このときはウィンドウが出ます）。`focus-window` と、Editorのウィンドウの撮影には、そのウィンドウが要ります。スクリプトにコンパイルエラーがあっても起動するので、`compile` でエラーを一覧できます。Windowsでは、入力のツールのために、起動時に仮想のキーボードとマウスを用意します。Linuxでは、撮影のためにグラフィックスを有効にしたまま起動するので、Xのディスプレイ（Xvfbなど）が要ります。
+- **Unityを前面に出す場面の削減** — 必要のないときまで、エージェントにUnityを前面に出させなくなりました。macOSでは、uloopがUnityを起こすために前面に出したあと、使っていたアプリを前面に戻します。`record-video` がUnityを前面に出すのは、フレームを取りこぼすときだけで、終わったら前面を戻します。uloopが始めたPlayModeは、Unityの既定の設定のままでも、ほかのウィンドウの裏で速度を落としません。Gameタブがほかのタブの裏にあっても、撮影と録画は今のゲーム画面を写します。
+- **Ctrl+C** — Ctrl+Cで止めたuloopのコマンドも、後始末をしてから終わります。中断した録画もきちんと止まります。
 - **出力の軽量化** — エージェントが結果を読むのに使うトークンが減りました。JSONは、ターミナルに表示するとき以外は1行で出力します。毎回同じ説明や空の項目は省きます。`get-hierarchy` は、16KBまでの階層をファイルに書き出さず、レスポンスの中で返します。
 
 ## CLI・配布方法の変更
