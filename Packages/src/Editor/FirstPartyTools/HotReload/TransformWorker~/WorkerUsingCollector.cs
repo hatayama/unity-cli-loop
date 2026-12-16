@@ -87,7 +87,8 @@ internal static class WorkerUsingCollector
     internal static List<UsingDirectiveSyntax> CollectAssemblyGlobalUsings(
         WorkerInput input,
         CSharpParseOptions parseOptions,
-        IReadOnlyList<CompilationUnitSyntax> editedRoots)
+        IReadOnlyList<CompilationUnitSyntax> editedRoots,
+        GlobalUsingSourceReader globalUsingSources)
     {
         List<UsingDirectiveSyntax> collected = new List<UsingDirectiveSyntax>();
         for (int index = 0; index < editedRoots.Count; index++)
@@ -97,17 +98,13 @@ internal static class WorkerUsingCollector
 
         foreach (string assemblySourcePath in input.AssemblySourcePaths)
         {
-            if (string.IsNullOrEmpty(assemblySourcePath)
-                || IsEditedSource(input, assemblySourcePath)
-                || !File.Exists(assemblySourcePath))
+            if (string.IsNullOrEmpty(assemblySourcePath) || IsEditedSource(input, assemblySourcePath))
             {
                 continue;
             }
 
-            string text = File.ReadAllText(
-                assemblySourcePath,
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            if (!FileContainsGlobalUsingLine(text))
+            string text = globalUsingSources.ReadOrNull(assemblySourcePath);
+            if (text == null)
             {
                 continue;
             }

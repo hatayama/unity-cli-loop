@@ -9,6 +9,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         bool IsPlaying { get; }
         bool IsPaused { get; }
+        bool IsBatchMode { get; }
     }
 
     /// <summary>
@@ -18,5 +19,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         public bool IsPlaying => EditorApplication.isPlaying;
         public bool IsPaused => EditorApplication.isPaused;
+        public bool IsBatchMode => UnityEngine.Application.isBatchMode;
     }
 }

@@ -144,6 +144,7 @@ Sizes are the bytes each command printed (stdout and stderr), counted with `wc -
 - The dialog commands on Unity 7.0 or later, the only Editors that answer the official `editor dialog` commands.
 - Running tests with Unity in front, where Auto Refresh imports edited scripts before the official `test run` starts
 - `run-tests --unsaved-changes save`, the default
+- The official CLI's `unity open --batchmode` and `unity build`. The README rows for them quote the official CLI 1.3.0 help and release notes
 
 ## How to measure again
 

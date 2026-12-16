@@ -34,7 +34,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 
 # 公式 Unity CLI と uloop
 
-[公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）と `uloop` は競合するものではありません。受け持つ作業が違うので、両方を使えます。公式 Unity CLI は Editor のインストールやプロジェクトの作成からライセンス、CI でのビルドとテストまで、プロジェクトの周りの作業を受け持ちます。`uloop` は、開いている Editor の中で AI エージェントがコードを書きながら回すループのために作られていて、そのループの作業には公式 Unity CLI より深く対応しています。Unity 2022.3 以降で使え、同じ作業でもより細かく指定でき、うまくいかない原因を突き止める道具もそろっています。
+[公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）と `uloop` は競合するものではありません。受け持つ作業が違うので、両方を使えます。公式 Unity CLI は Editor のインストールやプロジェクトの作成からライセンス、CI でのビルドとテストまで、プロジェクトの周りの作業を受け持ちます。`uloop` は、起動している Editor の中で（ウィンドウを出さない batch mode の Editor でも）AI エージェントがコードを書きながら回すループのために作られていて、そのループの作業には公式 Unity CLI より深く対応しています。Unity 2022.3 以降で使え、同じ作業でもより細かく指定でき、うまくいかない原因を突き止める道具もそろっています。
 
 公式 Unity CLI は実機を含む開発ビルドのプレイヤーも操作できます。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで扱います。
 
@@ -43,6 +43,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | やりたいこと | 公式 Unity CLI | Unity CLI Loop |
 |---|---|---|
 | 使える Unity のバージョン | Unity 6.0 以降（`com.unity.pipeline` パッケージが必要） | **Unity 2022.3 以降** |
+| パッケージの版が違う複数のプロジェクトを 1 台で使う | CLI はマシンに 1 つ。古い Pipeline パッケージにも合わせて動くが、パッケージが古すぎてコマンドを実行できないときは、必要な版を示して `unity pipeline upgrade` で上げるよう求める（公式 CLI のリリースノート） | V3 以降なら、**プロジェクトごとに、入っているパッケージに合う版の project runner を自動で取ってきて使う**。パッケージを上げなくてもそのまま動き、版の違うプロジェクトを同時に開いても切り替えは要らない |
 | テストを実行する | `test run`：名前（部分一致）、アセンブリ、カテゴリで絞り込む。ただし実行前にコンパイルしないので、直したばかりのテストは先に `unity recompile` を実行しないと古いコードのまま走ることがある。また、開いているシーンに未保存の変更があると、PlayMode のテストは確認のダイアログで止まる。PlayMode のテストは `--async-tests` で始めて、`test status` で結果を取りに行く | `run-tests`：完全一致の名前、**正規表現**、クラス、アセンブリで絞り込む。**実行前にコンパイルする**ので、直したテストがそのまま走る。**PlayMode のテストも 1 つのコマンドで結果まで返す**。**前回うまくいかなかったテストだけを再実行**できる。実行前に、未保存のシーンの変更を保存するか、破棄するか、実行をやめるかを選べる |
 | Play Mode を抜けずにコードを変える | 対象はあらかじめ `[MethodReload]` を付けたメソッド（public で、`void` か `IEnumerator` を返すもの）で、新しく足したメソッドも呼べる。IL2CPP を含む開発ビルドのプレイヤーでも使える。ただし属性の無いメソッドは、書き換えてもエラーが出ないまま反映されない。新しく足したフィールドを使うと、コンパイルに失敗する | `hot-reload`：**属性は不要**。メソッド本体の変更、新しいメンバー、新しいクラスを反映し、**新しく足したフィールドも使える**。Edit Mode でも Play Mode でも使える。コンストラクタなど一部のメンバーはコンパイルが必要で、使えるのは Editor の中だけ |
 | Editor を止めているモーダルダイアログを確認して応答する | `unity command editor dialog` で確認し、`unity command editor dialog answer <id> <button>` で応答する。ただしこれらのコマンドに Editor が応答するのは Unity 7.0 以降だけ（公式 CLI 1.3.0 のリリースノート）。Unity 6000.5 でダイアログが開いていると、メインスレッドで動くコマンドは 60 秒待ってから、ダイアログが開いているとだけ返す。どのダイアログかは分からない | `get-dialogs` で一覧を取り、`press-dialog-button` でボタンを押す。macOS と Windows の **Unity 2022.3 以降**で使える。**`status` がダイアログのタイトル・本文・ボタンを約 1 秒で返し**、ほかのコマンドも約 1 秒で `BLOCKED_BY_DIALOG` で止まるので、何が Editor を止めているかが分かる。Unity 6000.7 以降はすべての OS で `status` がダイアログを報告する |
@@ -53,9 +54,10 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Console を読む | `console get`：重要度の下限と新しいほうからの件数を指定でき、カーソルで新しいログだけを追える。ただしどのログにもスタックトレースが付き、外せない。そのため、ゲームのコードが出した直近 20 件のログは `--result-only` を付けても 9,796 バイトだった | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**できる。**スタックトレースは指定したときだけ付く**ので、同じ 20 件は 2,240 バイトだった（スタックトレース付きで 7,099 バイト） |
 | 画面をキャプチャする | `capture`：Game ビュー、Scene ビュー、開いている任意の Editor ウィンドウを撮れる。URP と HDRP ではカメラのキャプチャに Screen Space - Overlay の UI も入る。UI Toolkit の要素 1 つだけを撮るのは Unity 6000.7 以降のみ。ただし `--output-path` を渡さないと PNG を base64 で結果に入れて返すので、1280x720 の Game ビューで結果が 42,231 バイトになった | `screenshot`：Game ビューや任意の Editor ウィンドウ（Console、Inspector など）を撮れる。**クリックできる UI 要素や 3D コライダーに、クリックする座標付きのラベルを付けられる**。**Prefab だけを描画する**こともできる。PNG はファイルに保存してパスだけを返すので、結果は 827 バイトだった |
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
+| ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：ウィンドウを出さずに Editor を起動し、`unity close` で止めるまで動かし続ける。`--until-ready` を付けると、コマンドを受け付けられるようになるまで待つ。Linux でディスプレイがなければ、グラフィックスなしで起動する（公式 CLI 1.3.0 の help とリリースノート） | `launch --batch`：ウィンドウを出さずに起動し、コマンドを受け付けられるようになるまで待つ。ウィンドウがなくても Play Mode の Game カメラの映像を 640x480 で撮影・録画でき（Editor のウィンドウを撮るには、そのウィンドウが要る）、キーボードとマウスの操作も届く。スクリプトにコンパイルエラーがあっても起動する。撮影のためにグラフィックスを有効にしたまま起動するので、Linux では X のディスプレイ（Xvfb など）が要る |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まない文だけを実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
-| プレイヤーをビルドする | `unity build --target`：開いている Editor でビルドする | `execute-dynamic-code` で `BuildPipeline.BuildPlayer` を呼ぶ。短い C# で済むので専用のコマンドは置かず、ターゲット、シーン、ビルドオプションを Unity の API でそのまま指定する |
+| プレイヤーをビルドする | `unity build --target`：プロジェクトを開いている Editor があればその Editor でビルドし、なければ Editor を batch mode で起動してビルドする。`--execute-method` や `--profile` などを付けたときは、Editor を閉じておく必要がある（公式 CLI 1.3.0 の help とリリースノート） | `execute-dynamic-code` で `BuildPipeline.BuildPlayer` を呼ぶ。短い C# で済むので専用のコマンドは置かず、ターゲット、シーン、ビルドオプションを Unity の API でそのまま指定する |
 | Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ。短い C# で済むので専用のコマンドは置かず、Unity の API をそのまま使う |
 | シーンを読む | `scene get_hierarchy`：シーン全体 | `get-hierarchy`：**指定した GameObject や選択中のオブジェクトを起点にし、深さを制限**できる |
 
@@ -91,7 +93,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 
 ## Unity を起動する：`launch`
 
-`uloop launch` は、プロジェクトが指定するバージョンの Unity でプロジェクトを開き、Editor がコマンドを受け付けられるようになるまで待ちます。
+`uloop launch` は、プロジェクトが指定するバージョンの Unity でプロジェクトを開き、Editor がコマンドを受け付けられるようになるまで待ちます。`uloop launch --batch` なら、ウィンドウを出さない batch mode で起動し、ほとんどのコマンドはそのまま使えます。
 
 https://github.com/user-attachments/assets/06cb2abf-7d05-49f3-8b0d-afb90417f7f8
 
@@ -350,6 +352,9 @@ uloop launch -p Android
 
 # 実行中のUnityを終了して再起動
 uloop launch -r
+
+# ウィンドウを出さずに起動（batch mode）
+uloop launch --batch
 
 # コンパイルを実行
 uloop compile

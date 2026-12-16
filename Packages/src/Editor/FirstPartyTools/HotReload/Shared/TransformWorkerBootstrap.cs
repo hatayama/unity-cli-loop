@@ -24,10 +24,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         /// <summary>
         /// Ensures a worker.dll matching the current worker source exists under
-        /// <c>Library/UloopHotReload/Worker/&lt;hash&gt;/</c> and returns that directory.
+        /// <c>Library/UloopHotReload/Worker/&lt;hash&gt;/</c> and returns that directory. A caller that
+        /// asks repeatedly passes the same <paramref name="sourceHashes"/>, so unchanged sources are
+        /// not read again.
         /// </summary>
-        public static async Task<TransformWorkerBootstrapResult> EnsureWorkerAsync(CancellationToken ct)
+        public static async Task<TransformWorkerBootstrapResult> EnsureWorkerAsync(
+            TransformWorkerSourceHashCache sourceHashes,
+            CancellationToken ct)
         {
+            Debug.Assert(sourceHashes != null, "sourceHashes must not be null.");
+
             // Resolver / PackageInfo / Application.dataPath all require the Unity main thread.
             await MainThreadSwitcher.SwitchToMainThread(ct);
 
@@ -48,7 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Include toolchain paths so a Unity Editor upgrade cannot reuse a stale sidecar that
             // points at a removed Roslyn directory under Library/.
-            string cacheKey = ComputeCacheKey(workerSourcePaths, paths);
+            string cacheKey = ComputeCacheKey(sourceHashes.GetHash(workerSourcePaths), paths);
             string cacheDirectory = Path.Combine(ResolveWorkerCacheRoot(), cacheKey);
             string workerDllPath = Path.Combine(cacheDirectory, HotReloadConstants.WorkerDllFileName);
             string runtimeConfigPath = Path.Combine(cacheDirectory, HotReloadConstants.WorkerRuntimeConfigFileName);
@@ -217,12 +223,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         internal static string ComputeCacheKey(
-            IReadOnlyList<string> workerSourcePaths,
+            byte[] sourceHash,
             ExternalCompilerPaths paths)
         {
             using SHA256 sha256 = SHA256.Create();
-            byte[] sourceHash = HashWorkerSourceFiles(workerSourcePaths);
-
             string toolchainIdentity = string.Join(
                 "|",
                 paths.CompilerDllPath ?? string.Empty,

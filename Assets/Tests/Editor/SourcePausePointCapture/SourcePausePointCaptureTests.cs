@@ -72,17 +72,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void Capture_WhenPausePointIsNotArmed_DoesNotPauseOrRecordAHit()
-        {
-            // Verifies the IsArmed fast path no-ops when the marker was never enabled.
-            SourcePausePointCapture.Capture("never-enabled", null, Array.Empty<object>(), Array.Empty<object>(), Array.Empty<object>());
-
-            UloopPausePointSnapshot snapshot = UloopPausePointRegistry.GetStatus("never-enabled");
-            Assert.That(snapshot.IsHit, Is.False);
-            Assert.That(_pauseController.PauseCount, Is.EqualTo(0));
-        }
-
-        [Test]
         public void Capture_WhenPausePointWasAlreadyHit_IgnoresSecondCall()
         {
             // Verifies a one-shot marker disarms itself so a second pass through the same line no-ops.

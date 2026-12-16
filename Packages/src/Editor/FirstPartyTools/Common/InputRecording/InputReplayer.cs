@@ -58,6 +58,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(EditorApplication.isPlaying, "PlayMode must be active to start replay");
             Debug.Assert(data != null, "Recording data must not be null");
 
+            // The event processor skips a missing device, so without this the replay would report success and deliver nothing.
+            BatchEditorInputDevices.EnsureKeyboardAndMouse(UnityEngine.Application.isBatchMode);
+
             _data = data;
             _eventIndex = 0;
             _currentFrame = 0;

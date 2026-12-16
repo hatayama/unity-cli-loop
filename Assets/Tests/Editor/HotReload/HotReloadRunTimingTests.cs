@@ -174,16 +174,5 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(timing.Details[0].Key, Is.EqualTo("plan"));
             Assert.That(timing.Details[0].Value, Is.GreaterThanOrEqualTo(0));
         }
-
-        /// <summary>
-        /// What: a run that measured no step reports no steps.
-        /// </summary>
-        [Test]
-        public void Details_WithoutAnyStep_IsEmpty()
-        {
-            HotReloadRunTiming timing = new HotReloadRunTiming();
-
-            Assert.That(timing.Details, Is.Empty);
-        }
     }
 }

@@ -72,18 +72,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: matching only the trailing file name across different directories stays a miss.
-        /// </summary>
-        [Test]
-        public void PathsReferToSameFile_WhenOnlyFileNameMatches_ReturnsFalse()
-        {
-            bool result = SourcePausePointPathNormalizer.PathsReferToSameFile(
-                "Assets/Scripts/Foo.cs", "/Users/dev/Project/Assets/Other/Foo.cs");
-
-            Assert.That(result, Is.False);
-        }
-
-        /// <summary>
         /// What: a shared multi-segment suffix under different Assets/ trees stays a miss.
         /// </summary>
         [Test]

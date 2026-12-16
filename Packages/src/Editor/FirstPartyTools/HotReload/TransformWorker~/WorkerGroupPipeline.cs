@@ -23,11 +23,14 @@ internal static class WorkerGroupPipeline
 {
     internal const string PrepareIntroducedTypesOperation = "prepareIntroducedTypes";
 
-    internal static WorkerOutput Run(WorkerInput input, WorkerRequestTimings timings)
+    internal static WorkerOutput Run(
+        WorkerInput input,
+        WorkerFileReaders fileReaders,
+        WorkerRequestTimings timings)
     {
         if (string.Equals(input.Operation, PrepareIntroducedTypesOperation, StringComparison.Ordinal))
         {
-            return IntroducedTypePreparation.Prepare(input, timings);
+            return IntroducedTypePreparation.Prepare(input, fileReaders, timings);
         }
 
         if (!string.IsNullOrEmpty(input.Operation))
@@ -35,10 +38,13 @@ internal static class WorkerGroupPipeline
             return CreateRunFailureOutput("Unknown worker operation: " + input.Operation);
         }
 
-        return Transform(input, timings);
+        return Transform(input, fileReaders, timings);
     }
 
-    internal static WorkerOutput Transform(WorkerInput input, WorkerRequestTimings timings)
+    internal static WorkerOutput Transform(
+        WorkerInput input,
+        WorkerFileReaders fileReaders,
+        WorkerRequestTimings timings)
     {
         CSharpParseOptions parseOptions = new CSharpParseOptions(
             languageVersion: LanguageVersion.Latest,
@@ -66,7 +72,7 @@ internal static class WorkerGroupPipeline
         // drops it, because such a run reports no per-file findings at all.
         List<string> referenceParseErrors = new List<string>();
         (List<MetadataReference> references, MetadataReference targetTypesReference) =
-            CollectMetadataReferences(input, referenceParseErrors);
+            CollectMetadataReferences(input, fileReaders.MetadataReferences, referenceParseErrors);
         foreach (WorkerSourceUnit loadedUnit in loadedUnits)
         {
             loadedUnit.ParseErrors.AddRange(referenceParseErrors);
@@ -89,7 +95,8 @@ internal static class WorkerGroupPipeline
         // Why collected before any compilation: the global usings other files of the assembly
         // declare must bind the edited files' signatures, not only reach the emitted shims.
         List<UsingDirectiveSyntax> assemblyGlobalUsings =
-            WorkerUsingCollector.CollectAssemblyGlobalUsings(input, parseOptions, editedRoots);
+            WorkerUsingCollector.CollectAssemblyGlobalUsings(
+                input, parseOptions, editedRoots, fileReaders.GlobalUsingSources);
         SyntaxTree globalUsingTree = WorkerGlobalUsingBindingTree.Build(assemblyGlobalUsings, editedRoots, parseOptions);
         timings.Lap("global_usings");
 
@@ -398,7 +405,10 @@ internal static class WorkerGroupPipeline
     }
 
     internal static (List<MetadataReference> References, MetadataReference TargetTypesReference)
-        CollectMetadataReferences(WorkerInput input, List<string> parseErrors)
+        CollectMetadataReferences(
+            WorkerInput input,
+            MetadataReferenceReader metadataReferences,
+            List<string> parseErrors)
     {
         string targetTypesFullPath =
             !string.IsNullOrEmpty(input.TargetTypesAssemblyPath) && File.Exists(input.TargetTypesAssemblyPath)
@@ -409,9 +419,9 @@ internal static class WorkerGroupPipeline
         List<MetadataReference> references = new List<MetadataReference>();
         foreach (string referencePath in input.ReferencePaths)
         {
-            if (File.Exists(referencePath))
+            MetadataReference reference = metadataReferences.ReadOrNull(referencePath);
+            if (reference != null)
             {
-                MetadataReference reference = MetadataReference.CreateFromFile(referencePath);
                 references.Add(reference);
                 if (targetTypesFullPath != null
                     && string.Equals(
@@ -430,8 +440,11 @@ internal static class WorkerGroupPipeline
 
         if (targetTypesFullPath != null && targetTypesReference == null)
         {
-            targetTypesReference = MetadataReference.CreateFromFile(input.TargetTypesAssemblyPath);
-            references.Add(targetTypesReference);
+            targetTypesReference = metadataReferences.ReadOrNull(input.TargetTypesAssemblyPath);
+            if (targetTypesReference != null)
+            {
+                references.Add(targetTypesReference);
+            }
         }
 
         return (references, targetTypesReference);

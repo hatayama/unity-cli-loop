@@ -2,15 +2,12 @@ package dispatcher
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
-	"strings"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -45,6 +42,7 @@ type launchOptions struct {
 	restart        bool
 	quit           bool
 	deleteRecovery bool
+	batch          bool
 	editorVersion  string
 	platform       string
 	logFile        string
@@ -226,10 +224,14 @@ func handleExistingLaunchProcess(
 			clierrors.WriteClassifiedError(stderr, launchLogFileRequiresRestartError(options.logFile), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 			return "", true, 1
 		}
-		if isV2 {
-			return "", true, waitForExistingV2LaunchReadiness(ctx, projectRoot, runningProcess.Pid, stdout, stderr, deps)
+		if options.batch && !runningProcess.Batch {
+			clierrors.WriteClassifiedError(stderr, launchBatchRequiresRestartError(), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+			return "", true, 1
 		}
-		return "", true, waitForExistingLaunchReadiness(ctx, projectRoot, runningProcess.Pid, stdout, stderr, deps)
+		if isV2 {
+			return "", true, waitForExistingV2LaunchReadiness(ctx, projectRoot, runningProcess, options.batch, stdout, stderr, deps)
+		}
+		return "", true, waitForExistingLaunchReadiness(ctx, projectRoot, runningProcess, options.batch, stdout, stderr, deps)
 	}
 	stopMethod, err := stopUnityProcess(ctx, projectRoot, runningProcess.Pid, isV2, deps)
 	if err != nil {
@@ -242,18 +244,27 @@ func handleExistingLaunchProcess(
 	return stopMethod, false, 0
 }
 
-func waitForExistingLaunchReadiness(ctx context.Context, projectRoot string, pid int, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
-	logLaunchExistingFocusWithDeps(ctx, projectRoot, pid, deps)
+func waitForExistingLaunchReadiness(
+	ctx context.Context,
+	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	batchRequested bool,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
+	focusExistingLaunchProcess(ctx, projectRoot, runningProcess, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, runningProcess.Batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
 	}
 	spinner.Stop()
-	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, pid, readiness)
+	message := existingLaunchReadyMessage(runningProcess.Batch, batchRequested, readiness)
+	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness)
 }
 
 func startUnityAndWaitForReadiness(
@@ -302,6 +313,9 @@ func startUnityAndWaitForReadiness(
 		clicore.WriteFormat(stdout, "Editor Log: %s\n", options.logFile)
 	}
 	clicore.WriteLine(stdout, "Unity Hub launch options: none")
+	if options.batch {
+		clicore.WriteLine(stdout, "Editor mode: batch (no window)")
+	}
 
 	launchStartedAt := deps.now()
 	command := newUnityLaunchCommand(unityPath, buildUnityLaunchArgs(projectRoot, options))
@@ -321,9 +335,13 @@ func startUnityAndWaitForReadiness(
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
 	}
-	logLaunchFreshFocusWithDeps(ctx, projectRoot, currentPid, deps)
+	// Why skipped for batch: a batch Editor has no window to bring forward, so focusing it only
+	// activates the app. The V2 path returns earlier and still focuses, because its server start depends on it.
+	if !options.batch {
+		logLaunchFreshFocusWithDeps(ctx, projectRoot, currentPid, deps)
+	}
 	writeLaunchReadinessWait(stdout, spinner)
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, options.restart, options.batch, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
@@ -339,7 +357,7 @@ func startUnityAndWaitForReadiness(
 // uloopLaunchMarkerArg tells an Editor started by uloop launch apart from one started by
 // Unity Hub or by hand when several Unity processes are running. Unity ignores arguments it
 // does not know, so the marker only shows up in the process command line and Editor.log.
-const uloopLaunchMarkerArg = "-launchedByUloop"
+const uloopLaunchMarkerArg = unityprocess.LaunchMarkerArg
 
 func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 	launchArgs := []string{"-projectPath", projectRoot}
@@ -348,6 +366,14 @@ func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 	}
 	if options.logFile != "" {
 		launchArgs = append(launchArgs, "-logFile", options.logFile)
+	}
+	// Why -batchmode alone and not -nographics: it leaves the graphics device, which screenshot and
+	// recording tools need, while the Editor still runs without a window.
+	// Why -ignorecompilererrors for batch only: a batch Editor aborts startup when scripts do not compile,
+	// so without it the caller could never reach the Editor to see and fix the errors. A GUI Editor ignores
+	// the switch and shows the Safe Mode prompt instead, which launch answers on its own.
+	if options.batch {
+		launchArgs = append(launchArgs, "-batchmode", "-ignorecompilererrors")
 	}
 	launchArgs = append(launchArgs, uloopLaunchMarkerArg)
 	return launchArgs
@@ -448,45 +474,4 @@ func resolveLaunchProjectRoot(startPath string, options launchOptions) (string, 
 		return project.ResolveExplicitProjectRoot(options.projectPath)
 	}
 	return project.FindUnityProjectRootWithin(startPath, options.maxDepth)
-}
-
-func resolveUnityExecutablePath(version string) (string, error) {
-	candidates := unityExecutableCandidates(version)
-	return resolveExistingUnityExecutablePath(version, candidates)
-}
-
-func resolveLaunchEditorVersion(projectRoot string, options launchOptions) (string, error) {
-	if options.editorVersion != "" {
-		return options.editorVersion, nil
-	}
-	return readUnityEditorVersion(projectRoot)
-}
-
-func resolveExistingUnityExecutablePath(version string, candidates []string) (string, error) {
-	for _, candidate := range candidates {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
-		}
-	}
-	if len(candidates) == 0 {
-		return "", fmt.Errorf("unity launch is not supported on %s", runtime.GOOS)
-	}
-	return "", fmt.Errorf("unity %s executable not found; searched: %s", version, strings.Join(candidates, ", "))
-}
-
-func unityExecutableCandidates(version string) []string {
-	switch runtime.GOOS {
-	case "darwin":
-		return []string{fmt.Sprintf("/Applications/Unity/Hub/Editor/%s/Unity.app/Contents/MacOS/Unity", version)}
-	case "windows":
-		return windowsUnityExecutableCandidates(version)
-	case "linux":
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			return []string{}
-		}
-		return linuxUnityExecutableCandidates(version, homeDir)
-	default:
-		return []string{}
-	}
 }

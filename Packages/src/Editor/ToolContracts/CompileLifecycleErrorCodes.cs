@@ -10,5 +10,11 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         /// pending-start timeout, so the compile is still queued inside the Editor.
         /// </summary>
         public const string CompileNotStartedErrorCodeText = "COMPILE_NOT_STARTED";
+
+        /// <summary>
+        /// The compile tool refused the request in Play Mode because Script Changes While Playing is Recompile
+        /// After Finished Playing. A compile Unity already holds runs only after Play Mode ends.
+        /// </summary>
+        public const string CompileBlockedByPlayModeErrorCodeText = "COMPILE_BLOCKED_BY_PLAY_MODE";
     }
 }

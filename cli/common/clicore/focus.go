@@ -20,11 +20,21 @@ type focusResponse struct {
 	Message string `json:"Message"`
 }
 
+const focusWindowBatchMessage = "The Unity Editor for this project runs in batch mode, which focus-window does not support. A batch Editor is not throttled while unfocused, so no command needs the focus."
+
 type focusWindowDeps struct {
 	findRunningUnityProcess func(context.Context, string) (*unityprocess.UnityProcess, error)
 	focusUnityProcess       func(context.Context, int) error
 }
 
+// focusWindowResult is whether the Editor window was brought forward, with the message focus-window reports.
+type focusWindowResult struct {
+	focused bool
+	message string
+}
+
+// RunFocusWindow runs the focus-window command: it focuses the project's Editor window and writes a JSON
+// response, to stdout on success and to stderr with exit code 1 otherwise.
 func RunFocusWindow(ctx context.Context, projectRoot string, stdout io.Writer, stderr io.Writer) int {
 	return runFocusWindow(ctx, projectRoot, stdout, stderr, defaultFocusWindowDeps())
 }
@@ -45,27 +55,39 @@ func defaultFocusWindowDeps() focusWindowDeps {
 }
 
 func runFocusWindow(ctx context.Context, projectRoot string, stdout io.Writer, stderr io.Writer, deps focusWindowDeps) int {
-	runningProcess, err := deps.findRunningUnityProcess(ctx, projectRoot)
-	if err != nil {
-		writeFocusResponse(stderr, false, err.Error())
+	result := focusProjectWindow(ctx, projectRoot, deps)
+	if !result.focused {
+		writeFocusResponse(stderr, false, result.message)
 		return 1
 	}
+	writeFocusResponse(stdout, true, result.message)
+	return 0
+}
+
+func focusProjectWindow(ctx context.Context, projectRoot string, deps focusWindowDeps) focusWindowResult {
+	runningProcess, err := deps.findRunningUnityProcess(ctx, projectRoot)
+	if err != nil {
+		return focusWindowResult{message: err.Error()}
+	}
 	if runningProcess == nil {
-		writeFocusResponse(stderr, false, "No running Unity process found for this project")
-		return 1
+		return focusWindowResult{message: "No running Unity process found for this project"}
+	}
+	// Why no focus attempt: a batch Editor starts without a window, so focusing would only activate the app and
+	// the command would claim a window it never showed. It also runs unthrottled while unfocused, even with a
+	// Game window opened in it, so nothing is lost by not focusing.
+	if runningProcess.Batch {
+		return focusWindowResult{message: focusWindowBatchMessage}
 	}
 
 	correlationID := vibelog.NewCLIVibeCorrelationID()
 	logFocusWindowFocusAttempt(projectRoot, runningProcess.Pid, correlationID)
 	if err := deps.focusUnityProcess(ctx, runningProcess.Pid); err != nil {
 		logFocusWindowFocusFailure(projectRoot, runningProcess.Pid, err, correlationID)
-		writeFocusResponse(stderr, false, fmt.Sprintf("Failed to focus Unity window: %s", err.Error()))
-		return 1
+		return focusWindowResult{message: fmt.Sprintf("Failed to focus Unity window: %s", err.Error())}
 	}
 
 	logFocusWindowFocusSuccess(projectRoot, runningProcess.Pid, correlationID)
-	writeFocusResponse(stdout, true, fmt.Sprintf("Unity Editor window focused (PID: %d)", runningProcess.Pid))
-	return 0
+	return focusWindowResult{focused: true, message: fmt.Sprintf("Unity Editor window focused (PID: %d)", runningProcess.Pid)}
 }
 
 func writeFocusResponse(writer io.Writer, success bool, message string) {

@@ -57,7 +57,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 
             // A session that hits the native "Scripts have compiler errors" dialog at Editor
             // startup (Unity's -ignorecompilererrors switch does not suppress it in GUI mode,
-            // so uloop launch does not pass it) never flushes
+            // so uloop launch passes it only to a batch Editor) never flushes
             // EditorApplication.delayCall again for the rest of that process's lifetime, even
             // for calls registered long after the dialog is dismissed -- confirmed live via
             // repeated probes where EditorApplication.update kept ticking normally but freshly

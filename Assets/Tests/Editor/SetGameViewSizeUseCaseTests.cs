@@ -275,10 +275,111 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Changed, Is.True);
             Assert.That(response.SelectedSize, Is.EqualTo("uloop (1280x720)"));
             Assert.That(port.Remembered, Is.Null);
+            Assert.That(port.OpenedGameView, Is.Null);
             Assert.That(
                 response.Message,
                 Is.EqualTo("No Play Mode view was open, so a Game View was opened with a rendering resolution of 1280x720."));
             Assert.That(response.Warning, Is.Not.Empty);
+        }
+
+        /// <summary>
+        /// Verifies a size change with no Play Mode view, where closing the window puts the Editor back at its
+        /// windowless size, remembers the Game View it opened and says --reset closes it again.
+        /// </summary>
+        [Test]
+        public void Execute_SetWithoutViewWhereClosingRestoresWindowlessSize_RemembersOpenedGameView()
+        {
+            FakeSetGameViewSizePort port = new() { Kind = PlayModeViewKind.None, CanCloseToWindowless = true };
+
+            SetGameViewSizeResponse response = Execute(port, Request(800, 600));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("GameView"));
+            Assert.That(port.OpenedGameView, Is.EqualTo(port.MainViewIdentity));
+            Assert.That(port.OpenedGameView, Is.Not.EqualTo(FakeSetGameViewSizePort.FirstViewIdentity));
+            Assert.That(
+                response.Message,
+                Is.EqualTo("No Play Mode view was open, so a Game View was opened with a rendering resolution of 800x600. "
+                    + "`uloop set-game-view-size --reset` closes it again."));
+        }
+
+        /// <summary>
+        /// Verifies a size change on a Game View that was already open does not claim that view as one this tool
+        /// opened, so --reset leaves it open.
+        /// </summary>
+        [Test]
+        public void Execute_SetOnOpenGameView_DoesNotRememberIt()
+        {
+            FakeSetGameViewSizePort port = new() { CanCloseToWindowless = true };
+
+            SetGameViewSizeResponse response = Execute(port, Request(800, 600));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(port.OpenedGameView, Is.Null);
+            Assert.That(port.CountCalls("RememberOpenedGameView"), Is.Zero);
+        }
+
+        /// <summary>
+        /// Verifies --reset on the Game View this tool opened restores the selection, closes that view last, and
+        /// reports no Play Mode view at 0x0.
+        /// </summary>
+        [Test]
+        public void Execute_ResetOnGameViewItOpened_ClosesItAfterRestoring()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Sizes = SizesWithOwnedThenCustomB(),
+                SelectedIndex = 2,
+                Remembered = "Full HD (1920x1080)",
+                CanCloseToWindowless = true,
+                MainViewIdentity = "view-2",
+                OpenedGameView = "view-2"
+            };
+
+            SetGameViewSizeResponse response = Execute(port, ResetRequest());
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That(response.Removed, Is.EqualTo(1));
+            Assert.That(response.SelectedSize, Is.Null);
+            Assert.That((response.PreviousWidth, response.PreviousHeight), Is.EqualTo((1280u, 720u)));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((0u, 0u)));
+            Assert.That(response.Changed, Is.True);
+            Assert.That(port.Calls.Last(), Is.EqualTo("CloseMainView"));
+            Assert.That(port.CountCalls("TrySelectSize Full HD (1920x1080)"), Is.EqualTo(1));
+            Assert.That(port.OpenedGameView, Is.Null);
+            Assert.That(
+                response.Message,
+                Does.EndWith("Restored the previous selection 'Full HD (1920x1080)'. "
+                    + "Closed the Game View that set-game-view-size opened, so this batch Editor renders without a window again."));
+        }
+
+        /// <summary>
+        /// Verifies --reset leaves a Game View open when it is not the one this tool opened, such as one that
+        /// replaced it, and forgets the stale record.
+        /// </summary>
+        [Test]
+        public void Execute_ResetOnGameViewItDidNotOpen_KeepsItOpen()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Sizes = SizesWithOwnedThenCustomB(),
+                SelectedIndex = 2,
+                Remembered = "Full HD (1920x1080)",
+                CanCloseToWindowless = true,
+                MainViewIdentity = "view-3",
+                OpenedGameView = "view-2"
+            };
+
+            SetGameViewSizeResponse response = Execute(port, ResetRequest());
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("GameView"));
+            Assert.That(response.SelectedSize, Is.EqualTo("Full HD (1920x1080)"));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((1920u, 1080u)));
+            Assert.That(port.CountCalls("CloseMainView"), Is.Zero);
+            Assert.That(port.OpenedGameView, Is.Null);
+            Assert.That(response.Message, Does.Not.Contain("Closed the Game View"));
         }
 
         [Test]
@@ -468,6 +569,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public string Remembered { get; set; }
 
+            public const string FirstViewIdentity = "view-1";
+
+            // Whether closing the last view puts the Editor back at its windowless size, as in a macOS or Linux batch Editor.
+            public bool CanCloseToWindowless { get; set; }
+
+            // Identity of the main Play Mode view; every window the fake opens gets a new one.
+            public string MainViewIdentity { get; set; } = FirstViewIdentity;
+
+            public string OpenedGameView { get; set; }
+
+            private int _openedWindowCount = 1;
+
             public List<string> Calls { get; } = new();
 
             public int CountCalls(string prefix)
@@ -502,6 +615,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 if (Kind == PlayModeViewKind.Simulator || Kind == PlayModeViewKind.Other)
                 {
                     throw new InvalidOperationException("Custom resolution applies only to a Game View.");
+                }
+
+                if (Kind == PlayModeViewKind.None)
+                {
+                    _openedWindowCount++;
+                    MainViewIdentity = $"view-{_openedWindowCount}";
                 }
 
                 Kind = PlayModeViewKind.GameView;
@@ -580,6 +699,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public void ClearRememberedSelection()
             {
                 Remembered = null;
+            }
+
+            public bool CanCloseToWindowlessSize()
+            {
+                return CanCloseToWindowless;
+            }
+
+            public string GetMainViewIdentity()
+            {
+                if (Kind == PlayModeViewKind.None)
+                {
+                    throw new InvalidOperationException("No Play Mode view is open.");
+                }
+
+                return MainViewIdentity;
+            }
+
+            public string ReadOpenedGameView()
+            {
+                return OpenedGameView;
+            }
+
+            public void RememberOpenedGameView(string identity)
+            {
+                Calls.Add($"RememberOpenedGameView {identity}");
+                OpenedGameView = identity;
+            }
+
+            public void ForgetOpenedGameView()
+            {
+                OpenedGameView = null;
+            }
+
+            public void CloseMainView()
+            {
+                RequireGameView();
+                Calls.Add("CloseMainView");
+                Kind = PlayModeViewKind.None;
+                MainViewIdentity = null;
             }
 
             private void RequireGameView()

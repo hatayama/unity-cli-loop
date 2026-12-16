@@ -149,7 +149,7 @@
     },
     {
       "name": "focus-window",
-      "description": "Bring the Unity Editor window to front. Use when Unity must be visible for visual checks or user-facing interaction.",
+      "description": "Bring the Unity Editor window to front. Use only when the user asks to see Unity, or when a uloop warning or error says to. It takes the user's screen, and captures, input, and Play Mode work without it.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -771,7 +771,7 @@
           },
           "Reset": {
             "type": "boolean",
-            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. Cannot be combined with --width / --height."
+            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a batch Editor it also closes the Game View that a size change opened. Cannot be combined with --width / --height."
           }
         }
       }

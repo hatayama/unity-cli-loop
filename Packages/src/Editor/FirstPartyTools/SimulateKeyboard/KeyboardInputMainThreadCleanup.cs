@@ -134,7 +134,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (EditorApplication.isPaused)
             {
-                ReleaseKeyStateImmediatelyAfterPauseInterruption(keyboard, key);
+                ReleaseKeyStateOnNextPlayerUpdate(keyboard, key);
                 return InputSimulationWaitOutcome.Completed;
             }
 
@@ -180,9 +180,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Pause-interruption cleanup: dispose path has already dropped pending applies; release
-        /// the device key and sync Input System button press latches so resume cannot report a
-        /// stale isPressed=true.
+        /// Releases a key that was pressed on the device at the start of the first input update after the pause that
+        /// gameplay reads, for a release made while the Editor is paused or after a pause interrupted the press and
+        /// its pending apply subscription was disposed.
+        /// </summary>
+        // Why not write now and force a press/release pair: around a pause the Input System is in its Editor state,
+        // where the write never reaches gameplay as a release edge; the forced pair keeps isPressed right but runs in
+        // updates gameplay never reads, so wasReleasedThisFrame is never true for it.
+        internal static void ReleaseKeyStateOnNextPlayerUpdate(Keyboard keyboard, Key key)
+        {
+            Debug.Assert(CanInjectKeyboardState(keyboard), "keyboard state can only be released while PlayMode has a keyboard");
+            if (!CanInjectKeyboardState(keyboard))
+            {
+                return;
+            }
+
+            InputSystemUpdateHelper.ApplyOnNextPlayerUpdate(keyboard, () =>
+            {
+                // Why skip: a newer hold of the same key started before this update.
+                if (KeyboardKeyState.IsKeyHeld(key))
+                {
+                    return;
+                }
+
+                KeyboardKeyState.SetKeyState(keyboard, key, false);
+            });
+        }
+
+        /// <summary>
+        /// Pause-interruption cleanup for a press that was never applied to the device: the dispose path has
+        /// already dropped pending applies; write the key up and sync Input System button press latches so resume
+        /// cannot report a stale isPressed=true.
         /// </summary>
         internal static void ReleaseKeyStateImmediatelyAfterPauseInterruption(Keyboard keyboard, Key key)
         {

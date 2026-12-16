@@ -98,6 +98,25 @@ func TestWaitForCompileCompletionFocusesUnityOnceWhenCompileStartStaysPending(t 
 	}
 }
 
+// Verifies the compile wait never focuses a batch Editor, even when Unity keeps a compile request pending.
+func TestWaitForCompileCompletionDoesNotFocusBatchEditorWhenCompileStartStaysPending(t *testing.T) {
+	recorder := &compileStartPendingFocusRecorder{}
+	var lines []string
+	deps := compileStartPendingFocusDeps(recorder, pendingStartThenResult([]float64{0, 4, 10, 25, 40}, `{"Success":true}`), &lines)
+	deps.findRunningUnityProcess = func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: os.Getpid(), Batch: true}, nil
+	}
+
+	_, completed, _, err := waitForCompileCompletionWithDeps(context.Background(), compileStartPendingOptions(t, "compile_pending_batch"), deps)
+
+	if err != nil || !completed {
+		t.Fatalf("wait failed: completed=%v err=%v", completed, err)
+	}
+	if len(recorder.focusCalls) != 0 {
+		t.Fatalf("focus calls for a batch Editor = %v, want none", recorder.focusCalls)
+	}
+}
+
 // Verifies the compile wait leaves the Editor alone while the pending-start time is below the threshold.
 func TestWaitForCompileCompletionDoesNotFocusUnityBelowThePendingThreshold(t *testing.T) {
 	recorder := &compileStartPendingFocusRecorder{}

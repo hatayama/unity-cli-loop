@@ -145,6 +145,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     errors: new[] { new CompileIssue(preparation.ErrorMessage, "", 0) },
                     warnings: Array.Empty<CompileIssue>())
                 {
+                    // Why the code: Unity may already hold a compile until Play Mode ends, and the status
+                    // poll releases this stored refusal by its code instead of waiting for that compile.
+                    ErrorCode = CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText,
                     // The refusal names the Unity setting that caused it, which leaves the reader
                     // to find the command that leaves Play Mode; naming it here saves that step.
                     NextActions = new[] { CompileErrorNextActionsConstants.PlayModeStopNextAction }

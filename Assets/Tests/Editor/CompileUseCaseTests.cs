@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor.Compilation;
 
@@ -198,6 +199,65 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.That(
                     response.ErrorCode,
                     Is.EqualTo(CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
+            }
+            finally
+            {
+                originalSnapshot.Restore();
+            }
+        }
+
+        /// <summary>
+        /// What: a compile refused in Play Mode carries COMPILE_BLOCKED_BY_PLAY_MODE in both the answer and the
+        /// stored result, because the status poll releases a stored result by that code while Unity still
+        /// holds a compile.
+        /// </summary>
+        [Test]
+        public async Task CompileAsync_WhenPlayModePreparationRefuses_ReturnsAndStoresTheBlockedByPlayModeErrorCode()
+        {
+            const string requestId = "compile_play_mode_refusal_code";
+            UnityCliLoopCompileResultSessionRepository compileResultSessionRepository =
+                UnityCliLoopEditorSessionStateTestFactory.CreateCompileResultSessionRepository();
+            UnityCliLoopPendingCompileSessionRepository pendingCompileSessionRepository =
+                UnityCliLoopEditorSessionStateTestFactory.CreatePendingCompileSessionRepository();
+            UnityCliLoopCompileSessionLifecycleService compileSessionLifecycleService =
+                new(
+                    UnityCliLoopEditorSessionStateTestFactory.CreateSessionFlagsRepository(),
+                    compileResultSessionRepository,
+                    pendingCompileSessionRepository);
+            UnityCliLoopEditorSessionStateSnapshot originalSnapshot =
+                UnityCliLoopEditorSessionStateTestFactory.CaptureSnapshot();
+            UnityCliLoopEditorSessionStateTestFactory.ClearAll();
+
+            try
+            {
+                CompileUseCase useCase = new(
+                    compileSessionLifecycleService,
+                    compileResultSessionRepository,
+                    pendingCompileSessionRepository);
+                useCase.SetPlayModePreparationForTesting(() => PreparationResult.CannotProceed("refused"));
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                {
+                    throw new InvalidOperationException("a refused preparation must not start compilation");
+                });
+
+                CompileResponse response = await useCase.CompileAsync(
+                    new CompileSchema
+                    {
+                        WaitForDomainReload = true,
+                        RequestId = requestId,
+                        ForceRecompile = false,
+                        ReloadExternalSceneChanges = true
+                    },
+                    CancellationToken.None);
+                UnityCliLoopStoredCompileResult stored = compileResultSessionRepository.GetCompileResult(requestId);
+
+                Assert.That(
+                    response.ErrorCode,
+                    Is.EqualTo(CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText));
+                Assert.That(stored.HasResult, Is.True);
+                Assert.That(
+                    JObject.Parse(stored.ResultJson)["ErrorCode"]?.ToString(),
+                    Is.EqualTo(CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText));
             }
             finally
             {

@@ -178,7 +178,7 @@ func TestRunHotReloadReportsACancelWhileWaitingForTheBusyEditor(t *testing.T) {
 	run := runScriptedHotReload(t, ctx, projectRoot, busyWaitParams(), steps, editorReadyRetryNoCompile())
 
 	assertHotReloadRequestsUnchanged(t, run, 1)
-	assertFailedWithEmptyStdout(t, run, context.Canceled.Error())
+	assertFailedWithEmptyStdout(t, run, "INTERRUPTED")
 	if !strings.Contains(run.stderr, busyWaitWaitingLine) {
 		t.Fatalf("stderr must carry the waiting line: %q", run.stderr)
 	}

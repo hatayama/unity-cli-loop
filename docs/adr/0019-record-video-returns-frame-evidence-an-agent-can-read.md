@@ -82,6 +82,33 @@ background).
 - An area smaller than one grid cell (1/64 of the frame width at most resolutions) does not register in the numbers;
   the burst sheet is the evidence for small elements.
 
+## Amendment (2026-12-16)
+
+The one-shot no longer focuses Unity on every recording. That took the screen away from the person
+using the machine, and it was there only because an Editor behind other windows can draw too slowly.
+
+A recording now does two things instead:
+
+1. It wakes the Editor once per output frame from a timer thread.
+2. It measures, right after it starts, whether the Editor updates often enough for the frame rate. Only
+   when it does not, the one-shot brings Unity to the front before the trigger runs, and gives the front
+   back after the recording stops. An app the user has moved to in the meantime keeps the front.
+
+The decision is measured on every recording because neither the Unity version nor Run In Background
+predicts it. The wake-ups work on some versions and do nothing on others, and turning Run In Background
+on during Play Mode has no effect on 6000.3.15f1 and 6000.5.8f1 although the setting reads as on.
+
+Frames captured out of frames encoded at 30 fps on macOS, with Unity not focused and the wake-ups on.
+"Needs the front" is what the measurement after the start decided:
+
+| Unity | Scene window in Edit Mode | Play Mode started by hand, Run In Background off | Play Mode started by `control-play-mode` |
+|---|---|---|---|
+| 2022.3.62f3 | 73 of 75 | 73 of 74 | 63 of 63 |
+| 6000.3.15f1 | 33 of 97, needs the front | 33 of 97, needs the front | 63 of 63 |
+
+The wake-ups also had no effect on 6000.0.85f2, 6000.5.8f1 and 6000.6.0f1, and worked on 6000.3.27f2.
+Without them, the Scene window gave 32 of 95 on 2022.3.62f3.
+
 ## Revisit When
 
 - (a) A configuration seen in real use costs more than 1.0 ms per captured frame on average.

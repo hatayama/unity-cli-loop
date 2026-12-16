@@ -3904,15 +3904,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string[] addedFieldNames)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            UnityEditor.Compilation.Assembly compilationAssembly = null;
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == assemblyName)
-                {
-                    compilationAssembly = assembly;
-                    break;
-                }
-            }
+            UnityEditor.Compilation.Assembly compilationAssembly =
+                HotReloadCompilationAssemblies.FindByName(assemblyName);
 
             Assert.That(compilationAssembly, Is.Not.Null, "Compilation assembly missing: " + assemblyName);
             foreach (TransformWorkerEntryDto entry in entries)
@@ -9461,15 +9454,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             int siblingCount)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            UnityEditor.Compilation.Assembly compilationAssembly = null;
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == "UnityCLILoop.Tests.Editor.HotReload")
-                {
-                    compilationAssembly = assembly;
-                    break;
-                }
-            }
+            UnityEditor.Compilation.Assembly compilationAssembly =
+                HotReloadCompilationAssemblies.FindByName("UnityCLILoop.Tests.Editor.HotReload");
 
             Assert.That(compilationAssembly, Is.Not.Null, "HotReload test assembly missing from CompilationPipeline.");
             Assert.That(compilationAssembly.sourceFiles, Is.Not.Null);

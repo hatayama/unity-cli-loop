@@ -1,5 +1,43 @@
 # Changelog
 
+## [3.17.4](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.3...uloop-project-runner-v3.17.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* Ctrl+C lets a uloop command clean up, so an interrupted recording stops ([#3802](https://github.com/hatayama/unity-cli-loop/issues/3802)) ([8f1b919](https://github.com/hatayama/unity-cli-loop/commit/8f1b91924b89c92baab80a8cbcc8f3fe8b450069))
+* Recording a clip brings Unity to the front only when frames would be missed, and gives the front back ([#3799](https://github.com/hatayama/unity-cli-loop/issues/3799)) ([50623c9](https://github.com/hatayama/unity-cli-loop/commit/50623c9087cb3640fe78a3e3c6989eb5114b83b6))
+* The app you were using comes back to the front after uloop wakes Unity on macOS ([#3801](https://github.com/hatayama/unity-cli-loop/issues/3801)) ([969096d](https://github.com/hatayama/unity-cli-loop/commit/969096d3c976b3feefa5fdf0ef3553621dca2014))
+
+## [3.17.3](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.2...uloop-project-runner-v3.17.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* set-code-optimization now waits until Unity has recompiled in Debug ([#3794](https://github.com/hatayama/unity-cli-loop/issues/3794)) ([f2fc56a](https://github.com/hatayama/unity-cli-loop/commit/f2fc56a6af3582ee28325e62ffdd3fdc87ecd6d2))
+
+## [3.17.2](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.1...uloop-project-runner-v3.17.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* A compile Unity holds until Play Mode ends no longer locks a batch Editor ([#3764](https://github.com/hatayama/unity-cli-loop/issues/3764)) ([2d51440](https://github.com/hatayama/unity-cli-loop/commit/2d51440e8a96465083b0a785dc9d825100ccda9a))
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+
+## [3.17.1](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.17.0...uloop-project-runner-v3.17.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+
+## [3.17.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.16.0...uloop-project-runner-v3.17.0) (2026-12-12)
+
+
+### Features
+
+* Add --batch to uloop launch and windowless Game view capture ([#3749](https://github.com/hatayama/unity-cli-loop/issues/3749)) ([582d485](https://github.com/hatayama/unity-cli-loop/commit/582d48521114a1944b28c8633a83ff236c255bf2))
+
 ## [3.16.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.15.0...uloop-project-runner-v3.16.0) (2026-12-05)
 
 

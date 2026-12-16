@@ -33,6 +33,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             + "Run `uloop game-view-mode --to GameView` first, then run `uloop set-game-view-size --reset`.";
         private const string RemovedNoneMessage = "No 'uloop' size entry was found in the Game View size list.";
         private const string ResetNoneTail = "No Play Mode view is open, so there was no selection to restore.";
+        private const string ClosesOnResetSentence = " `uloop set-game-view-size --reset` closes it again.";
+        private const string ClosedOpenedGameViewSentence =
+            " Closed the Game View that set-game-view-size opened, so this batch Editor renders without a window again.";
 
         private readonly ISetGameViewSizePort _port;
 
@@ -161,9 +164,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _port.ApplyCustomResolution(width, height);
+            bool closesOnReset = kind == PlayModeViewKind.None && _port.CanCloseToWindowlessSize();
+            if (closesOnReset)
+            {
+                // Why remember which window: in a batch Editor it exists only because of this call, so --reset
+                // closes it to put the Editor back at its windowless size, and leaves any window opened otherwise.
+                _port.RememberOpenedGameView(_port.GetMainViewIdentity());
+            }
+
             (uint Width, uint Height) current = _port.GetRenderingResolution();
             string selected = _port.GetSelectedSizeDisplayText();
-            string message = ApplyMessage(kind, previous, current);
+            string message = ApplyMessage(kind, previous, current) + (closesOnReset ? ClosesOnResetSentence : string.Empty);
             SetGameViewSizeResponse response = CreateResponse(true, PlayModeViewKind.GameView, previous, current, message);
             response.SelectedSize = selected;
             response.Warning =
@@ -247,16 +258,40 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _port.ClearRememberedSelection();
-            (uint Width, uint Height) current = _port.GetRenderingResolution();
+            // Closed last, because every read above needs the Game View and reading without one opens a new one.
+            if (CloseGameViewOpenedHere())
+            {
+                tail += ClosedOpenedGameViewSentence;
+            }
+
+            PlayModeViewKind viewAfter = _port.GetMainViewKind();
             SetGameViewSizeResponse response = CreateResponse(
                 true,
-                PlayModeViewKind.GameView,
+                viewAfter,
                 previous,
-                current,
+                CurrentSizes(viewAfter),
                 RemovedPart(removed) + tail);
             response.Removed = removed;
-            response.SelectedSize = selected;
+            response.SelectedSize = viewAfter == PlayModeViewKind.GameView ? selected : null;
             return response;
+        }
+
+        /// <summary>
+        /// Closes the main view when it is the Game View a size change opened with no view open, and forgets that
+        /// window either way. Returns whether it closed the view.
+        /// </summary>
+        private bool CloseGameViewOpenedHere()
+        {
+            string opened = _port.ReadOpenedGameView();
+            _port.ForgetOpenedGameView();
+            // Why compare identities: a window that replaced the one this tool opened was opened by other means.
+            if (opened == null || opened != _port.GetMainViewIdentity())
+            {
+                return false;
+            }
+
+            _port.CloseMainView();
+            return true;
         }
 
         private (string Selected, string Tail) RestoreRememberedSelection()
