@@ -1,5 +1,146 @@
 # Changelog
 
+## [3.39.14](https://github.com/hatayama/unity-cli-loop/compare/v3.39.13...v3.39.14) (2026-12-16)
+
+
+### Bug Fixes
+
+* Recording a clip brings Unity to the front only when frames would be missed, and gives the front back ([#3799](https://github.com/hatayama/unity-cli-loop/issues/3799)) ([50623c9](https://github.com/hatayama/unity-cli-loop/commit/50623c9087cb3640fe78a3e3c6989eb5114b83b6))
+* Screenshots and recordings show the current game when another tab covers the Game tab ([#3806](https://github.com/hatayama/unity-cli-loop/issues/3806)) ([ff6ab36](https://github.com/hatayama/unity-cli-loop/commit/ff6ab36b150b6be1a9cd40522c4256092f20e2e8))
+
+## [3.39.13](https://github.com/hatayama/unity-cli-loop/compare/v3.39.12...v3.39.13) (2026-12-15)
+
+
+### Bug Fixes
+
+* Play Mode started by uloop now keeps its speed behind other windows with Unity's default settings ([#3800](https://github.com/hatayama/unity-cli-loop/issues/3800)) ([942e8dd](https://github.com/hatayama/unity-cli-loop/commit/942e8ddabea4c9f90f09bd1de412e1c256a91b48))
+
+## [3.39.12](https://github.com/hatayama/unity-cli-loop/compare/v3.39.11...v3.39.12) (2026-12-15)
+
+
+### Bug Fixes
+
+* Agents are no longer told to bring Unity to the front when nothing needs it ([#3797](https://github.com/hatayama/unity-cli-loop/issues/3797)) ([e58e653](https://github.com/hatayama/unity-cli-loop/commit/e58e65371b8207ec97a8e08ce9d7b2199a9eb99e))
+
+## [3.39.11](https://github.com/hatayama/unity-cli-loop/compare/v3.39.10...v3.39.11) (2026-12-15)
+
+
+### Bug Fixes
+
+* set-code-optimization now waits until Unity has recompiled in Debug ([#3794](https://github.com/hatayama/unity-cli-loop/issues/3794)) ([f2fc56a](https://github.com/hatayama/unity-cli-loop/commit/f2fc56a6af3582ee28325e62ffdd3fdc87ecd6d2))
+
+## [3.39.10](https://github.com/hatayama/unity-cli-loop/compare/v3.39.9...v3.39.10) (2026-12-15)
+
+
+### Bug Fixes
+
+* Resuming Play Mode no longer opens a Game view in a batch Editor ([#3790](https://github.com/hatayama/unity-cli-loop/issues/3790)) ([1e968e5](https://github.com/hatayama/unity-cli-loop/commit/1e968e5cf4297692953e67c3a9dfa13de9e91631))
+
+## [3.39.9](https://github.com/hatayama/unity-cli-loop/compare/v3.39.8...v3.39.9) (2026-12-15)
+
+
+### Bug Fixes
+
+* Keyboard and mouse simulation works in a Windows batch Editor ([#3788](https://github.com/hatayama/unity-cli-loop/issues/3788)) ([16e9ef3](https://github.com/hatayama/unity-cli-loop/commit/16e9ef3ff61328b38d545eeb28a5c916517126a4))
+
+## [3.39.8](https://github.com/hatayama/unity-cli-loop/compare/v3.39.7...v3.39.8) (2026-12-15)
+
+
+### Bug Fixes
+
+* Rendering screenshots and Game View recordings are no longer upside down on OpenGL ([#3785](https://github.com/hatayama/unity-cli-loop/issues/3785)) ([127cf13](https://github.com/hatayama/unity-cli-loop/commit/127cf138e2aa9e06c3953b8554c8ebfb08a2ab57))
+* Screenshots and recordings without a Game view no longer show cyan placeholder shaders ([#3786](https://github.com/hatayama/unity-cli-loop/issues/3786)) ([e7cb793](https://github.com/hatayama/unity-cli-loop/commit/e7cb793f34d3a7d4ac92c8b4078c0e2a1a09e0c0))
+
+## [3.39.7](https://github.com/hatayama/unity-cli-loop/compare/v3.39.6...v3.39.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* Rendering screenshots and Game View recordings work in a macOS or Linux GUI Editor with no Game view ([#3782](https://github.com/hatayama/unity-cli-loop/issues/3782)) ([7f5e4aa](https://github.com/hatayama/unity-cli-loop/commit/7f5e4aaaba0e6906ad6efc5a84e899b849be0988))
+
+## [3.39.6](https://github.com/hatayama/unity-cli-loop/compare/v3.39.5...v3.39.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* A Windows batch Editor returns Screen to the windowless size after its Game window closes ([#3779](https://github.com/hatayama/unity-cli-loop/issues/3779)) ([16a9e61](https://github.com/hatayama/unity-cli-loop/commit/16a9e612f1a0922b63e77d47729429fa2aedfb8f))
+
+## [3.39.5](https://github.com/hatayama/unity-cli-loop/compare/v3.39.4...v3.39.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* Play Mode in a macOS or Linux GUI Editor with no Game view uses the windowless size instead of a closed Game view's size ([#3777](https://github.com/hatayama/unity-cli-loop/issues/3777)) ([bfba2f3](https://github.com/hatayama/unity-cli-loop/commit/bfba2f305ae898d627455378273bc70428f6c4d6))
+
+## [3.39.4](https://github.com/hatayama/unity-cli-loop/compare/v3.39.3...v3.39.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* Simulated mouse buttons and keys interrupted by a pause are released for gameplay when Play Mode resumes ([#3774](https://github.com/hatayama/unity-cli-loop/issues/3774)) ([a5fcf2c](https://github.com/hatayama/unity-cli-loop/commit/a5fcf2cbdece2a0eec8e6e71f470a09656194824))
+
+## [3.39.3](https://github.com/hatayama/unity-cli-loop/compare/v3.39.2...v3.39.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* A compile Unity holds until Play Mode ends no longer locks a batch Editor ([#3764](https://github.com/hatayama/unity-cli-loop/issues/3764)) ([2d51440](https://github.com/hatayama/unity-cli-loop/commit/2d51440e8a96465083b0a785dc9d825100ccda9a))
+* Batch Editors say how to get a window when none is open to capture or record ([#3769](https://github.com/hatayama/unity-cli-loop/issues/3769)) ([a317e88](https://github.com/hatayama/unity-cli-loop/commit/a317e88ef6624c5317a34562d7dfed95e4af640e))
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+* Closing the Game view in a macOS or Linux batch Editor puts Screen back to the windowless size ([#3768](https://github.com/hatayama/unity-cli-loop/issues/3768)) ([27772cf](https://github.com/hatayama/unity-cli-loop/commit/27772cf20d2a193b2d30193aadb1bae46ef5228b))
+* set-game-view-size --reset closes the Game View it opened in a macOS or Linux batch Editor ([#3771](https://github.com/hatayama/unity-cli-loop/issues/3771)) ([2518798](https://github.com/hatayama/unity-cli-loop/commit/2518798e3f58f0e9087d3efd0b8382a157387de3))
+
+## [3.39.2](https://github.com/hatayama/unity-cli-loop/compare/v3.39.1...v3.39.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* Reset the camera render size after a Game window closes in macOS and Linux batch Editors ([#3760](https://github.com/hatayama/unity-cli-loop/issues/3760)) ([cdca3da](https://github.com/hatayama/unity-cli-loop/commit/cdca3da5f508a96eda4f93c47d0325321eacd709))
+
+## [3.39.1](https://github.com/hatayama/unity-cli-loop/compare/v3.39.0...v3.39.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+* Reset the camera render size after a Game window closes in a Windows batch Editor ([#3758](https://github.com/hatayama/unity-cli-loop/issues/3758)) ([661e880](https://github.com/hatayama/unity-cli-loop/commit/661e8806429b8d39adc064ad9422dbdd4ea3eaef))
+
+## [3.39.0](https://github.com/hatayama/unity-cli-loop/compare/v3.38.9...v3.39.0) (2026-12-12)
+
+
+### Features
+
+* Add --batch to uloop launch and windowless Game view capture ([#3749](https://github.com/hatayama/unity-cli-loop/issues/3749)) ([582d485](https://github.com/hatayama/unity-cli-loop/commit/582d48521114a1944b28c8633a83ff236c255bf2))
+
+## [3.38.9](https://github.com/hatayama/unity-cli-loop/compare/v3.38.8...v3.38.9) (2026-12-11)
+
+
+### Performance Improvements
+
+* Hot reloads that skip a method naming a compiled type no longer take seconds ([#3746](https://github.com/hatayama/unity-cli-loop/issues/3746)) ([a8ae27b](https://github.com/hatayama/unity-cli-loop/commit/a8ae27b8c77e0551158c37a56c91ffd1cead1a47))
+
+## [3.38.8](https://github.com/hatayama/unity-cli-loop/compare/v3.38.7...v3.38.8) (2026-12-11)
+
+
+### Performance Improvements
+
+* Hot reload spends about a third less time checking the edited assembly's other sources ([#3745](https://github.com/hatayama/unity-cli-loop/issues/3745)) ([58c7a3e](https://github.com/hatayama/unity-cli-loop/commit/58c7a3e2306185dd9730952ed1ad1d1c14c8c9d7))
+* Pause points resolve faster in large assemblies by reading only the methods in the target file ([#3743](https://github.com/hatayama/unity-cli-loop/issues/3743)) ([ed7e7a8](https://github.com/hatayama/unity-cli-loop/commit/ed7e7a83be3cb2e37b8636287b342792e84c8092))
+
+## [3.38.7](https://github.com/hatayama/unity-cli-loop/compare/v3.38.6...v3.38.7) (2026-12-11)
+
+
+### Bug Fixes
+
+* Package compiles cleanly on Unity 6.7 without an obsolete unsafe-code warning ([#3739](https://github.com/hatayama/unity-cli-loop/issues/3739)) ([dea675c](https://github.com/hatayama/unity-cli-loop/commit/dea675c906290ef29424e8644d1895bee1ddb090))
+
+## [3.38.6](https://github.com/hatayama/unity-cli-loop/compare/v3.38.5...v3.38.6) (2026-12-10)
+
+
+### Performance Improvements
+
+* Hot reload prepares its shim compile faster by resolving each reference path once ([#3736](https://github.com/hatayama/unity-cli-loop/issues/3736)) ([73044ef](https://github.com/hatayama/unity-cli-loop/commit/73044ef9a6d23574a6360667528ede094711fe55))
+
 ## [3.38.5](https://github.com/hatayama/unity-cli-loop/compare/v3.38.4...v3.38.5) (2026-12-08)
 
 

@@ -28,9 +28,10 @@ func FocusUnityProcessWithRestore(ctx context.Context, pid int) (RestoreFocusFun
 	if previousPID <= 0 {
 		return nil, nil
 	}
-	return func(ctx context.Context) error {
-		return setFrontmostProcessMac(ctx, previousPID)
-	}, nil
+	return restoreUnlessFocusMoved(
+		func(ctx context.Context) bool { return readFrontmostProcessIDMac(ctx) == pid },
+		func(ctx context.Context) error { return setFrontmostProcessMac(ctx, previousPID) },
+	), nil
 }
 
 func readFrontmostProcessIDMac(ctx context.Context) int {

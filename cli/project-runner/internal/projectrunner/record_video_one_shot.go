@@ -25,8 +25,7 @@ const (
 	// running; this bounds how long that last request may take on its own.
 	recordVideoOneShotStopTimeout = 10 * time.Second
 
-	recordVideoFocusWindowNote = "focus-window failed; the Editor may throttle drawing while unfocused"
-	recordVideoMarkWarning     = "The recording did not accept the mark (it may have stopped before the trigger returned, " +
+	recordVideoMarkWarning = "The recording did not accept the mark (it may have stopped before the trigger returned, " +
 		"or the Unity package predates --action mark); the burst sheet is anchored on the largest change instead."
 	recordVideoPausingAwaitWarning = "The pause point paused Play Mode; frames after the hit are identical. " +
 		"Use --mode trace when recording."
@@ -34,10 +33,9 @@ const (
 
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
-	sendRecordVideoStart         = sendRecordVideoStartDefault
-	sendRecordVideoRequest       = sendRecordVideoRequestDefault
-	runFocusWindowForRecordVideo = clicore.RunFocusWindow
-	waitForRecordVideo           = waitContextDuration
+	sendRecordVideoStart   = sendRecordVideoStartDefault
+	sendRecordVideoRequest = sendRecordVideoRequestDefault
+	waitForRecordVideo     = waitContextDuration
 )
 
 // errRecordVideoRequestRejected reports that a one-shot's own mark or stop request did not get past
@@ -47,7 +45,8 @@ var errRecordVideoRequestRejected = errors.New("the record-video request was rej
 // recordVideoOneShotReport is added to the stop response as OneShot so the caller sees what the
 // one-shot did around the recording.
 type recordVideoOneShotReport struct {
-	Seconds         int                      `json:"Seconds"`
+	Seconds int `json:"Seconds"`
+	// FocusWindowNote is set only when Unity was too slow behind other windows, and says what was done about it.
 	FocusWindowNote string                   `json:"FocusWindowNote,omitempty"`
 	TriggerCommand  string                   `json:"TriggerCommand,omitempty"`
 	TriggerResult   *pausePointTriggerResult `json:"TriggerResult,omitempty"`
@@ -91,8 +90,9 @@ func runRecordVideoCommand(
 	return runRecordVideoOneShot(ctx, connection, options, rest, startPath, stdout, stderr)
 }
 
-// runRecordVideoOneShot keeps one invariant on every exit after a successful start: the recording is
-// stopped by this command, with a context the caller's cancellation cannot cut short.
+// runRecordVideoOneShot keeps two invariants on every exit after a successful start, with contexts the
+// caller's cancellation cannot cut short: the recording is stopped by this command, and an Editor it
+// brought to the front gives the front back.
 func runRecordVideoOneShot(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -103,11 +103,6 @@ func runRecordVideoOneShot(
 	stderr io.Writer,
 ) int {
 	report := recordVideoOneShotReport{Seconds: options.seconds}
-	// An unfocused Editor throttles drawing, and the recording would then read as "no change".
-	if runFocusWindowForRecordVideo(ctx, connection.ProjectRoot, io.Discard, io.Discard) != 0 {
-		report.FocusWindowNote = recordVideoFocusWindowNote
-	}
-
 	startResult := sendRecordVideoStart(ctx, connection, recordVideoStartArgs(rest), startPath, stderr)
 	if startResult.exitCode != 0 {
 		// Nothing is recording, so neither the trigger nor a stop is sent.
@@ -116,6 +111,9 @@ func runRecordVideoOneShot(
 		}
 		return startResult.exitCode
 	}
+
+	giveFrontBack := focusThrottledRecording(ctx, connection, startResult.result, &report)
+	defer giveFrontBack()
 
 	spinner := clicore.NewToolSpinner(stderr, recordVideoOneShotSpinnerName)
 	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, startPath, &report)

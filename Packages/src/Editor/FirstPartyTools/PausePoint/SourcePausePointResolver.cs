@@ -139,13 +139,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             MethodDefinition bestMethod = null;
             SequencePoint bestSequencePoint = null;
 
-            foreach (MethodDefinition method in EnumerateMethodsInModule(module))
+            foreach (MethodDefinition method in EnumerateMethodsWithSequencePointsInFile(module, normalizedInputPath))
             {
-                if (!method.HasBody)
-                {
-                    continue;
-                }
-
                 if (!CompiledMethodMatchesFilter(methodFilter, method))
                 {
                     continue;
@@ -298,7 +293,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string normalizedInputPath)
         {
             List<SourcePausePointNearbyCompiledMethod> spans = new List<SourcePausePointNearbyCompiledMethod>();
-            foreach (MethodDefinition method in EnumerateMethodsInModule(module))
+            foreach (MethodDefinition method in EnumerateMethodsWithSequencePointsInFile(module, normalizedInputPath))
             {
                 SourcePausePointNearbyCompiledMethod span = TryCreateNearbyCompiledMethod(
                     method,
@@ -373,7 +368,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SourcePausePointNearbyCompiledMethod nearestBefore = null;
             SourcePausePointNearbyCompiledMethod nearestAfter = null;
 
-            foreach (MethodDefinition method in EnumerateMethodsInModule(module))
+            foreach (MethodDefinition method in EnumerateMethodsWithSequencePointsInFile(module, normalizedInputPath))
             {
                 SourcePausePointNearbyCompiledMethod candidate =
                     TryCreateNearbyCompiledMethod(method, normalizedInputPath);
@@ -451,6 +446,68 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return new[] { methods[0], methods[1] };
+        }
+
+        /// <summary>
+        /// Walks the methods with a body that have at least one sequence point in the file, in
+        /// the same order as <see cref="EnumerateMethodsInModule"/>.
+        /// </summary>
+        internal static IEnumerable<MethodDefinition> EnumerateMethodsWithSequencePointsInFile(
+            ModuleDefinition module,
+            string normalizedInputPath)
+        {
+            Debug.Assert(module != null, "module must not be null.");
+            Debug.Assert(!string.IsNullOrEmpty(normalizedInputPath), "normalizedInputPath must not be empty.");
+
+            // Why the symbol reader first: MethodDefinition.DebugInformation reads the whole IL
+            // body before the debug information, and reading every body in a large assembly cost
+            // most of a resolve. The reader gives the same sequence points from the PDB alone, so
+            // only the methods in this file get their bodies read.
+            ISymbolReader symbolReader = module.SymbolReader;
+            foreach (MethodDefinition method in EnumerateMethodsInModule(module))
+            {
+                if (!method.HasBody)
+                {
+                    continue;
+                }
+
+                if (symbolReader != null && !HasSequencePointInFile(symbolReader.Read(method), normalizedInputPath))
+                {
+                    continue;
+                }
+
+                yield return method;
+            }
+        }
+
+        private static bool HasSequencePointInFile(MethodDebugInformation debugInformation, string normalizedInputPath)
+        {
+            if (debugInformation == null || !debugInformation.HasSequencePoints)
+            {
+                return false;
+            }
+
+            // Why remember the last document: a method's points nearly always share one document,
+            // and the path comparison allocates on every call.
+            Document checkedDocument = null;
+            foreach (SequencePoint sequencePoint in debugInformation.SequencePoints)
+            {
+                if (ReferenceEquals(sequencePoint.Document, checkedDocument))
+                {
+                    continue;
+                }
+
+                if (SourcePausePointPathNormalizer.PathsReferToSameFile(
+                        sequencePoint.Document.Url,
+                        normalizedInputPath))
+                {
+                    return true;
+                }
+
+                checkedDocument = sequencePoint.Document;
+            }
+
+            return false;
         }
 
         // Shared with SourcePausePointShimResolver so shim-assembly sequence-point walks use the

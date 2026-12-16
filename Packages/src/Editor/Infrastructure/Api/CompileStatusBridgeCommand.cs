@@ -91,11 +91,12 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             }
 
             JToken result = storedResult.HasResult ? JToken.Parse(storedResult.ResultJson) : null;
-            // A COMPILE_NOT_STARTED abort leaves the compile queued inside Unity, so isCompiling stays
-            // true indefinitely; the CLI must still receive that result instead of waiting it out.
+            // A COMPILE_NOT_STARTED abort leaves the compile queued inside Unity, and a compile refused in
+            // Play Mode can find one that Unity holds until Play Mode ends; either way isCompiling stays
+            // true indefinitely, and the CLI must still receive that result instead of waiting it out.
             // Only that gate is lifted: an asset refresh, domain reload, or snapshot capture in
             // progress still holds the result back, as it does for every other stored result.
-            if (IsCompileNotStartedResult(result))
+            if (IsResultBesideAHeldCompile(result))
             {
                 ready = isEditorSettled;
             }
@@ -127,7 +128,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             };
         }
 
-        private static bool IsCompileNotStartedResult(JToken result)
+        private static bool IsResultBesideAHeldCompile(JToken result)
         {
             if (result is not JObject resultObject)
             {
@@ -140,10 +141,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return false;
             }
 
-            return string.Equals(
-                errorCode.Value<string>(),
-                CompileLifecycleErrorCodes.CompileNotStartedErrorCodeText,
-                StringComparison.Ordinal);
+            string code = errorCode.Value<string>();
+            return string.Equals(code, CompileLifecycleErrorCodes.CompileNotStartedErrorCodeText, StringComparison.Ordinal)
+                || string.Equals(code, CompileLifecycleErrorCodes.CompileBlockedByPlayModeErrorCodeText, StringComparison.Ordinal);
         }
 
         private static string ReadRequestId(JToken paramsToken)

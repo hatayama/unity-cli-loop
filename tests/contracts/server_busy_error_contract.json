@@ -11,6 +11,7 @@
     "isUpdating": false,
     "secondsSinceLastMainThreadTick": 1.5,
     "runningToolElapsedSeconds": 12,
-    "runningToolPhase": "WaitingForMainThread"
+    "runningToolPhase": "WaitingForMainThread",
+    "isCompileHeldUntilPlayModeEnds": true
   }
 }

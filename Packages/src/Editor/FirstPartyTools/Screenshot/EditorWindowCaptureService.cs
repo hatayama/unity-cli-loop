@@ -42,6 +42,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int timeoutMilliseconds,
             CancellationToken ct)
         {
+            SynchronizationContext editorContext =
+                CapturedEditorSynchronizationContext.RequireCurrent("public game rendering capture");
+            bool tabLaidOut = await EditorWindowCaptureUtility.ShowCoveredGameTabAsync(timeoutMilliseconds, ct)
+                .ConfigureAwait(false);
+            if (!tabLaidOut)
+            {
+                return (null, 0, true);
+            }
+
+            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
             (Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut) =
                 await EditorWindowCaptureUtility.CaptureGameRenderingAsync(
                     resolutionScale,

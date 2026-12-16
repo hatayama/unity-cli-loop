@@ -49,7 +49,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// Verifies that reading an sRGB Play Mode view RenderTexture in Linear color
-        /// space preserves sRGB brightness in the output bytes and flips vertically.
+        /// space preserves sRGB brightness in the output bytes and, on graphics APIs whose
+        /// UVs start at the top, flips it vertically the way the Game view does on screen.
         /// </summary>
         [Test]
         public void ReadPlayModeViewTexture_WithSrgbSourceInLinearColorSpace_PreservesBrightnessAndFlips()
@@ -74,6 +75,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             RenderTextureDescriptor descriptor = new(SIZE, SIZE, RenderTextureFormat.ARGB32, 0);
             descriptor.sRGB = true;
+            // Why save: Blit leaves sourceRt active, and releasing an active texture leaves RenderTexture.active
+            // pointing at a released texture for the tests that run next.
+            RenderTexture previousActive = RenderTexture.active;
             RenderTexture sourceRt = RenderTexture.GetTemporary(descriptor);
             Texture2D result = null;
             try
@@ -87,6 +91,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
             finally
             {
+                RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(sourceRt);
                 UnityEngine.Object.DestroyImmediate(source);
                 if (result != null)
@@ -120,6 +125,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             RenderTextureDescriptor descriptor = new(SOURCE_SIZE, SOURCE_SIZE, RenderTextureFormat.ARGB32, 0);
             descriptor.sRGB = true;
+            // Why save: Blit leaves sourceRt active, and releasing an active texture leaves RenderTexture.active
+            // pointing at a released texture for the tests that run next.
+            RenderTexture previousActive = RenderTexture.active;
             RenderTexture sourceRt = RenderTexture.GetTemporary(descriptor);
             Texture2D result = null;
             try
@@ -133,6 +141,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
             finally
             {
+                RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(sourceRt);
                 UnityEngine.Object.DestroyImmediate(source);
                 if (result != null)

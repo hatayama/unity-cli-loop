@@ -26,6 +26,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Demo
 
         private int _startFrame;
         private bool _activated;
+        private bool _targetFrameRateOverridden;
+        private int _previousTargetFrameRate;
         private readonly List<string> _eventLog = new();
 
         public int LastComparisonDiffCount { get; private set; } = -1;
@@ -39,9 +41,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Demo
             Debug.Assert(_verifyPanel != null, "_verifyPanel must be assigned in scene");
             Debug.Assert(_verifyResultText != null, "_verifyResultText must be assigned in scene");
 
+            _previousTargetFrameRate = UnityEngine.Application.targetFrameRate;
+            _targetFrameRateOverridden = true;
             UnityEngine.Application.targetFrameRate = TARGET_FRAME_RATE;
             _startFrame = Time.frameCount;
             HidePanel(_verifyPanel);
+        }
+
+        // Why: targetFrameRate applies to the whole Play Mode session, so leaving the replay rate behind would slow
+        // every scene and test that runs after this controller's scene is gone.
+        protected virtual void OnDestroy()
+        {
+            if (!_targetFrameRateOverridden)
+            {
+                return;
+            }
+
+            UnityEngine.Application.targetFrameRate = _previousTargetFrameRate;
         }
 
         protected virtual void Update()

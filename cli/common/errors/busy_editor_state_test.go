@@ -81,6 +81,9 @@ func TestUnityServerBusyEditorActivitySummary_CopiesKnownFields(t *testing.T) {
 	if summary["isCompiling"] != true {
 		t.Fatalf("isCompiling mismatch: %#v", summary)
 	}
+	if _, ok := summary["isCompileHeldUntilPlayModeEnds"]; ok {
+		t.Fatalf("an absent isCompileHeldUntilPlayModeEnds should be omitted: %#v", summary)
+	}
 	if _, ok := summary["isUpdating"]; ok {
 		t.Fatalf("false bool fields should be omitted: %#v", summary)
 	}
@@ -172,5 +175,60 @@ func TestUnityServerBusyNextActions_WhenCompilingWhilePaused_KeepsCompileGuidanc
 	}
 	if actions[1] != expectedPausedBusyStalledAction {
 		t.Fatalf("pause guidance must follow the compile line: %#v", actions)
+	}
+}
+
+// Verifies the editor activity summary carries a compile Unity holds until Play Mode ends.
+func TestUnityServerBusyEditorActivitySummary_CopiesCompileHeldUntilPlayModeEnds(t *testing.T) {
+	data := decodeServerBusyErrorData(json.RawMessage(`{"isCompiling":true,"isCompileHeldUntilPlayModeEnds":true}`))
+
+	summary := unityServerBusyEditorActivitySummary(data)
+	if summary["isCompileHeldUntilPlayModeEnds"] != true {
+		t.Fatalf("isCompileHeldUntilPlayModeEnds mismatch: %#v", summary)
+	}
+}
+
+// Verifies a compile Unity holds until Play Mode ends is answered with the step that ends the hold,
+// and not with advice to wait for a compile that cannot run until Play Mode ends.
+func TestUnityServerBusyNextActions_WhenCompileHeldInPlayMode_NamesPlayModeStop(t *testing.T) {
+	data := decodeServerBusyErrorData(json.RawMessage(
+		`{"runningToolName":"unity-compile","isPlaying":true,"isPaused":false,"isCompiling":true,"isCompileHeldUntilPlayModeEnds":true}`))
+
+	actions := unityServerBusyNextActions(data)
+	if len(actions) != len(heldCompileBusyNextActions) {
+		t.Fatalf("expected only the held-compile guidance, got %#v", actions)
+	}
+	for index, want := range heldCompileBusyNextActions {
+		if actions[index] != want {
+			t.Fatalf("action %d = %q, want %q", index, actions[index], want)
+		}
+	}
+}
+
+// Verifies a compile busy in Play Mode without the held flag, as under the other Script Changes While
+// Playing settings, keeps the ordinary compile guidance: that compile runs and finishes on its own.
+func TestUnityServerBusyNextActions_WhenCompileNotHeldInPlayMode_KeepsCompileGuidance(t *testing.T) {
+	data := decodeServerBusyErrorData(json.RawMessage(
+		`{"runningToolName":"unity-compile","isPlaying":true,"isCompiling":true,"isCompileHeldUntilPlayModeEnds":false}`))
+
+	actions := unityServerBusyNextActions(data)
+	if actions[0] != "Unity is compiling scripts; wait for compilation to finish before retrying." {
+		t.Fatalf("first action mismatch: %#v", actions)
+	}
+}
+
+// Verifies an asset-update busy that carries the held flag keeps its own guidance instead of the
+// held-compile steps, which name a compile that is not what refused the command.
+func TestUnityServerBusyNextActions_WhenAssetUpdateBusyCarriesHeldFlag_KeepsDefaultGuidance(t *testing.T) {
+	data := decodeServerBusyErrorData(json.RawMessage(
+		`{"runningToolName":"unity-asset-database-update","isPlaying":true,"isCompiling":true,"isUpdating":true,"isCompileHeldUntilPlayModeEnds":true}`))
+
+	actions := unityServerBusyNextActions(data)
+	for _, held := range heldCompileBusyNextActions {
+		for _, action := range actions {
+			if action == held {
+				t.Fatalf("held-compile guidance leaked into an asset-update busy: %#v", actions)
+			}
+		}
 	}
 }

@@ -19,7 +19,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
     {
         private const string SCENE_PATH = "Assets/Scenes/InputReplayVerificationScene.unity";
         private const string FIXTURE_DIR = "Assets/Tests/PlayMode/Fixtures/InputReplayVerificationScene";
-        private const float REPLAY_TIMEOUT_SECONDS = 30f;
+
+        // Why far longer than the recording: the replay advances by frames, so on a machine that renders in software it
+        // took three times the recorded time. The limit only has to end a replay that never completes.
+        private const float REPLAY_TIMEOUT_SECONDS = 120f;
 
         private bool _replayCompleted;
 
@@ -63,6 +66,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 ReplayVerificationControllerBase.REPLAY_LOG_FILE));
             CleanupOverlayCanvases();
 
+            yield return PlayModeTestSceneCleanup.ReplaceWithEmptyScene(SCENE_PATH);
             yield return null;
         }
 

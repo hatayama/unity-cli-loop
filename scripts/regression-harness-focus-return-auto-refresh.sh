@@ -30,29 +30,7 @@ fi
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-# Why no Linux arm: scripts/build-go-cli.sh only emits darwin-arm64, darwin-amd64, and
-# windows-amd64 — advertising dist/linux-* would be an unreachable fiction.
-case "$(uname -s)" in
-    Darwin)
-        case "$(uname -m)" in
-            arm64) ULOOP_BIN="$REPO_ROOT/dist/darwin-arm64/uloop" ;;
-            *) ULOOP_BIN="$REPO_ROOT/dist/darwin-amd64/uloop" ;;
-        esac
-        ;;
-    MINGW*|MSYS*|CYGWIN*)
-        ULOOP_BIN="$REPO_ROOT/dist/windows-amd64/uloop.exe"
-        ;;
-    *)
-        printf '%s\n' "Unsupported platform: $(uname -s)" >&2
-        exit 2
-        ;;
-esac
-
-if [ ! -x "$ULOOP_BIN" ]; then
-    printf '%s\n' "uloop binary not found or not executable: $ULOOP_BIN" >&2
-    printf '%s\n' "Build with scripts/build-go-cli.sh first." >&2
-    exit 2
-fi
+ULOOP_BIN=$(sh "$SCRIPT_DIR/resolve-dev-uloop.sh")
 
 if [ -n "$PROJECT_PATH" ]; then
     PROJECT_ROOT=$(CDPATH= cd -- "$PROJECT_PATH" && pwd)

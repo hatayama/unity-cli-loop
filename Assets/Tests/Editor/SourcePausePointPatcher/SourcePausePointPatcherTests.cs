@@ -148,29 +148,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void Patch_PhysicsMessageMethodOnMonoBehaviour_ReturnsCachedDispatchWarning()
-        {
-            // Verifies OnCollisionEnter2D on a MonoBehaviour-derived type reports the informational
-            // warning about Unity's physics message dispatch caching its call path independently of
-            // this patch (see To-Do 2 investigation: an already-existing GameObject's collision
-            // callback can miss the pause point even though the method body runs). This fixture's
-            // body is also small enough to additionally trigger the inlining-risk warning (see
-            // Patch_PhysicsMessageMethodOnMonoBehaviour_AlsoTriggersInliningWarning for the exact
-            // joined string), so this test only pins the physical-callback warning's presence.
-            const string id = "patcher-physical-callback-method";
-            SourcePausePointResolveResult resolveResult = SourcePausePointResolver.Resolve(
-                FixturesDirectory + "PatcherPhysicalCallbackMethodFixture.cs", 13);
-            Assert.That(resolveResult.Success, Is.True);
-
-            UloopPausePointRegistry.Enable(id, 30);
-            SourcePausePointPatchResult patchResult = SourcePausePointPatcher.Patch(id, resolveResult.Resolution);
-
-            Assert.That(patchResult.Success, Is.True);
-            Assert.That(patchResult.Warning, Does.Contain(SourcePausePointConstants.PhysicalCallbackMayMissExistingInstanceWarning));
-            Assert.That(patchResult.Warning, Does.Contain(SourcePausePointConstants.PhysicalCallbackMidSolverValuesWarning));
-        }
-
-        [Test]
         public void Patch_PhysicsMessageMethodOnMonoBehaviour_AlsoTriggersInliningWarning()
         {
             // Verifies that when the physical-callback warnings and the small-body inlining-risk

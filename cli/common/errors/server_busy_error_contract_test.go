@@ -61,6 +61,9 @@ func assertServerBusyContractEditorState(t *testing.T, decoded serverBusyErrorDa
 	if decoded.SecondsSinceLastMainThreadTick == nil || *decoded.SecondsSinceLastMainThreadTick != 1.5 {
 		t.Fatalf("secondsSinceLastMainThreadTick mismatch: %#v", decoded)
 	}
+	if decoded.IsCompileHeldUntilPlayModeEnds == nil || !*decoded.IsCompileHeldUntilPlayModeEnds {
+		t.Fatalf("isCompileHeldUntilPlayModeEnds mismatch: %#v", decoded)
+	}
 }
 
 func readServerBusyErrorContract(t *testing.T) serverBusyErrorContractFile {

@@ -1,0 +1,1 @@
+{"Success":false,"Message":"The Unity Editor for this project runs in batch mode, which focus-window does not support. A batch Editor is not throttled while unfocused, so no command needs the focus."}

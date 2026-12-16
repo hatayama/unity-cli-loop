@@ -24,7 +24,11 @@ type setCodeOptimizationArguments struct {
 }
 
 type setCodeOptimizationCommandDependencies struct {
-	send func(context.Context, unityipc.Connection, string) (json.RawMessage, error)
+	send        func(context.Context, unityipc.Connection, string) (json.RawMessage, error)
+	probeStatus func(context.Context, unityipc.Connection) (editorStatusResponse, error)
+	// recompile waits for the compile the switch made Unity owe. It writes the compile's response to the
+	// first writer only when the compile failed.
+	recompile func(context.Context, unityipc.Connection, map[string]any, io.Writer, io.Writer) int
 }
 
 func parseSetCodeOptimizationArguments(args []string) (setCodeOptimizationArguments, error) {
@@ -78,7 +82,11 @@ func runSetCodeOptimizationCommand(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
-	dependencies := setCodeOptimizationCommandDependencies{send: sendSetCodeOptimizationBridgeCommand}
+	dependencies := setCodeOptimizationCommandDependencies{
+		send:        sendSetCodeOptimizationBridgeCommand,
+		probeStatus: probeSetCodeOptimizationEditorStatus,
+		recompile:   runDebugSwitchRecompile,
+	}
 	return runSetCodeOptimizationCommandWithDependencies(
 		ctx,
 		connection,
@@ -98,28 +106,22 @@ func runSetCodeOptimizationCommandWithDependencies(
 ) int {
 	arguments, err := parseSetCodeOptimizationArguments(args)
 	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
-			ProjectRoot: connection.ProjectRoot,
-			Command:     clicore.SetCodeOptimizationCommandName,
-		})
-		return 1
+		return writeSetCodeOptimizationError(stderr, connection, err)
 	}
 
 	bridgeCommand := setCodeOptimizationDebugCommandName
 	if arguments.startup {
 		bridgeCommand = setCodeOptimizationDebugStartupCommandName
 	}
-	result, err := dependencies.send(ctx, connection, bridgeCommand)
+	first, err := sendDebugSwitch(ctx, connection, bridgeCommand, dependencies)
 	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
-			ProjectRoot: connection.ProjectRoot,
-			Command:     clicore.SetCodeOptimizationCommandName,
-		})
-		return 1
+		return writeSetCodeOptimizationError(stderr, connection, err)
 	}
-
-	clicore.WriteJSON(stdout, result)
-	return toolEnvelopeExitCode(result)
+	code, err := finishDebugSwitch(ctx, connection, first, stdout, stderr, dependencies)
+	if err != nil {
+		return writeSetCodeOptimizationError(stderr, connection, err)
+	}
+	return code
 }
 
 func sendSetCodeOptimizationBridgeCommand(

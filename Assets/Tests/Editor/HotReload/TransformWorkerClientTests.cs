@@ -4348,15 +4348,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 targetAssemblyName + ".dll");
             Assert.That(File.Exists(targetDllPath), Is.True, "Test assembly dll missing: " + targetDllPath);
 
-            UnityEditor.Compilation.Assembly compilationAssembly = null;
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == targetAssemblyName)
-                {
-                    compilationAssembly = assembly;
-                    break;
-                }
-            }
+            UnityEditor.Compilation.Assembly compilationAssembly =
+                HotReloadCompilationAssemblies.FindByName(targetAssemblyName);
 
             Assert.That(compilationAssembly, Is.Not.Null, "CompilationPipeline assembly not found.");
 

@@ -218,13 +218,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             ExecuteDynamicCodeUseCase useCase = new ExecuteDynamicCodeUseCase(
                 new FakeDynamicCodeExecutionRuntime(new ExecutionResult { Success = true, Result = "ok" }),
                 new FakeDynamicCodeEditorStateReader(isPlaying: true, isPaused: false),
-                new FakeEditorFocusStateProvider(false));
+                new FakeEditorFocusStateProvider(isFocused: false, isBatchMode: false, runsInBackground: false));
 
             ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
                 new ExecuteDynamicCodeSchema { Code = "return 1;" },
                 CancellationToken.None);
 
-            Assert.That(response.Warning, Is.EqualTo("The Unity Editor is unfocused while Play Mode is running, so Play Mode progress may be throttled. Run `uloop focus-window`, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
+            Assert.That(response.Warning, Is.EqualTo("Play Mode runs slowly while the Unity Editor is unfocused, because Run In Background is off. Stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it running at full speed, or use the `pause-point --await`/`--trigger` flow instead of polling for progress."));
+        }
+
+        /// <summary>
+        /// What: a batch Editor adds no unfocused Editor hint to a Play Mode response, because it is not throttled while unfocused.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenPlayingInBatchMode_ReturnsNoHint()
+        {
+            MarkForegroundWarmupCompleted();
+            ExecuteDynamicCodeUseCase useCase = new ExecuteDynamicCodeUseCase(
+                new FakeDynamicCodeExecutionRuntime(new ExecutionResult { Success = true, Result = "ok" }),
+                new FakeDynamicCodeEditorStateReader(isPlaying: true, isPaused: false),
+                new FakeEditorFocusStateProvider(isFocused: false, isBatchMode: true, runsInBackground: false));
+
+            ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
+                new ExecuteDynamicCodeSchema { Code = "return 1;" },
+                CancellationToken.None);
+
+            Assert.That(response.Warning, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: an unfocused Editor with Run In Background on adds no hint to a Play Mode response, because Play Mode
+        /// keeps its speed.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenPlayingWithRunInBackgroundOn_ReturnsNoHint()
+        {
+            MarkForegroundWarmupCompleted();
+            ExecuteDynamicCodeUseCase useCase = new ExecuteDynamicCodeUseCase(
+                new FakeDynamicCodeExecutionRuntime(new ExecutionResult { Success = true, Result = "ok" }),
+                new FakeDynamicCodeEditorStateReader(isPlaying: true, isPaused: false),
+                new FakeEditorFocusStateProvider(isFocused: false, isBatchMode: false, runsInBackground: true));
+
+            ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
+                new ExecuteDynamicCodeSchema { Code = "return 1;" },
+                CancellationToken.None);
+
+            Assert.That(response.Warning, Is.Empty);
         }
 
         private static ExecuteDynamicCodeUseCase CreateUseCase(IDynamicCodeExecutionRuntime runtime)
@@ -283,12 +322,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
         private sealed class FakeEditorFocusStateProvider : IEditorFocusStateProvider
         {
-            public FakeEditorFocusStateProvider(bool isFocused)
+            public FakeEditorFocusStateProvider(bool isFocused, bool isBatchMode, bool runsInBackground)
             {
                 IsFocused = isFocused;
+                IsBatchMode = isBatchMode;
+                RunsInBackground = runsInBackground;
             }
 
             public bool IsFocused { get; }
+
+            public bool IsBatchMode { get; }
+
+            public bool RunsInBackground { get; }
         }
 
         private sealed class FakeDynamicCodeExecutionRuntime : IDynamicCodeExecutionRuntime

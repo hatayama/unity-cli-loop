@@ -1,0 +1,8 @@
+Opening Unity...
+Project Path: <PROJECT_ROOT>
+Detected Unity version: 2022.3.62f3
+Editor Log: <OUTPUT_DIR>/unity-editor-restarted.log
+Unity Hub launch options: none
+Editor mode: batch (no window)
+Waiting for Unity Loop Harness server readiness...
+{"Success":true,"Ready":true,"ServerReady":true,"ProjectIpcReady":true,"AlreadyRunning":false,"Launched":true,"Restarted":true,"Quit":false,"PreviousProcessId":36955,"StopMethod":"Quit","CurrentProcessId":38240,"ProjectRoot":"<PROJECT_ROOT>","Message":"Unity Loop Harness is ready."}

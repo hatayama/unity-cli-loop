@@ -787,7 +787,7 @@ func TestRunCompileAttachReportsCancellationDuringWait(t *testing.T) {
 	if code != 1 || stdout.Len() != 0 {
 		t.Fatalf("code=%d stdout=%q stderr=%s", code, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), context.Canceled.Error()) {
+	if !strings.Contains(stderr.String(), "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr.String())
 	}
 	if _, err := os.Stat(compilePendingRecordPath(projectRoot)); err != nil {

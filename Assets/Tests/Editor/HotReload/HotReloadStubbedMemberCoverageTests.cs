@@ -220,17 +220,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static UnityCompilationAssembly FindCompilationAssembly()
         {
-            foreach (UnityCompilationAssembly assembly
-                in UnityEditor.Compilation.CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == AssemblyName)
-                {
-                    return assembly;
-                }
-            }
-
-            Assert.Fail("The test assembly must be a compilation assembly.");
-            return null;
+            UnityCompilationAssembly assembly = HotReloadCompilationAssemblies.FindByName(AssemblyName);
+            Assert.That(assembly, Is.Not.Null, "The test assembly must be a compilation assembly.");
+            return assembly;
         }
     }
 }

@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             UnityCliLoopExecutionStatus executionStatus = toolRegistrarService.GetExecutionStatus();
             (bool HasValue, bool IsPlaying, bool IsPaused) playState =
                 UnityCliLoopEditorStateSnapshot.GetPlayState();
-            (bool HasValue, bool IsCompiling, bool IsUpdating) compileState =
+            (bool HasValue, bool IsCompiling, bool IsCompileHeldUntilPlayModeEnds, bool IsUpdating) compileState =
                 UnityCliLoopEditorStateSnapshot.GetCompileState();
             return new GetEditorStatusResponse
             {
@@ -54,6 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 IsPlaying = playState.IsPlaying,
                 IsPaused = playState.IsPaused,
                 IsCompiling = compileState.IsCompiling,
+                IsCompileHeldUntilPlayModeEnds = compileState.IsCompileHeldUntilPlayModeEnds,
                 IsUpdating = compileState.IsUpdating,
                 SecondsSinceLastMainThreadTick = secondsSinceLastMainThreadTick,
                 OpenDialogs = openDialogs,
