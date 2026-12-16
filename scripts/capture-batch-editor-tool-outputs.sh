@@ -97,10 +97,20 @@ run_step stop control-play-mode --action Stop
 run_step keeper-tests run-tests --test-mode PlayMode --filter-type class --filter-value WindowlessPlayModeViewSizeKeeperTests
 # Why after every windowless capture: an Editor that has shown a Game view is no longer in its fresh state.
 run_step play-again control-play-mode --action Play
-run_step open-view set-game-view-size --width 1000 --height 400
+# Why another size: at 640x480 a tool that asks Unity instead of uloop for the size gets the same answer, so only
+# another size shows that captures, recordings, and clicks all follow the one that was set.
+run_step set-size set-game-view-size --width 1000 --height 400
+run_step screenshot-at-set-size screenshot --capture-mode rendering
+run_step record-at-set-size record-video --seconds 1
+run_step click-at-set-size simulate-mouse-input --action Click --x 900 --y 300
+run_step open-view game-view-mode --to GameView
+run_step size-view set-game-view-size --width 800 --height 500
 run_step screenshot-with-view screenshot --capture-mode rendering
-run_step close-view set-game-view-size --reset
+# Why through C#: no uloop command closes a window.
+run_step close-view execute-dynamic-code --code "foreach (UnityEditor.EditorWindow window in UnityEngine.Resources.FindObjectsOfTypeAll<UnityEditor.EditorWindow>()) { if (window.GetType().Name == \"GameView\") { window.Close(); } } return \"closed\";"
 run_step screenshot-after-view-closed screenshot --capture-mode rendering
+run_step reset-size set-game-view-size --reset
+run_step screenshot-after-reset screenshot --capture-mode rendering
 run_step stop-again control-play-mode --action Stop
 
 # Why restart: the steps below must not depend on the window opened above, and a restart is a launch option to check.
