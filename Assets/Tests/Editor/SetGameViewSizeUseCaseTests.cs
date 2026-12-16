@@ -275,7 +275,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Changed, Is.True);
             Assert.That(response.SelectedSize, Is.EqualTo("uloop (1280x720)"));
             Assert.That(port.Remembered, Is.Null);
-            Assert.That(port.OpenedGameView, Is.Null);
             Assert.That(
                 response.Message,
                 Is.EqualTo("No Play Mode view was open, so a Game View was opened with a rendering resolution of 1280x720."));
@@ -283,57 +282,114 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a size change with no Play Mode view, where closing the window puts the Editor back at its
-        /// windowless size, remembers the Game View it opened and says --reset closes it again.
+        /// Verifies a size change with no Play Mode view in an Editor that renders without a window sets that size,
+        /// and neither opens a window nor touches the Game View size list.
         /// </summary>
         [Test]
-        public void Execute_SetWithoutViewWhereClosingRestoresWindowlessSize_RemembersOpenedGameView()
+        public void Execute_SetWithoutViewWhereWindowless_SetsWindowlessSizeOnly()
         {
-            FakeSetGameViewSizePort port = new() { Kind = PlayModeViewKind.None, CanCloseToWindowless = true };
+            FakeSetGameViewSizePort port = new() { Kind = PlayModeViewKind.None, SizesWithoutWindow = true };
 
-            SetGameViewSizeResponse response = Execute(port, Request(800, 600));
+            SetGameViewSizeResponse response = Execute(port, Request(1920, 1080));
 
             Assert.That(response.Success, Is.True);
-            Assert.That(response.View, Is.EqualTo("GameView"));
-            Assert.That(port.OpenedGameView, Is.EqualTo(port.MainViewIdentity));
-            Assert.That(port.OpenedGameView, Is.Not.EqualTo(FakeSetGameViewSizePort.FirstViewIdentity));
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That((response.PreviousWidth, response.PreviousHeight), Is.EqualTo((640u, 480u)));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((1920u, 1080u)));
+            Assert.That(response.Changed, Is.True);
+            Assert.That(response.SelectedSize, Is.Null);
+            Assert.That(response.Warning, Is.Empty);
+            Assert.That(port.Calls, Is.EqualTo(new[] { "SetWindowlessSize 1920x1080" }));
             Assert.That(
                 response.Message,
-                Is.EqualTo("No Play Mode view was open, so a Game View was opened with a rendering resolution of 800x600. "
-                    + "`uloop set-game-view-size --reset` closes it again."));
+                Is.EqualTo("This batch Editor now renders without a window at 1920x1080 (it was 640x480). "
+                    + "The size lasts until `uloop set-game-view-size --reset` or until the Editor quits."));
         }
 
         /// <summary>
-        /// Verifies a size change on a Game View that was already open does not claim that view as one this tool
-        /// opened, so --reset leaves it open.
+        /// Verifies setting the size that is already in effect without a window reports no change.
         /// </summary>
         [Test]
-        public void Execute_SetOnOpenGameView_DoesNotRememberIt()
-        {
-            FakeSetGameViewSizePort port = new() { CanCloseToWindowless = true };
-
-            SetGameViewSizeResponse response = Execute(port, Request(800, 600));
-
-            Assert.That(response.Success, Is.True);
-            Assert.That(port.OpenedGameView, Is.Null);
-            Assert.That(port.CountCalls("RememberOpenedGameView"), Is.Zero);
-        }
-
-        /// <summary>
-        /// Verifies --reset on the Game View this tool opened restores the selection, closes that view last, and
-        /// reports no Play Mode view at 0x0.
-        /// </summary>
-        [Test]
-        public void Execute_ResetOnGameViewItOpened_ClosesItAfterRestoring()
+        public void Execute_SetSameWindowlessSize_ReportsAlready()
         {
             FakeSetGameViewSizePort port = new()
             {
-                Sizes = SizesWithOwnedThenCustomB(),
-                SelectedIndex = 2,
-                Remembered = "Full HD (1920x1080)",
-                CanCloseToWindowless = true,
-                MainViewIdentity = "view-2",
-                OpenedGameView = "view-2"
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                WindowlessSize = (1000, 400)
+            };
+
+            SetGameViewSizeResponse response = Execute(port, Request(1000, 400));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Changed, Is.False);
+            Assert.That(response.Message, Does.StartWith("This batch Editor already renders without a window at 1000x400."));
+        }
+
+        /// <summary>
+        /// Verifies a width or a height above the largest supported texture is rejected without a window, because
+        /// every later capture would fail at that size, and the largest one is accepted.
+        /// </summary>
+        [Test]
+        public void Execute_SetWindowlessSizeAboveTextureLimit_IsRejectedWithoutChanging()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                MaxWindowlessEdgeLength = 4096
+            };
+
+            SetGameViewSizeResponse tooWide = Execute(port, Request(4097, 400));
+            SetGameViewSizeResponse tooHigh = Execute(port, Request(400, 4097));
+
+            Assert.That(tooWide.Success, Is.False);
+            Assert.That(tooHigh.Success, Is.False);
+            Assert.That(port.Calls, Is.Empty);
+            Assert.That((tooWide.PreviousWidth, tooWide.PreviousHeight), Is.EqualTo((640u, 480u)));
+            Assert.That((tooWide.CurrentWidth, tooWide.CurrentHeight), Is.EqualTo((640u, 480u)));
+            Assert.That(tooWide.Message, Is.EqualTo("Width and Height must be at most 4096, the largest texture this graphics device supports."));
+            Assert.That(Execute(port, Request(4096, 4096)).Success, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies reading without a window reports the size captures use there instead of 0x0.
+        /// </summary>
+        [Test]
+        public void Execute_ReadWithoutViewWhereWindowless_ReportsWindowlessSize()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                WindowlessSize = (1000, 400)
+            };
+
+            SetGameViewSizeResponse response = Execute(port, Request(null, null));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That((response.PreviousWidth, response.PreviousHeight), Is.EqualTo((1000u, 400u)));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((1000u, 400u)));
+            Assert.That(response.Changed, Is.False);
+            Assert.That(response.Message, Is.EqualTo("No Play Mode view is open. This batch Editor renders without a window at 1000x400."));
+            Assert.That(port.Calls, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies --reset without a window puts the windowless size back and still removes the size entries that
+        /// other sessions left in the user-wide list.
+        /// </summary>
+        [Test]
+        public void Execute_ResetWithoutViewWhereWindowless_RestoresDefaultSizeAndRemovesEntries()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                WindowlessSize = (1920, 1080),
+                OwnedEntriesInOtherGroups = 1,
+                Remembered = "Free Aspect"
             };
 
             SetGameViewSizeResponse response = Execute(port, ResetRequest());
@@ -341,34 +397,44 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Success, Is.True);
             Assert.That(response.View, Is.EqualTo("None"));
             Assert.That(response.Removed, Is.EqualTo(1));
-            Assert.That(response.SelectedSize, Is.Null);
-            Assert.That((response.PreviousWidth, response.PreviousHeight), Is.EqualTo((1280u, 720u)));
-            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((0u, 0u)));
+            Assert.That((response.PreviousWidth, response.PreviousHeight), Is.EqualTo((1920u, 1080u)));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((640u, 480u)));
             Assert.That(response.Changed, Is.True);
-            Assert.That(port.Calls.Last(), Is.EqualTo("CloseMainView"));
-            Assert.That(port.CountCalls("TrySelectSize Full HD (1920x1080)"), Is.EqualTo(1));
-            Assert.That(port.OpenedGameView, Is.Null);
-            Assert.That(
-                response.Message,
-                Does.EndWith("Restored the previous selection 'Full HD (1920x1080)'. "
-                    + "Closed the Game View that set-game-view-size opened, so this batch Editor renders without a window again."));
+            Assert.That(port.Remembered, Is.Null);
+            Assert.That(port.Calls, Is.EqualTo(new[] { "RemoveOwnedSizes", "ResetWindowlessSize" }));
+            Assert.That(response.Message, Does.EndWith("This batch Editor renders without a window at 640x480."));
         }
 
         /// <summary>
-        /// Verifies --reset leaves a Game View open when it is not the one this tool opened, such as one that
-        /// replaced it, and forgets the stale record.
+        /// Verifies a size change on an open Game View changes that view, not the size used without a window.
         /// </summary>
         [Test]
-        public void Execute_ResetOnGameViewItDidNotOpen_KeepsItOpen()
+        public void Execute_SetOnOpenGameViewWhereWindowless_AppliesToThatView()
+        {
+            FakeSetGameViewSizePort port = new() { SizesWithoutWindow = true };
+
+            SetGameViewSizeResponse response = Execute(port, Request(800, 600));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("GameView"));
+            Assert.That(port.Calls, Is.EqualTo(new[] { "Apply 800x600" }));
+            Assert.That(port.WindowlessSize, Is.EqualTo((640u, 480u)));
+        }
+
+        /// <summary>
+        /// Verifies --reset on an open Game View leaves the window open and also forgets the size set earlier for
+        /// rendering without a window, so closing the window later does not bring that size back.
+        /// </summary>
+        [Test]
+        public void Execute_ResetOnOpenGameViewWhereWindowless_KeepsViewAndForgetsWindowlessSize()
         {
             FakeSetGameViewSizePort port = new()
             {
                 Sizes = SizesWithOwnedThenCustomB(),
                 SelectedIndex = 2,
                 Remembered = "Full HD (1920x1080)",
-                CanCloseToWindowless = true,
-                MainViewIdentity = "view-3",
-                OpenedGameView = "view-2"
+                SizesWithoutWindow = true,
+                WindowlessSize = (1000, 400)
             };
 
             SetGameViewSizeResponse response = Execute(port, ResetRequest());
@@ -377,9 +443,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.View, Is.EqualTo("GameView"));
             Assert.That(response.SelectedSize, Is.EqualTo("Full HD (1920x1080)"));
             Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((1920u, 1080u)));
-            Assert.That(port.CountCalls("CloseMainView"), Is.Zero);
-            Assert.That(port.OpenedGameView, Is.Null);
-            Assert.That(response.Message, Does.Not.Contain("Closed the Game View"));
+            Assert.That(port.WindowlessSize, Is.EqualTo((640u, 480u)));
         }
 
         [Test]
@@ -545,6 +609,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a rejected request without a window reports the windowless size and leaves it alone.
+        /// </summary>
+        [Test]
+        public void Execute_WidthWithoutHeightWhereWindowless_IsRejectedWithoutChanging()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                WindowlessSize = (1000, 400)
+            };
+
+            SetGameViewSizeResponse response = Execute(port, Request(1280, null));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((1000u, 400u)));
+            Assert.That(port.Calls, Is.Empty);
+        }
+
+        /// <summary>
         /// Minimal stand-in for the Game View size list of the current platform group. Precondition
         /// violations throw so a use case that ignores the view kind fails the test.
         /// </summary>
@@ -569,17 +653,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public string Remembered { get; set; }
 
-            public const string FirstViewIdentity = "view-1";
+            // Whether the Editor renders Play Mode without a window, as a batch Editor with a graphics device does.
+            public bool SizesWithoutWindow { get; set; }
 
-            // Whether closing the last view puts the Editor back at its windowless size, as in a macOS or Linux batch Editor.
-            public bool CanCloseToWindowless { get; set; }
+            public (uint Width, uint Height) WindowlessSize { get; set; } = (640, 480);
 
-            // Identity of the main Play Mode view; every window the fake opens gets a new one.
-            public string MainViewIdentity { get; set; } = FirstViewIdentity;
-
-            public string OpenedGameView { get; set; }
-
-            private int _openedWindowCount = 1;
+            public int MaxWindowlessEdgeLength { get; set; } = 16384;
 
             public List<string> Calls { get; } = new();
 
@@ -617,10 +696,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     throw new InvalidOperationException("Custom resolution applies only to a Game View.");
                 }
 
-                if (Kind == PlayModeViewKind.None)
+                if (Kind == PlayModeViewKind.None && SizesWithoutWindow)
                 {
-                    _openedWindowCount++;
-                    MainViewIdentity = $"view-{_openedWindowCount}";
+                    throw new InvalidOperationException("This would open a window in an Editor that renders without one.");
                 }
 
                 Kind = PlayModeViewKind.GameView;
@@ -701,43 +779,47 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Remembered = null;
             }
 
-            public bool CanCloseToWindowlessSize()
+            public bool CanSizeWithoutWindow()
             {
-                return CanCloseToWindowless;
+                return SizesWithoutWindow;
             }
 
-            public string GetMainViewIdentity()
+            public (uint Width, uint Height) GetWindowlessSize()
             {
-                if (Kind == PlayModeViewKind.None)
+                RequireWindowless();
+                return WindowlessSize;
+            }
+
+            public int GetMaxWindowlessEdgeLength()
+            {
+                return MaxWindowlessEdgeLength;
+            }
+
+            public void SetWindowlessSize(uint width, uint height)
+            {
+                RequireWindowless();
+                if (Kind != PlayModeViewKind.None)
                 {
-                    throw new InvalidOperationException("No Play Mode view is open.");
+                    throw new InvalidOperationException("An open Play Mode view decides the size.");
                 }
 
-                return MainViewIdentity;
+                Calls.Add($"SetWindowlessSize {width}x{height}");
+                WindowlessSize = (width, height);
             }
 
-            public string ReadOpenedGameView()
+            public void ResetWindowlessSize()
             {
-                return OpenedGameView;
+                RequireWindowless();
+                Calls.Add("ResetWindowlessSize");
+                WindowlessSize = (640, 480);
             }
 
-            public void RememberOpenedGameView(string identity)
+            private void RequireWindowless()
             {
-                Calls.Add($"RememberOpenedGameView {identity}");
-                OpenedGameView = identity;
-            }
-
-            public void ForgetOpenedGameView()
-            {
-                OpenedGameView = null;
-            }
-
-            public void CloseMainView()
-            {
-                RequireGameView();
-                Calls.Add("CloseMainView");
-                Kind = PlayModeViewKind.None;
-                MainViewIdentity = null;
+                if (!SizesWithoutWindow)
+                {
+                    throw new InvalidOperationException("This Editor does not render without a window.");
+                }
             }
 
             private void RequireGameView()

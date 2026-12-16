@@ -11,8 +11,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 {
     /// <summary>
     /// Verifies an Editor without a Play Mode view puts Screen and the cameras back at the windowless size when a
-    /// Game view that closes during Play Mode leaves its own size behind: macOS and Linux Editors, and Windows batch
-    /// Editors.
+    /// Game view that closes during Play Mode leaves its own size behind, and that a windowless size set there is used
+    /// until it is reset: macOS and Linux Editors, and Windows batch Editors.
     /// </summary>
     public class WindowlessPlayModeViewSizeKeeperTests
     {
@@ -30,9 +30,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         private const float GameViewWidth = 500f;
         private const float GameViewHeight = 420f;
 
+        // Why this size: its width is above and its height below the default, so a reader that mixes the two sizes
+        // cannot pass.
+        private static readonly Vector2Int SetSize = new Vector2Int(1000, 400);
+
         private GameObject _cameraObject;
         private EditorWindow _openedGameView;
         private bool _leftStaleSize;
+        private WindowlessSizeScope _sizeScope;
 
         [SetUp]
         public void SetUp()
@@ -62,6 +67,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 _openedGameView = null;
             }
 
+            if (_sizeScope != null)
+            {
+                _sizeScope.Restore();
+                _sizeScope = null;
+            }
+
             // Why stop here: TearDown also runs after SetUp ignored the test, and there no path to set the size is safe.
             if (!_leftStaleSize)
             {
@@ -86,7 +97,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
             _leftStaleSize = true;
             StaleSizeProbe probe = new StaleSizeProbe(windowlessSize);
-            yield return OpenAndCloseGameView(probe);
+            yield return OpenAndCloseGameView(probe, () => { });
 
             for (int frame = 0; frame < MaxFramesToWait; frame++)
             {
@@ -104,11 +115,90 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.That(new Vector2Int(camera.pixelWidth, camera.pixelHeight), Is.EqualTo(windowlessSize));
         }
 
+        /// <summary>
+        /// Verifies a set windowless size reaches Screen, the cameras, captures, and input coordinates together, and
+        /// that all of them return to Unity's own size after a reset.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SetSize_IsUsedEverywhereUntilReset()
+        {
+            StartFromDefaultSize();
+            Vector2Int defaultSize = OffscreenGameRender.GetRenderSize();
+            Assert.That(defaultSize, Is.Not.EqualTo(SetSize), "the size under test must differ from the default");
+            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
+
+            WindowlessPlayModeViewSize.SetForCurrentEditor(SetSize);
+            yield return WaitForScreen(SetSize);
+            AssertEveryReaderSees(SetSize);
+
+            WindowlessPlayModeViewSize.ResetForCurrentEditor();
+            yield return WaitForScreen(defaultSize);
+            AssertEveryReaderSees(defaultSize);
+        }
+
+        /// <summary>
+        /// Verifies an open Game view decides the size and refuses another windowless one, and that the size set
+        /// before it opened is back once it closes.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SetSize_ReturnsAfterGameViewCloses()
+        {
+            StartFromDefaultSize();
+            _cameraObject = new GameObject("WindowlessSizeProbe", typeof(Camera));
+            WindowlessPlayModeViewSize.SetForCurrentEditor(SetSize);
+            yield return WaitForScreen(SetSize);
+
+            StaleSizeProbe probe = new StaleSizeProbe(SetSize);
+            yield return OpenAndCloseGameView(
+                probe,
+                () =>
+                {
+                    Assert.That(WindowlessPlayModeViewSize.FindSetSizeInEffect(), Is.Null);
+                    Assert.Throws<System.InvalidOperationException>(
+                        () => WindowlessPlayModeViewSize.SetForCurrentEditor(new Vector2Int(800, 600)));
+                });
+            Assert.That(probe.SawStaleScreen, Is.True, "the Game view's own size must reach Screen, or this test proves nothing");
+
+            yield return WaitForScreen(SetSize);
+            AssertEveryReaderSees(SetSize);
+        }
+
+        private void StartFromDefaultSize()
+        {
+            if (!WindowlessSizeScope.IsAvailable())
+            {
+                Assert.Ignore("Only a batch Editor with a graphics device takes another windowless size.");
+            }
+
+            _sizeScope = new WindowlessSizeScope();
+        }
+
+        private static IEnumerator WaitForScreen(Vector2Int size)
+        {
+            for (int frame = 0; frame < MaxFramesToWait; frame++)
+            {
+                yield return null;
+                if (new Vector2Int(Screen.width, Screen.height) == size)
+                {
+                    yield break;
+                }
+            }
+        }
+
+        private void AssertEveryReaderSees(Vector2Int size)
+        {
+            Camera camera = _cameraObject.GetComponent<Camera>();
+            Assert.That(new Vector2Int(Screen.width, Screen.height), Is.EqualTo(size));
+            Assert.That(new Vector2Int(camera.pixelWidth, camera.pixelHeight), Is.EqualTo(size));
+            Assert.That(OffscreenGameRender.GetRenderSize(), Is.EqualTo(size));
+            Assert.That(GameViewCoordinateUtility.GetMainGameViewSize(), Is.EqualTo((Vector2)size));
+        }
+
         // Why a real Game view: the size is reset when the last Play Mode view closes, so only a view that opens and
         // closes leaves the stale size the way users meet it.
         // Why observe while it is open: the reset runs on the first Editor tick after the close, which can come before
         // the next frame, so the stale size may never be seen after the close.
-        private IEnumerator OpenAndCloseGameView(StaleSizeProbe probe)
+        private IEnumerator OpenAndCloseGameView(StaleSizeProbe probe, System.Action checkWhileOpen)
         {
             int editorTicksWhileOpen = 0;
             EditorApplication.CallbackFunction countEditorTick = () => editorTicksWhileOpen++;
@@ -139,6 +229,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 editorTicksWhileOpen,
                 Is.GreaterThanOrEqualTo(EditorTicksToWaitWhileOpen),
                 "the keeper must see the Game view open before it closes, or this test proves nothing");
+            checkWhileOpen();
             _openedGameView.Close();
             _openedGameView = null;
         }

@@ -115,17 +115,71 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// True for the Editors where resetting the Game view size closes the Game view that set-game-view-size
-        /// opened, so the windowless size takes over: batch Editors that keep that size.
-        /// Why not GUI: there the Game tab belongs to the person, and a reset never closes it.
+        /// True for the Editors that take another windowless size than Unity's own: batch Editors that keep that size.
+        /// Why not GUI: there a size change opens the Game view the person works with, so no size applies without one.
         /// </summary>
-        internal static bool ClosesOpenedWindowOnReset(
+        internal static bool IsSettable(
             bool isBatchMode,
             RuntimePlatform platform,
             GraphicsDeviceType graphicsDevice)
         {
-            // Why ask with no view: that is the state closing the window leaves behind.
             return isBatchMode && IsKeptHere(isBatchMode, platform, PlayModeViewKind.None, graphicsDevice);
+        }
+
+        /// <summary>
+        /// Makes size the windowless size of the current Editor until <see cref="ResetForCurrentEditor"/> or until the
+        /// Editor quits. Must run on the editor main thread, in an Editor that <see cref="IsSettable"/>, with no Play
+        /// Mode view open; throws otherwise. Screen takes the size on the next frame, so while Play Mode is paused it
+        /// keeps the old one until a step or a resume.
+        /// </summary>
+        internal static void SetForCurrentEditor(Vector2Int size)
+        {
+            if (!IsSettable(Application.isBatchMode, Application.platform, SystemInfo.graphicsDeviceType))
+            {
+                throw new InvalidOperationException("Only a batch Editor with a graphics device takes another windowless size.");
+            }
+
+            if (PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None)
+            {
+                throw new InvalidOperationException("An open Play Mode view decides the size, so the windowless size must not be set.");
+            }
+
+            // Why apply first: a size that could not be applied must not come back on the next Play Mode entry.
+            ApplyForCurrentEditor(size);
+            WindowlessSizeSetting.Save(size);
+        }
+
+        /// <summary>
+        /// Puts the windowless size of the current Editor back at Unity's own. With a Play Mode view open it only
+        /// forgets the size that was set; that view keeps deciding the size until it closes.
+        /// </summary>
+        internal static void ResetForCurrentEditor()
+        {
+            WindowlessSizeSetting.Clear();
+            if (IsKeptInCurrentEditor(PlayModeViewSwitchBridge.GetMainViewKind()))
+            {
+                ApplyForCurrentEditor(OffscreenGameRender.GetRenderSize());
+            }
+        }
+
+        /// <summary>
+        /// The size set by <see cref="SetForCurrentEditor"/>, or null when none is set or it is not in effect because
+        /// a Play Mode view decides the size.
+        /// </summary>
+        internal static Vector2Int? FindSetSizeInEffect()
+        {
+            Vector2Int? size = WindowlessSizeSetting.Read();
+            if (!size.HasValue || !IsKeptInCurrentEditor(PlayModeViewSwitchBridge.GetMainViewKind()))
+            {
+                return null;
+            }
+
+            return size;
+        }
+
+        private static bool IsKeptInCurrentEditor(PlayModeViewKind currentView)
+        {
+            return IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType);
         }
 
         /// <summary>
@@ -178,7 +232,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // view of the last Play Mode session, and a view closed in Edit Mode since then would count as closing in
             // this one. Why from the view there now: one that closes before the next tick still counts.
             ViewCloses.StartFrom(currentView);
-            if (!IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
+            if (!IsKeptInCurrentEditor(currentView))
             {
                 return;
             }
@@ -204,7 +258,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
             bool hasViewClosed = ViewCloses.ObserveClosed(currentView);
-            if (!hasViewClosed || !IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
+            if (!hasViewClosed || !IsKeptInCurrentEditor(currentView))
             {
                 return;
             }

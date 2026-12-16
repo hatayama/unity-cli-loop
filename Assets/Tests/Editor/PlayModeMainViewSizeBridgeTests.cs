@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
@@ -63,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static Vector2Int ReadMainGameViewSize()
         {
-            Vector2 size = Handles.GetMainGameViewSize();
+            Vector2 size = GameViewCoordinateUtility.GetMainGameViewSize();
             return new Vector2Int(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y));
         }
     }

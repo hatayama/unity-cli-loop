@@ -238,13 +238,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Debug.LogWarning("[EditorWindowCaptureUtility] Play Mode view RenderTexture is not available");
                     GameRenderingImageInfo unavailableInfo = renderingImageInfo ??
-                        CreateUnavailableGameRenderingImageInfo(Handles.GetMainGameViewSize());
+                        CreateUnavailableGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize());
                     return (null, unavailableInfo, false);
                 }
 
                 // Play Mode view RenderTexture can be shorter than the full input area, so raw image Y needs this offset.
                 captureInfo = renderingImageInfo ??
-                    CreateGameRenderingImageInfo(Handles.GetMainGameViewSize(), rt.width, rt.height);
+                    CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
 
                 texture = ReadPlayModeViewTexture(rt, resolutionScale);
                 uniformColor = UniformColorDetector.DetectUniformColor(texture.GetPixels32());
@@ -299,7 +299,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             try
             {
                 GameRenderingImageInfo captureInfo = renderingImageInfo ??
-                    CreateGameRenderingImageInfo(Handles.GetMainGameViewSize(), rt.width, rt.height);
+                    CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
                 Texture2D texture = ReadPlayModeViewTexture(rt, resolutionScale);
                 return (texture, captureInfo, false);
             }
@@ -343,7 +343,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
-            Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
             // Why offscreen size: with no Play Mode view there is no view RT, so the offscreen target defines the image geometry.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {

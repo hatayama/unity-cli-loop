@@ -1,7 +1,6 @@
 #nullable enable
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -46,7 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string? targetName = report.Name;
             SimulateMouseUiOverlayState.Update(
                 MouseAction.Click, inputPos, null,
-                Handles.GetMainGameViewSize());
+                GameViewCoordinateUtility.GetMainGameViewSize());
 
             MouseUiFrameWaitOutcome expandOutcome = await MouseUiOverlayAnimator.PlayExpandAnimation(ct).ConfigureAwait(false);
             if (expandOutcome == MouseUiFrameWaitOutcome.TimedOut)
@@ -121,7 +120,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string? targetName = report.Name;
             SimulateMouseUiOverlayState.Update(
                 MouseAction.LongPress, inputPos, null,
-                Handles.GetMainGameViewSize());
+                GameViewCoordinateUtility.GetMainGameViewSize());
 
             MouseUiFrameWaitOutcome expandOutcome = await MouseUiOverlayAnimator.PlayExpandAnimation(ct).ConfigureAwait(false);
             if (expandOutcome == MouseUiFrameWaitOutcome.TimedOut)

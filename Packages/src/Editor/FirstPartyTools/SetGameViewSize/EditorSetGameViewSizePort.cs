@@ -1,4 +1,3 @@
-using System.Globalization;
 using UnityEditor;
 using UnityEngine;
 
@@ -15,8 +14,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // One key per platform group, because each group keeps its own selected entry.
         private const string RememberedSelectionKeyPrefix =
             "io.github.hatayama.uloopmcp.setGameViewSize.previousSelection.";
-
-        private const string OpenedGameViewKey = "io.github.hatayama.uloopmcp.setGameViewSize.openedGameView";
 
         public PlayModeViewKind GetMainViewKind()
         {
@@ -82,46 +79,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(RememberedSelectionKey(), string.Empty);
         }
 
-        public bool CanCloseToWindowlessSize()
+        public bool CanSizeWithoutWindow()
         {
-            return WindowlessPlayModeViewSize.ClosesOpenedWindowOnReset(
+            return WindowlessPlayModeViewSize.IsSettable(
                 Application.isBatchMode,
                 Application.platform,
                 SystemInfo.graphicsDeviceType);
         }
 
-        public string GetMainViewIdentity()
+        public (uint Width, uint Height) GetWindowlessSize()
         {
-            EditorWindow window = PlayModeViewSwitchBridge.GetMainViewWindow();
-            // Why a string: Unity 6000.4 identifies objects by EntityId instead of an int, and a string holds either.
-#if UNITY_6000_4_OR_NEWER
-            return window.GetEntityId().ToString();
-#else
-            return window.GetInstanceID().ToString(CultureInfo.InvariantCulture);
-#endif
+            Debug.Assert(GetMainViewKind() == PlayModeViewKind.None, "an open Play Mode view decides the size");
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
+            return ((uint)size.x, (uint)size.y);
         }
 
-        public string ReadOpenedGameView()
+        public int GetMaxWindowlessEdgeLength()
         {
-            string opened = SessionState.GetString(OpenedGameViewKey, string.Empty);
-            return string.IsNullOrEmpty(opened) ? null : opened;
+            return SystemInfo.maxTextureSize;
         }
 
-        public void RememberOpenedGameView(string identity)
+        public void SetWindowlessSize(uint width, uint height)
         {
-            Debug.Assert(!string.IsNullOrEmpty(identity), "identity must not be empty");
-            SessionState.SetString(OpenedGameViewKey, identity);
+            WindowlessPlayModeViewSize.SetForCurrentEditor(new Vector2Int((int)width, (int)height));
         }
 
-        public void ForgetOpenedGameView()
+        public void ResetWindowlessSize()
         {
-            SessionState.EraseString(OpenedGameViewKey);
-        }
-
-        public void CloseMainView()
-        {
-            Debug.Assert(GetMainViewKind() == PlayModeViewKind.GameView, "only a Game View is closed");
-            PlayModeViewSwitchBridge.GetMainViewWindow().Close();
+            WindowlessPlayModeViewSize.ResetForCurrentEditor();
         }
 
         private static string RememberedSelectionKey()

@@ -17,9 +17,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         (uint Width, uint Height) GetRenderingResolution();
 
         /// <summary>
-        /// Applies the owned size entry. Precondition: the kind is GameView or None; a Game View is
-        /// opened when none exists. Postcondition: the main view is a Game View whose selected entry
-        /// is the owned entry at width x height.
+        /// Applies the owned size entry. Precondition: the kind is GameView or None; with None a Game View is
+        /// opened, so an Editor that <see cref="CanSizeWithoutWindow"/> uses <see cref="SetWindowlessSize"/> there.
+        /// Postcondition: the main view is a Game View whose selected entry is the owned entry at width x height.
         /// </summary>
         void ApplyCustomResolution(uint width, uint height);
 
@@ -58,28 +58,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         void ClearRememberedSelection();
 
         /// <summary>
-        /// Whether closing the last Play Mode view puts Screen and the cameras back at the windowless size, which
-        /// holds in a batch Editor with a graphics device. Fixed for the Editor session.
+        /// Whether this Editor renders Play Mode at a settable size while no Play Mode view is open, which holds in a
+        /// batch Editor with a graphics device. Fixed for the Editor session.
         /// </summary>
-        bool CanCloseToWindowlessSize();
+        bool CanSizeWithoutWindow();
 
         /// <summary>
-        /// Identity of the main Play Mode view window, stable for the Editor session. Precondition: the kind is
-        /// not None.
+        /// Size the game renders at without a window. Preconditions: <see cref="CanSizeWithoutWindow"/>, and the kind
+        /// is None.
         /// </summary>
-        string GetMainViewIdentity();
+        (uint Width, uint Height) GetWindowlessSize();
 
-        /// <summary>Identity remembered by <see cref="RememberOpenedGameView"/>, or null when none.</summary>
-        string ReadOpenedGameView();
-
-        /// <summary>Remembers a Game View this tool opened, for the rest of the Editor session.</summary>
-        void RememberOpenedGameView(string identity);
-
-        void ForgetOpenedGameView();
+        /// <summary>Largest width or height the game can render at without a window.</summary>
+        int GetMaxWindowlessEdgeLength();
 
         /// <summary>
-        /// Closes the main Play Mode view. Precondition: the kind is GameView. Postcondition: the kind is None.
+        /// Sets the size the game renders at without a window, for the rest of the Editor session. Opens nothing.
+        /// Preconditions: <see cref="CanSizeWithoutWindow"/>, the kind is None, and neither side is above
+        /// <see cref="GetMaxWindowlessEdgeLength"/>.
         /// </summary>
-        void CloseMainView();
+        void SetWindowlessSize(uint width, uint height);
+
+        /// <summary>
+        /// Puts the size the game renders at without a window back at Unity's own. Works with any kind; an open view
+        /// keeps its size. Precondition: <see cref="CanSizeWithoutWindow"/>.
+        /// </summary>
+        void ResetWindowlessSize();
     }
 }
