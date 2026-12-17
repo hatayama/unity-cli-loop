@@ -92,7 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// Verifies the window stays tiny while the view paints in the requested size, because Linux shows the window.
         /// </summary>
         [Test]
-        public void RunKeepsTheWindowAtOnePixel()
+        public void RunKeepsTheWindowTiny()
         {
             UnityEngine.Object[] windowsBefore = FindContainerWindows();
             Rect position = Rect.zero;
@@ -103,7 +103,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 position = (Rect)window.GetType().GetProperty("position").GetValue(window);
             });
 
-            Assert.That(position.size, Is.EqualTo(Vector2.one));
+            // Why not exactly one: Linux reports windows one pixel higher than they are.
+            Assert.That(position.width, Is.LessThanOrEqualTo(2f));
+            Assert.That(position.height, Is.LessThanOrEqualTo(2f));
         }
 
         /// <summary>

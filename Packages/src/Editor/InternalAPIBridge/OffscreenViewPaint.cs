@@ -48,7 +48,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
                 window.hideFlags = HideFlags.HideAndDontSave;
                 window.m_DontSaveToLayout = true;
                 view.hideFlags = HideFlags.HideAndDontSave;
-                CreateNativeWindow(window, view, pixelSize);
+                CreateNativeWindow(window, view);
                 ResizeView(view, pixelSize);
                 view.Job = job;
                 view.RepaintImmediately();
@@ -61,16 +61,21 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
         }
 
-        // Why not ContainerWindow.Show: it also brings the window live, which displays it in full. A view paints as soon as
-        // its window exists natively, so the window is only created here.
-        private static void CreateNativeWindow(ContainerWindow window, PaintView view, Vector2Int largestSize)
+        // Why not ContainerWindow.Show: it also brings the window live, which displays it on every platform. A view can
+        // paint without that, so the window is only created here.
+        private static void CreateNativeWindow(ContainerWindow window, PaintView view)
         {
             // Why one pixel: Linux shows the window, and the view paints in its own size whatever the size of the window is.
             Rect windowRect = new Rect(0f, 0f, 1f, 1f);
             window.position = windowRect;
+            // Why before the creation too: Linux shows the window at 32x32 when it has no view of its size yet.
+            // Why not window.rootView: a window with a root view saves its position to the EditorPrefs, which every project
+            // on the machine shares, each time it is resized or closed.
+            view.SetWindowRecurse(window);
+            view.position = windowRect;
 
             const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            // Why a popup: it has no taskbar button and no title bar, so the view fills the window.
+            // Why a popup: it has no taskbar button and no title bar.
             int showMode = (int)ShowMode.PopupMenu;
             FieldInfo showModeField = typeof(ContainerWindow).GetField(ShowModeFieldName, Flags);
             // Why name the parameter types: Unity 6000.6 and later have a second method with this name.
@@ -85,10 +90,10 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
 
             showModeField.SetValue(window, showMode);
-            createMethod.Invoke(window, new object[] { windowRect, showMode, windowRect.size, (Vector2)largestSize });
-            // Why not window.rootView: a window with a root view saves its position to the EditorPrefs, which every project
-            // on the machine shares, each time it is resized or closed.
+            createMethod.Invoke(window, new object[] { windowRect, showMode, windowRect.size, windowRect.size });
             view.SetWindowRecurse(window);
+            // Why again: on Linux the view paints only after its window got a position with the view attached.
+            window.position = windowRect;
         }
 
         private static void CloseWindow(ContainerWindow window)
