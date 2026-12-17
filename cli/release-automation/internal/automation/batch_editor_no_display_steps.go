@@ -9,8 +9,11 @@ func noDisplayBatchEditorSteps() []batchEditorStep {
 	return []batchEditorStep{
 		{name: "no-display-launch", judge: respondsWith(checkNoDisplayLaunchResponse)},
 		{name: "no-display-compile", judge: respondsWith(checkSucceeded)},
+		{name: "no-display-edit-mode-tests", judge: respondsWith(testSuiteCheck(1))},
 		{name: "no-display-open-scene", judge: respondsWith(checkOpenSceneResponse)},
 		{name: "no-display-play", judge: respondsWith(playModeCheck(true))},
+		{name: "no-display-simulate-keyboard", judge: respondsWith(checkKeyPressResponse)},
+		{name: "no-display-simulate-mouse-input", judge: respondsWith(clickCheck(clickAim{viewWidth: 640, viewHeight: 480, x: 100, y: 100}))},
 		{name: "no-display-screenshot", judge: refusesWith("no graphics device")},
 		{name: "no-display-stop", judge: respondsWith(playModeCheck(false))},
 	}
