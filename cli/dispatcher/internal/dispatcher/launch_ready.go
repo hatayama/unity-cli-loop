@@ -48,9 +48,12 @@ type launchReadyResponse struct {
 	SafeModePromptIgnored bool `json:"SafeModePromptIgnored,omitempty"`
 	// OlderPackageProtocol is left out unless the package refused this dispatcher's newer IPC
 	// protocol, so launch could confirm only that the Editor answers.
-	OlderPackageProtocol bool   `json:"OlderPackageProtocol,omitempty"`
-	ProjectRoot          string `json:"ProjectRoot"`
-	Message              string `json:"Message"`
+	OlderPackageProtocol bool `json:"OlderPackageProtocol,omitempty"`
+	// NoGraphics is left out unless launch started a batch Editor with -nographics because there is no X display,
+	// so rendering screenshots and recordings cannot work in it.
+	NoGraphics  bool   `json:"NoGraphics,omitempty"`
+	ProjectRoot string `json:"ProjectRoot"`
+	Message     string `json:"Message"`
 }
 
 func writeLaunchReadinessWait(stdout io.Writer, spinner *ui.TerminalSpinner) {
@@ -151,7 +154,12 @@ func writeLaunchedReadyResponse(
 	previousStop launchStopMethod,
 	currentPid int,
 	readiness launchReadiness,
+	noGraphics bool,
 ) int {
+	message := launchReadyMessageAfter(launchReadyMessage, readiness)
+	if noGraphics {
+		message += " " + launchNoGraphicsNote
+	}
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:               true,
 		Ready:                 true,
@@ -164,8 +172,9 @@ func writeLaunchedReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
-		Message:               launchReadyMessageAfter(launchReadyMessage, readiness),
+		Message:               message,
 	})
 }
 

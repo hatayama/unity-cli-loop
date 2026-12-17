@@ -47,6 +47,8 @@ type launchOptions struct {
 	platform       string
 	logFile        string
 	maxDepth       int
+	// noGraphics is decided by launch, not parsed: a batch launch with no X display on Linux gets -nographics.
+	noGraphics bool
 }
 
 func tryHandleLaunchRequestWithDeps(
@@ -313,7 +315,10 @@ func startUnityAndWaitForReadiness(
 		clicore.WriteFormat(stdout, "Editor Log: %s\n", options.logFile)
 	}
 	clicore.WriteLine(stdout, "Unity Hub launch options: none")
-	if options.batch {
+	options.noGraphics = options.batch && deps.lacksXDisplay()
+	if options.noGraphics {
+		clicore.WriteLine(stdout, "Editor mode: batch (no window, no graphics: there is no X display)")
+	} else if options.batch {
 		clicore.WriteLine(stdout, "Editor mode: batch (no window)")
 	}
 
@@ -351,7 +356,7 @@ func startUnityAndWaitForReadiness(
 	if runningProcess != nil {
 		previousPid = &runningProcess.Pid
 	}
-	return writeLaunchedReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid, readiness)
+	return writeLaunchedReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid, readiness, options.noGraphics)
 }
 
 // uloopLaunchMarkerArg tells an Editor started by uloop launch apart from one started by
@@ -368,12 +373,16 @@ func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 		launchArgs = append(launchArgs, "-logFile", options.logFile)
 	}
 	// Why -batchmode alone and not -nographics: it leaves the graphics device, which screenshot and
-	// recording tools need, while the Editor still runs without a window.
+	// recording tools need, while the Editor still runs without a window. The exception is Linux with no X
+	// display, where an Editor with graphics exits at startup, so -nographics is the only way it runs.
 	// Why -ignorecompilererrors for batch only: a batch Editor aborts startup when scripts do not compile,
 	// so without it the caller could never reach the Editor to see and fix the errors. A GUI Editor ignores
 	// the switch and shows the Safe Mode prompt instead, which launch answers on its own.
 	if options.batch {
 		launchArgs = append(launchArgs, "-batchmode", "-ignorecompilererrors")
+	}
+	if options.batch && options.noGraphics {
+		launchArgs = append(launchArgs, "-nographics")
 	}
 	launchArgs = append(launchArgs, uloopLaunchMarkerArg)
 	return launchArgs
