@@ -58,8 +58,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         void ClearRememberedSelection();
 
         /// <summary>
-        /// Whether this Editor renders Play Mode at a settable size while no Play Mode view is open, which holds in a
-        /// batch Editor with a graphics device. Fixed for the Editor session.
+        /// Whether this Editor runs Play Mode at a settable size while no Play Mode view is open, which holds in every
+        /// batch Editor, with or without a graphics device. Fixed for the Editor session.
         /// </summary>
         bool CanSizeWithoutWindow();
 

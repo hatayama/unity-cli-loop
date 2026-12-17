@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -45,9 +46,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         [SetUp]
         public void SetUp()
         {
-            if (!WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewSwitchBridge.GetMainViewKind(), SystemInfo.graphicsDeviceType))
+            if (!WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewSwitchBridge.GetMainViewKind()))
             {
-                Assert.Ignore("Only an Editor with a graphics device and no Play Mode view keeps the windowless size.");
+                Assert.Ignore("Only an Editor with no Play Mode view keeps the windowless size.");
             }
         }
 
@@ -176,7 +177,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         {
             if (!WindowlessSizeScope.IsAvailable())
             {
-                Assert.Ignore("Only a batch Editor with a graphics device takes another windowless size.");
+                Assert.Ignore("Only a batch Editor takes another windowless size.");
             }
 
             _sizeScope = new WindowlessSizeScope();
@@ -228,6 +229,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         // the next frame, so the stale size may never be seen after the close.
         private IEnumerator OpenAndCloseGameView(StaleSizeProbe probe, System.Action checkWhileOpen)
         {
+            // Why ignore and not open: without a graphics device Unity logs an error for every window it tries to
+            // create, which fails the test, and game-view-mode refuses to open one there.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("A batch Editor without a graphics device cannot open a Game view.");
+            }
+
             int editorTicksWhileOpen = 0;
             EditorApplication.CallbackFunction countEditorTick = () => editorTicksWhileOpen++;
             _openedGameView = PlayModeViewSwitchBridge.OpenView(PlayModeViewKind.GameView);

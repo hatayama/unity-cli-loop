@@ -19,15 +19,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const int RenderedDisplayIndex = 0;
 
         /// <summary>
-        /// True for an Editor with no Play Mode view and a graphics device, GUI or batch, which keeps the windowless
-        /// size. There is no view to read in that state, and the image then has the size Play Mode reports, so the
+        /// True for an Editor with no Play Mode view and a graphics device, GUI or batch. Such an Editor keeps the
+        /// windowless size, there is no view to read, and the image then has the size Play Mode reports, so the
         /// image, Screen, and input coordinates agree.
         /// Why not with a view: an existing Play Mode view is the source the user chose, so it wins.
-        /// Why not Null device: without a graphics device no camera renders, so the offscreen path would return black.
+        /// Why not Null device: without a graphics device no camera renders, so the offscreen path would return black,
+        /// though such an Editor keeps the windowless size too.
         /// </summary>
         internal static bool ShouldRender(PlayModeViewKind currentView, GraphicsDeviceType graphicsDevice)
         {
-            return WindowlessPlayModeViewSize.IsKeptHere(currentView, graphicsDevice);
+            return WindowlessPlayModeViewSize.IsKeptHere(currentView) && graphicsDevice != GraphicsDeviceType.Null;
         }
 
         /// <summary>

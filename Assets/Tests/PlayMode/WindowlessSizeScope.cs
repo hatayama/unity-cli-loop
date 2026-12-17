@@ -25,12 +25,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         /// <summary>
-        /// True in a batch Editor with a graphics device while no Play Mode view is open.
+        /// True in a batch Editor while no Play Mode view is open.
         /// </summary>
         internal static bool IsAvailable()
         {
             return PlayModeViewSwitchBridge.GetMainViewKind() == PlayModeViewKind.None
-                && WindowlessPlayModeViewSize.IsSettable(UnityEngine.Application.isBatchMode, SystemInfo.graphicsDeviceType);
+                && WindowlessPlayModeViewSize.IsSettable(UnityEngine.Application.isBatchMode);
         }
 
         /// <summary>
