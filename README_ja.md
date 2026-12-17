@@ -85,7 +85,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 
 よくある使い方は両方を組み合わせる形です。`unity install` と `unity open` で合うバージョンの Editor を用意し、その Editor の中での編集・コンパイル・テスト・ゲームの確認というエージェントのループは `uloop` で回し、CI では `unity build` と `unity test` を使います。
 
-比較の対象は公式 Unity CLI 1.3.0 と `com.unity.pipeline` 1.1.0、uloop は Unity パッケージ 3.39.14 と dispatcher 3.21.3 です（2026 年 12 月 16 日に計測）。試した環境は macOS の Unity 6000.5.8f1・Input System 1.20.0 で、ウィンドウのある Editor と batch mode の Editor の両方で測りました。バイト数は各コマンドが出力した量です。環境、数値、まだ試していないことは [docs/unity-cli-comparison_ja.md](docs/unity-cli-comparison_ja.md) にあります。どちらも変更が速いので、手元のバージョンでできることは `unity --help` と `unity command` で確認してください。
+比較の対象は公式 Unity CLI 1.3.0 と `com.unity.pipeline` 1.1.0、uloop は Unity パッケージ 3.39.14 と dispatcher 3.21.3 です（2026 年 12 月 16 日に計測）。試した環境は macOS の Unity 6000.5.8f1・Input System 1.20.0 で、ウィンドウのある Editor と batch mode の Editor の両方で測りました。バイト数は各コマンドが出力した量です。どちらも変更が速いので、手元のバージョンでできることは `unity --help` と `unity command` で確認してください。
 
 # デモ
 
