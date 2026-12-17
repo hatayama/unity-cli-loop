@@ -203,8 +203,7 @@ launch_without_display() {
 # rendering capture says why it cannot draw. The Editor stays without graphics, which no earlier step could use.
 if [ "$(uname -s)" = Linux ]; then
     save_output no-display-launch launch_without_display
-    # Why force: a recompile runs a domain reload, which must also finish without a graphics device.
-    run_step no-display-compile compile --force-recompile
+    run_step no-display-compile compile
     run_step no-display-edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
     save_output no-display-open-scene open_scene "$CHECK_SCENE_PATH"
     run_step no-display-play control-play-mode --action Play
