@@ -18,6 +18,9 @@ type BatchEditorToolOutputsOptions struct {
 	OutputDir string
 	// SummaryPath, when set, gets the report appended after its current content (the GitHub job summary).
 	SummaryPath string
+	// Platform is the operating system the capture ran on, as runtime.GOOS names it. On linux the capture script also
+	// restarts the Editor with no X display, so those steps are expected too.
+	Platform string
 }
 
 // batchEditorCheckScenePath is the scene the capture script opens. Its overlay marks are what the capture checks
@@ -48,6 +51,7 @@ type batchEditorResponse struct {
 	CurrentHeight     int
 	Restarted         bool
 	AlreadyRunning    bool
+	NoGraphics        bool
 	Current           string
 	State             string
 	Results           []batchEditorNamedObject
@@ -192,7 +196,7 @@ func RunBatchEditorToolOutputsCheck(stdout io.Writer, stderr io.Writer, options 
 		return 2
 	}
 
-	results := evaluateBatchEditorSteps(options.OutputDir)
+	results := evaluateBatchEditorSteps(options.OutputDir, options.Platform)
 	report := formatBatchEditorReport(readRendererLine(options.OutputDir), results)
 	_, _ = fmt.Fprint(stdout, report)
 	if options.SummaryPath != "" {
@@ -209,8 +213,8 @@ func RunBatchEditorToolOutputsCheck(stdout io.Writer, stderr io.Writer, options 
 	return 0
 }
 
-func evaluateBatchEditorSteps(outputDir string) []batchEditorStepResult {
-	steps := batchEditorSteps()
+func evaluateBatchEditorSteps(outputDir string, platform string) []batchEditorStepResult {
+	steps := batchEditorStepsFor(platform)
 	known := make(map[string]bool, len(steps))
 	results := make([]batchEditorStepResult, 0, len(steps))
 	for _, step := range steps {

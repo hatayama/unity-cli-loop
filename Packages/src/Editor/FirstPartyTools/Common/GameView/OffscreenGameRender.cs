@@ -34,7 +34,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Message for a rendering capture or recording that cannot render because the batch Editor has no graphics device.
         /// </summary>
         internal const string NoGraphicsDeviceMessage =
-            "This batch Editor has no graphics device, so no camera can render. It was probably started with -nographics.";
+            "This batch Editor has no graphics device, so no camera can render. It was probably started with -nographics, " +
+            "which uloop launch --batch adds on Linux when there is no X display. To render, restart it with graphics: " +
+            "on Linux set DISPLAY to an X display first (a virtual one such as Xvfb works), then run uloop launch --restart --batch.";
 
         /// <summary>
         /// True for a batch Editor with a Null graphics device (for example started with -nographics), where no camera renders.

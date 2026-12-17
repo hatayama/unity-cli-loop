@@ -12,7 +12,8 @@ set -eu
 # Prerequisites:
 #   - No Editor is running for this project (launch starts a fresh batch Editor)
 #   - The Unity version in ProjectVersion.txt is installed where uloop launch looks for it
-#   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode
+#   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode. The last steps run
+#     on Linux only and restart the Editor with DISPLAY unset, which launch must start without graphics
 #   - jq is installed (the regression harnesses read responses with it)
 #
 # The Editor keeps running afterwards; quit it with `<uloop-binary> launch -q`.
@@ -188,3 +189,26 @@ run_step cancelled-tests run-tests --test-mode PlayMode --filter-type assembly -
 wait_for_running_tests
 run_step cancel cancel
 wait
+
+# Why a subshell: DISPLAY must be gone only for this launch, so the Editor it starts finds no X display.
+launch_without_display() {
+    (
+        unset DISPLAY
+        run_uloop launch --restart --batch --log-file "$OUTPUT_DIR/unity-editor-no-display.log"
+    )
+}
+
+# Why last and on Linux only: there an Editor with no X display exits at startup unless it runs without graphics, so
+# launch starts it with -nographics. These steps restart it that way and check that tools still work and that a
+# rendering capture says why it cannot draw. The Editor stays without graphics, which no earlier step could use.
+if [ "$(uname -s)" = Linux ]; then
+    save_output no-display-launch launch_without_display
+    run_step no-display-compile compile
+    run_step no-display-edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
+    save_output no-display-open-scene open_scene "$CHECK_SCENE_PATH"
+    run_step no-display-play control-play-mode --action Play
+    run_step no-display-simulate-keyboard simulate-keyboard --action Press --key Space
+    run_step no-display-simulate-mouse-input simulate-mouse-input --action Click --x 100 --y 100
+    run_step no-display-screenshot screenshot --capture-mode rendering
+    run_step no-display-stop control-play-mode --action Stop
+fi

@@ -41,6 +41,9 @@ type launchDeps struct {
 	statPath                func(string) (os.FileInfo, error)
 	isUnityLockfileHeld     func(string) (bool, error)
 	sleep                   func(time.Duration)
+	// lacksXDisplay reports whether an Editor started now would find no X display, so a batch launch must add
+	// -nographics for the Editor to start at all.
+	lacksXDisplay func() bool
 }
 
 func defaultLaunchDeps() launchDeps {
@@ -74,6 +77,9 @@ func defaultLaunchDeps() launchDeps {
 		statPath:                os.Stat,
 		isUnityLockfileHeld:     isUnityLockfileHeld,
 		sleep:                   time.Sleep,
+		lacksXDisplay: func() bool {
+			return launchLacksXDisplay(runtime.GOOS, os.Getenv("DISPLAY"))
+		},
 	}
 }
 

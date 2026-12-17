@@ -138,6 +138,7 @@ func TestWaitForV2ProjectOpenedFocusesFreshBatchEditorOnce(t *testing.T) {
 		context.Background(),
 		projectRoot,
 		false,
+		false,
 		nil,
 		"",
 		111,
@@ -344,6 +345,178 @@ func TestWaitForExistingV2LaunchReadinessWordsMessageForEditorAndRequestedMode(t
 			response := decodeLaunchResponseFromOutput(t, stdout.String())
 			if response.Message != testCase.expectedMessage {
 				t.Fatalf("V2 reuse message mismatch: got %q want %q", response.Message, testCase.expectedMessage)
+			}
+		})
+	}
+}
+
+// Verifies only a Linux run without an X display counts as lacking one: Unity on Linux opens the display even in
+// batch mode, while macOS and Windows never need DISPLAY.
+func TestLaunchLacksXDisplay(t *testing.T) {
+	cases := []struct {
+		name    string
+		goos    string
+		display string
+		want    bool
+	}{
+		{name: "linux without DISPLAY", goos: "linux", display: "", want: true},
+		{name: "linux with a blank DISPLAY", goos: "linux", display: "  ", want: true},
+		{name: "linux with DISPLAY", goos: "linux", display: ":99", want: false},
+		{name: "macOS without DISPLAY", goos: "darwin", display: "", want: false},
+		{name: "Windows without DISPLAY", goos: "windows", display: "", want: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := launchLacksXDisplay(testCase.goos, testCase.display); got != testCase.want {
+				t.Fatalf("launchLacksXDisplay(%q, %q) = %v, want %v", testCase.goos, testCase.display, got, testCase.want)
+			}
+		})
+	}
+}
+
+// Verifies a batch launch without graphics adds -nographics after the other batch switches and before the marker.
+func TestBuildUnityLaunchArgsAddsNographicsForBatchWithoutGraphics(t *testing.T) {
+	args := buildUnityLaunchArgs("/tmp/project", launchOptions{batch: true, noGraphics: true})
+	expectedArgs := []string{"-projectPath", "/tmp/project", "-batchmode", "-ignorecompilererrors", "-nographics", "-launchedByUloop"}
+
+	if !slices.Equal(args, expectedArgs) {
+		t.Fatalf("batch Unity launch args without graphics mismatch: got %#v want %#v", args, expectedArgs)
+	}
+}
+
+// Verifies a fresh batch launch with no X display starts without graphics and says so, with what it takes to
+// render again, and that a GUI launch or a launch with a display reports nothing of the kind.
+func TestRunLaunchReportsNoGraphicsOnlyForBatchWithoutXDisplay(t *testing.T) {
+	cases := []struct {
+		name          string
+		batch         bool
+		lacksDisplay  bool
+		wantNoGraphic bool
+	}{
+		{name: "batch without a display", batch: true, lacksDisplay: true, wantNoGraphic: true},
+		{name: "batch with a display", batch: true, lacksDisplay: false, wantNoGraphic: false},
+		{name: "GUI without a display", batch: false, lacksDisplay: true, wantNoGraphic: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := defaultLaunchDeps()
+			deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+				return nil, nil
+			}
+			deps.resolveUnityExecutablePath = func(string) (string, error) {
+				return fakeUnityExecutablePath(t), nil
+			}
+			deps.waitForUnityStartupMarker = func(context.Context, string, time.Duration, time.Duration) error {
+				return nil
+			}
+			deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error {
+				return nil
+			}
+			deps.focusUnityProcess = func(context.Context, int) error {
+				return nil
+			}
+			deps.lacksXDisplay = func() bool {
+				return testCase.lacksDisplay
+			}
+
+			projectRoot := createLaunchTestProject(t)
+			var stdout bytes.Buffer
+			code := runLaunchWithDeps(
+				context.Background(),
+				launchOptions{projectPath: projectRoot, editorVersion: "6000.0.0f1", batch: testCase.batch},
+				projectRoot,
+				&stdout,
+				io.Discard,
+				deps,
+			)
+
+			if code != 0 {
+				t.Fatalf("exit code mismatch: %d\n%s", code, stdout.String())
+			}
+			response := decodeLaunchResponseFromOutput(t, stdout.String())
+			if response.NoGraphics != testCase.wantNoGraphic {
+				t.Fatalf("NoGraphics mismatch: got %v want %v (%#v)", response.NoGraphics, testCase.wantNoGraphic, response)
+			}
+			mentionsNoGraphics := strings.Contains(response.Message, "-nographics")
+			if mentionsNoGraphics != testCase.wantNoGraphic {
+				t.Fatalf("message mismatch for %s: %q", testCase.name, response.Message)
+			}
+			if testCase.wantNoGraphic && !strings.Contains(response.Message, "uloop launch --restart --batch") {
+				t.Fatalf("message must say how to render again: %q", response.Message)
+			}
+		})
+	}
+}
+
+// Verifies a V2 project's batch launch with no X display reports that its Editor runs without graphics too, since
+// the -nographics switch does not depend on the package generation.
+func TestRunLaunchV2ReportsNoGraphicsForBatchWithoutXDisplay(t *testing.T) {
+	deps := isolatedLaunchTestDeps(t)
+	deps.lacksXDisplay = func() bool {
+		return true
+	}
+	projectRoot := createV2LaunchTestProject(t)
+	var stdout bytes.Buffer
+
+	code := runLaunchWithDeps(context.Background(), launchOptions{projectPath: projectRoot, batch: true}, projectRoot, &stdout, io.Discard, deps)
+
+	if code != 0 {
+		t.Fatalf("exit code mismatch: %d\n%s", code, stdout.String())
+	}
+	response := decodeLaunchResponseFromOutput(t, stdout.String())
+	if !response.NoGraphics || !strings.Contains(response.Message, "-nographics") {
+		t.Fatalf("V2 response does not report no graphics: %#v", response)
+	}
+}
+
+// Verifies reusing a running Editor that was started with -nographics reports NoGraphics and how to render again,
+// for launch --batch and plain launch on V3 and V2 projects, and that a reused Editor with graphics reports neither.
+func TestRunLaunchReusedEditorReportsNoGraphics(t *testing.T) {
+	cases := []struct {
+		name           string
+		v2             bool
+		batchRequested bool
+		noGraphics     bool
+	}{
+		{name: "V3 batch launch over an Editor without graphics", batchRequested: true, noGraphics: true},
+		{name: "V3 plain launch over an Editor without graphics", batchRequested: false, noGraphics: true},
+		{name: "V3 batch launch over an Editor with graphics", batchRequested: true, noGraphics: false},
+		{name: "V2 batch launch over an Editor without graphics", v2: true, batchRequested: true, noGraphics: true},
+		{name: "V2 plain launch over an Editor without graphics", v2: true, batchRequested: false, noGraphics: true},
+		{name: "V2 batch launch over an Editor with graphics", v2: true, batchRequested: true, noGraphics: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := isolatedLaunchTestDeps(t)
+			deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+				return &clicore.UnityProcess{Pid: 111, Batch: true, NoGraphics: testCase.noGraphics}, nil
+			}
+			projectRoot := createLaunchTestProject(t)
+			if testCase.v2 {
+				projectRoot = createV2LaunchTestProject(t)
+			}
+			var stdout bytes.Buffer
+
+			code := runLaunchWithDeps(
+				context.Background(),
+				launchOptions{projectPath: projectRoot, batch: testCase.batchRequested},
+				projectRoot,
+				&stdout,
+				io.Discard,
+				deps,
+			)
+
+			if code != 0 {
+				t.Fatalf("exit code mismatch: %d\n%s", code, stdout.String())
+			}
+			response := decodeLaunchResponseFromOutput(t, stdout.String())
+			if !response.AlreadyRunning || response.NoGraphics != testCase.noGraphics {
+				t.Fatalf("reuse response mismatch: %#v", response)
+			}
+			says := strings.Contains(response.Message, "-nographics") &&
+				strings.Contains(response.Message, "uloop launch --restart --batch")
+			if says != testCase.noGraphics {
+				t.Fatalf("message mismatch: %q", response.Message)
 			}
 		})
 	}

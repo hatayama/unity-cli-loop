@@ -30,6 +30,9 @@ type UnityProcess struct {
 	// Batch is true for an Editor that uloop launch started with -batchmode. Such an Editor has no window,
 	// so launch does not focus it.
 	Batch bool
+	// NoGraphics is true for an Editor started with -nographics. It has no graphics device, so no camera renders in
+	// it, and launch must say so when it reuses one.
+	NoGraphics bool
 	// projectPath is empty for an Editor whose command line does not name its project, and for a Unity
 	// process whose command line could not be read.
 	projectPath string
@@ -207,7 +210,7 @@ func matchMacUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if len(args) == 0 || !macUnityExecutablePattern.MatchString(args[0]) || hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
 }
 
 // parseMacProcArgs2 decodes the kern.procargs2 sysctl buffer layout: a leading int32
@@ -274,7 +277,7 @@ func matchLinuxUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
 }
 
 // isLinuxUnityEditorExecutable reports whether argv[0]'s basename is a Unity Editor
@@ -306,6 +309,9 @@ func hasNonEditorArg(args []string) bool {
 // started by uloop can be told apart from one started by Unity Hub or by hand. The dispatcher uses
 // this constant for its launch command line, so the two cannot drift apart.
 const LaunchMarkerArg = "-launchedByUloop"
+
+// noGraphicsArg is Unity's switch for starting an Editor without a graphics device.
+const noGraphicsArg = "-nographics"
 
 // hasBatchModeArg reports whether argv carries Unity's -batchmode flag, matched case-insensitively.
 func hasBatchModeArg(args []string) bool {
@@ -393,7 +399,7 @@ func parseWindowsUnityProcesses(output string) []UnityProcess {
 		if isUnityHubCommandLineTool(args) || hasNonEditorArg(args) || !windowsUnityExecutablePattern.MatchString(command) {
 			continue
 		}
-		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args)})
+		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)})
 	}
 	return processes
 }

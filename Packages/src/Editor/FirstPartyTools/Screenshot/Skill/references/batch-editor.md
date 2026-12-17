@@ -12,7 +12,7 @@
 - Nothing paces Play Mode either: it runs without a frame-rate cap, at thousands of frames per second, unless the game sets `Application.targetFrameRate`. Movement that scales with `Time.deltaTime` is tiny per frame, and input replays finish faster than they were recorded.
 - Window captures (`--window-name`, or `--capture-mode auto` outside Play Mode) and window recordings fail until that window is open.
 - Each capture renders inside a 1x1 Editor window at the top left corner of the screen, because Unity renders the Play Mode cameras only while an Editor view paints. It is transparent (on Windows nearly so), never shown on macOS, has no taskbar button, and closes when the capture ends. A recording keeps one until it stops.
-- On a Null graphics device (for example `-nographics`, which `uloop launch` does not pass), offscreen rendering is not used. Rendering capture and recording then fail at once instead of waiting.
+- On a Null graphics device (for example `-nographics`, which `uloop launch --batch` passes only on Linux with no X display), offscreen rendering is not used. Rendering capture and recording then fail at once instead of waiting.
 
 ## Larger image (still without a window)
 
