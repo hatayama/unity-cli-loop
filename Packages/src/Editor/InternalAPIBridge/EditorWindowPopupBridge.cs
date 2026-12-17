@@ -7,8 +7,10 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
     /// Opens and paints an Editor popup window without Unity asking the OS to give it the keyboard focus.
     /// Why: the public EditorWindow.ShowPopup always requests the focus, and Unity exposes the variant without
     /// that request, and the synchronous repaint, only internally.
+    /// Why internal: only the Editor tests paint a window of their own around offscreen renders; captures paint
+    /// through OffscreenViewPaint.
     /// </summary>
-    public static class EditorWindowPopupBridge
+    internal static class EditorWindowPopupBridge
     {
         /// <summary>
         /// Shows window the way EditorWindow.ShowPopup does, except that the window is not activated, so the
