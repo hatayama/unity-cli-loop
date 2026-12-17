@@ -81,10 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool CanSizeWithoutWindow()
         {
-            return WindowlessPlayModeViewSize.IsSettable(
-                Application.isBatchMode,
-                Application.platform,
-                SystemInfo.graphicsDeviceType);
+            return WindowlessPlayModeViewSize.IsSettable(Application.isBatchMode, SystemInfo.graphicsDeviceType);
         }
 
         public (uint Width, uint Height) GetWindowlessSize()

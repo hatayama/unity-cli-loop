@@ -7,9 +7,10 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
     /// <summary>
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
-    /// cameras, without a window the user would notice: macOS does not show the window, and Linux shows a transparent
-    /// window of one pixel in the top left corner of the screen from the first render until the paint is disposed. Only
-    /// a Linux desktop without a compositor draws that pixel. Renders through one paint share its window, which costs a
+    /// cameras, without a window the user would notice: macOS does not show the window, and Linux and Windows show a
+    /// window of one pixel in the top left corner of the screen from the first render until the paint is disposed,
+    /// transparent on Linux and with an alpha of 1 in 255 on Windows. Only a Linux desktop without a compositor draws
+    /// that pixel. Renders through one paint share its window, which costs a
     /// few milliseconds to create; dispose the paint once its renders are done, at the latest before a domain reload,
     /// which the window would otherwise outlive.
     /// </summary>
