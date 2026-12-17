@@ -89,6 +89,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the window stays tiny while the view paints in the requested size, because Linux shows the window.
+        /// </summary>
+        [Test]
+        public void RunKeepsTheWindowAtOnePixel()
+        {
+            UnityEngine.Object[] windowsBefore = FindContainerWindows();
+            Rect position = Rect.zero;
+
+            OffscreenViewPaint.Run(ViewSize, () =>
+            {
+                UnityEngine.Object window = FindContainerWindows().Except(windowsBefore).Single();
+                position = (Rect)window.GetType().GetProperty("position").GetValue(window);
+            });
+
+            Assert.That(position.size, Is.EqualTo(Vector2.one));
+        }
+
+        /// <summary>
         /// Verifies a paint writes nothing to the EditorPrefs. Unity saves the position of a window there under the type
         /// name of its root view, and every project on the machine shares those preferences.
         /// </summary>

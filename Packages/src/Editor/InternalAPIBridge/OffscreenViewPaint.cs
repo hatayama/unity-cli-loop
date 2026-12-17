@@ -49,7 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
                 window.m_DontSaveToLayout = true;
                 view.hideFlags = HideFlags.HideAndDontSave;
                 CreateNativeWindow(window, view, pixelSize);
-                Resize(window, view, pixelSize);
+                ResizeView(view, pixelSize);
                 view.Job = job;
                 view.RepaintImmediately();
                 job.ThrowUnlessFinished();
@@ -65,7 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         // its window exists natively, so the window is only created here.
         private static void CreateNativeWindow(ContainerWindow window, PaintView view, Vector2Int largestSize)
         {
-            // Why one pixel: Linux shows the window in the size it is created with, and the view paints in its own size.
+            // Why one pixel: Linux shows the window, and the view paints in its own size whatever the size of the window is.
             Rect windowRect = new Rect(0f, 0f, 1f, 1f);
             window.position = windowRect;
 
@@ -102,10 +102,9 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         // Why after the creation: only a window that exists natively knows the scale of its screen.
-        private static void Resize(ContainerWindow window, PaintView view, Vector2Int pixelSize)
+        private static void ResizeView(PaintView view, Vector2Int pixelSize)
         {
             Vector2 pointSize = (Vector2)pixelSize / view.GetBackingScaleFactor();
-            window.position = new Rect(Vector2.zero, pointSize);
             view.position = new Rect(Vector2.zero, pointSize);
         }
 
