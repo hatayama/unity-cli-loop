@@ -34,6 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
         private readonly List<Object> _createdObjects = new List<Object>();
         private ExistingEventSystemDisableScope _eventSystemDisableScope = null!;
+        private EventSystem _eventSystem = null!;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -41,7 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             _eventSystemDisableScope = new ExistingEventSystemDisableScope();
             GameObject eventSystemObject = new GameObject(Prefix + "EventSystem");
             _createdObjects.Add(eventSystemObject);
-            eventSystemObject.AddComponent<EventSystem>();
+            _eventSystem = eventSystemObject.AddComponent<EventSystem>();
             eventSystemObject.AddComponent<StandaloneInputModule>();
             yield return null;
         }
@@ -95,6 +96,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             yield return WaitForLayout();
 
             Assert.That(FindAll("UGUI", Prefix + "target"), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies a uGUI button whose center a panel covers is listed at a point the panel leaves free even without
+        /// an EventSystem, where simulate-mouse-ui sends every click a panel picks to UI Toolkit, even though the
+        /// Canvas sorts in front of the panel.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UguiButtonWithCenterUnderPanelWithoutEventSystem_IsListedAtAnUncoveredPoint()
+        {
+            _eventSystem.enabled = false;
+            Transform canvas = CreateCanvas(10);
+            AddUguiButton(canvas, "target");
+            VisualElement panelRoot = CreatePanel(0f);
+            AddPlaced(panelRoot, new VisualElement { name = "cover" }, PartialCoverWidth);
+            yield return WaitForLayout();
+            Assert.That(EventSystem.current, Is.Null, "the scene must have no active EventSystem");
+
+            UIElementInfo target = FindSingle("UGUI", Prefix + "target");
+
+            Assert.That(target.SimX, Is.EqualTo(Left + Width * 0.75f).Within(Tolerance));
+            Assert.That(target.SimY, Is.EqualTo(BottomOfPlacedElement() + Height * 0.25f).Within(Tolerance));
         }
 
         /// <summary>

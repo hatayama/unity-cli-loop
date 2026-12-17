@@ -16,8 +16,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         // gameViewHeight, not Screen.height: uloop commands run outside the player loop, where Screen reports the
         // size of the last Editor view drawn. ConvertToSimCoordinates flips the result back with the Game View
-        // height, so the same height is used here. clickArbiter is null without an EventSystem, where uGUI takes no
-        // clicks.
+        // height, so the same height is used here. A null clickArbiter leaves uGUI out of the check.
         internal static void Collect(List<UIElementInfo> elements, float gameViewHeight, UiSystemClickArbiter? clickArbiter)
         {
             IReadOnlyList<UIToolkitScreenControl> controls = UIToolkitScreenElements.CollectControls(

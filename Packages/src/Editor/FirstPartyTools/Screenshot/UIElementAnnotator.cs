@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<UIElementInfo> elements = new();
             HashSet<GameObject> processedObjects = new();
             float gameViewHeight = GameViewCoordinateUtility.GetMainGameViewSize().y;
-            UiSystemClickArbiter? clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewHeight);
+            UiSystemClickArbiter clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewHeight);
 
             CollectSelectables(elements, processedObjects, clickArbiter);
             CollectEventHandlers(elements, processedObjects, clickArbiter);
@@ -102,7 +102,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectSelectables(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiSystemClickArbiter? clickArbiter)
+            UiSystemClickArbiter clickArbiter)
         {
             Selectable[] selectables = Selectable.allSelectablesArray;
             foreach (Selectable selectable in selectables)
@@ -124,7 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectEventHandlers(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiSystemClickArbiter? clickArbiter)
+            UiSystemClickArbiter clickArbiter)
         {
 #if UNITY_6000_4_OR_NEWER
             MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
@@ -192,7 +192,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject go,
             string name,
             string type,
-            UiSystemClickArbiter? clickArbiter)
+            UiSystemClickArbiter clickArbiter)
         {
             RectTransform rectTransform = go.GetComponent<RectTransform>();
             if (rectTransform == null)
@@ -261,14 +261,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY,
             float maxX,
             float maxY,
-            UiSystemClickArbiter? clickArbiter)
+            UiSystemClickArbiter clickArbiter)
         {
             Vector2 center = new((minX + maxX) / 2f, (minY + maxY) / 2f);
-            if (clickArbiter == null)
-            {
-                return (true, center);
-            }
-
             Vector2[] probePoints = GenerateReachabilityProbePoints(minX, minY, maxX, maxY);
             for (int i = 0; i < probePoints.Length; i++)
             {
@@ -284,15 +279,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Reuses one raycast context while collecting annotations because a screenshot can
         // test many UI elements in one frame.
-        private static UiSystemClickArbiter? CreateClickArbiterForCurrentEventSystem(float gameViewHeight)
+        private static UiSystemClickArbiter CreateClickArbiterForCurrentEventSystem(float gameViewHeight)
         {
             EventSystem eventSystem = EventSystem.current;
-            if (eventSystem == null)
-            {
-                return null;
-            }
-
-            return new UiSystemClickArbiter(new UiRaycastHelper.RaycastContext(eventSystem), gameViewHeight);
+            UiRaycastHelper.RaycastContext? raycastContext =
+                eventSystem == null ? null : new UiRaycastHelper.RaycastContext(eventSystem);
+            return new UiSystemClickArbiter(raycastContext, gameViewHeight);
         }
 
         // Writes 4 corners into SharedScreenCorners in screen pixel coordinates (bottom-left origin).
