@@ -75,7 +75,9 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             EditorSettings.asyncShaderCompilation = false;
             try
             {
-                EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true);
+                UndisplayedViewPaint.Run(
+                    new Vector2Int(target.width, target.height),
+                    () => EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true));
             }
             finally
             {
