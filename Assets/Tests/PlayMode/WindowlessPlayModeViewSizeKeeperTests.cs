@@ -177,7 +177,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         {
             if (!WindowlessSizeScope.IsAvailable())
             {
-                Assert.Ignore("Only a batch Editor takes another windowless size.");
+                Assert.Ignore("Only a batch Editor that takes another windowless size can run this test.");
             }
 
             _sizeScope = new WindowlessSizeScope();

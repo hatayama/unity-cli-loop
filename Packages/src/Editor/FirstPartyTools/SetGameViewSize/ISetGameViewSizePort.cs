@@ -58,10 +58,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         void ClearRememberedSelection();
 
         /// <summary>
-        /// Whether this Editor runs Play Mode at a settable size while no Play Mode view is open, which holds in every
-        /// batch Editor, with or without a graphics device. Fixed for the Editor session.
+        /// Whether this Editor runs Play Mode at a windowless size while no Play Mode view is open, which holds in
+        /// every batch Editor, with or without a graphics device. Fixed for the Editor session.
         /// </summary>
         bool CanSizeWithoutWindow();
+
+        /// <summary>
+        /// Whether that windowless size can change. False in a batch Editor without a graphics device on a Unity
+        /// version that keeps Play Mode at its own size there. Fixed for the Editor session.
+        /// </summary>
+        bool CanChangeWindowlessSize();
 
         /// <summary>
         /// Size the game renders at without a window. Preconditions: <see cref="CanSizeWithoutWindow"/>, and the kind

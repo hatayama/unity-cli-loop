@@ -73,9 +73,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private const string NoGraphicsDeviceMessage =
             "This batch Editor has no graphics device, so it cannot show a Game view or the Simulator. Play Mode runs " +
-            "without a view at the windowless size, and set-game-view-size changes that size. To show a view, restart " +
-            "the Editor with graphics: on Linux set DISPLAY to an X display first (a virtual one such as Xvfb works), " +
-            "then run uloop launch --restart --batch.";
+            "without a view at the windowless size, which set-game-view-size changes on Unity 6000.3 and later. To " +
+            "show a view, restart the Editor with graphics: on Linux set DISPLAY to an X display first (a virtual one " +
+            "such as Xvfb works), then run uloop launch --restart --batch.";
 
         private static GameViewModeResponse Reject(PlayModeViewKind current, GameViewModeTarget? to, string device)
         {

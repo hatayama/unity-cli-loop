@@ -353,6 +353,53 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a batch Editor whose Unity keeps Play Mode at its own size without a graphics device refuses a
+        /// change without opening a view or writing a size, and reports the size Play Mode keeps.
+        /// </summary>
+        [Test]
+        public void Execute_SetWhereWindowlessSizeCannotChange_IsRefusedWithoutChanging()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                ChangesWindowlessSize = false
+            };
+
+            SetGameViewSizeResponse response = Execute(port, Request(1000, 400));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That((response.CurrentWidth, response.CurrentHeight), Is.EqualTo((640u, 480u)));
+            Assert.That(response.Message, Does.Contain("no graphics device"));
+            Assert.That(response.Message, Does.Contain("640x480"));
+            Assert.That(port.Calls, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies reading and resetting still work where the windowless size cannot change, since both only report
+        /// or restore the size Play Mode keeps.
+        /// </summary>
+        [Test]
+        public void Execute_ReadAndResetWhereWindowlessSizeCannotChange_StillWork()
+        {
+            FakeSetGameViewSizePort port = new()
+            {
+                Kind = PlayModeViewKind.None,
+                SizesWithoutWindow = true,
+                ChangesWindowlessSize = false
+            };
+
+            SetGameViewSizeResponse read = Execute(port, Request(null, null));
+            SetGameViewSizeResponse reset = Execute(port, ResetRequest());
+
+            Assert.That(read.Success, Is.True);
+            Assert.That((read.CurrentWidth, read.CurrentHeight), Is.EqualTo((640u, 480u)));
+            Assert.That(reset.Success, Is.True);
+            Assert.That((reset.CurrentWidth, reset.CurrentHeight), Is.EqualTo((640u, 480u)));
+        }
+
+        /// <summary>
         /// Verifies reading without a window reports the size captures use there instead of 0x0.
         /// </summary>
         [Test]
@@ -696,6 +743,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Whether the Editor renders Play Mode without a window, as a batch Editor with a graphics device does.
             public bool SizesWithoutWindow { get; set; }
 
+            public bool ChangesWindowlessSize { get; set; } = true;
+
             public (uint Width, uint Height) WindowlessSize { get; set; } = (640, 480);
 
             public int MaxWindowlessEdgeLength { get; set; } = 16384;
@@ -822,6 +871,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public bool CanSizeWithoutWindow()
             {
                 return SizesWithoutWindow;
+            }
+
+            public bool CanChangeWindowlessSize()
+            {
+                return ChangesWindowlessSize;
             }
 
             public (uint Width, uint Height) GetWindowlessSize()

@@ -216,6 +216,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private SetGameViewSizeResponse ApplyWithoutWindow(uint width, uint height)
         {
+            // Why before the size checks: no size can change here, so a size that fits the limits must not look like
+            // the thing to fix.
+            if (!_port.CanChangeWindowlessSize())
+            {
+                (uint Width, uint Height) kept = _port.GetWindowlessSize();
+                return Rejected(
+                    PlayModeViewKind.None,
+                    $"This batch Editor has no graphics device, and this Unity version keeps Play Mode at {FormatSize(kept)} "
+                    + "there, so the size cannot change (Unity 6000.3 and later can). To use another size, restart the "
+                    + "Editor with graphics: on Linux set DISPLAY to an X display first (a virtual one such as Xvfb works), "
+                    + "then run uloop launch --restart --batch.");
+            }
+
             if (width < MinWindowlessEdgeLength || height < MinWindowlessEdgeLength)
             {
                 return Rejected(

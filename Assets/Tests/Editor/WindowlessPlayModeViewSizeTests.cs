@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
@@ -99,13 +100,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a batch Editor takes another windowless size, one without a graphics device included, which opened
-        /// a Game view for the size before and made Unity log errors.
+        /// Verifies a batch Editor with a graphics device takes another windowless size.
         /// </summary>
         [Test]
-        public void IsSettable_ForBatchEditor_ReturnsTrue()
+        public void IsSettable_ForBatchEditorWithGraphicsDevice_ReturnsTrue()
         {
-            Assert.That(WindowlessPlayModeViewSize.IsSettable(true), Is.True);
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(true, GraphicsDeviceType.Metal, false), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies a batch Editor without a graphics device takes another size where Unity applies the size there,
+        /// as Unity 6 does; it opened a Game view for the size before and made Unity log errors.
+        /// </summary>
+        [Test]
+        public void IsSettable_WithoutGraphicsDeviceWhereUnityTakesTheSize_ReturnsTrue()
+        {
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(true, GraphicsDeviceType.Null, true), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies a batch Editor without a graphics device does not take another size where Unity keeps its own
+        /// size there, as Unity 2022 does, so a size change cannot report a size that Play Mode never gets.
+        /// </summary>
+        [Test]
+        public void IsSettable_WithoutGraphicsDeviceWhereUnityKeepsItsSize_ReturnsFalse()
+        {
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(true, GraphicsDeviceType.Null, false), Is.False);
         }
 
         /// <summary>
@@ -115,7 +135,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void IsSettable_ForGuiEditor_ReturnsFalse()
         {
-            Assert.That(WindowlessPlayModeViewSize.IsSettable(false), Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(false, GraphicsDeviceType.Metal, true), Is.False);
         }
 
         /// <summary>
