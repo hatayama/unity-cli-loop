@@ -38,8 +38,9 @@ test -x "$ULOOP_BIN"
 mkdir -p "$BLANK_PROJECT/Assets"
 trap clean_up EXIT
 
-# Why a virtual display: uloop launch starts the Editor without -nographics so that it gets a graphics device, which
-# a Linux Editor creates through an X display. Started before the activation, it is up long before the launch.
+# Why a virtual display: the captures need a graphics device, which a Linux Editor creates through an X display.
+# Without one, uloop launch would start the Editor with -nographics; the capture script's last steps unset DISPLAY to
+# check exactly that. Started before the activation, the display is up long before the launch.
 Xvfb :99 -screen 0 1280x1024x24 >/tmp/xvfb.log 2>&1 &
 DISPLAY=:99
 export DISPLAY
