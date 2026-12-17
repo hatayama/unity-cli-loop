@@ -41,6 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         /// <summary>
         /// Renders the Play Mode cameras straight into target, without a Play Mode view.
         /// Why: a batch Editor has no window, so GetRenderTexture stays null and this is the only way to get a frame.
+        /// Must run during the repaint of a view (see <see cref="ViewPaintJob"/>).
         /// </summary>
         /// <param name="target">Destination RenderTexture, sized like the Game view</param>
         public static void RenderPlayModeCamerasInto(RenderTexture target)
@@ -48,6 +49,14 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             if (target == null)
             {
                 throw new ArgumentNullException(nameof(target));
+            }
+
+            // Why only during a repaint: Unity starts and finishes the graphics device's frame around a view's repaint.
+            // On the Built-in pipeline this render leaves a frame open when it runs anywhere else, and the next Editor
+            // window that paints logs an error, which pauses Play Mode when the Console's Error Pause is on.
+            if (Event.current == null || Event.current.type != EventType.Repaint)
+            {
+                throw new InvalidOperationException("The Game cameras can only render during the repaint of a view.");
             }
 
             // Why create: Unity's own Play Mode view renders only into a created texture (PlayModeView checks
@@ -75,9 +84,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             EditorSettings.asyncShaderCompilation = false;
             try
             {
-                UndisplayedViewPaint.Run(
-                    new Vector2Int(target.width, target.height),
-                    () => EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true));
+                EditorGUIUtility.RenderPlayModeViewCamerasInternal(target, 0, Vector2.zero, false, true);
             }
             finally
             {

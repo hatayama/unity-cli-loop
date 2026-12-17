@@ -202,6 +202,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the Game cameras refuse to render outside a view's repaint, where the Built-in pipeline would leave
+        /// the graphics device's frame open.
+        /// </summary>
+        [Test]
+        public void RenderPlayModeCamerasIntoThrowsOutsideARepaint()
+        {
+            RenderTexture target = RenderTexture.GetTemporary(8, 8, 24);
+            try
+            {
+                Assert.Throws<System.InvalidOperationException>(() => GameViewBridge.RenderPlayModeCamerasInto(target));
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        /// <summary>
         /// Verifies the Game cameras render with asynchronous shader compilation turned off even when the project
         /// setting allows it, so a capture never keeps the placeholder Unity draws while a variant is still compiling.
         /// </summary>
@@ -237,7 +255,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 // Why force true: when the project already compiles synchronously, the test would pass without the fix.
                 EditorSettings.asyncShaderCompilation = true;
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                UndisplayedViewPaint.Run(
+                    new Vector2Int(target.width, target.height),
+                    () => GameViewBridge.RenderPlayModeCamerasInto(target));
 
                 Assert.That(cameraRendered, Is.True, "The probe camera never rendered, so nothing was checked.");
                 Assert.That(allowAsyncDuringRender, Is.False);
@@ -359,7 +379,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 Assume.That(EditorUtility.IsDirty(editorSettings), Is.EqualTo(dirtyBeforeRender));
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                UndisplayedViewPaint.Run(
+                    new Vector2Int(target.width, target.height),
+                    () => GameViewBridge.RenderPlayModeCamerasInto(target));
 
                 return new EditorSettingsAfterRender(
                     EditorSettings.asyncShaderCompilation,

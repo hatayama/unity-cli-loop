@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using UnityEditor;
 using UnityEngine;
 
@@ -10,57 +9,18 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
     /// cameras, without putting a window on the screen.
     /// </summary>
-    // Why inside a paint: Unity starts and finishes the graphics device's frame around a view's paint. On the Built-in
-    // pipeline the camera render leaves a frame open when it runs anywhere else, and the next Editor window paint then
-    // logs an error, which pauses Play Mode when the Console's Error Pause is on.
-    internal static class UndisplayedViewPaint
+    public static class UndisplayedViewPaint
     {
         private const string ShowModeFieldName = "m_ShowMode";
         private const string CreateNativeWindowMethodName = "Internal_Show";
 
         private sealed class PaintView : GUIView
         {
-            private Action _render;
-            private ExceptionDispatchInfo _failure;
-
-            internal void PaintNow(Action render)
-            {
-                _render = render;
-                RepaintImmediately();
-
-                _failure?.Throw();
-                if (_render != null)
-                {
-                    throw new InvalidOperationException("Unity did not paint the undisplayed view, so nothing was rendered.");
-                }
-            }
+            internal ViewPaintJob Job;
 
             protected override void OldOnGUI()
             {
-                if (_render == null || Event.current.type != EventType.Repaint)
-                {
-                    return;
-                }
-
-                Action render = _render;
-                _render = null;
-                // Why save the state: a camera render can run the scene's OnGUI, which would otherwise replace the
-                // GUI state of this paint. Unity's own Play Mode view does the same.
-                SavedGUIState savedState = SavedGUIState.Create();
-                try
-                {
-                    render();
-                }
-                catch (Exception exception)
-                {
-                    // Why not let it through: this method is called from native code, which only logs an exception,
-                    // and the caller would take the failed render for a finished one.
-                    _failure = ExceptionDispatchInfo.Capture(exception);
-                }
-                finally
-                {
-                    savedState.ApplyAndForget();
-                }
+                Job?.RunDuringRepaint();
             }
         }
 
@@ -70,18 +30,14 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         /// </summary>
         /// <param name="pixelSize">Size of the view; Screen keeps reporting the size of the view painted last</param>
         /// <param name="render">Rendering code</param>
-        internal static void Run(Vector2Int pixelSize, Action render)
+        public static void Run(Vector2Int pixelSize, Action render)
         {
             if (pixelSize.x <= 0 || pixelSize.y <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(pixelSize), pixelSize, "A view needs a positive width and height.");
             }
 
-            if (render == null)
-            {
-                throw new ArgumentNullException(nameof(render));
-            }
-
+            ViewPaintJob job = new ViewPaintJob(render);
             // Why a new window for every paint: a kept window would have to survive domain reloads, and it would stay in
             // the Editor's window list between commands. Creating one takes a few milliseconds.
             ContainerWindow window = ScriptableObject.CreateInstance<ContainerWindow>();
@@ -93,7 +49,9 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
                 view.hideFlags = HideFlags.HideAndDontSave;
                 CreateNativeWindow(window, view, pixelSize);
                 Resize(window, view, pixelSize);
-                view.PaintNow(render);
+                view.Job = job;
+                view.RepaintImmediately();
+                job.ThrowUnlessFinished();
             }
             finally
             {

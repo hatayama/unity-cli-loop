@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -139,7 +140,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             try
             {
                 ClearTarget(target);
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                RunInsideViewPaint(size, () => GameViewBridge.RenderPlayModeCamerasInto(target));
                 succeeded = true;
                 return target;
             }
@@ -172,6 +173,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
             }
+        }
+
+        // Why not the undisplayed view in a Windows batch Editor: Unity 6 displays that view's window on Windows, and
+        // the hidden host window is already there.
+        private static void RunInsideViewPaint(Vector2Int renderSize, Action render)
+        {
+            if (OffscreenRenderHostWindow.IsRequired(Application.isBatchMode, Application.platform))
+            {
+                OffscreenRenderHostWindow.RunInsidePaint(render);
+                return;
+            }
+
+            UndisplayedViewPaint.Run(renderSize, render);
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera
