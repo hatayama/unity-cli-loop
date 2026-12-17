@@ -7,7 +7,8 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
     /// <summary>
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
-    /// cameras, without putting a window on the screen.
+    /// cameras, without putting a window on the screen on macOS and Linux. On Windows, Unity 6 shows the window for a few
+    /// milliseconds when it is closed.
     /// </summary>
     public static class UndisplayedViewPaint
     {
