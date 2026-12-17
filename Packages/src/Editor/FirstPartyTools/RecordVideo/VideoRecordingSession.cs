@@ -132,6 +132,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _stopped = true;
             _stoppedBy = reason;
             _elapsedAtStop = _clock() - _startedAt;
+            // Why before the encoder: closing the encoder can throw, and the source may hold a window open.
+            _frameSource.Dispose();
             _encoder.Dispose();
             FinishAnalysis();
             UnityEngine.Object.DestroyImmediate(_frameTexture);

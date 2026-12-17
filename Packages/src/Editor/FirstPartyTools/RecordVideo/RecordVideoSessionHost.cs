@@ -70,23 +70,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert((width & 1) == 0, "encoder width must be even.");
             Debug.Assert((height & 1) == 0, "encoder height must be even.");
 
-            string directory = Path.GetDirectoryName(outputPath);
-            Debug.Assert(!string.IsNullOrEmpty(directory), "outputPath must include a directory.");
-            Directory.CreateDirectory(directory);
-
-            bool useVp8 = string.Equals(
-                Path.GetExtension(outputPath),
-                RecordVideoConstants.WebmExtension,
-                StringComparison.OrdinalIgnoreCase);
-            IVideoFrameEncoder encoder = _createEncoder(
-                outputPath,
-                width,
-                height,
-                frameRate,
-                useVp8,
-                quality);
+            IVideoFrameEncoder encoder = null;
             try
             {
+                string directory = Path.GetDirectoryName(outputPath);
+                Debug.Assert(!string.IsNullOrEmpty(directory), "outputPath must include a directory.");
+                Directory.CreateDirectory(directory);
+
+                bool useVp8 = string.Equals(
+                    Path.GetExtension(outputPath),
+                    RecordVideoConstants.WebmExtension,
+                    StringComparison.OrdinalIgnoreCase);
+                encoder = _createEncoder(
+                    outputPath,
+                    width,
+                    height,
+                    frameRate,
+                    useVp8,
+                    quality);
                 // Started before the session exists, so a failure here leaves no half-started recording behind.
                 _editorWaker = _startWakingEditor(frameRate);
                 _session = new VideoRecordingSession(
@@ -107,10 +108,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             finally
             {
+                // Why the frame source too: Start owns it from the call on, and the session that would release it does
+                // not exist.
                 if (_session == null)
                 {
                     StopWakingEditor();
-                    encoder.Dispose();
+                    frameSource.Dispose();
+                    encoder?.Dispose();
                 }
             }
         }

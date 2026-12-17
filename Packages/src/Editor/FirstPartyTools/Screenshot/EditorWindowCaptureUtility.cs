@@ -295,7 +295,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float resolutionScale,
             GameRenderingImageInfo? renderingImageInfo)
         {
-            RenderTexture rt = OffscreenGameRender.RenderToTemporary();
+            RenderTexture rt;
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                rt = OffscreenGameRender.RenderToTemporary(paint);
+            }
+
             try
             {
                 GameRenderingImageInfo captureInfo = renderingImageInfo ??

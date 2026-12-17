@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -124,7 +125,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Renders the Game cameras into a temporary RenderTexture. Must run on the editor main thread.
         /// Pair every call with <see cref="Release"/>.
         /// </summary>
-        internal static RenderTexture RenderToTemporary()
+        /// <param name="paint">Paint to render in; renders that follow each other, such as the frames of a recording,
+        /// should share one, because creating its window costs more than the render</param>
+        internal static RenderTexture RenderToTemporary(OffscreenViewPaint paint)
         {
             Vector2Int size = GetRenderSize();
             Debug.Assert(size.x > 0 && size.y > 0, "the Game view size must be positive");
@@ -139,7 +142,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             try
             {
                 ClearTarget(target);
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                RunInsideViewPaint(paint, size, () => GameViewBridge.RenderPlayModeCamerasInto(target));
                 succeeded = true;
                 return target;
             }
@@ -172,6 +175,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
             }
+        }
+
+        // Why the host window in a Windows batch Editor: it is already there, while a new window for every frame would
+        // flicker, because Unity 6 shows such a window on Windows for a few milliseconds when it is closed.
+        private static void RunInsideViewPaint(OffscreenViewPaint paint, Vector2Int renderSize, Action render)
+        {
+            if (OffscreenRenderHostWindow.IsRequired(Application.isBatchMode, Application.platform))
+            {
+                OffscreenRenderHostWindow.RunInsidePaint(render);
+                return;
+            }
+
+            paint.Run(renderSize, render);
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera

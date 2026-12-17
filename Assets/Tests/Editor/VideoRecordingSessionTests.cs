@@ -214,6 +214,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: Stop releases the frame source once, so an offscreen source closes its paint window when the recording
+        /// ends.
+        /// </summary>
+        [Test]
+        public void Stop_WhenCalledTwice_DisposesTheFrameSourceOnce()
+        {
+            _session.Stop("cli");
+            _session.Stop("cli");
+
+            Assert.That(_frameSource.DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
         /// What: Snapshot reports the quality value passed to the constructor.
         /// </summary>
         [Test]
@@ -407,11 +420,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             internal bool ReadSucceeds { get; set; } = true;
 
+            internal int DisposeCallCount { get; private set; }
+
             public bool IsSourceClosed { get; set; }
 
             public bool TryReadFrame(Texture2D destination)
             {
                 return ReadSucceeds;
+            }
+
+            public void Dispose()
+            {
+                DisposeCallCount++;
             }
         }
     }

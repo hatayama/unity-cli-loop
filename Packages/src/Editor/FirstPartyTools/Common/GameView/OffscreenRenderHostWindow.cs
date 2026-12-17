@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // cover as little of the screen as Unity allows.
         private const float WindowEdgeLength = 1f;
 
+        private ViewPaintJob _paintJob;
+
         /// <summary>
         /// True for the Editors whose offscreen render crashes without an OS window: batch Editors on Windows.
         /// Why not GUI: a GUI Editor always has its main window.
@@ -47,6 +49,38 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             OffscreenRenderHostWindow[] windows = FindHiddenAndPainted();
             ApplyRenderSize(windows, renderSize);
+        }
+
+        /// <summary>
+        /// Runs render once inside a paint of the hidden host window and returns when it has finished. An exception from
+        /// render reaches the caller. Call <see cref="PrepareForRender"/> first.
+        /// </summary>
+        internal static void RunInsidePaint(Action render)
+        {
+            OffscreenRenderHostWindow[] windows = Resources.FindObjectsOfTypeAll<OffscreenRenderHostWindow>();
+            if (windows.Length == 0)
+            {
+                throw new InvalidOperationException("There is no host window to render in. PrepareForRender opens it.");
+            }
+
+            ViewPaintJob job = new ViewPaintJob(render);
+            OffscreenRenderHostWindow window = windows[0];
+            window._paintJob = job;
+            try
+            {
+                EditorWindowPopupBridge.RepaintImmediately(window);
+            }
+            finally
+            {
+                window._paintJob = null;
+            }
+
+            job.ThrowUnlessFinished();
+        }
+
+        private void OnGUI()
+        {
+            _paintJob?.RunDuringRepaint();
         }
 
         /// <summary>

@@ -177,13 +177,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void RenderToTemporaryRestoresActiveRenderTexture()
         {
+            IgnoreOnNullGraphicsDevice();
+
             RenderTexture callerTarget = RenderTexture.GetTemporary(8, 8, 0);
             RenderTexture previousActive = RenderTexture.active;
             RenderTexture renderTarget = null;
             try
             {
                 RenderTexture.active = callerTarget;
-                renderTarget = OffscreenGameRender.RenderToTemporary();
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    renderTarget = OffscreenGameRender.RenderToTemporary(paint);
+                }
 
                 Assert.That(RenderTexture.active, Is.SameAs(callerTarget));
                 Vector2Int expectedSize = OffscreenGameRender.GetRenderSize();
@@ -198,6 +203,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(callerTarget);
+            }
+        }
+
+        /// <summary>
+        /// Verifies the Game cameras refuse to render outside a view's repaint, where the Built-in pipeline would leave
+        /// the graphics device's frame open.
+        /// </summary>
+        [Test]
+        public void RenderPlayModeCamerasIntoThrowsOutsideARepaint()
+        {
+            RenderTexture target = RenderTexture.GetTemporary(8, 8, 24);
+            try
+            {
+                Assert.Throws<System.InvalidOperationException>(() => GameViewBridge.RenderPlayModeCamerasInto(target));
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(target);
             }
         }
 
@@ -221,7 +244,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Camera probeCamera = cameraObject.AddComponent<Camera>();
             probeCamera.targetDisplay = 0;
 
-            void RecordAllowAsync(ScriptableRenderContext context, Camera camera)
+            void RecordAllowAsync(Camera camera)
             {
                 if (camera != probeCamera)
                 {
@@ -231,20 +254,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 allowAsyncDuringRender = ShaderUtil.allowAsyncCompilation;
             }
 
-            RenderPipelineManager.beginCameraRendering += RecordAllowAsync;
+            void RecordAllowAsyncInPipeline(ScriptableRenderContext context, Camera camera)
+            {
+                RecordAllowAsync(camera);
+            }
+
+            // Why both: a render pipeline asset (URP, HDRP) raises only beginCameraRendering, the Built-in pipeline
+            // only Camera.onPreRender.
+            RenderPipelineManager.beginCameraRendering += RecordAllowAsyncInPipeline;
+            Camera.onPreRender += RecordAllowAsync;
             try
             {
                 // Why force true: when the project already compiles synchronously, the test would pass without the fix.
                 EditorSettings.asyncShaderCompilation = true;
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    paint.Run(
+                        new Vector2Int(target.width, target.height),
+                        () => GameViewBridge.RenderPlayModeCamerasInto(target));
+                }
 
                 Assert.That(cameraRendered, Is.True, "The probe camera never rendered, so nothing was checked.");
                 Assert.That(allowAsyncDuringRender, Is.False);
             }
             finally
             {
-                RenderPipelineManager.beginCameraRendering -= RecordAllowAsync;
+                RenderPipelineManager.beginCameraRendering -= RecordAllowAsyncInPipeline;
+                Camera.onPreRender -= RecordAllowAsync;
                 RestoreEditorSettings(editorSettings, originalSetting, originalDirty);
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
@@ -359,7 +396,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 Assume.That(EditorUtility.IsDirty(editorSettings), Is.EqualTo(dirtyBeforeRender));
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    paint.Run(
+                        new Vector2Int(target.width, target.height),
+                        () => GameViewBridge.RenderPlayModeCamerasInto(target));
+                }
 
                 return new EditorSettingsAfterRender(
                     EditorSettings.asyncShaderCompilation,

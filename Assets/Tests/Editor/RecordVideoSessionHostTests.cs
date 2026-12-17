@@ -28,6 +28,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private List<FakeRecordingFrameAnalyzer> _analyzers;
         private List<FakeEditorWaker> _wakers;
         private bool _wakerThrows;
+        private List<FakeGameViewFrameSource> _frameSources;
+        private bool _encoderCreationThrows;
 
         [SetUp]
         public void SetUp()
@@ -51,6 +53,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _analyzers = new List<FakeRecordingFrameAnalyzer>();
             _wakers = new List<FakeEditorWaker>();
             _wakerThrows = false;
+            _frameSources = new List<FakeGameViewFrameSource>();
+            _encoderCreationThrows = false;
             _host = new RecordVideoSessionHost(
                 CreateEncoder,
                 ReadClock,
@@ -132,7 +136,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: when the session cannot be created, Start disposes the encoder it created and stays idle.
+        /// What: when the session cannot be created, Start disposes the encoder it created and the frame source it was
+        /// given, and stays idle.
         /// </summary>
         [Test]
         public void Start_WhenSessionCreationThrows_DisposesEncoderAndStaysIdle()
@@ -150,6 +155,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
             Assert.That(_host.IsRecording, Is.False);
             Assert.That(_updateCallbacks, Is.Empty);
             Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
@@ -222,6 +228,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
 
             Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: when the encoder cannot be created, the most common way a start fails, Start releases the frame source it
+        /// was given and stays idle.
+        /// </summary>
+        [Test]
+        public void Start_WhenEncoderCreationThrows_ReleasesTheFrameSource()
+        {
+            _encoderCreationThrows = true;
+
+            Assert.Throws<InvalidOperationException>(
+                () => StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false));
+
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_host.IsRecording, Is.False);
+            Assert.That(_wakers, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: the frame source is released even when closing the encoder fails, so no paint window is left open.
+        /// </summary>
+        [Test]
+        public void Stop_WhenClosingTheEncoderFails_StillReleasesTheFrameSource()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _encoders[0].DisposeThrows = true;
+
+            Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
+
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -513,6 +550,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private VideoRecordingSnapshot StartRecording(string outputPath, bool usedDefaultOutputPath, bool stopOnPlayModeExit)
         {
+            FakeGameViewFrameSource frameSource = new FakeGameViewFrameSource();
+            _frameSources.Add(frameSource);
             return _host.Start(
                 frameRate: 30,
                 maxDurationSeconds: 10,
@@ -520,7 +559,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 usedDefaultOutputPath,
                 width: 4,
                 height: 2,
-                new FakeGameViewFrameSource(),
+                frameSource,
                 stopOnPlayModeExit,
                 RecordVideoQuality.high);
         }
@@ -534,6 +573,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RecordVideoQuality quality)
         {
             _encoderRequests.Add(new EncoderRequest(outputPath, width, height, frameRate, useVp8, quality));
+            if (_encoderCreationThrows)
+            {
+                throw new InvalidOperationException("encoder creation failed");
+            }
+
             FakeVideoFrameEncoder encoder = new(width, height);
             _encoders.Add(encoder);
             return encoder;
@@ -674,11 +718,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private sealed class FakeGameViewFrameSource : IGameViewFrameSource
         {
+            internal int DisposeCallCount { get; private set; }
+
             public bool IsSourceClosed => false;
 
             public bool TryReadFrame(Texture2D destination)
             {
                 return true;
+            }
+
+            public void Dispose()
+            {
+                DisposeCallCount++;
             }
         }
     }
