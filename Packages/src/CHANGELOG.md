@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.39.16](https://github.com/hatayama/unity-cli-loop/compare/v3.39.15...v3.39.16) (2026-12-17)
+
+
+### Bug Fixes
+
+* A Windows GUI Editor without a Game view captures and takes input at the windowless size ([#3815](https://github.com/hatayama/unity-cli-loop/issues/3815)) ([25d4d16](https://github.com/hatayama/unity-cli-loop/commit/25d4d165487c0c55c02da7e98c9ef93407d90cca))
+* Annotated click points are no longer taken by the other UI system ([#3816](https://github.com/hatayama/unity-cli-loop/issues/3816)) ([26c8090](https://github.com/hatayama/unity-cli-loop/commit/26c809066ff8dd528061c465b134ce3040517257))
+* Captures without a Game view no longer cause an error or a pause on the Built-in pipeline ([#3814](https://github.com/hatayama/unity-cli-loop/issues/3814)) ([b6dd91c](https://github.com/hatayama/unity-cli-loop/commit/b6dd91c50b2cd32e850216aff657dc11e6defffb))
+* get-logs --log-type Error also lists errors that Unity itself writes ([#3813](https://github.com/hatayama/unity-cli-loop/issues/3813)) ([fea304b](https://github.com/hatayama/unity-cli-loop/commit/fea304b57be766f22e64dbc5782a90a6643fb27a))
+
 ## [3.39.15](https://github.com/hatayama/unity-cli-loop/compare/v3.39.14...v3.39.15) (2026-12-16)
 
 
