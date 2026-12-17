@@ -16,7 +16,7 @@ Device Simulator is supported for this flow: prefer `--capture-mode rendering` (
 - `UiSystem`: UI system the entry came from: `UGUI`, `UIToolkit`, or empty for `PhysicsCollider` entries.
 - `Layer`: Physics layer name for `PhysicsCollider` entries. Empty for UI entries.
 - `Components`: Collider and MonoBehaviour component type names from the hit GameObject for `PhysicsCollider` entries. Empty for UI entries.
-- `SimX`, `SimY`: Target click position in top-left Game View coordinates. For UI entries this is the element center when that center is raycast-reachable; otherwise it is a reachable probe point inside the bounds (center, then four interior quarter points). For `PhysicsCollider` entries this is a representative sampled hit. Use these directly with `simulate-mouse-ui --x/--y` or `simulate-mouse-input --x/--y` (`--dry-run` optional).
+- `SimX`, `SimY`: Target click position in top-left Game View coordinates. For UI entries this is the element center when that center is raycast-reachable; otherwise it is a reachable probe point inside the bounds (center, then four interior quarter points, then one point an eighth inside each edge, halfway along it). For `PhysicsCollider` entries this is a representative sampled hit. Use these directly with `simulate-mouse-ui --x/--y` or `simulate-mouse-input --x/--y` (`--dry-run` optional).
 - `BoundsMinX`, `BoundsMinY`, `BoundsMaxX`, `BoundsMaxY`: Bounding box in the same coordinates as `SimX/SimY`. For `PhysicsCollider` entries, this is the axis-aligned sampled-cell coverage box from reachable raycast hits, not a guarantee that every interior point is clickable.
 - `SortingOrder`: Canvas sorting order (for UI Toolkit, the panel's `PanelSettings.sortingOrder` rounded down). Higher values are in front.
 - `SiblingIndex`: Transform sibling index under the element's direct parent (for UI Toolkit, the index in the parent visual element). Do not use it as a reliable z-order signal across nested UI hierarchies; the frontmost-first sort above can then disagree with draw order.
@@ -27,7 +27,7 @@ The annotator lists elements that share the same EventSystem raycast path as `si
 
 - Elements under a Canvas that has no enabled `GraphicRaycaster` are not clickable through EventSystem, so they are not listed.
 - Elements on a World Space or Camera Space Canvas whose camera cannot be resolved from `worldCamera`, the root canvas, or `Camera.main` have no screen coordinates, so they are not listed.
-- Elements whose center and four interior quarter probe points are all covered by another raycast hit are not listed.
+- Elements whose every probe point (see `SimX`) is covered by another raycast hit, or by a UI Toolkit panel that takes the click first, are not listed. A panel takes it unless the Canvas sorts above it and the scene has an EventSystem, the rule `simulate-mouse-ui` applies.
 - Selectables that are not interactable (`interactable = false`, or a parent `CanvasGroup` with `interactable = false`) ignore clicks and drags, so they are not listed. A separate pointer handler script on the same GameObject is still listed as that handler.
 
 ## UI Toolkit Elements
@@ -40,13 +40,12 @@ Entries with `UiSystem` `UIToolkit` come from the `UIDocument`s on screen-space 
 Omitted on purpose:
 
 - Disabled elements, `visibility: hidden`, `display: none` (with everything under it), and zero-size elements.
-- Elements covered at the center and every interior quarter probe point by a panel with a higher sorting order or by another element of the same panel, including parts clipped away by a parent with `overflow: hidden`.
+- Elements covered at every probe point (see `SimX`) by a panel with a higher sorting order, by another element of the same panel, or by uGUI on a Canvas that sorts above the panel, including parts clipped away by a parent with `overflow: hidden`.
 - Panels that render into a RenderTexture, panels on a display other than the Game View's, world-space panels (Unity 6), and panels whose screen-to-panel mapping is not a plain scale and offset.
 - Parts inside a control (the slider and buttons of a `Scroller`, for example) and any element that is not one of the types above. A custom element with only a `Clickable` manipulator is not listed.
 
 Limits:
 
-- When uGUI and UI Toolkit overlap, which one is in front is not checked; both may be listed.
 - Panels with the same sorting order are not checked against each other.
 - `Bounds` is the whole element rectangle and can include parts clipped away by a parent.
 - Unity 2022.3 with both Device Simulator and Game View open lays UI Toolkit panels out at the Game View size and stretches them onto the simulated screen. Bounds and `SimX`/`SimY` then match where clicks land but not the PNG, and `set-game-view-size` cannot change the hidden Game View while Simulator is shown. Closing the Game View while using Simulator makes them match.

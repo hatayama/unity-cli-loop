@@ -10,17 +10,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Collects the interactive controls of the screen-space UI Toolkit panels shown in the Game View, in the
     /// same shape and bottom-left screen coordinates as the uGUI annotator, skipping controls that pointer input
-    /// at the screenshot's point of view could not reach.
+    /// at the screenshot's point of view could not reach, including where uGUI in front takes the click.
     /// </summary>
     internal static class UIToolkitElementCollector
     {
         // gameViewHeight, not Screen.height: uloop commands run outside the player loop, where Screen reports the
         // size of the last Editor view drawn. ConvertToSimCoordinates flips the result back with the Game View
-        // height, so the same height is used here.
-        internal static void Collect(List<UIElementInfo> elements, float gameViewHeight)
+        // height, so the same height is used here. A null clickArbiter leaves uGUI out of the check.
+        internal static void Collect(List<UIElementInfo> elements, float gameViewHeight, UiSystemClickArbiter? clickArbiter)
         {
             IReadOnlyList<UIToolkitScreenControl> controls = UIToolkitScreenElements.CollectControls(
-                topLeftBounds => GenerateTopLeftProbePoints(topLeftBounds, gameViewHeight));
+                topLeftBounds => GenerateTopLeftProbePoints(topLeftBounds, gameViewHeight),
+                (topLeftPoint, panelSortingOrder) =>
+                    clickArbiter != null && clickArbiter.UguiTakesBeforePanel(topLeftPoint, panelSortingOrder));
             foreach (UIToolkitScreenControl control in controls)
             {
                 Rect bottomLeftBounds = ToBottomLeft(control.TopLeftBounds, gameViewHeight);
