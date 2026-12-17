@@ -138,6 +138,7 @@ func TestWaitForV2ProjectOpenedFocusesFreshBatchEditorOnce(t *testing.T) {
 		context.Background(),
 		projectRoot,
 		false,
+		false,
 		nil,
 		"",
 		111,
@@ -444,5 +445,26 @@ func TestRunLaunchReportsNoGraphicsOnlyForBatchWithoutXDisplay(t *testing.T) {
 				t.Fatalf("message must say how to render again: %q", response.Message)
 			}
 		})
+	}
+}
+
+// Verifies a V2 project's batch launch with no X display reports that its Editor runs without graphics too, since
+// the -nographics switch does not depend on the package generation.
+func TestRunLaunchV2ReportsNoGraphicsForBatchWithoutXDisplay(t *testing.T) {
+	deps := isolatedLaunchTestDeps(t)
+	deps.lacksXDisplay = func() bool {
+		return true
+	}
+	projectRoot := createV2LaunchTestProject(t)
+	var stdout bytes.Buffer
+
+	code := runLaunchWithDeps(context.Background(), launchOptions{projectPath: projectRoot, batch: true}, projectRoot, &stdout, io.Discard, deps)
+
+	if code != 0 {
+		t.Fatalf("exit code mismatch: %d\n%s", code, stdout.String())
+	}
+	response := decodeLaunchResponseFromOutput(t, stdout.String())
+	if !response.NoGraphics || !strings.Contains(response.Message, "-nographics") {
+		t.Fatalf("V2 response does not report no graphics: %#v", response)
 	}
 }

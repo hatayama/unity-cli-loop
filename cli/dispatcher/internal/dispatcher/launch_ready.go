@@ -185,7 +185,12 @@ func writeLaunchedV2ReadyResponse(
 	previousPid *int,
 	previousStop launchStopMethod,
 	currentPid int,
+	noGraphics bool,
 ) int {
+	message := "Unity started and the V2 uloop server is ready. This project uses uloop V2; commands run through the V2 CLI."
+	if noGraphics {
+		message += " " + launchNoGraphicsNote
+	}
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:           true,
 		Ready:             true,
@@ -196,8 +201,9 @@ func writeLaunchedV2ReadyResponse(
 		PreviousProcessId: previousPid,
 		StopMethod:        string(previousStop),
 		CurrentProcessId:  &currentPid,
+		NoGraphics:        noGraphics,
 		ProjectRoot:       projectRoot,
-		Message:           "Unity started and the V2 uloop server is ready. This project uses uloop V2; commands run through the V2 CLI.",
+		Message:           message,
 	})
 }
 
