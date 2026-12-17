@@ -24,11 +24,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             foreach (Vector2 point in probePoints)
             {
-                if (isTakenInFront(point))
-                {
-                    continue;
-                }
-
                 // Unity hands the input to the first panel that picks anything, so a front panel takes it even
                 // when the element it picks is unrelated to the target.
                 if (IsCoveredByFrontPanel(point, frontPanelPickers))
@@ -42,7 +37,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (picked == target || IsDescendantOf(picked, target))
+                if (picked != target && !IsDescendantOf(picked, target))
+                {
+                    continue;
+                }
+
+                // Checked last because it raycasts every uGUI graphic, while the panel picks above are cheap.
+                if (!isTakenInFront(point))
                 {
                     return point;
                 }
