@@ -162,7 +162,9 @@ run_step play-with-reload control-play-mode --action Play
 run_step runs-in-background execute-dynamic-code --code "return UnityEngine.Application.runInBackground ? \"on\" : \"off\";"
 run_step stop-after-reload control-play-mode --action Stop
 run_step project-setting-after-play execute-dynamic-code --code "return UnityEditor.PlayerSettings.runInBackground ? \"on\" : \"off\";"
-run_step restore-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = true; UnityEditor.PlayerSettings.runInBackground = true; return \"restored\";"
+# Why set the options too: on Unity 6 turning them off and on again also disables the scene reload, and the Hot Reload
+# harness for wired values needs that reload.
+run_step restore-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = true; UnityEditor.EditorSettings.enterPlayModeOptions = UnityEditor.EnterPlayModeOptions.DisableDomainReload; UnityEditor.PlayerSettings.runInBackground = true; return \"restored\";"
 
 run_step edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
 run_step play-mode-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode
