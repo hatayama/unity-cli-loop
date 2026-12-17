@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.40.0](https://github.com/hatayama/unity-cli-loop/compare/v3.39.16...v3.40.0) (2026-12-17)
+
+
+### Features
+
+* A Linux batch Editor starts without an X display ([#3819](https://github.com/hatayama/unity-cli-loop/issues/3819)) ([86963f1](https://github.com/hatayama/unity-cli-loop/commit/86963f13e9d557ffb5e79377300d27ea525f1aa3))
+
 ## [3.39.16](https://github.com/hatayama/unity-cli-loop/compare/v3.39.15...v3.39.16) (2026-12-17)
 
 
