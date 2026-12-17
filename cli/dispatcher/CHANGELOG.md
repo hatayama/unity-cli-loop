@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.22.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.3...dispatcher-v3.22.0) (2026-12-17)
+
+
+### Features
+
+* A Linux batch Editor starts without an X display ([#3819](https://github.com/hatayama/unity-cli-loop/issues/3819)) ([86963f1](https://github.com/hatayama/unity-cli-loop/commit/86963f13e9d557ffb5e79377300d27ea525f1aa3))
+
 ## [3.21.3](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.2...dispatcher-v3.21.3) (2026-12-15)
 
 
