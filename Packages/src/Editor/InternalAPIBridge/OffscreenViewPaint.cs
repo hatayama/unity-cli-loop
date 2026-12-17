@@ -7,13 +7,15 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
     /// <summary>
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
-    /// cameras, without a window the user would notice: macOS does not show the window, and Linux shows a single pixel in
-    /// the top left corner of the screen while the code runs.
+    /// cameras, without a window the user would notice: macOS does not show the window, and Linux shows a transparent
+    /// window of one pixel in the top left corner of the screen while the code runs. Only a Linux desktop without a
+    /// compositor draws that pixel.
     /// </summary>
     public static class OffscreenViewPaint
     {
         private const string ShowModeFieldName = "m_ShowMode";
         private const string CreateNativeWindowMethodName = "Internal_Show";
+        private const string BringLiveMethodName = "Internal_BringLiveAfterCreation";
 
         private sealed class PaintView : GUIView
         {
@@ -61,8 +63,8 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
         }
 
-        // Why not ContainerWindow.Show: it also brings the window live, which displays it on every platform. A view can
-        // paint without that, so the window is only created here.
+        // Why not ContainerWindow.Show: it brings the window live on every platform, which displays it. The window is only
+        // created here, and brought live only on Linux, whose Unity 6 Editors paint no view of a window that is not.
         private static void CreateNativeWindow(ContainerWindow window, PaintView view)
         {
             // Why one pixel: Linux shows the window, and the view paints in its own size whatever the size of the window is.
@@ -82,16 +84,27 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             Type[] parameterTypes = { typeof(Rect), typeof(int), typeof(Vector2), typeof(Vector2) };
             MethodInfo createMethod = typeof(ContainerWindow).GetMethod(
                 CreateNativeWindowMethodName, Flags, null, parameterTypes, null);
-            if (showModeField == null || createMethod == null)
+            MethodInfo bringLiveMethod = typeof(ContainerWindow).GetMethod(BringLiveMethodName, Flags);
+            if (showModeField == null || createMethod == null || bringLiveMethod == null)
             {
                 throw new MissingMemberException(
-                    "This Unity version has no ContainerWindow." + ShowModeFieldName + " or ContainerWindow."
-                    + CreateNativeWindowMethodName + ", so the Game cameras cannot render without a Play Mode view.");
+                    "This Unity version has no ContainerWindow." + ShowModeFieldName + ", ContainerWindow."
+                    + CreateNativeWindowMethodName + ", or ContainerWindow." + BringLiveMethodName
+                    + ", so the Game cameras cannot render without a Play Mode view.");
             }
 
             showModeField.SetValue(window, showMode);
             createMethod.Invoke(window, new object[] { windowRect, showMode, windowRect.size, windowRect.size });
+            // Why right after the creation: Linux shows the window and Windows shows it while it closes; a window made
+            // transparent before either is never seen. Only a window that exists natively can be made transparent.
+            window.SetInvisible();
             view.SetWindowRecurse(window);
+            if (Application.platform == RuntimePlatform.LinuxEditor)
+            {
+                // Why not on macOS: there the view paints without it, and a window brought live would be displayed.
+                bringLiveMethod.Invoke(window, new object[] { false, false, false });
+            }
+
             // Why again: on Linux the view paints only after its window got a position with the view attached.
             window.position = windowRect;
         }
