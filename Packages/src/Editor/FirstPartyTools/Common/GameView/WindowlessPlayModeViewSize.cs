@@ -121,7 +121,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!IsSettableInCurrentEditor())
             {
                 throw new InvalidOperationException(
-                    "Only a batch Editor takes another windowless size, and without a graphics device only on Unity 6 and later.");
+                    "Only a batch Editor takes another windowless size, and without a graphics device only on Unity 6000.3 and later.");
             }
 
             if (PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None)
