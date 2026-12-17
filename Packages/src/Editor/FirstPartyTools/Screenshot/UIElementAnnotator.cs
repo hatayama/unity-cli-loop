@@ -24,11 +24,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             List<UIElementInfo> elements = new();
             HashSet<GameObject> processedObjects = new();
-            UiRaycastHelper.RaycastContext? raycastContext = CreateRaycastContextForCurrentEventSystem();
+            float gameViewHeight = GameViewCoordinateUtility.GetMainGameViewSize().y;
+            UiSystemClickArbiter? clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewHeight);
 
-            CollectSelectables(elements, processedObjects, raycastContext);
-            CollectEventHandlers(elements, processedObjects, raycastContext);
-            UIToolkitElementCollector.Collect(elements, GameViewCoordinateUtility.GetMainGameViewSize().y);
+            CollectSelectables(elements, processedObjects, clickArbiter);
+            CollectEventHandlers(elements, processedObjects, clickArbiter);
+            UIToolkitElementCollector.Collect(elements, gameViewHeight, clickArbiter);
 
             return elements;
         }
@@ -101,7 +102,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectSelectables(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter? clickArbiter)
         {
             Selectable[] selectables = Selectable.allSelectablesArray;
             foreach (Selectable selectable in selectables)
@@ -114,7 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 processedObjects.Add(selectable.gameObject);
 
                 string type = ClassifySelectable(selectable);
-                AddElementInfo(elements, selectable.gameObject, selectable.name, type, raycastContext);
+                AddElementInfo(elements, selectable.gameObject, selectable.name, type, clickArbiter);
             }
         }
 
@@ -123,7 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectEventHandlers(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter? clickArbiter)
         {
 #if UNITY_6000_4_OR_NEWER
             MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
@@ -156,7 +157,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 processedObjects.Add(behaviour.gameObject);
-                AddElementInfo(elements, behaviour.gameObject, behaviour.name, type, raycastContext);
+                AddElementInfo(elements, behaviour.gameObject, behaviour.name, type, clickArbiter);
             }
         }
 
@@ -191,7 +192,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject go,
             string name,
             string type,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter? clickArbiter)
         {
             RectTransform rectTransform = go.GetComponent<RectTransform>();
             if (rectTransform == null)
@@ -221,7 +222,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY = Mathf.Min(SharedScreenCorners[0].y, SharedScreenCorners[1].y, SharedScreenCorners[2].y, SharedScreenCorners[3].y);
             float maxY = Mathf.Max(SharedScreenCorners[0].y, SharedScreenCorners[1].y, SharedScreenCorners[2].y, SharedScreenCorners[3].y);
 
-            (bool reachable, Vector2 reachablePoint) = TryFindReachablePoint(go, minX, minY, maxX, maxY, raycastContext);
+            (bool reachable, Vector2 reachablePoint) = TryFindReachablePoint(go, minX, minY, maxX, maxY, clickArbiter);
             if (!reachable)
             {
                 return;
@@ -251,7 +252,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return canvas.isActiveAndEnabled && raycaster != null && raycaster.isActiveAndEnabled;
         }
 
-        // Uses the same raycast path as simulate-mouse so annotations match UI input behavior.
+        // Decides with simulate-mouse-ui's own rules, including UI Toolkit panels in front, so a click at the listed
+        // point reaches the element.
         // why: a center-only check drops visible clickable elements whose center is covered by another raycast blocker
         private static (bool reachable, Vector2 point) TryFindReachablePoint(
             GameObject go,
@@ -259,10 +261,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY,
             float maxX,
             float maxY,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter? clickArbiter)
         {
             Vector2 center = new((minX + maxX) / 2f, (minY + maxY) / 2f);
-            if (raycastContext == null)
+            if (clickArbiter == null)
             {
                 return (true, center);
             }
@@ -271,8 +273,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int i = 0; i < probePoints.Length; i++)
             {
                 Vector2 probePoint = probePoints[i];
-                RaycastResult? raycastResult = raycastContext.Raycast(probePoint);
-                if (IsHitOnTarget(go, raycastResult))
+                if (clickArbiter.UguiReaches(go, probePoint))
                 {
                     return (true, probePoint);
                 }
@@ -281,21 +282,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return (false, center);
         }
 
-        private static bool IsHitOnTarget(GameObject go, RaycastResult? raycastResult)
-        {
-            if (raycastResult == null)
-            {
-                return false;
-            }
-
-            Transform targetTransform = go.transform;
-            Transform hitTransform = raycastResult.Value.gameObject.transform;
-            return hitTransform == targetTransform || hitTransform.IsChildOf(targetTransform);
-        }
-
         // Reuses one raycast context while collecting annotations because a screenshot can
         // test many UI elements in one frame.
-        private static UiRaycastHelper.RaycastContext? CreateRaycastContextForCurrentEventSystem()
+        private static UiSystemClickArbiter? CreateClickArbiterForCurrentEventSystem(float gameViewHeight)
         {
             EventSystem eventSystem = EventSystem.current;
             if (eventSystem == null)
@@ -303,7 +292,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return null;
             }
 
-            return new UiRaycastHelper.RaycastContext(eventSystem);
+            return new UiSystemClickArbiter(new UiRaycastHelper.RaycastContext(eventSystem), gameViewHeight);
         }
 
         // Writes 4 corners into SharedScreenCorners in screen pixel coordinates (bottom-left origin).
