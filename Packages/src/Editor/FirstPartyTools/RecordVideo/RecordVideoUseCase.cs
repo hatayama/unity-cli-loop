@@ -88,54 +88,80 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RecordVideoSourceResolution source = isWindowRecording
                 ? await ResolveWindowSourceAsync(parameters, ct).ConfigureAwait(false)
                 : await ResolvePlayModeViewSourceAsync(parameters, ct).ConfigureAwait(false);
-            // ConfigureAwait(false) above leaves the continuation off Unity's context, and everything below touches
-            // Editor state.
-            await MainThreadSwitcher.SwitchToMainThread(ct);
+            return await StartFromSourceAsync(parameters, source, isWindowRecording, isLinux, ct).ConfigureAwait(false);
+        }
 
-            if (source.FailureMessage != null)
+        // Owns source.FrameSource until RecordVideoService.Start takes it, so every way out before that releases it.
+        private static async Task<RecordVideoResponse> StartFromSourceAsync(
+            RecordVideoSchema parameters,
+            RecordVideoSourceResolution source,
+            bool isWindowRecording,
+            bool isLinux,
+            CancellationToken ct)
+        {
+            VideoRecordingSnapshot snapshot;
+            bool handedOver = false;
+            try
             {
-                return CreateFailure(RecordVideoAction.start, source.FailureMessage);
+                // The source was resolved with ConfigureAwait(false), which leaves the continuation off Unity's context,
+                // and everything below touches Editor state.
+                await MainThreadSwitcher.SwitchToMainThread(ct);
+
+                if (source.FailureMessage != null)
+                {
+                    return CreateFailure(RecordVideoAction.start, source.FailureMessage);
+                }
+
+                // Re-checked because showing a tab awaits editor frames, during which another command can start its own
+                // recording.
+                if (RecordVideoService.IsRecording)
+                {
+                    return CreateResponse(
+                        false,
+                        RecordVideoConstants.AlreadyRecordingMessage,
+                        RecordVideoAction.start,
+                        RecordVideoService.GetSnapshot());
+                }
+
+                (int width, int height) size = VideoFrameSizePolicy.Resolve(
+                    source.SourceWidth,
+                    source.SourceHeight,
+                    parameters.ResolutionScale);
+                int width = size.width;
+                int height = size.height;
+                if (width == 0 || height == 0)
+                {
+                    return CreateFailure(RecordVideoAction.start, RecordVideoConstants.FrameSizeTooSmallMessage);
+                }
+
+                string outputPath = RecordVideoOutputPathResolver.Resolve(
+                    parameters.OutputPath,
+                    UnityCliLoopPathResolver.GetProjectRoot(),
+                    DateTime.Now,
+                    isLinux,
+                    source.FileNamePrefix);
+                bool usedDefaultOutputPath = string.IsNullOrEmpty(parameters.OutputPath);
+                // Why before the call: from the call on, Start releases the source itself when it fails.
+                handedOver = true;
+                snapshot = RecordVideoService.Start(
+                    parameters.FrameRate,
+                    parameters.MaxDurationSeconds,
+                    outputPath,
+                    usedDefaultOutputPath,
+                    width,
+                    height,
+                    source.FrameSource,
+                    !isWindowRecording,
+                    parameters.Quality);
+            }
+            finally
+            {
+                if (!handedOver)
+                {
+                    source.FrameSource?.Dispose();
+                }
             }
 
-            // Re-checked because showing a tab awaits editor frames, during which another command can start its own
-            // recording.
-            if (RecordVideoService.IsRecording)
-            {
-                return CreateResponse(
-                    false,
-                    RecordVideoConstants.AlreadyRecordingMessage,
-                    RecordVideoAction.start,
-                    RecordVideoService.GetSnapshot());
-            }
-
-            (int width, int height) size = VideoFrameSizePolicy.Resolve(
-                source.SourceWidth,
-                source.SourceHeight,
-                parameters.ResolutionScale);
-            int width = size.width;
-            int height = size.height;
-            if (width == 0 || height == 0)
-            {
-                return CreateFailure(RecordVideoAction.start, RecordVideoConstants.FrameSizeTooSmallMessage);
-            }
-
-            string outputPath = RecordVideoOutputPathResolver.Resolve(
-                parameters.OutputPath,
-                UnityCliLoopPathResolver.GetProjectRoot(),
-                DateTime.Now,
-                isLinux,
-                source.FileNamePrefix);
-            bool usedDefaultOutputPath = string.IsNullOrEmpty(parameters.OutputPath);
-            VideoRecordingSnapshot snapshot = RecordVideoService.Start(
-                parameters.FrameRate,
-                parameters.MaxDurationSeconds,
-                outputPath,
-                usedDefaultOutputPath,
-                width,
-                height,
-                source.FrameSource,
-                !isWindowRecording,
-                parameters.Quality);
             bool isThrottled = await MeasureStartedRecordingAsync(parameters.FrameRate, ct).ConfigureAwait(false);
             await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
             // The recording can end while it is measured, for example at a short --max-duration-seconds. Its update rate

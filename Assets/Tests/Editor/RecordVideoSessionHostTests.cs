@@ -29,6 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private List<FakeEditorWaker> _wakers;
         private bool _wakerThrows;
         private List<FakeGameViewFrameSource> _frameSources;
+        private bool _encoderCreationThrows;
 
         [SetUp]
         public void SetUp()
@@ -53,6 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _wakers = new List<FakeEditorWaker>();
             _wakerThrows = false;
             _frameSources = new List<FakeGameViewFrameSource>();
+            _encoderCreationThrows = false;
             _host = new RecordVideoSessionHost(
                 CreateEncoder,
                 ReadClock,
@@ -226,6 +228,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
 
             Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: when the encoder cannot be created, the most common way a start fails, Start releases the frame source it
+        /// was given and stays idle.
+        /// </summary>
+        [Test]
+        public void Start_WhenEncoderCreationThrows_ReleasesTheFrameSource()
+        {
+            _encoderCreationThrows = true;
+
+            Assert.Throws<InvalidOperationException>(
+                () => StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false));
+
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_host.IsRecording, Is.False);
+            Assert.That(_wakers, Is.Empty);
         }
 
         /// <summary>
@@ -554,6 +573,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RecordVideoQuality quality)
         {
             _encoderRequests.Add(new EncoderRequest(outputPath, width, height, frameRate, useVp8, quality));
+            if (_encoderCreationThrows)
+            {
+                throw new InvalidOperationException("encoder creation failed");
+            }
+
             FakeVideoFrameEncoder encoder = new(width, height);
             _encoders.Add(encoder);
             return encoder;
