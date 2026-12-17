@@ -103,9 +103,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 position = (Rect)window.GetType().GetProperty("position").GetValue(window);
             });
 
-            // Why not exactly one: Linux reports windows one pixel higher than they are.
-            Assert.That(position.width, Is.LessThanOrEqualTo(2f));
-            Assert.That(position.height, Is.LessThanOrEqualTo(2f));
+            // Why not exactly one: Unity on Linux reports 10x10 for the window that X11 shows at 1x1.
+            // Why 32: Linux showed the window at 32x32 when its view was attached too late.
+            Assert.That(position.width, Is.LessThan(32f));
+            Assert.That(position.height, Is.LessThan(32f));
         }
 
         /// <summary>
