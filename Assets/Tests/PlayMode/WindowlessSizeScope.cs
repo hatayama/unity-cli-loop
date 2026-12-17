@@ -30,10 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         internal static bool IsAvailable()
         {
             return PlayModeViewSwitchBridge.GetMainViewKind() == PlayModeViewKind.None
-                && WindowlessPlayModeViewSize.IsSettable(
-                    UnityEngine.Application.isBatchMode,
-                    UnityEngine.Application.platform,
-                    SystemInfo.graphicsDeviceType);
+                && WindowlessPlayModeViewSize.IsSettable(UnityEngine.Application.isBatchMode, SystemInfo.graphicsDeviceType);
         }
 
         /// <summary>

@@ -10,74 +10,34 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies which Editors keep the windowless Play Mode view size themselves, how each of them sets it, when a
-    /// Windows batch Editor resets it, which of them take another size, and that the others refuse to set it. Each
-    /// case changes one condition from an Editor that does, so a missing check cannot hide behind another one.
+    /// Verifies which Editors keep the windowless Play Mode view size themselves, when they reset it, which of them
+    /// take another size, and that the others refuse to set it. Each case changes one condition from an Editor that
+    /// does, so a missing check cannot hide behind another one.
     /// </summary>
     [TestFixture]
     public class WindowlessPlayModeViewSizeTests
     {
         /// <summary>
-        /// Verifies macOS and Linux Editors with a graphics device and no Play Mode view keep the size, GUI and batch
-        /// alike.
+        /// Verifies every Editor with a graphics device and no Play Mode view keeps the size, GUI and batch alike, on
+        /// every platform. A Windows GUI Editor did not before, so it kept a closed view's size.
         /// </summary>
         [Test]
-        public void IsKeptHere_ForMacAndLinuxEditorsWithoutView_ReturnsTrue()
+        public void IsKeptHere_WithoutViewAndWithGraphicsDevice_ReturnsTrue()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Metal),
-                Is.True);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(false, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Metal),
-                Is.True);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.LinuxEditor, PlayModeViewKind.None, GraphicsDeviceType.Vulkan),
-                Is.True);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(false, RuntimePlatform.LinuxEditor, PlayModeViewKind.None, GraphicsDeviceType.Vulkan),
-                Is.True);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.None, GraphicsDeviceType.Metal), Is.True);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.None, GraphicsDeviceType.Vulkan), Is.True);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.None, GraphicsDeviceType.Direct3D11), Is.True);
         }
 
         /// <summary>
-        /// Verifies a Windows batch Editor with a graphics device and no Play Mode view keeps the size.
-        /// </summary>
-        [Test]
-        public void IsKeptHere_ForWindowsBatchEditorWithoutView_ReturnsTrue()
-        {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.WindowsEditor, PlayModeViewKind.None, GraphicsDeviceType.Direct3D11),
-                Is.True);
-        }
-
-        /// <summary>
-        /// Verifies a Windows GUI Editor does not, so its behavior stays as it was.
-        /// </summary>
-        [Test]
-        public void IsKeptHere_ForWindowsGuiEditor_ReturnsFalse()
-        {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(false, RuntimePlatform.WindowsEditor, PlayModeViewKind.None, GraphicsDeviceType.Direct3D11),
-                Is.False);
-        }
-
-        /// <summary>
-        /// Verifies an open Game view, Simulator, or other Play Mode view keeps its own size, on Windows too.
+        /// Verifies an open Game view, Simulator, or other Play Mode view keeps its own size.
         /// </summary>
         [Test]
         public void IsKeptHere_WithPlayModeView_ReturnsFalse()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.OSXEditor, PlayModeViewKind.GameView, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.OSXEditor, PlayModeViewKind.Simulator, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.OSXEditor, PlayModeViewKind.Other, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.WindowsEditor, PlayModeViewKind.GameView, GraphicsDeviceType.Direct3D11),
-                Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.GameView, GraphicsDeviceType.Metal), Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.Simulator, GraphicsDeviceType.Metal), Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.Other, GraphicsDeviceType.Direct3D11), Is.False);
         }
 
         /// <summary>
@@ -86,42 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void IsKeptHere_WithoutGraphicsDevice_ReturnsFalse()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Null),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsKeptHere(true, RuntimePlatform.WindowsEditor, PlayModeViewKind.None, GraphicsDeviceType.Null),
-                Is.False);
-        }
-
-        /// <summary>
-        /// Verifies a Windows batch Editor sets the size through the hidden host window, because a view without a
-        /// window has crashed a later render there.
-        /// </summary>
-        [Test]
-        public void ChooseResetPath_ForWindowsBatchEditor_ReturnsThroughHostWindow()
-        {
-            Assert.That(
-                WindowlessPlayModeViewSize.ChooseResetPath(true, RuntimePlatform.WindowsEditor),
-                Is.EqualTo(WindowlessPlayModeViewSize.ResetPath.ThroughHostWindow));
-        }
-
-        /// <summary>
-        /// Verifies macOS and Linux Editors, GUI and batch alike, keep setting the size through a view without a
-        /// window.
-        /// </summary>
-        [Test]
-        public void ChooseResetPath_ForMacAndLinuxEditors_ReturnsWithoutWindow()
-        {
-            Assert.That(
-                WindowlessPlayModeViewSize.ChooseResetPath(true, RuntimePlatform.OSXEditor),
-                Is.EqualTo(WindowlessPlayModeViewSize.ResetPath.WithoutWindow));
-            Assert.That(
-                WindowlessPlayModeViewSize.ChooseResetPath(false, RuntimePlatform.OSXEditor),
-                Is.EqualTo(WindowlessPlayModeViewSize.ResetPath.WithoutWindow));
-            Assert.That(
-                WindowlessPlayModeViewSize.ChooseResetPath(true, RuntimePlatform.LinuxEditor),
-                Is.EqualTo(WindowlessPlayModeViewSize.ResetPath.WithoutWindow));
+            Assert.That(WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewKind.None, GraphicsDeviceType.Null), Is.False);
         }
 
         /// <summary>
@@ -166,8 +91,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies nothing counts as closed while no view is there, while a view stays, or when a view opens, so the
-        /// host window is not touched on those ticks.
+        /// Verifies nothing counts as closed while no view is there, while a view stays, or when a view opens, so no
+        /// size is set on those ticks.
         /// </summary>
         [Test]
         public void HasPlayModeViewClosed_WhenNoViewWentAway_ReturnsFalse()
@@ -187,35 +112,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies macOS, Linux, and Windows batch Editors with a graphics device take another windowless size.
+        /// Verifies a batch Editor with a graphics device takes another windowless size.
         /// </summary>
         [Test]
-        public void IsSettable_ForBatchEditorsThatKeepSize_ReturnsTrue()
+        public void IsSettable_ForBatchEditorWithGraphicsDevice_ReturnsTrue()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(true, RuntimePlatform.OSXEditor, GraphicsDeviceType.Metal),
-                Is.True);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(true, RuntimePlatform.LinuxEditor, GraphicsDeviceType.Vulkan),
-                Is.True);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(true, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11),
-                Is.True);
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(true, GraphicsDeviceType.Direct3D11), Is.True);
         }
 
         /// <summary>
         /// Verifies a GUI Editor does not: there a size change opens the Game view the person works with, though a
-        /// macOS or Linux GUI Editor keeps the windowless size once no view is left.
+        /// GUI Editor keeps the windowless size once no view is left.
         /// </summary>
         [Test]
         public void IsSettable_ForGuiEditor_ReturnsFalse()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(false, RuntimePlatform.OSXEditor, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(false, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11),
-                Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(false, GraphicsDeviceType.Direct3D11), Is.False);
         }
 
         /// <summary>
@@ -224,12 +136,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void IsSettable_WithoutGraphicsDevice_ReturnsFalse()
         {
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(true, RuntimePlatform.OSXEditor, GraphicsDeviceType.Null),
-                Is.False);
-            Assert.That(
-                WindowlessPlayModeViewSize.IsSettable(true, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Null),
-                Is.False);
+            Assert.That(WindowlessPlayModeViewSize.IsSettable(true, GraphicsDeviceType.Null), Is.False);
         }
 
         /// <summary>
@@ -277,37 +184,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a Windows GUI Editor may not set the windowless size, because the only path left to it is the view
-        /// without a window that has crashed a later render on Windows.
-        /// </summary>
-        [Test]
-        public void RequireKeptHere_ForWindowsGuiEditor_Throws()
-        {
-            Assert.Throws<InvalidOperationException>(
-                () => WindowlessPlayModeViewSize.RequireKeptHere(false, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11));
-        }
-
-        /// <summary>
-        /// Verifies an Editor without a graphics device may not set the windowless size, because neither path has run
+        /// Verifies an Editor without a graphics device may not set the windowless size, because that has never run
         /// there.
         /// </summary>
         [Test]
         public void RequireKeptHere_WithoutGraphicsDevice_Throws()
         {
-            Assert.Throws<InvalidOperationException>(
-                () => WindowlessPlayModeViewSize.RequireKeptHere(true, RuntimePlatform.OSXEditor, GraphicsDeviceType.Null));
+            Assert.Throws<InvalidOperationException>(() => WindowlessPlayModeViewSize.RequireKeptHere(GraphicsDeviceType.Null));
         }
 
         /// <summary>
-        /// Verifies the Editors that keep the windowless size may set it: a Windows batch Editor and a macOS GUI Editor.
+        /// Verifies an Editor with a graphics device may set it, a Windows GUI Editor included.
         /// </summary>
         [Test]
-        public void RequireKeptHere_ForEditorsThatKeepSize_DoesNotThrow()
+        public void RequireKeptHere_WithGraphicsDevice_DoesNotThrow()
         {
-            Assert.DoesNotThrow(
-                () => WindowlessPlayModeViewSize.RequireKeptHere(true, RuntimePlatform.WindowsEditor, GraphicsDeviceType.Direct3D11));
-            Assert.DoesNotThrow(
-                () => WindowlessPlayModeViewSize.RequireKeptHere(false, RuntimePlatform.OSXEditor, GraphicsDeviceType.Metal));
+            Assert.DoesNotThrow(() => WindowlessPlayModeViewSize.RequireKeptHere(GraphicsDeviceType.Direct3D11));
+            Assert.DoesNotThrow(() => WindowlessPlayModeViewSize.RequireKeptHere(GraphicsDeviceType.Metal));
         }
     }
 }

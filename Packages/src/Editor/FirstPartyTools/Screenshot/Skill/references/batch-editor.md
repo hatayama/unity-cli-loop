@@ -11,7 +11,7 @@
 - Nothing draws between captures, so `OnGUI` runs only while a capture or a recording frame renders.
 - Nothing paces Play Mode either: it runs without a frame-rate cap, at thousands of frames per second, unless the game sets `Application.targetFrameRate`. Movement that scales with `Time.deltaTime` is tiny per frame, and input replays finish faster than they were recorded.
 - Window captures (`--window-name`, or `--capture-mode auto` outside Play Mode) and window recordings fail until that window is open.
-- On Windows, the first capture or recording, Play Mode entry, `uloop set-game-view-size` change or reset, or Game window closing in Play Mode creates one hidden 1x1 Editor window (`UnityCliLoopOffscreenRenderHost`), because Unity's camera render crashes there without any window and the windowless size is set through it. It stays hidden, has no taskbar button, and is not the process main window.
+- Each capture renders inside a 1x1 Editor window at the top left corner of the screen, because Unity renders the Play Mode cameras only while an Editor view paints. It is transparent (on Windows nearly so), never shown on macOS, has no taskbar button, and closes when the capture ends. A recording keeps one until it stops.
 - On a Null graphics device (for example `-nographics`, which `uloop launch` does not pass), offscreen rendering is not used. Rendering capture and recording then fail at once instead of waiting.
 
 ## Larger image (still without a window)
@@ -32,6 +32,4 @@ Once the window closes, the batch Editor is back at the windowless size: `Screen
 
 ## GUI Editor with no Game view
 
-A macOS or Linux GUI Editor whose Game view and Simulator are closed captures Play Mode the same way: rendering captures and Game View recordings render the cameras offscreen at 640x480 with overlay UI, and `GameViewWidth` and `GameViewHeight` report that size. A Game view opened and closed during Play Mode leaves no trace in later captures. With a Game view or Simulator open again, captures read that view at its size.
-
-A Windows GUI Editor has no offscreen path, because it does not keep the windowless size. Rendering captures and Game View recordings there fail until a Game view or Simulator is open, and Play Mode frames keep the size of the view that closed.
+A GUI Editor whose Game view and Simulator are closed captures Play Mode the same way: rendering captures and Game View recordings render the cameras offscreen at 640x480 with overlay UI, and `GameViewWidth` and `GameViewHeight` report that size. A Game view opened and closed during Play Mode leaves no trace in later captures or input coordinates. With a Game view or Simulator open again, captures read that view at its size.

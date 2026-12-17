@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
     /// <summary>
     /// Verifies an Editor without a Play Mode view puts Screen and the cameras back at the windowless size when a
     /// Game view that closes during Play Mode leaves its own size behind, and that a windowless size set there is used
-    /// until it is reset: macOS and Linux Editors, and Windows batch Editors.
+    /// until it is reset: every Editor with a graphics device, GUI or batch.
     /// </summary>
     public class WindowlessPlayModeViewSizeKeeperTests
     {
@@ -45,13 +45,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         [SetUp]
         public void SetUp()
         {
-            if (!WindowlessPlayModeViewSize.IsKeptHere(
-                    UnityEngine.Application.isBatchMode,
-                    UnityEngine.Application.platform,
-                    PlayModeViewSwitchBridge.GetMainViewKind(),
-                    SystemInfo.graphicsDeviceType))
+            if (!WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewSwitchBridge.GetMainViewKind(), SystemInfo.graphicsDeviceType))
             {
-                Assert.Ignore("Only macOS and Linux Editors and Windows batch Editors, each with a graphics device and no Play Mode view, keep the windowless size.");
+                Assert.Ignore("Only an Editor with a graphics device and no Play Mode view keeps the windowless size.");
             }
         }
 
