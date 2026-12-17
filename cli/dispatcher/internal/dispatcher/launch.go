@@ -266,7 +266,7 @@ func waitForExistingLaunchReadiness(
 	}
 	spinner.Stop()
 	message := existingLaunchReadyMessage(runningProcess.Batch, batchRequested, readiness)
-	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness)
+	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness, runningProcess.NoGraphics)
 }
 
 func startUnityAndWaitForReadiness(
@@ -315,12 +315,8 @@ func startUnityAndWaitForReadiness(
 		clicore.WriteFormat(stdout, "Editor Log: %s\n", options.logFile)
 	}
 	clicore.WriteLine(stdout, "Unity Hub launch options: none")
-	options.noGraphics = options.batch && deps.lacksXDisplay()
-	if options.noGraphics {
-		clicore.WriteLine(stdout, "Editor mode: batch (no window, no graphics: there is no X display)")
-	} else if options.batch {
-		clicore.WriteLine(stdout, "Editor mode: batch (no window)")
-	}
+	options.noGraphics = launchNeedsNoGraphics(options, deps)
+	writeLaunchEditorMode(stdout, options)
 
 	launchStartedAt := deps.now()
 	command := newUnityLaunchCommand(unityPath, buildUnityLaunchArgs(projectRoot, options))

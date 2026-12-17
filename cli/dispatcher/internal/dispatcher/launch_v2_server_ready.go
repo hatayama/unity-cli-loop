@@ -241,5 +241,5 @@ func waitForExistingV2LaunchReadiness(
 		return 1
 	}
 	spinner.Stop()
-	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid, existingV2LaunchReadyMessage(runningProcess.Batch, batchRequested))
+	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid, existingV2LaunchReadyMessage(runningProcess.Batch, batchRequested), runningProcess.NoGraphics)
 }

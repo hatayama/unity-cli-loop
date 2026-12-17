@@ -84,6 +84,7 @@ func writeDetectionFallbackLaunchReadyResponse(
 
 func writeExistingLaunchReadyResponse(
 	stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string, readiness launchReadiness,
+	noGraphics bool,
 ) int {
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:               true,
@@ -94,9 +95,19 @@ func writeExistingLaunchReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
-		Message:               message,
+		Message:               withReusedNoGraphicsNote(message, noGraphics),
 	})
+}
+
+// withReusedNoGraphicsNote adds to the reuse message that the reused Editor cannot render, when it runs without
+// graphics.
+func withReusedNoGraphicsNote(message string, noGraphics bool) string {
+	if !noGraphics {
+		return message
+	}
+	return message + " " + launchReusedNoGraphicsNote
 }
 
 // existingLaunchReadyMessage words the reuse result. Why the batch wording only without --batch: plain launch
@@ -124,7 +135,9 @@ func launchReadyMessageAfter(message string, readiness launchReadiness) string {
 	return message
 }
 
-func writeExistingV2LaunchReadyResponse(stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string) int {
+func writeExistingV2LaunchReadyResponse(
+	stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string, noGraphics bool,
+) int {
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:          true,
 		Ready:            true,
@@ -132,8 +145,9 @@ func writeExistingV2LaunchReadyResponse(stdout io.Writer, stderr io.Writer, proj
 		ProjectIpcReady:  false,
 		AlreadyRunning:   true,
 		CurrentProcessId: &currentPid,
+		NoGraphics:       noGraphics,
 		ProjectRoot:      projectRoot,
-		Message:          message,
+		Message:          withReusedNoGraphicsNote(message, noGraphics),
 	})
 }
 

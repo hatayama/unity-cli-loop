@@ -468,3 +468,56 @@ func TestRunLaunchV2ReportsNoGraphicsForBatchWithoutXDisplay(t *testing.T) {
 		t.Fatalf("V2 response does not report no graphics: %#v", response)
 	}
 }
+
+// Verifies reusing a running Editor that was started with -nographics reports NoGraphics and how to render again,
+// for launch --batch and plain launch on V3 and V2 projects, and that a reused Editor with graphics reports neither.
+func TestRunLaunchReusedEditorReportsNoGraphics(t *testing.T) {
+	cases := []struct {
+		name           string
+		v2             bool
+		batchRequested bool
+		noGraphics     bool
+	}{
+		{name: "V3 batch launch over an Editor without graphics", batchRequested: true, noGraphics: true},
+		{name: "V3 plain launch over an Editor without graphics", batchRequested: false, noGraphics: true},
+		{name: "V3 batch launch over an Editor with graphics", batchRequested: true, noGraphics: false},
+		{name: "V2 batch launch over an Editor without graphics", v2: true, batchRequested: true, noGraphics: true},
+		{name: "V2 plain launch over an Editor without graphics", v2: true, batchRequested: false, noGraphics: true},
+		{name: "V2 batch launch over an Editor with graphics", v2: true, batchRequested: true, noGraphics: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			deps := isolatedLaunchTestDeps(t)
+			deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+				return &clicore.UnityProcess{Pid: 111, Batch: true, NoGraphics: testCase.noGraphics}, nil
+			}
+			projectRoot := createLaunchTestProject(t)
+			if testCase.v2 {
+				projectRoot = createV2LaunchTestProject(t)
+			}
+			var stdout bytes.Buffer
+
+			code := runLaunchWithDeps(
+				context.Background(),
+				launchOptions{projectPath: projectRoot, batch: testCase.batchRequested},
+				projectRoot,
+				&stdout,
+				io.Discard,
+				deps,
+			)
+
+			if code != 0 {
+				t.Fatalf("exit code mismatch: %d\n%s", code, stdout.String())
+			}
+			response := decodeLaunchResponseFromOutput(t, stdout.String())
+			if !response.AlreadyRunning || response.NoGraphics != testCase.noGraphics {
+				t.Fatalf("reuse response mismatch: %#v", response)
+			}
+			says := strings.Contains(response.Message, "-nographics") &&
+				strings.Contains(response.Message, "uloop launch --restart --batch")
+			if says != testCase.noGraphics {
+				t.Fatalf("message mismatch: %q", response.Message)
+			}
+		})
+	}
+}
