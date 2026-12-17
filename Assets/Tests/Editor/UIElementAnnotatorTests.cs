@@ -291,19 +291,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies that reachability probes are the center followed by the four interior quarter points.
+        /// Verifies that reachability probes start with the center followed by the four interior quarter points.
         /// </summary>
         [Test]
         public void GenerateReachabilityProbePoints_WhenBoundsAreProvided_ShouldReturnCenterThenQuarterPoints()
         {
             Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(10f, 20f, 50f, 100f);
 
-            Assert.That(points.Length, Is.EqualTo(5));
+            Assert.That(points.Length, Is.GreaterThanOrEqualTo(5));
             Assert.That(points[0], Is.EqualTo(new Vector2(30f, 60f)));
             Assert.That(points[1], Is.EqualTo(new Vector2(20f, 40f)));
             Assert.That(points[2], Is.EqualTo(new Vector2(40f, 40f)));
             Assert.That(points[3], Is.EqualTo(new Vector2(20f, 80f)));
             Assert.That(points[4], Is.EqualTo(new Vector2(40f, 80f)));
+        }
+
+        /// <summary>
+        /// Verifies that after the center and quarter points come one point an eighth inside each edge, halfway along
+        /// it (left, right, bottom, top), so a strip narrower than a quarter at any edge still gets a probe.
+        /// </summary>
+        [Test]
+        public void GenerateReachabilityProbePoints_WhenBoundsAreProvided_ShouldEndWithOnePointInsideEachEdge()
+        {
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(0f, 0f, 80f, 160f);
+
+            Assert.That(points.Length, Is.EqualTo(9));
+            Assert.That(points[5], Is.EqualTo(new Vector2(10f, 80f)));
+            Assert.That(points[6], Is.EqualTo(new Vector2(70f, 80f)));
+            Assert.That(points[7], Is.EqualTo(new Vector2(40f, 20f)));
+            Assert.That(points[8], Is.EqualTo(new Vector2(40f, 140f)));
         }
 
         /// <summary>
@@ -319,14 +335,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies that a zero-size bounds still returns five points, all collapsed inside the bounds.
+        /// Verifies that a zero-size bounds still returns every probe point, all collapsed inside the bounds.
         /// </summary>
         [Test]
         public void GenerateReachabilityProbePoints_WhenBoundsHaveZeroSize_ShouldKeepAllPointsInsideBounds()
         {
             Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(7f, 9f, 7f, 9f);
 
-            Assert.That(points.Length, Is.EqualTo(5));
+            Assert.That(points.Length, Is.EqualTo(9));
             for (int i = 0; i < points.Length; i++)
             {
                 Assert.That(points[i], Is.EqualTo(new Vector2(7f, 9f)));

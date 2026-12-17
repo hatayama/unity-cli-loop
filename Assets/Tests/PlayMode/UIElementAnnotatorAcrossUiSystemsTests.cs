@@ -83,6 +83,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         /// <summary>
+        /// Verifies a uGUI button whose center and quarter points a panel covers, leaving only a strip at its left
+        /// edge free, is listed at a point in that strip, as at Game View sizes where a list hides most of a button.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UguiButtonWithOnlyANarrowStripFree_IsListedInTheStrip()
+        {
+            Transform canvas = CreateCanvas(0);
+            AddUguiButton(canvas, "target");
+            VisualElement panelRoot = CreatePanel(0f);
+            VisualElement cover = new VisualElement { name = "cover" };
+            AddPlaced(panelRoot, cover, Width * 0.8f);
+            cover.style.left = Left + Width * 0.2f;
+            yield return WaitForLayout();
+
+            UIElementInfo target = FindSingle("UGUI", Prefix + "target");
+
+            Assert.That(target.SimX, Is.EqualTo(Left + Width * 0.125f).Within(Tolerance));
+            Assert.That(target.SimY, Is.EqualTo(BottomOfPlacedElement() + Height * 0.5f).Within(Tolerance));
+        }
+
+        /// <summary>
         /// Verifies a uGUI button that a panel of the same sorting order covers completely is left out, because a
         /// click anywhere on it reaches the panel.
         /// </summary>

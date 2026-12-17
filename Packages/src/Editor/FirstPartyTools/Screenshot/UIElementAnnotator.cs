@@ -19,6 +19,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int OVERLAY_SORT_ORDER = 32767;
         private const float PROBE_QUARTER = 0.25f;
         private const float PROBE_THREE_QUARTERS = 0.75f;
+        private const float PROBE_HALF = 0.5f;
+        private const float PROBE_EIGHTH = 0.125f;
+        private const float PROBE_SEVEN_EIGHTHS = 0.875f;
 
         public static List<UIElementInfo> CollectInteractiveElements()
         {
@@ -334,19 +337,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return true;
         }
 
+        // The center, the four interior quarter points, then one point an eighth inside each edge, halfway along it.
+        // Callers stop at the first point a click reaches, so an element with a free center costs one probe, and a
+        // covered one costs all nine. The edge points exist because a cover can leave free a strip narrower than a
+        // quarter of the element, as a list over a button does at some Game View sizes; a finer grid would multiply
+        // the cost of every covered element for strips rarer still.
         internal static Vector2[] GenerateReachabilityProbePoints(float minX, float minY, float maxX, float maxY)
         {
             float width = maxX - minX;
             float height = maxY - minY;
-            float centerX = (minX + maxX) / 2f;
-            float centerY = (minY + maxY) / 2f;
+            Vector2 At(float xFraction, float yFraction)
+            {
+                return new Vector2(minX + width * xFraction, minY + height * yFraction);
+            }
+
             return new Vector2[]
             {
-                new(centerX, centerY),
-                new(minX + width * PROBE_QUARTER, minY + height * PROBE_QUARTER),
-                new(minX + width * PROBE_THREE_QUARTERS, minY + height * PROBE_QUARTER),
-                new(minX + width * PROBE_QUARTER, minY + height * PROBE_THREE_QUARTERS),
-                new(minX + width * PROBE_THREE_QUARTERS, minY + height * PROBE_THREE_QUARTERS)
+                new((minX + maxX) / 2f, (minY + maxY) / 2f),
+                At(PROBE_QUARTER, PROBE_QUARTER),
+                At(PROBE_THREE_QUARTERS, PROBE_QUARTER),
+                At(PROBE_QUARTER, PROBE_THREE_QUARTERS),
+                At(PROBE_THREE_QUARTERS, PROBE_THREE_QUARTERS),
+                At(PROBE_EIGHTH, PROBE_HALF),
+                At(PROBE_SEVEN_EIGHTHS, PROBE_HALF),
+                At(PROBE_HALF, PROBE_EIGHTH),
+                At(PROBE_HALF, PROBE_SEVEN_EIGHTHS)
             };
         }
 
