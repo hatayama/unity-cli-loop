@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -9,9 +10,9 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies rendering code runs inside the paint of a view that is never displayed, and leaves nothing behind.
+    /// Verifies rendering code runs inside the paint of a view that nobody sees, and leaves nothing behind.
     /// </summary>
-    public sealed class UndisplayedViewPaintTests
+    public sealed class OffscreenViewPaintTests
     {
         private static readonly Vector2Int ViewSize = new Vector2Int(320, 200);
 
@@ -33,7 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             int calls = 0;
             EventType eventType = EventType.Ignore;
 
-            UndisplayedViewPaint.Run(ViewSize, () =>
+            OffscreenViewPaint.Run(ViewSize, () =>
             {
                 calls++;
                 eventType = Event.current.type;
@@ -51,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             Vector2Int screenSize = Vector2Int.zero;
 
-            UndisplayedViewPaint.Run(ViewSize, () => screenSize = new Vector2Int(Screen.width, Screen.height));
+            OffscreenViewPaint.Run(ViewSize, () => screenSize = new Vector2Int(Screen.width, Screen.height));
 
             Assert.That(screenSize, Is.EqualTo(ViewSize));
         }
@@ -62,14 +63,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void RunPassesOnAnExceptionAndLeavesNoWindow()
         {
-            int windowsBefore = CountContainerWindows();
+            int windowsBefore = FindContainerWindows().Length;
             InvalidOperationException failure = new InvalidOperationException("render failed");
 
             InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
-                () => UndisplayedViewPaint.Run(ViewSize, () => throw failure));
+                () => OffscreenViewPaint.Run(ViewSize, () => throw failure));
 
             Assert.That(thrown, Is.SameAs(failure));
-            Assert.That(CountContainerWindows(), Is.EqualTo(windowsBefore));
+            Assert.That(FindContainerWindows().Length, Is.EqualTo(windowsBefore));
         }
 
         /// <summary>
@@ -78,13 +79,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void RunLeavesNoWindowAndKeepsTheFocusedWindow()
         {
-            int windowsBefore = CountContainerWindows();
+            int windowsBefore = FindContainerWindows().Length;
             EditorWindow focusedBefore = EditorWindow.focusedWindow;
 
-            UndisplayedViewPaint.Run(ViewSize, () => { });
+            OffscreenViewPaint.Run(ViewSize, () => { });
 
-            Assert.That(CountContainerWindows(), Is.EqualTo(windowsBefore));
+            Assert.That(FindContainerWindows().Length, Is.EqualTo(windowsBefore));
             Assert.That(EditorWindow.focusedWindow, Is.SameAs(focusedBefore));
+        }
+
+        /// <summary>
+        /// Verifies a paint writes nothing to the EditorPrefs. Unity saves the position of a window there under the type
+        /// name of its root view, and every project on the machine shares those preferences.
+        /// </summary>
+        [TestCase("x")]
+        [TestCase("w")]
+        [TestCase("z")]
+        public void RunSavesNoWindowPosition(string positionKeySuffix)
+        {
+            string viewTypeName = null;
+
+            OffscreenViewPaint.Run(ViewSize, () => viewTypeName = FindViewTypeName());
+
+            Assert.That(viewTypeName, Is.Not.Null);
+            Assert.That(EditorPrefs.HasKey(viewTypeName + positionKeySuffix), Is.False);
         }
 
         /// <summary>
@@ -97,14 +115,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             bool rendered = false;
 
             Assert.Throws<ArgumentOutOfRangeException>(
-                () => UndisplayedViewPaint.Run(new Vector2Int(width, height), () => rendered = true));
+                () => OffscreenViewPaint.Run(new Vector2Int(width, height), () => rendered = true));
 
             Assert.That(rendered, Is.False);
         }
 
-        private static int CountContainerWindows()
+        private static string FindViewTypeName()
         {
-            return Resources.FindObjectsOfTypeAll(typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.ContainerWindow")).Length;
+            Type viewType = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.GUIView");
+            UnityEngine.Object view = Resources.FindObjectsOfTypeAll(viewType)
+                .Single(candidate => candidate.GetType().Assembly == typeof(OffscreenViewPaint).Assembly);
+            return view.GetType().ToString();
+        }
+
+        private static UnityEngine.Object[] FindContainerWindows()
+        {
+            return Resources.FindObjectsOfTypeAll(typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.ContainerWindow"));
         }
     }
 }

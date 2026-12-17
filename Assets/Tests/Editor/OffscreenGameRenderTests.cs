@@ -177,6 +177,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void RenderToTemporaryRestoresActiveRenderTexture()
         {
+            IgnoreOnNullGraphicsDevice();
+
             RenderTexture callerTarget = RenderTexture.GetTemporary(8, 8, 0);
             RenderTexture previousActive = RenderTexture.active;
             RenderTexture renderTarget = null;
@@ -255,7 +257,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 // Why force true: when the project already compiles synchronously, the test would pass without the fix.
                 EditorSettings.asyncShaderCompilation = true;
 
-                UndisplayedViewPaint.Run(
+                OffscreenViewPaint.Run(
                     new Vector2Int(target.width, target.height),
                     () => GameViewBridge.RenderPlayModeCamerasInto(target));
 
@@ -379,7 +381,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 Assume.That(EditorUtility.IsDirty(editorSettings), Is.EqualTo(dirtyBeforeRender));
 
-                UndisplayedViewPaint.Run(
+                OffscreenViewPaint.Run(
                     new Vector2Int(target.width, target.height),
                     () => GameViewBridge.RenderPlayModeCamerasInto(target));
 

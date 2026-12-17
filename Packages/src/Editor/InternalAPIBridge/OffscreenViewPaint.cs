@@ -7,10 +7,10 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
     /// <summary>
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
-    /// cameras, without putting a window on the screen on macOS and Linux. On Windows, Unity 6 shows the window for a few
-    /// milliseconds when it is closed.
+    /// cameras, without a window the user would notice: macOS does not show the window, and Linux shows a single pixel in
+    /// the top left corner of the screen while the code runs.
     /// </summary>
-    public static class UndisplayedViewPaint
+    public static class OffscreenViewPaint
     {
         private const string ShowModeFieldName = "m_ShowMode";
         private const string CreateNativeWindowMethodName = "Internal_Show";
@@ -56,20 +56,18 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
             finally
             {
-                window.Close();
                 DestroyIfAlive(view);
-                DestroyIfAlive(window);
+                CloseWindow(window);
             }
         }
 
-        // Why not ContainerWindow.Show: it also brings the window live, which displays it. A view paints as soon as its
-        // window exists natively, so the window is only created here and the OS never shows it.
+        // Why not ContainerWindow.Show: it also brings the window live, which displays it in full. A view paints as soon as
+        // its window exists natively, so the window is only created here.
         private static void CreateNativeWindow(ContainerWindow window, PaintView view, Vector2Int largestSize)
         {
-            Rect initialRect = new Rect(0f, 0f, 1f, 1f);
-            window.position = initialRect;
-            window.rootView = view;
-            view.position = initialRect;
+            // Why one pixel: Linux shows the window in the size it is created with, and the view paints in its own size.
+            Rect windowRect = new Rect(0f, 0f, 1f, 1f);
+            window.position = windowRect;
 
             const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
             // Why a popup: it has no taskbar button and no title bar, so the view fills the window.
@@ -87,8 +85,20 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
 
             showModeField.SetValue(window, showMode);
-            createMethod.Invoke(window, new object[] { initialRect, showMode, initialRect.size, (Vector2)largestSize });
+            createMethod.Invoke(window, new object[] { windowRect, showMode, windowRect.size, (Vector2)largestSize });
+            // Why not window.rootView: a window with a root view saves its position to the EditorPrefs, which every project
+            // on the machine shares, each time it is resized or closed.
             view.SetWindowRecurse(window);
+        }
+
+        private static void CloseWindow(ContainerWindow window)
+        {
+#if UNITY_6000_0_OR_NEWER
+            // Why not Close: in a GUI Editor it also has the Window menu rebuilt, after every frame of a recording.
+            DestroyIfAlive(window);
+#else
+            window.Close();
+#endif
         }
 
         // Why after the creation: only a window that exists natively knows the scale of its screen.

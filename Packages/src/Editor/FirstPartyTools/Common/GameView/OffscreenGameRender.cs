@@ -175,8 +175,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why not the undisplayed view in a Windows batch Editor: Unity 6 shows that view's window on Windows for a few
-        // milliseconds each time it is closed, so a recording would flicker. The hidden host window is already there.
+        // Why the host window in a Windows batch Editor: it is already there, while a new window for every frame would
+        // flicker, because Unity 6 shows such a window on Windows for a few milliseconds when it is closed.
         private static void RunInsideViewPaint(Vector2Int renderSize, Action render)
         {
             if (OffscreenRenderHostWindow.IsRequired(Application.isBatchMode, Application.platform))
@@ -185,7 +185,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            UndisplayedViewPaint.Run(renderSize, render);
+            OffscreenViewPaint.Run(renderSize, render);
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera
