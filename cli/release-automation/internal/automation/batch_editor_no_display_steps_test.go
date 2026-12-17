@@ -53,8 +53,27 @@ func noDisplayStepOutputs() map[string]noDisplayStepOutput {
 	}
 }
 
+// unity6000_3LogLine and unity2022_3LogLine are the first lines of Editor logs from the Unity versions on either side
+// of the one that started applying windowless sizes without a graphics device.
+const (
+	unity6000_3LogLine = "Unity Editor version:    6000.3.15f1 (c1aa84e375f6)\n"
+	unity2022_3LogLine = "Unity Editor version:    2022.3.62f3 (96770f904ca7)\n"
+)
+
+// noDisplayStepOutputsOnUnity2022 returns the outputs of a Linux run on Unity 2022.3, which keeps an Editor without
+// graphics at 640x480: the size change is refused and Play Mode stays at that size.
+func noDisplayStepOutputsOnUnity2022() map[string]noDisplayStepOutput {
+	outputs := noDisplayStepOutputs()
+	outputs["no-display-set-size"] = noDisplayStepOutput{exitCode: 1, stdout: `{"View":"None","CurrentWidth":640,"CurrentHeight":480,` +
+		`"Message":"This batch Editor has no graphics device, and this Unity version keeps Play Mode at 640x480 there.","Success":false}`}
+	outputs["no-display-screen-size-at-set-size"] = noDisplayStepOutput{stdout: `{"Result":"640x480/640x480","Success":true}`}
+	return outputs
+}
+
+// writeNoDisplaySteps saves the outputs, and an Editor log of Unity 6000.3 for the restart without graphics.
 func writeNoDisplaySteps(t *testing.T, outputDir string, outputs map[string]noDisplayStepOutput) {
 	t.Helper()
+	writeNoDisplayEditorLog(t, outputDir, unity6000_3LogLine)
 	for name, output := range outputs {
 		if err := os.WriteFile(filepath.Join(outputDir, name+".exit"), []byte(strconv.Itoa(output.exitCode)+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -62,6 +81,13 @@ func writeNoDisplaySteps(t *testing.T, outputDir string, outputs map[string]noDi
 		if err := os.WriteFile(filepath.Join(outputDir, name+".stdout"), []byte(output.stdout+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func writeNoDisplayEditorLog(t *testing.T, outputDir string, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(outputDir, "unity-editor-no-display.log"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -230,5 +256,66 @@ func TestBatchEditorToolOutputsCheckExpectsNoDisplayStepsOnlyOnLinux(t *testing.
 	}
 	if strings.Contains(macReport, "no-display-") {
 		t.Fatalf("macOS report lists the no-display steps:\n%s", macReport)
+	}
+}
+
+// A Linux run on Unity 2022.3 passes when the size change was refused and Play Mode kept 640x480, and fails when the
+// size change reported success, since that size never reaches Play Mode there.
+func TestBatchEditorToolOutputsCheckExpectsKeptSizeOnUnity2022(t *testing.T) {
+	refusedDir := prepareBatchEditorOutputs(t)
+	writeNoDisplaySteps(t, refusedDir, noDisplayStepOutputsOnUnity2022())
+	writeNoDisplayEditorLog(t, refusedDir, unity2022_3LogLine)
+	changedDir := prepareBatchEditorOutputs(t)
+	writeNoDisplaySteps(t, changedDir, noDisplayStepOutputs())
+	writeNoDisplayEditorLog(t, changedDir, unity2022_3LogLine)
+
+	refusedCode, refusedReport, _ := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: refusedDir, Platform: "linux"})
+	changedCode, changedReport, _ := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: changedDir, Platform: "linux"})
+
+	if refusedCode != 0 {
+		t.Fatalf("exit code with the refusal = %d, want 0\n%s", refusedCode, refusedReport)
+	}
+	if changedCode != 1 {
+		t.Fatalf("exit code with the change = %d, want 1\n%s", changedCode, changedReport)
+	}
+	if row := reportRow(changedReport, "no-display-set-size"); !strings.Contains(row, "want a refusal") {
+		t.Fatalf("set-size row does not fail as a missing refusal: %q", row)
+	}
+	if row := reportRow(changedReport, "no-display-screen-size-at-set-size"); !strings.Contains(row, `want "640x480/640x480"`) {
+		t.Fatalf("size row does not expect the kept size: %q", row)
+	}
+}
+
+// A Linux run on Unity 6000.3 fails when the size change was refused, since that version applies it.
+func TestBatchEditorToolOutputsCheckExpectsSizeChangeOnUnity6000_3(t *testing.T) {
+	outputDir := prepareBatchEditorOutputs(t)
+	writeNoDisplaySteps(t, outputDir, noDisplayStepOutputsOnUnity2022())
+
+	code, report, _ := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: outputDir, Platform: "linux"})
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\n%s", code, report)
+	}
+	if row := reportRow(report, "no-display-set-size"); !strings.Contains(row, "| fail |") {
+		t.Fatalf("set-size row does not fail: %q", row)
+	}
+}
+
+// A Linux run whose Editor log names no Unity version fails the size steps with that reason instead of guessing
+// which size the Editor should have.
+func TestBatchEditorToolOutputsCheckFailsSizeStepsWithoutUnityVersion(t *testing.T) {
+	outputDir := prepareBatchEditorOutputs(t)
+	writeNoDisplaySteps(t, outputDir, noDisplayStepOutputs())
+	writeNoDisplayEditorLog(t, outputDir, "GfxDevice: creating device client\n")
+
+	code, report, _ := runBatchEditorCheck(t, BatchEditorToolOutputsOptions{OutputDir: outputDir, Platform: "linux"})
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\n%s", code, report)
+	}
+	for _, step := range []string{"no-display-set-size", "no-display-screen-size-at-set-size"} {
+		if row := reportRow(report, step); !strings.Contains(row, "names no Unity version") {
+			t.Fatalf("row for %s does not name the missing version: %q", step, row)
+		}
 	}
 }

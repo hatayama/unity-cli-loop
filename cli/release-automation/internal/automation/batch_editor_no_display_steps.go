@@ -3,16 +3,69 @@ package automation
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
 // noDisplayUIScenePath is the uGUI scene the no-display steps click in. At 640x480 its ClickButton1 covers (100, 100).
 const noDisplayUIScenePath = "Assets/Scenes/SimulateMouseDemoScene.unity"
 
+// noDisplayEditorLog is the log of the Editor the no-display steps restart without graphics.
+const noDisplayEditorLog = "unity-editor-no-display.log"
+
+// unityEditorVersionLine matches the first line of an Editor log, which names the Unity version.
+var unityEditorVersionLine = regexp.MustCompile(`Unity Editor version:\s+(\d+)\.(\d+)\.`)
+
+// noDisplaySizeJudges judges the steps that change the windowless size of the Editor without graphics. Whether the
+// size can change there depends on the Unity version: 6000.3 and later apply it, earlier versions keep 640x480.
+type noDisplaySizeJudges struct {
+	setSize       func(batchEditorStepOutput) error
+	sizeAfterPlay func(batchEditorStepOutput) error
+}
+
+// noDisplaySizeJudgesFor chooses the size judges from the Unity version in the Editor log, or fails them all with
+// the reason the version could not be read.
+func noDisplaySizeJudgesFor(outputDir string) noDisplaySizeJudges {
+	major, minor, err := readNoDisplayUnityVersion(outputDir)
+	if err != nil {
+		failure := func(batchEditorStepOutput) error { return err }
+		return noDisplaySizeJudges{setSize: failure, sizeAfterPlay: failure}
+	}
+	if major > 6000 || (major == 6000 && minor >= 3) {
+		return noDisplaySizeJudges{
+			setSize:       respondsWith(gameViewSizeCheck("None", 1000, 400)),
+			sizeAfterPlay: respondsWith(resultCheck("1000x400/1000x400")),
+		}
+	}
+	return noDisplaySizeJudges{
+		setSize:       refusesWith("no graphics device"),
+		sizeAfterPlay: respondsWith(resultCheck("640x480/640x480")),
+	}
+}
+
+// readNoDisplayUnityVersion returns the major and minor Unity version from the log of the Editor without graphics.
+func readNoDisplayUnityVersion(outputDir string) (int, int, error) {
+	content, err := os.ReadFile(filepath.Join(outputDir, noDisplayEditorLog))
+	if err != nil {
+		return 0, 0, errors.New("the Editor log of the restart without graphics was not saved, so the Unity version is unknown")
+	}
+	match := unityEditorVersionLine.FindStringSubmatch(string(content))
+	if match == nil {
+		return 0, 0, errors.New("the Editor log of the restart without graphics names no Unity version")
+	}
+	// Why ignore the errors: the pattern admits only digits, and Unity versions fit an int.
+	major, _ := strconv.Atoi(match[1])
+	minor, _ := strconv.Atoi(match[2])
+	return major, minor, nil
+}
+
 // noDisplayBatchEditorSteps mirrors the steps the capture script runs last, on Linux only. They restart the Editor
 // with no X display, where launch must start it without graphics, and check that tools still work there and that a
 // rendering capture says why it cannot draw.
-func noDisplayBatchEditorSteps() []batchEditorStep {
+func noDisplayBatchEditorSteps(sizes noDisplaySizeJudges) []batchEditorStep {
 	return []batchEditorStep{
 		{name: "no-display-launch", judge: respondsWith(checkNoDisplayLaunchResponse)},
 		{name: "no-display-compile", judge: respondsWith(checkSucceeded)},
@@ -29,9 +82,9 @@ func noDisplayBatchEditorSteps() []batchEditorStep {
 		{name: "no-display-screen-size", judge: respondsWith(resultCheck("640x480/640x480"))},
 		{name: "no-display-click-ui", judge: respondsWith(uiHitCheck("ClickButton1"))},
 		{name: "no-display-stop-ui", judge: respondsWith(playModeCheck(false))},
-		{name: "no-display-set-size", judge: respondsWith(gameViewSizeCheck("None", 1000, 400))},
+		{name: "no-display-set-size", judge: sizes.setSize},
 		{name: "no-display-play-at-set-size", judge: respondsWith(playModeCheck(true))},
-		{name: "no-display-screen-size-at-set-size", judge: respondsWith(resultCheck("1000x400/1000x400"))},
+		{name: "no-display-screen-size-at-set-size", judge: sizes.sizeAfterPlay},
 		{name: "no-display-stop-at-set-size", judge: respondsWith(playModeCheck(false))},
 		{name: "no-display-reset-size", judge: respondsWith(gameViewSizeCheck("None", 640, 480))},
 		{name: "no-display-window-errors", judge: checkNoWindowErrors},
@@ -73,11 +126,12 @@ func checkNoDisplayLaunchResponse(response batchEditorResponse) error {
 	return checkRestartResponse(response)
 }
 
-// batchEditorStepsFor lists the steps the capture script runs on platform, named as runtime.GOOS names it.
-func batchEditorStepsFor(platform string) []batchEditorStep {
+// batchEditorStepsFor lists the steps the capture script runs on platform, named as runtime.GOOS names it, judged
+// for the Unity version whose outputs are in outputDir.
+func batchEditorStepsFor(platform string, outputDir string) []batchEditorStep {
 	steps := batchEditorSteps()
 	if platform == "linux" {
-		steps = append(steps, noDisplayBatchEditorSteps()...)
+		steps = append(steps, noDisplayBatchEditorSteps(noDisplaySizeJudgesFor(outputDir))...)
 	}
 	return steps
 }

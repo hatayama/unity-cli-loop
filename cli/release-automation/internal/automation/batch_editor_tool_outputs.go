@@ -216,7 +216,7 @@ func RunBatchEditorToolOutputsCheck(stdout io.Writer, stderr io.Writer, options 
 }
 
 func evaluateBatchEditorSteps(outputDir string, platform string) []batchEditorStepResult {
-	steps := batchEditorStepsFor(platform)
+	steps := batchEditorStepsFor(platform, outputDir)
 	known := make(map[string]bool, len(steps))
 	results := make([]batchEditorStepResult, 0, len(steps))
 	for _, step := range steps {
