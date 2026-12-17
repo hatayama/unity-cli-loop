@@ -241,7 +241,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Camera probeCamera = cameraObject.AddComponent<Camera>();
             probeCamera.targetDisplay = 0;
 
-            void RecordAllowAsync(ScriptableRenderContext context, Camera camera)
+            void RecordAllowAsync(Camera camera)
             {
                 if (camera != probeCamera)
                 {
@@ -251,7 +251,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 allowAsyncDuringRender = ShaderUtil.allowAsyncCompilation;
             }
 
-            RenderPipelineManager.beginCameraRendering += RecordAllowAsync;
+            void RecordAllowAsyncInPipeline(ScriptableRenderContext context, Camera camera)
+            {
+                RecordAllowAsync(camera);
+            }
+
+            // Why both: a render pipeline asset (URP, HDRP) raises only beginCameraRendering, the Built-in pipeline
+            // only Camera.onPreRender.
+            RenderPipelineManager.beginCameraRendering += RecordAllowAsyncInPipeline;
+            Camera.onPreRender += RecordAllowAsync;
             try
             {
                 // Why force true: when the project already compiles synchronously, the test would pass without the fix.
@@ -266,7 +274,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
             finally
             {
-                RenderPipelineManager.beginCameraRendering -= RecordAllowAsync;
+                RenderPipelineManager.beginCameraRendering -= RecordAllowAsyncInPipeline;
+                Camera.onPreRender -= RecordAllowAsync;
                 RestoreEditorSettings(editorSettings, originalSetting, originalDirty);
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
