@@ -176,6 +176,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies disposing a paint leaves the caller's active render texture in place. Closing the window changed it
+        /// on Linux Unity 2022.3 while a Game view was open, so this fails there without the restore.
+        /// </summary>
+        [Test]
+        public void DisposeKeepsTheActiveRenderTexture()
+        {
+            RenderTexture callerTarget = RenderTexture.GetTemporary(8, 8, 0);
+            RenderTexture previousActive = RenderTexture.active;
+            OffscreenViewPaint paint = new OffscreenViewPaint();
+            try
+            {
+                paint.Run(ViewSize, () => { });
+                RenderTexture.active = callerTarget;
+
+                paint.Dispose();
+
+                Assert.That(RenderTexture.active, Is.SameAs(callerTarget));
+            }
+            finally
+            {
+                paint.Dispose();
+                RenderTexture.active = previousActive;
+                RenderTexture.ReleaseTemporary(callerTarget);
+            }
+        }
+
+        /// <summary>
         /// Verifies the window stays tiny while the view paints in the requested size, because Linux shows the window.
         /// </summary>
         [Test]

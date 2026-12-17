@@ -119,10 +119,20 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             ContainerWindow window = _window;
             _view = null;
             _window = null;
-            DestroyIfAlive(view);
-            if (window != null)
+            // Why restore: closing the window can leave another view's render texture active, as on Linux Unity 2022.3
+            // while a Game view is open, and the caller's reads would then run against that texture.
+            RenderTexture previousActive = RenderTexture.active;
+            try
             {
-                CloseWindow(window);
+                DestroyIfAlive(view);
+                if (window != null)
+                {
+                    CloseWindow(window);
+                }
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
             }
         }
 
