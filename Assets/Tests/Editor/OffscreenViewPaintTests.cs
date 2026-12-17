@@ -34,7 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             int calls = 0;
             EventType eventType = EventType.Ignore;
 
-            OffscreenViewPaint.Run(ViewSize, () =>
+            RunInNewPaint(ViewSize, () =>
             {
                 calls++;
                 eventType = Event.current.type;
@@ -52,37 +52,124 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             Vector2Int screenSize = Vector2Int.zero;
 
-            OffscreenViewPaint.Run(ViewSize, () => screenSize = new Vector2Int(Screen.width, Screen.height));
+            RunInNewPaint(ViewSize, () => screenSize = new Vector2Int(Screen.width, Screen.height));
 
             Assert.That(screenSize, Is.EqualTo(ViewSize));
         }
 
         /// <summary>
-        /// Verifies an exception from the rendering code reaches the caller, and the window is gone even then.
+        /// Verifies an exception from the rendering code reaches the caller, and the same paint still renders afterwards,
+        /// so one failed frame does not end a recording.
         /// </summary>
         [Test]
-        public void RunPassesOnAnExceptionAndLeavesNoWindow()
+        public void RunPassesOnAnExceptionAndStillRendersAfterwards()
         {
-            int windowsBefore = FindContainerWindows().Length;
             InvalidOperationException failure = new InvalidOperationException("render failed");
+            InvalidOperationException thrown;
+            bool renderedAfterFailure = false;
 
-            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
-                () => OffscreenViewPaint.Run(ViewSize, () => throw failure));
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                thrown = Assert.Throws<InvalidOperationException>(() => paint.Run(ViewSize, () => throw failure));
+                paint.Run(ViewSize, () => renderedAfterFailure = true);
+            }
 
             Assert.That(thrown, Is.SameAs(failure));
-            Assert.That(FindContainerWindows().Length, Is.EqualTo(windowsBefore));
+            Assert.That(renderedAfterFailure, Is.True);
         }
 
         /// <summary>
-        /// Verifies a finished paint leaves no window and does not change which Editor window has the focus.
+        /// Verifies renders through one paint share one window, which is what makes a recording as cheap per frame as
+        /// before: a new window for every frame cost about ten times the render itself.
         /// </summary>
         [Test]
-        public void RunLeavesNoWindowAndKeepsTheFocusedWindow()
+        public void RunTwiceUsesOneWindow()
+        {
+            UnityEngine.Object[] windowsBefore = FindContainerWindows();
+            UnityEngine.Object[] windowsDuringFirst = null;
+            UnityEngine.Object[] windowsDuringSecond = null;
+
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                paint.Run(ViewSize, () => windowsDuringFirst = FindContainerWindows().Except(windowsBefore).ToArray());
+                paint.Run(ViewSize, () => windowsDuringSecond = FindContainerWindows().Except(windowsBefore).ToArray());
+            }
+
+            Assert.That(windowsDuringFirst, Has.Length.EqualTo(1));
+            Assert.That(windowsDuringSecond, Is.EqualTo(windowsDuringFirst));
+        }
+
+        /// <summary>
+        /// Verifies each render through one paint gets the size it asked for, because the Game view size can change
+        /// during a recording.
+        /// </summary>
+        [Test]
+        public void RunGivesEachRenderItsOwnSize()
+        {
+            Vector2Int otherSize = new Vector2Int(400, 300);
+            Vector2Int firstScreenSize = Vector2Int.zero;
+            Vector2Int secondScreenSize = Vector2Int.zero;
+
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                paint.Run(ViewSize, () => firstScreenSize = new Vector2Int(Screen.width, Screen.height));
+                paint.Run(otherSize, () => secondScreenSize = new Vector2Int(Screen.width, Screen.height));
+            }
+
+            Assert.That(firstScreenSize, Is.EqualTo(ViewSize));
+            Assert.That(secondScreenSize, Is.EqualTo(otherSize));
+        }
+
+        /// <summary>
+        /// Verifies a paint that never renders creates no window, so holding one costs nothing until the first render.
+        /// </summary>
+        [Test]
+        public void ConstructorCreatesNoWindow()
+        {
+            int windowsBefore = FindContainerWindows().Length;
+            int windowsAfterConstruction;
+
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                windowsAfterConstruction = FindContainerWindows().Length;
+            }
+
+            Assert.That(windowsAfterConstruction, Is.EqualTo(windowsBefore));
+        }
+
+        /// <summary>
+        /// Verifies a paint refuses to render once it is disposed, instead of opening a window nobody would close.
+        /// </summary>
+        [Test]
+        public void RunAfterDisposeThrows()
+        {
+            OffscreenViewPaint paint = new OffscreenViewPaint();
+            paint.Run(ViewSize, () => { });
+            paint.Dispose();
+            int windowsAfterDispose = FindContainerWindows().Length;
+            bool rendered = false;
+
+            Assert.Throws<ObjectDisposedException>(() => paint.Run(ViewSize, () => rendered = true));
+
+            Assert.That(rendered, Is.False);
+            Assert.That(FindContainerWindows().Length, Is.EqualTo(windowsAfterDispose));
+        }
+
+        /// <summary>
+        /// Verifies a disposed paint leaves no window and that rendering does not change which Editor window has the
+        /// focus.
+        /// </summary>
+        [Test]
+        public void DisposeLeavesNoWindowAndKeepsTheFocusedWindow()
         {
             int windowsBefore = FindContainerWindows().Length;
             EditorWindow focusedBefore = EditorWindow.focusedWindow;
 
-            OffscreenViewPaint.Run(ViewSize, () => { });
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                paint.Run(ViewSize, () => { });
+                paint.Run(ViewSize, () => { });
+            }
 
             Assert.That(FindContainerWindows().Length, Is.EqualTo(windowsBefore));
             Assert.That(EditorWindow.focusedWindow, Is.SameAs(focusedBefore));
@@ -97,7 +184,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             UnityEngine.Object[] windowsBefore = FindContainerWindows();
             Rect position = Rect.zero;
 
-            OffscreenViewPaint.Run(ViewSize, () =>
+            RunInNewPaint(ViewSize, () =>
             {
                 UnityEngine.Object window = FindContainerWindows().Except(windowsBefore).Single();
                 position = (Rect)window.GetType().GetProperty("position").GetValue(window);
@@ -120,7 +207,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             string viewTypeName = null;
 
-            OffscreenViewPaint.Run(ViewSize, () => viewTypeName = FindViewTypeName());
+            RunInNewPaint(ViewSize, () => viewTypeName = FindViewTypeName());
 
             Assert.That(viewTypeName, Is.Not.Null);
             Assert.That(EditorPrefs.HasKey(viewTypeName + positionKeySuffix), Is.False);
@@ -136,9 +223,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             bool rendered = false;
 
             Assert.Throws<ArgumentOutOfRangeException>(
-                () => OffscreenViewPaint.Run(new Vector2Int(width, height), () => rendered = true));
+                () => RunInNewPaint(new Vector2Int(width, height), () => rendered = true));
 
             Assert.That(rendered, Is.False);
+        }
+
+        private static void RunInNewPaint(Vector2Int pixelSize, Action render)
+        {
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                paint.Run(pixelSize, render);
+            }
         }
 
         private static string FindViewTypeName()

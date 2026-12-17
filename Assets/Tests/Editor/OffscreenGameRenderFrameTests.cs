@@ -62,10 +62,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies an Editor window paints without an error after offscreen renders on the Built-in pipeline.
+        /// Verifies an Editor window paints without an error after offscreen renders on the Built-in pipeline, both when
+        /// every render has a paint of its own, as screenshots do, and when the renders share one, as a recording does.
         /// </summary>
-        [Test]
-        public void EditorWindowPaintsWithoutErrorAfterOffscreenRender()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EditorWindowPaintsWithoutErrorAfterOffscreenRender(bool shareOnePaint)
         {
             Assert.That(GraphicsSettings.currentRenderPipeline, Is.Null, "The test must run on the Built-in pipeline.");
             EditorWindow window = ScriptableObject.CreateInstance<EditorWindow>();
@@ -76,8 +78,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 EditorWindowPopupBridge.RepaintImmediately(window);
                 _openFrameErrors.Clear();
 
-                OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary());
-                OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary());
+                if (shareOnePaint)
+                {
+                    using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                    {
+                        OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary(paint));
+                        OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary(paint));
+                        EditorWindowPopupBridge.RepaintImmediately(window);
+                    }
+                }
+                else
+                {
+                    RenderInNewPaint();
+                    RenderInNewPaint();
+                }
+
                 EditorWindowPopupBridge.RepaintImmediately(window);
 
                 Assert.That(_openFrameErrors, Is.Empty);
@@ -86,6 +101,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 window.Close();
                 Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        private static void RenderInNewPaint()
+        {
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary(paint));
             }
         }
 

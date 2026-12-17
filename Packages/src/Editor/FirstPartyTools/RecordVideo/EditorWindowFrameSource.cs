@@ -107,5 +107,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RenderTexture.ReleaseTemporary(full);
             }
         }
+
+        // Why empty: the window belongs to the user, and each read releases its own textures.
+        public void Dispose()
+        {
+        }
     }
 }

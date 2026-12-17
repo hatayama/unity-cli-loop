@@ -283,6 +283,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 destination.Apply();
                 return true;
             }
+
+            public void Dispose()
+            {
+            }
         }
     }
 }

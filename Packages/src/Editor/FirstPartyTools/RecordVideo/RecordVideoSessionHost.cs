@@ -110,6 +110,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (_session == null)
                 {
                     StopWakingEditor();
+                    frameSource.Dispose();
                     encoder.Dispose();
                 }
             }

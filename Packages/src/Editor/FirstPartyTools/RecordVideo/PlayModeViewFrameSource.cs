@@ -39,5 +39,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PlayModeViewReadback.ReadUpright(renderTexture, destination);
             return true;
         }
+
+        // Why empty: the view and its render texture belong to Unity.
+        public void Dispose()
+        {
+        }
     }
 }

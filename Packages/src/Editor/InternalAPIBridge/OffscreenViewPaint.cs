@@ -8,10 +8,12 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
     /// <summary>
     /// Runs rendering code inside the paint of an Editor view, the only place where Unity itself renders the Play Mode
     /// cameras, without a window the user would notice: macOS does not show the window, and Linux shows a transparent
-    /// window of one pixel in the top left corner of the screen while the code runs. Only a Linux desktop without a
-    /// compositor draws that pixel.
+    /// window of one pixel in the top left corner of the screen from the first render until the paint is disposed. Only
+    /// a Linux desktop without a compositor draws that pixel. Renders through one paint share its window, which costs a
+    /// few milliseconds to create; dispose the paint once its renders are done, at the latest before a domain reload,
+    /// which the window would otherwise outlive.
     /// </summary>
-    public static class OffscreenViewPaint
+    public sealed class OffscreenViewPaint : IDisposable
     {
         private const string ShowModeFieldName = "m_ShowMode";
         private const string CreateNativeWindowMethodName = "Internal_Show";
@@ -27,38 +29,99 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
         }
 
+        private ContainerWindow _window;
+        private PaintView _view;
+        private bool _disposed;
+
         /// <summary>
         /// Runs render once inside a view paint and returns when it has finished. An exception from render reaches
-        /// the caller. Must run on the editor main thread, outside any other paint.
+        /// the caller, and the paint can still run the next render. Must run on the editor main thread, outside any
+        /// other paint.
         /// </summary>
         /// <param name="pixelSize">Size of the view; Screen keeps reporting the size of the view painted last</param>
         /// <param name="render">Rendering code</param>
-        public static void Run(Vector2Int pixelSize, Action render)
+        public void Run(Vector2Int pixelSize, Action render)
         {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(OffscreenViewPaint));
+            }
+
             if (pixelSize.x <= 0 || pixelSize.y <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(pixelSize), pixelSize, "A view needs a positive width and height.");
             }
 
             ViewPaintJob job = new ViewPaintJob(render);
-            // Why a new window for every paint: a kept window would have to survive domain reloads, and it would stay in
-            // the Editor's window list between commands. Creating one takes a few milliseconds.
-            ContainerWindow window = ScriptableObject.CreateInstance<ContainerWindow>();
-            PaintView view = ScriptableObject.CreateInstance<PaintView>();
+            PaintView view = GetOrCreateView();
+            ResizeView(view, pixelSize);
+            view.Job = job;
             try
             {
-                window.hideFlags = HideFlags.HideAndDontSave;
-                window.m_DontSaveToLayout = true;
-                view.hideFlags = HideFlags.HideAndDontSave;
-                CreateNativeWindow(window, view);
-                ResizeView(view, pixelSize);
-                view.Job = job;
                 view.RepaintImmediately();
-                job.ThrowUnlessFinished();
             }
             finally
             {
-                DestroyIfAlive(view);
+                // Why clear it: Unity may repaint the kept view on its own between renders.
+                view.Job = null;
+            }
+
+            job.ThrowUnlessFinished();
+        }
+
+        /// <summary>
+        /// Closes the window of the paint. Later renders throw.
+        /// </summary>
+        public void Dispose()
+        {
+            _disposed = true;
+            DestroyWindow();
+        }
+
+        private PaintView GetOrCreateView()
+        {
+            // Why also a destroyed one: Unity reports a destroyed object as null, and anything may have destroyed the
+            // window, for example when it closes every window on a layout change.
+            if (_view != null && _window != null)
+            {
+                return _view;
+            }
+
+            DestroyWindow();
+            ContainerWindow window = ScriptableObject.CreateInstance<ContainerWindow>();
+            PaintView view = ScriptableObject.CreateInstance<PaintView>();
+            window.hideFlags = HideFlags.HideAndDontSave;
+            window.m_DontSaveToLayout = true;
+            view.hideFlags = HideFlags.HideAndDontSave;
+            _window = window;
+            _view = view;
+            bool created = false;
+            try
+            {
+                CreateNativeWindow(window, view);
+                created = true;
+            }
+            finally
+            {
+                // Why: a window that failed halfway would be taken for a working one by the next render.
+                if (!created)
+                {
+                    DestroyWindow();
+                }
+            }
+
+            return view;
+        }
+
+        private void DestroyWindow()
+        {
+            PaintView view = _view;
+            ContainerWindow window = _window;
+            _view = null;
+            _window = null;
+            DestroyIfAlive(view);
+            if (window != null)
+            {
                 CloseWindow(window);
             }
         }
