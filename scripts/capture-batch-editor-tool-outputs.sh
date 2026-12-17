@@ -198,6 +198,17 @@ launch_without_display() {
     )
 }
 
+UI_SCENE_PATH="Assets/Scenes/SimulateMouseDemoScene.unity"
+# Why the camera too: Screen and the camera pixel size come from two sizes that uloop sets apart, and on Unity 6 an
+# Editor without graphics left the camera 0 pixels wide.
+SCREEN_AND_CAMERA_SIZE_CODE='UnityEngine.Camera camera = UnityEngine.Camera.main; return UnityEngine.Screen.width + "x" + UnityEngine.Screen.height + "/" + camera.pixelWidth + "x" + camera.pixelHeight;'
+
+# Why from the log: Unity logs this error for every window it tries to create without a graphics device, and no tool
+# response mentions it. A missing log prints nothing, which the check fails.
+count_window_errors() {
+    grep -c -F "No graphic device is available" "$OUTPUT_DIR/unity-editor-no-display.log" || true
+}
+
 # Why last and on Linux only: there an Editor with no X display exits at startup unless it runs without graphics, so
 # launch starts it with -nographics. These steps restart it that way and check that tools still work and that a
 # rendering capture says why it cannot draw. The Editor stays without graphics, which no earlier step could use.
@@ -211,4 +222,17 @@ if [ "$(uname -s)" = Linux ]; then
     run_step no-display-simulate-mouse-input simulate-mouse-input --action Click --x 100 --y 100
     run_step no-display-screenshot screenshot --capture-mode rendering
     run_step no-display-stop control-play-mode --action Stop
+    run_step no-display-open-view game-view-mode --to GameView
+    # Why a uGUI scene: Unity 6 lays uGUI out for the screen, which was 0 pixels wide there, so clicks hit nothing.
+    save_output no-display-open-ui-scene open_scene "$UI_SCENE_PATH"
+    run_step no-display-play-ui control-play-mode --action Play
+    run_step no-display-screen-size execute-dynamic-code --code "$SCREEN_AND_CAMERA_SIZE_CODE"
+    run_step no-display-click-ui simulate-mouse-ui --action Click --x 100 --y 100
+    run_step no-display-stop-ui control-play-mode --action Stop
+    run_step no-display-set-size set-game-view-size --width 1000 --height 400
+    run_step no-display-play-at-set-size control-play-mode --action Play
+    run_step no-display-screen-size-at-set-size execute-dynamic-code --code "$SCREEN_AND_CAMERA_SIZE_CODE"
+    run_step no-display-stop-at-set-size control-play-mode --action Stop
+    run_step no-display-reset-size set-game-view-size --reset
+    save_output no-display-window-errors count_window_errors
 fi

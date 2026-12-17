@@ -68,7 +68,9 @@ type batchEditorResponse struct {
 	InjectedUnityPositionX  float64
 	InjectedUnityPositionY  float64
 	InterruptedByPausePoint bool
-	ResumedFromPause        bool
+	// HitGameObjectName is the UI element a simulate-mouse-ui click reached, empty when it reached none.
+	HitGameObjectName string
+	ResumedFromPause  bool
 	// IsPaused is a pointer for the same reason as IsPlaying: the resume step expects false.
 	IsPaused        *bool
 	Watches         []batchEditorWatch

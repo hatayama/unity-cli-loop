@@ -11,6 +11,10 @@ import (
 var noDisplayStepNames = []string{
 	"no-display-launch", "no-display-compile", "no-display-edit-mode-tests", "no-display-open-scene", "no-display-play",
 	"no-display-simulate-keyboard", "no-display-simulate-mouse-input", "no-display-screenshot", "no-display-stop",
+	"no-display-open-view", "no-display-open-ui-scene", "no-display-play-ui", "no-display-screen-size",
+	"no-display-click-ui", "no-display-stop-ui", "no-display-set-size", "no-display-play-at-set-size",
+	"no-display-screen-size-at-set-size", "no-display-stop-at-set-size", "no-display-reset-size",
+	"no-display-window-errors",
 }
 
 // noDisplayStepOutput is what one no-display step saves: its exit code and the response it printed.
@@ -33,6 +37,19 @@ func noDisplayStepOutputs() map[string]noDisplayStepOutput {
 		"no-display-play":       {stdout: `{"IsPlaying":true,"IsPaused":false}`},
 		"no-display-screenshot": {exitCode: 1, stdout: `{"Screenshots":[],"Message":"This batch Editor has no graphics device, so no camera can render.","Success":false}`},
 		"no-display-stop":       {stdout: `{"IsPlaying":false,"IsPaused":false}`},
+		"no-display-open-view": {exitCode: 1, stdout: `{"PreviousView":"None","View":"None","Changed":false,` +
+			`"Message":"This batch Editor has no graphics device, so it cannot show a Game view or the Simulator.","Success":false}`},
+		"no-display-open-ui-scene":           {stdout: `{"Result":"Assets/Scenes/SimulateMouseDemoScene.unity","Success":true}`},
+		"no-display-play-ui":                 {stdout: `{"IsPlaying":true,"IsPaused":false}`},
+		"no-display-screen-size":             {stdout: `{"Result":"640x480/640x480","Success":true}`},
+		"no-display-click-ui":                {stdout: `{"Action":"Click","HitGameObjectName":"ClickButton1","Success":true}`},
+		"no-display-stop-ui":                 {stdout: `{"IsPlaying":false,"IsPaused":false}`},
+		"no-display-set-size":                {stdout: `{"View":"None","CurrentWidth":1000,"CurrentHeight":400,"Success":true}`},
+		"no-display-play-at-set-size":        {stdout: `{"IsPlaying":true,"IsPaused":false}`},
+		"no-display-screen-size-at-set-size": {stdout: `{"Result":"1000x400/1000x400","Success":true}`},
+		"no-display-stop-at-set-size":        {stdout: `{"IsPlaying":false,"IsPaused":false}`},
+		"no-display-reset-size":              {stdout: `{"View":"None","CurrentWidth":640,"CurrentHeight":480,"Success":true}`},
+		"no-display-window-errors":           {stdout: "0"},
 	}
 }
 
@@ -113,6 +130,54 @@ func TestBatchEditorToolOutputsCheckFailsBrokenNoDisplayStep(t *testing.T) {
 			step:   "no-display-simulate-mouse-input",
 			output: noDisplayStepOutput{exitCode: 1, stdout: `{"Message":"Mouse input timed out while waiting for Unity Editor update.","Action":"Click","Success":false}`},
 			detail: "timed out",
+		},
+		{
+			name:   "Game view that opened",
+			step:   "no-display-open-view",
+			output: noDisplayStepOutput{stdout: `{"PreviousView":"None","View":"GameView","Changed":true,"Success":true}`},
+			detail: "want a refusal",
+		},
+		{
+			name:   "screen 0 pixels wide",
+			step:   "no-display-screen-size",
+			output: noDisplayStepOutput{stdout: `{"Result":"0x480/0x1","Success":true}`},
+			detail: "want \"640x480/640x480\"",
+		},
+		{
+			name:   "camera that kept another size",
+			step:   "no-display-screen-size-at-set-size",
+			output: noDisplayStepOutput{stdout: `{"Result":"1000x400/640x480","Success":true}`},
+			detail: "want \"1000x400/1000x400\"",
+		},
+		{
+			name:   "UI click that hit nothing",
+			step:   "no-display-click-ui",
+			output: noDisplayStepOutput{stdout: `{"Action":"Click","Message":"no UI element hit","Success":true}`},
+			detail: "want \"ClickButton1\"",
+		},
+		{
+			name:   "size change that opened a Game view",
+			step:   "no-display-set-size",
+			output: noDisplayStepOutput{stdout: `{"View":"GameView","CurrentWidth":1000,"CurrentHeight":400,"Success":true}`},
+			detail: "GameView",
+		},
+		{
+			name:   "reset that lost the size",
+			step:   "no-display-reset-size",
+			output: noDisplayStepOutput{stdout: `{"View":"None","CurrentWidth":0,"CurrentHeight":0,"Success":true}`},
+			detail: "0x0",
+		},
+		{
+			name:   "Editor log with window errors",
+			step:   "no-display-window-errors",
+			output: noDisplayStepOutput{stdout: "2"},
+			detail: "tried to create a window",
+		},
+		{
+			name:   "Editor log that was not saved",
+			step:   "no-display-window-errors",
+			output: noDisplayStepOutput{stdout: ""},
+			detail: "was not saved",
 		},
 		{
 			name:   "Play Mode that did not start",
