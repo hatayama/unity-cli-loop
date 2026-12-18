@@ -103,14 +103,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (due == 0)
             {
                 // Audio keeps draining between frames, so a low frame rate does not pile it up.
-                _audio?.Advance(elapsed);
+                AdvanceAudio();
                 return;
             }
 
             if (!_frameSource.TryReadFrame(_frameTexture))
             {
                 SkipFrames(due);
-                _audio?.Advance(elapsed);
+                AdvanceAudio();
                 return;
             }
 
@@ -119,7 +119,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _analyzer.OnCapturedFrame(_frameTexture, _encodedFrameCount, elapsed);
             EncodeFrames(due);
             // After the frames, so this tick's slots can take their audio and free room in the queue.
-            _audio?.Advance(elapsed);
+            AdvanceAudio();
+        }
+
+        // Reads the clock again instead of taking the tick's start time: encoding the first frame alone took 0.15 s,
+        // and the sound that arrived meanwhile would look ahead of the recording and be dropped.
+        private void AdvanceAudio()
+        {
+            _audio?.Advance(_clock() - _startedAt);
         }
 
         private void SkipFrames(int count)

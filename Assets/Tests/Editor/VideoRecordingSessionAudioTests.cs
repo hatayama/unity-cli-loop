@@ -76,6 +76,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a frame that takes long to encode, as the first one does, costs no audio: the sound that arrived
+        /// meanwhile is compared with the time after encoding, not with the time the tick began.
+        /// </summary>
+        [Test]
+        public void Tick_WhenEncodingIsSlow_KeepsTheAudioThatArrivedMeanwhile()
+        {
+            const double tickStart = 0.034;
+            const double encodeSeconds = 0.15;
+            WriteTone((int)(tickStart * SampleRate));
+            _encoder.OnFirstFrame = () =>
+            {
+                _now += encodeSeconds;
+                WriteTone((int)(encodeSeconds * SampleRate));
+            };
+            _now = tickStart;
+
+            _session.Tick();
+            _session.Tick();
+            _session.Stop("cli");
+
+            Assert.That(_session.Snapshot().EncodedFrameCount, Is.EqualTo(5));
+            Assert.That(_session.Snapshot().Audio.SilenceInsertedSeconds, Is.EqualTo(0.0));
+        }
+
+        /// <summary>
         /// Verifies stopping detaches the capture and writes the last frames' audio before the encoder closes.
         /// </summary>
         [Test]
@@ -195,12 +220,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             internal int SampleFrames { get; private set; }
 
+            internal System.Action OnFirstFrame { get; set; }
+
             public int Width => 2;
 
             public int Height => 2;
 
             public bool AddFrame(Texture2D texture)
             {
+                System.Action onFirstFrame = OnFirstFrame;
+                OnFirstFrame = null;
+                onFirstFrame?.Invoke();
                 return true;
             }
 
