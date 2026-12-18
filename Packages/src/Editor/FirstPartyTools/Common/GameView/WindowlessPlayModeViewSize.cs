@@ -23,8 +23,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static readonly ViewCloseTracker ViewCloses = new ViewCloseTracker();
 
         // Why by version: in a batch Editor without a graphics device, Unity 6000.3 and later give Play Mode the sizes
-        // written without a window, while 6000.0 and 2022.3 keep it at their own size and ignore them. The versions
-        // between were not checked, so they count as keeping their own.
+        // written without a window, while 2022.3 through 6000.2 keep it at 640x480 and ignore them.
 #if UNITY_6000_3_OR_NEWER
         private const bool UnityTakesSizeWithoutGraphicsDevice = true;
 #else
