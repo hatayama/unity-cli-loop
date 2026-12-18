@@ -57,7 +57,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             double dspStart = dspClock();
             double wallStart = wallClock();
-            await TimerDelay.Wait(MeasureMilliseconds, ct);
+            await TimerDelay.Wait(MeasureMilliseconds, ct).ConfigureAwait(false);
             await MainThreadSwitcher.SwitchToMainThread(ct);
 
             // The wall clock is read again here, so a late return to the main thread does not skew the ratio.

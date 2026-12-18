@@ -53,7 +53,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AudioMixingClockState state = await AudioMixingClockCheck.MeasureAsync(
                 () => AudioSettings.dspTime,
                 () => EditorApplication.timeSinceStartup,
-                ct);
+                ct).ConfigureAwait(false);
             return RecordVideoAudioPreflight.DescribeClockState(state);
         }
 #else
