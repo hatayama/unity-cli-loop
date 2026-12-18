@@ -80,7 +80,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             float gameViewHeight = Screen.height + 300f;
 
             List<UIElementInfo> elements = new List<UIElementInfo>();
-            UIToolkitElementCollector.Collect(elements, gameViewHeight, null);
+            UIToolkitElementCollector.Collect(elements, new Vector2(Screen.width + 300f, gameViewHeight), null);
             List<UIElementInfo> matches = elements.FindAll(element => element.Path.StartsWith(Prefix + "GivenHeight"));
 
             Assert.That(matches.Count, Is.EqualTo(1));
