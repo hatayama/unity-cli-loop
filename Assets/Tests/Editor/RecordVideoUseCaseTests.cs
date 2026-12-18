@@ -59,10 +59,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies --audio in Edit Mode, with the Audio module present, still reports that Play Mode is needed.
+        /// Verifies --audio in Edit Mode reports that Play Mode is needed, or the missing Audio module first in a
+        /// project without it, since entering Play Mode would not help there.
         /// </summary>
         [Test]
-        public async Task ExecuteAsync_StartAudioInEditMode_ReportsPlayModeRequired()
+        public async Task ExecuteAsync_StartAudioInEditMode_ReportsWhatIsMissing()
         {
             RecordVideoSchema parameters = new RecordVideoSchema
             {
@@ -70,10 +71,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Audio = true
             };
 
+            string expected = RecordVideoAudioModule.IsAvailable
+                ? PlayModeToolPreflightService.PlayModeNotActiveMessage
+                : RecordVideoAudioPreflight.MissingModuleMessage;
+
             RecordVideoResponse response = await new RecordVideoUseCase().ExecuteAsync(parameters, CancellationToken.None);
 
             Assert.That(response.Success, Is.False);
-            Assert.That(response.Message, Is.EqualTo(PlayModeToolPreflightService.PlayModeNotActiveMessage));
+            Assert.That(response.Message, Is.EqualTo(expected));
         }
 
         /// <summary>
