@@ -23,7 +23,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // UnityEngine.Object targets for null is not safe.
             bool shouldReleasePointer = resolvedTargets.RawTarget != null && resolvedTargets.Target != null;
             _shouldReleasePointer = shouldReleasePointer;
-            Report = MouseUiGameObjectHitReport.Create(resolvedTargets.Target);
+            Report = resolvedTargets.Target == null && resolvedTargets.RawTarget != null
+                ? MouseUiGameObjectHitReport.CreateForUnpressedTarget(resolvedTargets.RawTarget)
+                : MouseUiGameObjectHitReport.Create(resolvedTargets.Target);
         }
 
         public MouseUiHitReport Report { get; }

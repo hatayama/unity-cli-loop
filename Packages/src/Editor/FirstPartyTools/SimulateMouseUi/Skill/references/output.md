@@ -17,6 +17,7 @@ Returns JSON with:
 Verify the visual outcome with a follow-up `uloop screenshot --capture-mode rendering --annotate-elements`.
 
 Note: Click and LongPress on empty space (no UI element) still return `Success = true` with `HitGameObjectName = null`. Drag actions on empty space return `Success = false`.
+When a uGUI element or physics object is under the pointer but takes no click or press, the result is the same no-hit result, and `Message` names that element and what it takes: a drag-only element (such as a draggable box) says to use `--action Drag`, a drop target says to drag something onto it, and anything else says it takes no clicks.
 
 ## UI Toolkit Elements
 

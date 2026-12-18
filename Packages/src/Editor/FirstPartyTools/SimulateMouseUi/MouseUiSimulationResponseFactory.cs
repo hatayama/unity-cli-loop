@@ -76,7 +76,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ? parameters.BypassRaycast
                         ? $"Bypass-clicked '{targetName}' at ({inputPos.x:F1}, {inputPos.y:F1}) via '{parameters.TargetPath}'"
                         : $"Clicked {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1})"
-                    : $"Clicked at ({inputPos.x:F1}, {inputPos.y:F1}) - no UI element hit",
+                    : $"Clicked at ({inputPos.x:F1}, {inputPos.y:F1}) - {DescribeNoHit(hit, "clicks")}",
                 Action = MouseAction.Click.ToString(),
                 HitGameObjectName = targetName,
                 UiSystem = hit.UiSystem,
@@ -99,7 +99,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ? parameters.BypassRaycast
                         ? $"Bypass-long-pressed '{targetName}' at ({inputPos.x:F1}, {inputPos.y:F1}) via '{parameters.TargetPath}' for {parameters.Duration:F1}s"
                         : $"Long-pressed {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s"
-                    : $"Long-pressed at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s - no UI element hit",
+                    : $"Long-pressed at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s - {DescribeNoHit(hit, "presses")}",
                 Action = MouseAction.LongPress.ToString(),
                 HitGameObjectName = targetName,
                 UiSystem = hit.UiSystem,
@@ -107,6 +107,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 PositionX = inputPos.x,
                 PositionY = inputPos.y
             };
+        }
+
+        // Why name the element under the pointer: without it a click on a drag-only box reads as a miss, and the
+        // caller cannot tell a wrong point from a wrong action.
+        private static string DescribeNoHit(MouseUiHitReport hit, string pressNoun)
+        {
+            string? name = hit.UnpressedTargetName;
+            if (name == null)
+            {
+                return "no UI element hit";
+            }
+
+            switch (hit.UnpressedTargetInput)
+            {
+                case MouseUiUnpressedTargetInput.Drag:
+                    return $"no UI element hit: '{name}' under the pointer takes drags, not {pressNoun}. Use --action Drag.";
+                case MouseUiUnpressedTargetInput.Drop:
+                    return $"no UI element hit: '{name}' under the pointer takes drops, not {pressNoun}. Drag something onto it with --action Drag.";
+                default:
+                    return $"no UI element hit: '{name}' under the pointer takes no {pressNoun}.";
+            }
         }
 
         internal static string DescribeHit(MouseUiHitReport hit)

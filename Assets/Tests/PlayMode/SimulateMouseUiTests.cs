@@ -172,6 +172,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.IsNull(lastResponse.HitGameObjectName);
         }
 
+        /// <summary>
+        /// Verifies that a click on an element that only takes drags reports no hit, fires no drag, and names the
+        /// element with the action that reaches it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_OnDragOnlyElement_Should_NameItAndSuggestDrag()
+        {
+            DragTracker tracker = CreateDraggableElement("DragOnlyBox", Vector2.zero, new Vector2(200, 100));
+            yield return null;
+
+            Vector2 screenPos = GetScreenPosition(tracker.gameObject);
+
+            yield return RunTool(new JObject
+            {
+                ["action"] = MouseAction.Click.ToString(),
+                ["x"] = screenPos.x,
+                ["y"] = screenPos.y
+            });
+
+            Assert.IsTrue(lastResponse.Success);
+            Assert.IsNull(lastResponse.HitGameObjectName);
+            StringAssert.Contains("'DragOnlyBox' under the pointer takes drags, not clicks", lastResponse.Message);
+            Assert.IsFalse(tracker.BeginDragCalled, "A click must not start a drag.");
+        }
+
         [UnityTest]
         public IEnumerator Click_WithBypassRaycast_Should_ClickTargetBehindBlocker()
         {
