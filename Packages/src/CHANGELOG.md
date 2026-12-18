@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.40.2](https://github.com/hatayama/unity-cli-loop/compare/v3.40.1...v3.40.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* A canceled key press always releases the key it pressed ([#3825](https://github.com/hatayama/unity-cli-loop/issues/3825)) ([6763b1c](https://github.com/hatayama/unity-cli-loop/commit/6763b1cea3178145a7c13e76bdcbe3f41ccc7317))
+* Clicks on drag-only elements name the element, and annotated click points stay on screen ([#3826](https://github.com/hatayama/unity-cli-loop/issues/3826)) ([1958c8f](https://github.com/hatayama/unity-cli-loop/commit/1958c8f37862805b261b675e8a817432e1f04166))
+
 ## [3.40.1](https://github.com/hatayama/unity-cli-loop/compare/v3.40.0...v3.40.1) (2026-12-18)
 
 
