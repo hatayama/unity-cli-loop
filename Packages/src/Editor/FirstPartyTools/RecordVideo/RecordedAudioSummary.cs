@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public double SilenceInsertedSeconds { get; set; }
 
         public double RejectedSeconds { get; set; }
+
+        public double DiscardedSeconds { get; set; }
     }
 
     /// <summary>

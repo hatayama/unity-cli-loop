@@ -52,7 +52,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        internal RecordedAudioSummary Summarize(double silenceInsertedSeconds, double rejectedSeconds)
+        internal RecordedAudioSummary Summarize(
+            double silenceInsertedSeconds,
+            double rejectedSeconds,
+            double discardedSeconds)
         {
             List<WindowRange> ranges = MergeCloseRanges(FindSoundRanges());
             List<AudioSoundRange> soundRanges = new List<AudioSoundRange>();
@@ -76,7 +79,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 SoundRanges = soundRanges,
                 SoundRangesTruncated = ranges.Count > MaxRanges,
                 SilenceInsertedSeconds = Math.Round(silenceInsertedSeconds, 2),
-                RejectedSeconds = Math.Round(rejectedSeconds, 2)
+                RejectedSeconds = Math.Round(rejectedSeconds, 2),
+                DiscardedSeconds = Math.Round(discardedSeconds, 2)
             };
         }
 

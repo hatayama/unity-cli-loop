@@ -104,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies audio ahead of the wall clock loses its oldest part.
+        /// Verifies audio ahead of the wall clock loses its oldest part, and that the loss is counted.
         /// </summary>
         [Test]
         public void Pump_AudioAheadOfWallClock_DiscardsOldest()
@@ -115,6 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _timeline.Pump(1.0);
 
             Assert.That(_sink.FirstValues[0], Is.EqualTo(SampleRate / 2));
+            Assert.That(_timeline.DiscardedSeconds, Is.EqualTo(0.5).Within(0.0001));
             Assert.That(_timeline.SilenceInsertedSeconds, Is.EqualTo(0.0));
         }
 
@@ -192,7 +193,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             _timeline.Pump(1.0 / FrameRate);
 
-            Assert.That(_loudness.Summarize(0, 0).Silent, Is.False);
+            Assert.That(_loudness.Summarize(0, 0, 0).Silent, Is.False);
         }
 
         private void CreateTimeline(int frameRate)

@@ -25,6 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private long _consumedFrames;
         private long _silenceInsertedFrames;
         private long _rejectedFrames;
+        private long _discardedFrames;
 
         internal RecordingAudioTimeline(
             int sampleRate,
@@ -46,6 +47,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal double RejectedSeconds => _rejectedFrames / (double)_sampleRate;
 
+        internal double DiscardedSeconds => _discardedFrames / (double)_sampleRate;
+
         /// <summary>
         /// Records the next video frame slot as encoded (its audio goes to the track) or skipped.
         /// </summary>
@@ -66,7 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 long audioClock = _consumedFrames + _ring.AvailableFrames;
                 if (audioClock > expected + _toleranceFrames)
                 {
-                    _ring.Discard(audioClock - expected);
+                    _discardedFrames += _ring.Discard(audioClock - expected);
                     audioClock = _consumedFrames + _ring.AvailableFrames;
                 }
 

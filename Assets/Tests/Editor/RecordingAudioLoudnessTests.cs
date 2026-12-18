@@ -22,7 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(SampleRate);
             loudness.Add(new float[2000], 1000, 0);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.Silent, Is.True);
             Assert.That(summary.SoundRanges, Is.Empty);
@@ -40,7 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             loudness.Add(Constant(500, 0.1f, 0.1f), 500, 1000);
             loudness.Add(new float[1000], 500, 1500);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.Silent, Is.False);
             Assert.That(summary.PeakDbfs, Is.EqualTo(-20.0));
@@ -59,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(SampleRate);
             loudness.Add(Constant(WindowFrames, 0f, -0.1f), WindowFrames, 0);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.PeakDbfs, Is.EqualTo(-20.0));
         }
@@ -74,7 +74,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(SampleRate);
             loudness.Add(Constant(WindowFrames, amplitude, amplitude), WindowFrames, 0);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.Silent, Is.EqualTo(expectedSilent));
         }
@@ -89,7 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             AddSoundWindow(loudness, 0);
             AddSoundWindow(loudness, 4);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.SoundRanges.Count, Is.EqualTo(1));
             Assert.That(summary.SoundRanges[0].StartSeconds, Is.EqualTo(0.0));
@@ -106,7 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             AddSoundWindow(loudness, 5);
             AddSoundWindow(loudness, 10);
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.SoundRanges.Count, Is.EqualTo(2));
             Assert.That(summary.SoundRanges[0].EndSeconds, Is.EqualTo(0.3));
@@ -125,7 +125,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 AddSoundWindow(loudness, i * 5);
             }
 
-            RecordedAudioSummary summary = loudness.Summarize(0, 0);
+            RecordedAudioSummary summary = loudness.Summarize(0, 0, 0);
 
             Assert.That(summary.SoundRanges.Count, Is.EqualTo(20));
             Assert.That(summary.SoundRangesTruncated, Is.True);
@@ -133,19 +133,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies the summary carries the sample rate, stereo channel count, and rounded silence and rejection seconds.
+        /// Verifies the summary carries the sample rate, stereo channel count, and the rounded seconds of silence
+        /// added, audio the encoder refused, and audio left out.
         /// </summary>
         [Test]
         public void Summarize_CarriesTrackFacts()
         {
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(SampleRate);
 
-            RecordedAudioSummary summary = loudness.Summarize(0.123456, 0.0049);
+            RecordedAudioSummary summary = loudness.Summarize(0.123456, 0.0049, 0.5678);
 
             Assert.That(summary.SampleRate, Is.EqualTo(SampleRate));
             Assert.That(summary.Channels, Is.EqualTo(2));
             Assert.That(summary.SilenceInsertedSeconds, Is.EqualTo(0.12));
             Assert.That(summary.RejectedSeconds, Is.EqualTo(0.0));
+            Assert.That(summary.DiscardedSeconds, Is.EqualTo(0.57));
         }
 
         private static void AddSoundWindow(RecordingAudioLoudness loudness, int window)

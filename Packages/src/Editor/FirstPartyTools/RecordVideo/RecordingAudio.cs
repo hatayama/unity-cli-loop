@@ -63,7 +63,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             _capture.Stop();
             _timeline.Finish();
-            _finishedSummary = _loudness.Summarize(_timeline.SilenceInsertedSeconds, _timeline.RejectedSeconds);
+            _finishedSummary = _loudness.Summarize(
+                _timeline.SilenceInsertedSeconds,
+                _timeline.RejectedSeconds,
+                _timeline.DiscardedSeconds);
         }
 
         /// <summary>
