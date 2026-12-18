@@ -52,7 +52,7 @@ These are measurements, not verdicts:
 
 ## Audio
 
-`--audio` writes what the active AudioListener hears into the video as a stereo track (AAC in `.mp4`, Vorbis in `.webm`). The Editor's Mute Audio does not silence it. When the game switches to another listener, the recording follows it. Without `--audio` the file has no audio track.
+`--audio` writes what the active AudioListener hears into the video as a stereo track (AAC in `.mp4`, Vorbis in `.webm`). The Editor's Mute Audio does not silence it. When the game switches to another listener, the recording follows it. Without `--audio` the file has no audio track. On a surround output only the front left and right channels are recorded.
 
 `Audio` holds:
 
