@@ -78,6 +78,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies that the stack keeps the hits behind the first in order, without the bridge hits.
+        /// </summary>
+        [Test]
+        public void StackHitsSkippingUIToolkitPanels_WithEventSystemHits_KeepsTheirOrderWithoutPanels()
+        {
+            RaycastResult front = CreateGraphicHit();
+            RaycastResult back = CreateGraphicHit();
+
+            List<RaycastResult> stack = UiRaycastHelper.StackHitsSkippingUIToolkitPanels(
+                new List<RaycastResult> { front, CreatePanelHit(), back }, new List<RaycastResult>());
+
+            Assert.That(stack.ConvertAll(hit => hit.gameObject), Is.EqualTo(new[] { front.gameObject, back.gameObject }));
+        }
+
+        /// <summary>
+        /// Verifies that the Canvas-space hits make up the stack when the EventSystem found nothing, as happens
+        /// outside the bounds it clips at.
+        /// </summary>
+        [Test]
+        public void StackHitsSkippingUIToolkitPanels_WithoutEventSystemHits_UsesCanvasSpaceHits()
+        {
+            RaycastResult front = CreateGraphicHit();
+            RaycastResult back = CreateGraphicHit();
+
+            List<RaycastResult> stack = UiRaycastHelper.StackHitsSkippingUIToolkitPanels(
+                new List<RaycastResult> { CreatePanelHit() }, new List<RaycastResult> { front, back });
+
+            Assert.That(stack.ConvertAll(hit => hit.gameObject), Is.EqualTo(new[] { front.gameObject, back.gameObject }));
+        }
+
+        /// <summary>
         /// Verifies the type name the bridge results are recognised by matches the uGUI type.
         /// </summary>
         [Test]
