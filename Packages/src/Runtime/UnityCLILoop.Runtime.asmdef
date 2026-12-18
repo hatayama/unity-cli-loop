@@ -9,6 +9,12 @@
     "precompiledReferences": [],
     "autoReferenced": false,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.audio",
+            "expression": "",
+            "define": "ULOOP_HAS_AUDIO_MODULE"
+        }
+    ],
     "noEngineReferences": false
 }
