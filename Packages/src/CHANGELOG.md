@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.40.1](https://github.com/hatayama/unity-cli-loop/compare/v3.40.0...v3.40.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Linux batch Editors without an X display lay out the Play Mode screen and open no windows ([#3823](https://github.com/hatayama/unity-cli-loop/issues/3823)) ([c29d52f](https://github.com/hatayama/unity-cli-loop/commit/c29d52ff8496771d3593ff307adcac0984fbe2b7))
+
 ## [3.40.0](https://github.com/hatayama/unity-cli-loop/compare/v3.39.16...v3.40.0) (2026-12-17)
 
 
