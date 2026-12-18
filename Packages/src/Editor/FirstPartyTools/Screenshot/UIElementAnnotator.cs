@@ -27,12 +27,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             List<UIElementInfo> elements = new();
             HashSet<GameObject> processedObjects = new();
-            float gameViewHeight = GameViewCoordinateUtility.GetMainGameViewSize().y;
-            UiSystemClickArbiter clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewHeight);
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
+            UiSystemClickArbiter clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewSize);
 
             CollectSelectables(elements, processedObjects, clickArbiter);
             CollectEventHandlers(elements, processedObjects, clickArbiter);
-            UIToolkitElementCollector.Collect(elements, gameViewHeight, clickArbiter);
+            UIToolkitElementCollector.Collect(elements, gameViewSize, clickArbiter);
 
             return elements;
         }
@@ -267,7 +267,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             UiSystemClickArbiter clickArbiter)
         {
             Vector2 center = new((minX + maxX) / 2f, (minY + maxY) / 2f);
-            Vector2[] probePoints = GenerateReachabilityProbePoints(minX, minY, maxX, maxY);
+            Vector2[] probePoints = GenerateReachabilityProbePoints(minX, minY, maxX, maxY, clickArbiter.GameViewSize);
             for (int i = 0; i < probePoints.Length; i++)
             {
                 Vector2 probePoint = probePoints[i];
@@ -282,12 +282,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Reuses one raycast context while collecting annotations because a screenshot can
         // test many UI elements in one frame.
-        private static UiSystemClickArbiter CreateClickArbiterForCurrentEventSystem(float gameViewHeight)
+        private static UiSystemClickArbiter CreateClickArbiterForCurrentEventSystem(Vector2 gameViewSize)
         {
             EventSystem eventSystem = EventSystem.current;
             UiRaycastHelper.RaycastContext? raycastContext =
                 eventSystem == null ? null : new UiRaycastHelper.RaycastContext(eventSystem);
-            return new UiSystemClickArbiter(raycastContext, gameViewHeight);
+            return new UiSystemClickArbiter(raycastContext, gameViewSize);
         }
 
         // Writes 4 corners into SharedScreenCorners in screen pixel coordinates (bottom-left origin).
@@ -342,8 +342,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // covered one costs all nine. The edge points exist because a cover can leave free a strip narrower than a
         // quarter of the element, as a list over a button does at some Game View sizes; a finer grid would multiply
         // the cost of every covered element for strips rarer still.
-        internal static Vector2[] GenerateReachabilityProbePoints(float minX, float minY, float maxX, float maxY)
+        // Only the part of the bounds inside the Game View is probed, and bounds wholly outside it get no point,
+        // because a raycast still hits an element off screen, where no real pointer can click it. Bounds that only
+        // touch an edge from outside count as outside: clamped, they shrink to that edge, where the raycast still
+        // hits.
+        internal static Vector2[] GenerateReachabilityProbePoints(
+            float boundsMinX,
+            float boundsMinY,
+            float boundsMaxX,
+            float boundsMaxY,
+            Vector2 gameViewSize)
         {
+            float minX = Mathf.Max(boundsMinX, 0f);
+            float minY = Mathf.Max(boundsMinY, 0f);
+            float maxX = Mathf.Min(boundsMaxX, gameViewSize.x);
+            float maxY = Mathf.Min(boundsMaxY, gameViewSize.y);
+            bool shrankToEdgeX = boundsMaxX > boundsMinX && minX >= maxX;
+            bool shrankToEdgeY = boundsMaxY > boundsMinY && minY >= maxY;
+            if (minX > maxX || minY > maxY || shrankToEdgeX || shrankToEdgeY)
+            {
+                return System.Array.Empty<Vector2>();
+            }
+
             float width = maxX - minX;
             float height = maxY - minY;
             Vector2 At(float xFraction, float yFraction)

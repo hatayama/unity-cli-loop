@@ -351,7 +351,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         /// <summary>
-        /// Verifies a Canvas image with no pointer handler reports no hit (#26).
+        /// Verifies a Canvas image with no pointer handler reports no hit (#26) and names the image that took no click.
         /// </summary>
         [UnityTest]
         public IEnumerator Click_OnUguiImageWithoutHandler_ReportsNoHit()
@@ -364,7 +364,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             yield return RunClick(point);
 
             Assert.IsTrue(_lastResponse.Success, _lastResponse.Message);
-            Assert.AreEqual($"Clicked at ({point.x:F1}, {point.y:F1}) - no UI element hit", _lastResponse.Message);
+            Assert.AreEqual(
+                $"Clicked at ({point.x:F1}, {point.y:F1}) - no UI element hit: 'PlainImage' under the pointer takes no clicks.",
+                _lastResponse.Message);
             Assert.IsNull(_lastResponse.HitGameObjectName);
             Assert.IsNull(_lastResponse.UiSystem);
             Assert.IsNull(_lastResponse.HitPath);

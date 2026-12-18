@@ -14,15 +14,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly UiRaycastHelper.RaycastContext? _raycastContext;
         private readonly float _gameViewHeight;
 
-        // raycastContext is null when the scene has no EventSystem, where uGUI takes no clicks. gameViewHeight
-        // converts between the bottom-left screen pixels uGUI raycasts take and the top-left Game View pixels panels
-        // take, with the same height simulate-mouse-ui converts its input with.
-        internal UiSystemClickArbiter(UiRaycastHelper.RaycastContext? raycastContext, float gameViewHeight)
+        // raycastContext is null when the scene has no EventSystem, where uGUI takes no clicks. The height of
+        // gameViewSize converts between the bottom-left screen pixels uGUI raycasts take and the top-left Game View
+        // pixels panels take, with the same height simulate-mouse-ui converts its input with.
+        internal UiSystemClickArbiter(UiRaycastHelper.RaycastContext? raycastContext, Vector2 gameViewSize)
         {
-            Debug.Assert(gameViewHeight > 0f, "gameViewHeight must be positive");
+            Debug.Assert(gameViewSize.x > 0f && gameViewSize.y > 0f, "gameViewSize must be positive");
             _raycastContext = raycastContext;
-            _gameViewHeight = gameViewHeight;
+            _gameViewHeight = gameViewSize.y;
+            GameViewSize = gameViewSize;
         }
+
+        /// <summary>
+        /// The Game View size the click points are decided for, in input pixels.
+        /// </summary>
+        internal Vector2 GameViewSize { get; }
 
         /// <summary>
         /// True when a click at a bottom-left screen point reaches the uGUI element or one of its children, and no

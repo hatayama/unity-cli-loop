@@ -114,6 +114,56 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies that a click on an element that takes no click names that element and what it takes instead,
+        /// and still reports no hit.
+        /// </summary>
+        [TestCase("Drag", "Clicked at (10.3, 20.8) - no UI element hit: 'BlueBox' under the pointer takes drags, not clicks. Use --action Drag.")]
+        [TestCase("Drop", "Clicked at (10.3, 20.8) - no UI element hit: 'BlueBox' under the pointer takes drops, not clicks. Drag something onto it with --action Drag.")]
+        [TestCase("Nothing", "Clicked at (10.3, 20.8) - no UI element hit: 'BlueBox' under the pointer takes no clicks.")]
+        public void CreateClickResult_WithUnpressedTarget_NamesItAndWhatItTakes(string input, string expectedMessage)
+        {
+            MouseUiSimulationCommand command = CreateCommand(new SimulateMouseUiSchema
+            {
+                Action = UnityCliLoopMouseUiAction.Click
+            });
+            MouseUiHitReport hit = MouseUiHitReport.ForUnpressedTarget(
+                "BlueBox",
+                System.Enum.Parse<MouseUiUnpressedTargetInput>(input));
+
+            SimulateMouseUiResponse response =
+                MouseUiSimulationResponseFactory.CreateClickResult(command, new Vector2(10.25f, 20.75f), hit);
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Message, Is.EqualTo(expectedMessage));
+            Assert.That(response.HitGameObjectName, Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies that a long press on an element that takes no press names that element and what it takes
+        /// instead, and still reports no hit.
+        /// </summary>
+        [TestCase("Drag", "Long-pressed at (10.3, 20.8) for 1.3s - no UI element hit: 'BlueBox' under the pointer takes drags, not presses. Use --action Drag.")]
+        [TestCase("Nothing", "Long-pressed at (10.3, 20.8) for 1.3s - no UI element hit: 'BlueBox' under the pointer takes no presses.")]
+        public void CreateLongPressResult_WithUnpressedTarget_NamesItAndWhatItTakes(string input, string expectedMessage)
+        {
+            MouseUiSimulationCommand command = CreateCommand(new SimulateMouseUiSchema
+            {
+                Action = UnityCliLoopMouseUiAction.LongPress,
+                Duration = 1.25f
+            });
+            MouseUiHitReport hit = MouseUiHitReport.ForUnpressedTarget(
+                "BlueBox",
+                System.Enum.Parse<MouseUiUnpressedTargetInput>(input));
+
+            SimulateMouseUiResponse response =
+                MouseUiSimulationResponseFactory.CreateLongPressResult(command, new Vector2(10.25f, 20.75f), hit);
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Message, Is.EqualTo(expectedMessage));
+            Assert.That(response.HitGameObjectName, Is.Null);
+        }
+
+        /// <summary>
         /// Verifies long-press results retain normal, bypass, and no-hit message contracts.
         /// </summary>
         [TestCase(false, true, "PressTarget", "", "Long-pressed 'PressTarget' at (10.3, 20.8) for 1.3s")]

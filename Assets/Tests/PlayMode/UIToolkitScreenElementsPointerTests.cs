@@ -326,7 +326,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         private static UIElementInfo FindAnnotated(string documentName, string type)
         {
             List<UIElementInfo> elements = new List<UIElementInfo>();
-            UIToolkitElementCollector.Collect(elements, GameViewCoordinateUtility.GetMainGameViewSize().y, null);
+            UIToolkitElementCollector.Collect(elements, GameViewCoordinateUtility.GetMainGameViewSize(), null);
             List<UIElementInfo> matches = elements.FindAll(
                 element => element.Type == type && element.Path.StartsWith(Prefix + documentName + "#"));
             Assert.That(matches.Count, Is.EqualTo(1), "the annotation must list exactly one " + type);
