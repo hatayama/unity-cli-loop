@@ -16,9 +16,12 @@ do not try to repair the broken release in place.
    gh release download <release-tag> --repo <owner>/<repo> \
      --pattern <asset-name> --dir <download-directory>
    gh api repos/<owner>/<repo>/commits/<release-tag> --jq .sha
-   gh attestation verify <download-directory>/<asset-name> --repo <owner>/<repo> --format json \
+   gh attestation verify <download-directory>/<asset-name> --owner <owner> --format json \
      | jq -r '.[].verificationResult.signature.certificate.sourceRepositoryDigest'
    ```
+
+   Verify with `--owner`, not `--repo`: a certificate records the repository name at signing time,
+   so `--repo` refuses releases signed before a rename.
 
 2. Merge the pending release-please release PR for the affected branch. This
    creates the next version and starts a normal head-based publish run.
@@ -30,7 +33,7 @@ do not try to repair the broken release in place.
    ```sh
    gh run view <publish-run-id> --repo <owner>/<repo> --json headSha --jq .headSha
    gh api repos/<owner>/<repo>/commits/<new-runner-tag> --jq .sha
-   gh attestation verify <new-asset> --repo <owner>/<repo> --format json \
+   gh attestation verify <new-asset> --owner <owner> --format json \
      | jq -r '.[].verificationResult.signature.certificate.sourceRepositoryDigest'
    ```
 
