@@ -25,12 +25,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         // Names the element that takes the drag or drop when one in the hierarchy does, because that is where a
-        // drag from this point goes; otherwise the element under the pointer itself.
+        // drag from this point goes; otherwise the element under the pointer itself. Drags are found by
+        // IDragHandler alone, as --action Drag and the EventSystem find them, so the advice always works.
         internal static MouseUiHitReport CreateForUnpressedTarget(GameObject rawTarget)
         {
             Debug.Assert(rawTarget != null, "rawTarget must not be null");
-            GameObject? dragTarget = ExecuteEvents.GetEventHandler<IBeginDragHandler>(rawTarget)
-                ?? ExecuteEvents.GetEventHandler<IDragHandler>(rawTarget);
+            GameObject? dragTarget = ExecuteEvents.GetEventHandler<IDragHandler>(rawTarget);
             if (dragTarget != null)
             {
                 return MouseUiHitReport.ForUnpressedTarget(dragTarget.name, MouseUiUnpressedTargetInput.Drag);

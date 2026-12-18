@@ -197,6 +197,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.IsFalse(tracker.BeginDragCalled, "A click must not start a drag.");
         }
 
+        /// <summary>
+        /// Verifies that an element with only a begin-drag handler is not called draggable, because --action Drag
+        /// finds drag targets by their drag handler and would refuse it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_OnBeginDragOnlyElement_Should_NotSuggestDrag()
+        {
+            GameObject go = CreateUIElement("BeginDragOnlyBox", Vector2.zero, new Vector2(200, 100));
+            go.AddComponent<Image>();
+            go.AddComponent<BeginDragOnlyTracker>();
+            yield return null;
+
+            Vector2 screenPos = GetScreenPosition(go);
+
+            yield return RunTool(new JObject
+            {
+                ["action"] = MouseAction.Click.ToString(),
+                ["x"] = screenPos.x,
+                ["y"] = screenPos.y
+            });
+
+            Assert.IsTrue(lastResponse.Success);
+            Assert.IsNull(lastResponse.HitGameObjectName);
+            StringAssert.Contains("'BeginDragOnlyBox' under the pointer takes no clicks", lastResponse.Message);
+        }
+
         [UnityTest]
         public IEnumerator Click_WithBypassRaycast_Should_ClickTargetBehindBlocker()
         {
@@ -1316,6 +1342,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         public void OnEndDrag(PointerEventData eventData) { EndDragCalled = true; }
+    }
+
+    /// <summary>
+    /// Test support type with a begin-drag handler and no drag handler.
+    /// </summary>
+    public class BeginDragOnlyTracker : MonoBehaviour, IBeginDragHandler
+    {
+        public void OnBeginDrag(PointerEventData eventData) { }
     }
 
     /// <summary>
