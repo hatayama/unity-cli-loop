@@ -38,6 +38,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies --audio with --window-name is refused before the window lookup, even in Edit Mode where a window
+        /// recording skips the Play Mode check.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_StartAudioWithWindowInEditMode_RefusesTheCombination()
+        {
+            RecordVideoSchema parameters = new RecordVideoSchema
+            {
+                Action = RecordVideoAction.start,
+                WindowName = "NoSuchWindow-uloop-test",
+                Audio = true
+            };
+
+            RecordVideoResponse response = await new RecordVideoUseCase().ExecuteAsync(parameters, CancellationToken.None);
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Is.EqualTo(RecordVideoAudioPreflight.WindowRecordingMessage));
+            Assert.That(response.IsRecording, Is.False);
+        }
+
+        /// <summary>
+        /// Verifies --audio in Edit Mode, with the Audio module present, still reports that Play Mode is needed.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_StartAudioInEditMode_ReportsPlayModeRequired()
+        {
+            RecordVideoSchema parameters = new RecordVideoSchema
+            {
+                Action = RecordVideoAction.start,
+                Audio = true
+            };
+
+            RecordVideoResponse response = await new RecordVideoUseCase().ExecuteAsync(parameters, CancellationToken.None);
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Is.EqualTo(PlayModeToolPreflightService.PlayModeNotActiveMessage));
+        }
+
+        /// <summary>
         /// What: Start in Edit Mode fails preflight and does not start a recording.
         /// </summary>
         [Test]
@@ -163,7 +202,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public async Task ExecuteAsync_MarkWithAnUnreportedLastRecording_FailsAndLeavesItUnreported()
         {
             LastCompletedRecordingStore.Save(new VideoRecordingSnapshot(
-                "<PROJECT_ROOT>/clip.mp4", 640, 360, 24, 48, 3, 2.5, "max-duration", false, "high", null, null));
+                "<PROJECT_ROOT>/clip.mp4", 640, 360, 24, 48, 3, 2.5, "max-duration", false, "high", null, null, null));
             RecordVideoUseCase useCase = new RecordVideoUseCase();
             RecordVideoSchema parameters = new RecordVideoSchema
             {

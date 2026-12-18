@@ -44,7 +44,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 60.0,
                 _videoPath,
                 RecordVideoQuality.medium,
-                new RecordingFrameAnalyzer(_encoder.Width, _encoder.Height));
+                new RecordingFrameAnalyzer(_encoder.Width, _encoder.Height),
+                null);
         }
 
         [TearDown]

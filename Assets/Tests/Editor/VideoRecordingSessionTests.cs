@@ -33,7 +33,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 60.0,
                 "/tmp/gameview.mp4",
                 RecordVideoQuality.medium,
-                _analyzer);
+                _analyzer,
+                null);
         }
 
         [TearDown]
@@ -130,7 +131,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 1.0,
                 "/tmp/gameview.mp4",
                 RecordVideoQuality.medium,
-                _analyzer);
+                _analyzer,
+                null);
             _now = 1.0;
 
             _session.Tick();
@@ -243,7 +245,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 60.0,
                 "/tmp/gameview.mp4",
                 RecordVideoQuality.high,
-                _analyzer);
+                _analyzer,
+                null);
 
             Assert.That(_session.Snapshot().Quality, Is.EqualTo("high"));
         }

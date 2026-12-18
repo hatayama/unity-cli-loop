@@ -22,5 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public float ResolutionScale { get; set; } = 1.0f;
 
         public RecordVideoQuality Quality { get; set; } = RecordVideoQuality.medium;
+
+        public bool Audio { get; set; } = false;
     }
 }

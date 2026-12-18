@@ -20,6 +20,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly RecordVideoQuality _quality;
         private readonly double _startedAt;
         private readonly IRecordingFrameAnalyzer _analyzer;
+        // Null when the recording has no audio track.
+        private readonly RecordingAudio _audio;
         private readonly List<double> _markSeconds = new List<double>();
         private Texture2D _frameTexture;
         private int _encodedFrameCount;
@@ -37,7 +39,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             double maxDurationSeconds,
             string outputPath,
             RecordVideoQuality quality,
-            IRecordingFrameAnalyzer analyzer)
+            IRecordingFrameAnalyzer analyzer,
+            RecordingAudio audio)
         {
             Debug.Assert(encoder.Width > 0, "encoder width must be positive.");
             Debug.Assert(encoder.Height > 0, "encoder height must be positive.");
@@ -51,6 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _outputPath = outputPath;
             _quality = quality;
             _analyzer = analyzer;
+            _audio = audio;
             _startedAt = clock();
             _frameTexture = new Texture2D(encoder.Width, encoder.Height, TextureFormat.RGBA32, false);
             // A texture created during Play Mode is destroyed when Play Mode ends, and a window
@@ -91,27 +95,48 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            _audio?.Tick();
             int due = VideoRecordingFramePacer.FramesDue(
                 elapsed,
                 _frameRate,
                 _encodedFrameCount + _skippedFrameCount);
             if (due == 0)
             {
+                // Audio keeps draining between frames, so a low frame rate does not pile it up.
+                _audio?.Advance(elapsed);
                 return;
             }
 
             if (!_frameSource.TryReadFrame(_frameTexture))
             {
-                _skippedFrameCount += due;
+                SkipFrames(due);
+                _audio?.Advance(elapsed);
                 return;
             }
 
             // Analyzed once per captured frame, before the repeats below: a slow Editor repeats the
             // same frame to keep pace, and counting those repeats as still frames would read as stutter.
             _analyzer.OnCapturedFrame(_frameTexture, _encodedFrameCount, elapsed);
-            for (int i = 0; i < due; i++)
+            EncodeFrames(due);
+            // After the frames, so this tick's slots can take their audio and free room in the queue.
+            _audio?.Advance(elapsed);
+        }
+
+        private void SkipFrames(int count)
+        {
+            _skippedFrameCount += count;
+            for (int i = 0; i < count; i++)
             {
-                if (_encoder.AddFrame(_frameTexture))
+                _audio?.OnSlot(false);
+            }
+        }
+
+        private void EncodeFrames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                bool encoded = _encoder.AddFrame(_frameTexture);
+                if (encoded)
                 {
                     _encodedFrameCount++;
                 }
@@ -119,6 +144,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     _skippedFrameCount++;
                 }
+
+                _audio?.OnSlot(encoded);
             }
         }
 
@@ -134,7 +161,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _elapsedAtStop = _clock() - _startedAt;
             // Why before the encoder: closing the encoder can throw, and the source may hold a window open.
             _frameSource.Dispose();
-            _encoder.Dispose();
+            try
+            {
+                // Before the encoder closes, so the last frames' audio still reaches the file.
+                _audio?.Finish();
+            }
+            finally
+            {
+                _encoder.Dispose();
+            }
+
             FinishAnalysis();
             UnityEngine.Object.DestroyImmediate(_frameTexture);
             _frameTexture = null;
@@ -186,7 +222,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 !_stopped,
                 _quality.ToString(),
                 _analysis,
-                _markSeconds.ToArray());
+                _markSeconds.ToArray(),
+                _audio?.Summary);
         }
     }
 }

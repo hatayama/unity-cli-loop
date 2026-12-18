@@ -53,6 +53,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CancellationToken ct)
         {
             bool isWindowRecording = !string.IsNullOrEmpty(parameters.WindowName);
+            string audioProblem = RecordVideoAudioPreflight.CheckParameters(
+                parameters.Audio,
+                isWindowRecording,
+                RecordVideoAudioModule.IsAvailable);
+            if (audioProblem != null)
+            {
+                return CreateFailure(RecordVideoAction.start, audioProblem);
+            }
+
             // A window recording paints through the Editor loop, so it does not need Play Mode.
             if (!isWindowRecording)
             {
@@ -83,6 +92,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!validation.IsValid)
             {
                 return CreateFailure(RecordVideoAction.start, validation.ErrorMessage);
+            }
+
+            if (parameters.Audio)
+            {
+                // Stays on Unity's context: the source resolution below touches Editor state before its first await.
+                audioProblem = await RecordVideoAudioModule.CheckPlayModeAudioAsync(ct);
+                if (audioProblem != null)
+                {
+                    return CreateFailure(RecordVideoAction.start, audioProblem);
+                }
             }
 
             RecordVideoSourceResolution source = isWindowRecording
@@ -152,7 +171,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     height,
                     source.FrameSource,
                     !isWindowRecording,
-                    parameters.Quality);
+                    parameters.Quality,
+                    parameters.Audio);
             }
             finally
             {
@@ -442,7 +462,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 SkippedFrameCount = snapshot.SkippedFrameCount,
                 ElapsedSeconds = snapshot.ElapsedSeconds,
                 StoppedBy = snapshot.StoppedBy,
-                Quality = snapshot.Quality
+                Quality = snapshot.Quality,
+                Audio = snapshot.Audio
             };
             RecordVideoResponseAnalysisMapper.Apply(response, snapshot);
             return response;

@@ -20,6 +20,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private double _now;
         private bool _clockThrows;
         private List<EncoderRequest> _encoderRequests;
+        private List<int> _encoderAudioSampleRates;
+        private List<(int sampleRate, int frameRate, IAudioSampleSink sink)> _audioRequests;
         private List<FakeVideoFrameEncoder> _encoders;
         private List<EditorApplication.CallbackFunction> _updateCallbacks;
         private int _unsubscribeCount;
@@ -46,6 +48,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _now = 0.0;
             _clockThrows = false;
             _encoderRequests = new List<EncoderRequest>();
+            _encoderAudioSampleRates = new List<int>();
+            _audioRequests = new List<(int sampleRate, int frameRate, IAudioSampleSink sink)>();
             _encoders = new List<FakeVideoFrameEncoder>();
             _updateCallbacks = new List<EditorApplication.CallbackFunction>();
             _unsubscribeCount = 0;
@@ -76,7 +80,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     FakeEditorWaker waker = new FakeEditorWaker(frameRate);
                     _wakers.Add(waker);
                     return waker;
-                });
+                },
+                CreateAudio);
         }
 
         [TearDown]
@@ -548,6 +553,46 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(LastCompletedRecordingStore.TryRead().Snapshot.Analysis.Path, Is.EqualTo(RecordVideoSidecarPaths.Analysis(outputPath)));
         }
 
+        /// <summary>
+        /// Verifies a start with an audio sample rate gives the encoder an audio track and builds the audio from that encoder.
+        /// </summary>
+        [Test]
+        public void Start_WithAudioSampleRate_CreatesAudioFromTheEncoder()
+        {
+            FakeGameViewFrameSource frameSource = new FakeGameViewFrameSource();
+            _frameSources.Add(frameSource);
+
+            _host.Start(
+                frameRate: 30,
+                maxDurationSeconds: 10,
+                Path.Combine(_outputDirectory, "clip.mp4"),
+                usedDefaultOutputPath: false,
+                width: 4,
+                height: 2,
+                frameSource,
+                stopOnPlayModeExit: true,
+                RecordVideoQuality.high,
+                48000);
+
+            Assert.That(_encoderAudioSampleRates, Is.EqualTo(new List<int> { 48000 }));
+            Assert.That(_audioRequests.Count, Is.EqualTo(1));
+            Assert.That(_audioRequests[0].sampleRate, Is.EqualTo(48000));
+            Assert.That(_audioRequests[0].frameRate, Is.EqualTo(30));
+            Assert.That(_audioRequests[0].sink, Is.SameAs(_encoders[0]));
+        }
+
+        /// <summary>
+        /// Verifies a start without audio makes an encoder without an audio track and builds no audio.
+        /// </summary>
+        [Test]
+        public void Start_WithoutAudio_CreatesNoAudio()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: true);
+
+            Assert.That(_encoderAudioSampleRates, Is.EqualTo(new List<int> { 0 }));
+            Assert.That(_audioRequests, Is.Empty);
+        }
+
         private VideoRecordingSnapshot StartRecording(string outputPath, bool usedDefaultOutputPath, bool stopOnPlayModeExit)
         {
             FakeGameViewFrameSource frameSource = new FakeGameViewFrameSource();
@@ -561,7 +606,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 height: 2,
                 frameSource,
                 stopOnPlayModeExit,
-                RecordVideoQuality.high);
+                RecordVideoQuality.high,
+                0);
         }
 
         private IVideoFrameEncoder CreateEncoder(
@@ -570,9 +616,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             int height,
             int frameRate,
             bool useVp8,
-            RecordVideoQuality quality)
+            RecordVideoQuality quality,
+            int audioSampleRate)
         {
             _encoderRequests.Add(new EncoderRequest(outputPath, width, height, frameRate, useVp8, quality));
+            _encoderAudioSampleRates.Add(audioSampleRate);
             if (_encoderCreationThrows)
             {
                 throw new InvalidOperationException("encoder creation failed");
@@ -581,6 +629,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             FakeVideoFrameEncoder encoder = new(width, height);
             _encoders.Add(encoder);
             return encoder;
+        }
+
+        // Records the request; the session runs without audio, since these tests cover the host's wiring only.
+        private RecordingAudio CreateAudio(int sampleRate, int frameRate, IAudioSampleSink sink)
+        {
+            _audioRequests.Add((sampleRate, frameRate, sink));
+            return null;
         }
 
         private IRecordingFrameAnalyzer CreateAnalyzer(int width, int height)
@@ -613,6 +668,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 RecordVideoConstants.StoppedByMaxDuration,
                 false,
                 "high",
+                null,
                 null,
                 null);
         }
@@ -660,7 +716,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
-        private sealed class FakeVideoFrameEncoder : IVideoFrameEncoder
+        private sealed class FakeVideoFrameEncoder : IVideoFrameEncoder, IAudioSampleSink
         {
             public FakeVideoFrameEncoder(int width, int height)
             {
@@ -677,6 +733,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public int Height { get; }
 
             public bool AddFrame(Texture2D texture)
+            {
+                return true;
+            }
+
+            public bool AddSamples(float[] interleaved, int frameCount)
             {
                 return true;
             }
