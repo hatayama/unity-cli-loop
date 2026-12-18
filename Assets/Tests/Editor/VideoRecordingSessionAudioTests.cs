@@ -34,7 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _frameSource = new FrameSource();
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(SampleRate);
             RecordingAudioTimeline timeline = new RecordingAudioTimeline(SampleRate, FrameRate, _ring, _encoder, loudness);
-            _session = CreateSession(new RecordingAudio(SampleRate, _capture, timeline, loudness));
+            _session = CreateSession(new RecordingAudio(_capture, timeline, loudness));
         }
 
         [TearDown]
@@ -121,7 +121,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies the snapshot after stop reports the sound that played, and while recording only the track facts.
+        /// Verifies the sound is reported after the stop, and not before, when it is not measured yet.
         /// </summary>
         [Test]
         public void Snapshot_WithTone_ReportsTheSoundAfterStop()
@@ -134,8 +134,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _session.Stop("cli");
             RecordedAudioSummary afterStop = _session.Snapshot().Audio;
 
-            Assert.That(whileRecording.SampleRate, Is.EqualTo(SampleRate));
-            Assert.That(whileRecording.SoundRanges, Is.Empty);
+            Assert.That(whileRecording, Is.Null);
+            Assert.That(afterStop.SampleRate, Is.EqualTo(SampleRate));
             Assert.That(afterStop.Silent, Is.False);
             Assert.That(afterStop.PeakDbfs, Is.EqualTo(-20.0));
             Assert.That(afterStop.RejectedSeconds, Is.EqualTo(0.0));

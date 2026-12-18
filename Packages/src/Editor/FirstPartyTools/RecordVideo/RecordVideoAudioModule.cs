@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AudioSampleRing ring = new AudioSampleRing(sampleRate * 2);
             RecordingAudioLoudness loudness = new RecordingAudioLoudness(sampleRate);
             RecordingAudioTimeline timeline = new RecordingAudioTimeline(sampleRate, frameRate, ring, sink, loudness);
-            return new RecordingAudio(sampleRate, new PlayModeAudioCapture(ring), timeline, loudness);
+            return new RecordingAudio(new PlayModeAudioCapture(ring), timeline, loudness);
         }
 
         /// <summary>

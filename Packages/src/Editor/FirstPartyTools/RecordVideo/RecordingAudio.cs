@@ -6,35 +6,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class RecordingAudio
     {
-        private const int Channels = 2;
-
-        private readonly int _sampleRate;
         private readonly IPlayModeAudioCapture _capture;
         private readonly RecordingAudioTimeline _timeline;
         private readonly RecordingAudioLoudness _loudness;
-        private RecordedAudioSummary _finishedSummary;
 
         internal RecordingAudio(
-            int sampleRate,
             IPlayModeAudioCapture capture,
             RecordingAudioTimeline timeline,
             RecordingAudioLoudness loudness)
         {
-            _sampleRate = sampleRate;
             _capture = capture;
             _timeline = timeline;
             _loudness = loudness;
         }
 
         /// <summary>
-        /// The final summary after Finish; while recording, only the track's sample rate and channels,
-        /// because the sound stretches are worked out when the recording stops.
+        /// Null until Finish: the sound is measured when the recording stops, and an unfinished summary would
+        /// claim there was none.
         /// </summary>
-        internal RecordedAudioSummary Summary => _finishedSummary ?? new RecordedAudioSummary
-        {
-            SampleRate = _sampleRate,
-            Channels = Channels
-        };
+        internal RecordedAudioSummary Summary { get; private set; }
 
         internal void Tick()
         {
@@ -56,14 +46,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal void Finish()
         {
-            if (_finishedSummary != null)
+            if (Summary != null)
             {
                 return;
             }
 
             _capture.Stop();
             _timeline.Finish();
-            _finishedSummary = _loudness.Summarize(
+            Summary = _loudness.Summarize(
                 _timeline.SilenceInsertedSeconds,
                 _timeline.RejectedSeconds,
                 _timeline.DiscardedSeconds);

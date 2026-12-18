@@ -56,7 +56,7 @@ These are measurements, not verdicts:
 
 `Audio` holds:
 
-- `SampleRate` / `Channels`: The track's format. While the recording runs, `status` fills in only these two; read the rest after the stop.
+- `SampleRate` / `Channels`: The track's format.
 - `Silent`: `true` when nothing reached -60 dBFS.
 - `PeakDbfs`: The loudest sample. Omitted when `Silent` is `true`.
 - `SoundRanges`: When sound played, as `{StartSeconds, EndSeconds, PeakDbfs}` on the same clock as `MarkSeconds` and the sheets' `Seconds`. Measured in 50 ms steps; a pause shorter than 0.2 s does not split a range. At most 20 ranges; `SoundRangesTruncated` is `true` when there were more.
