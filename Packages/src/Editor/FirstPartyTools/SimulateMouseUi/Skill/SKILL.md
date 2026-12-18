@@ -104,11 +104,12 @@ uloop simulate-mouse-ui --action DragEnd --x 600 --y 300
 
 ## Output
 
-The response reports `Success`, `Message`, `Action`, `HitGameObjectName`, the used
-coordinates, and `InterruptedByPausePoint`/`PausePointHits`; `UiSystem` and `HitPath` say
-which UI system was hit and give its path in the annotation's form. Two readings that matter:
-`Click`/`LongPress` on empty space still return `Success = true` with
-`HitGameObjectName = null` (drag actions on empty space fail), and on a pause-point
-interruption `Message` states whether the pointer event fired before the pause.
+The response reports `Success`, `Message`, `Action`, `HitGameObjectName`, coordinates, and
+`InterruptedByPausePoint`/`PausePointHits`; `UiSystem` and `HitPath` say which UI system was hit
+and its path as in annotations. `Success = true` does not mean a control reacted:
+`Click`/`LongPress` on empty space return it with `HitGameObjectName = null` (drags there fail).
+On uGUI, `NotInteractableReason` says why a control ignored the press, and `BlockedTargetPath`
+names the target the hit element covers. A player's click fails there too: find the cause
+before retrying or bypassing.
 Field-by-field semantics are in `references/output.md`. Verify the visual outcome with a
 follow-up `uloop screenshot --capture-mode rendering --annotate-elements`.

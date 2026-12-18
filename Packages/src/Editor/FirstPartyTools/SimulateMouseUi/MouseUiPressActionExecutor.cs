@@ -65,6 +65,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Fire click events after expand animation so the user sees where the click lands
             pressTarget.Click();
 
+            // Only now does the report say whether the control reacts. Taken before the next await, which can end off
+            // the main thread.
+            report = pressTarget.Report;
+
             MouseUiFrameWaitOutcome dissipateOutcome = await MouseUiOverlayAnimator.PlayDissipateAnimation(ct).ConfigureAwait(false);
             if (dissipateOutcome == MouseUiFrameWaitOutcome.TimedOut)
             {
@@ -142,6 +146,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Inside the try: a UI Toolkit handler that throws on the press still gets the release, which is
                 // safe to send when nothing was pressed.
                 pressTarget.PressDown();
+                report = pressTarget.Report;
                 SimulateMouseUiResponse? holdAbort = await HoldLongPressOrAbortAsync(
                     parameters.Duration, inputPos, targetName, cleanupScheduler, ct).ConfigureAwait(false);
                 if (holdAbort != null)

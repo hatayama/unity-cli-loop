@@ -32,6 +32,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// hit or when a UI Toolkit element belongs to no document, such as an open dropdown's menu.
         /// </summary>
         public string? HitPath { get; set; }
+
+        /// <summary>
+        /// Why the uGUI control a click or long press went to does not react, naming the control and each cause
+        /// (its interactable flag, a CanvasGroup above it, a disabled component). When BlockedTargetPath is set, it
+        /// can be about that target instead. Null when the control is interactable, when the target is no uGUI
+        /// control, and always for UI Toolkit.
+        /// </summary>
+        public string? NotInteractableReason { get; set; }
+
+        /// <summary>
+        /// Path of the nearest target behind the element under the pointer, when that element takes no click or
+        /// press and so keeps it from this target. Null when the press reached a target, when no uGUI or physics
+        /// target lies behind, and always for UI Toolkit.
+        /// </summary>
+        public string? BlockedTargetPath { get; set; }
         public float PositionX { get; set; }
         public float PositionY { get; set; }
         public float? EndPositionX { get; set; }

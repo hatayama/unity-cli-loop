@@ -21,7 +21,8 @@ control's `Name` as `HitGameObjectName`, and its annotation `Path` as `HitPath`.
   uGUI underneath it is not reached — real input behaves the same way.
 - UI Toolkit presses do not need an EventSystem. With neither an EventSystem nor a UI Toolkit
   control under the point, the command fails and says so.
-- A disabled control receives the press but does not react, as with real input.
+- A disabled control receives the press but does not react, as with real input. The response does
+  not say so: `NotInteractableReason` covers uGUI only.
 
 ## LongPress
 

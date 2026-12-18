@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -53,13 +55,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // UI Toolkit is resolved separately at the requested point; the bridge's panel hits are flipped with
             // Screen.height and would land on the wrong element.
-            RaycastResult? hit = UiRaycastHelper.RaycastUISkippingUIToolkitPanels(screenPos, eventSystem);
-            if (hit == null)
+            List<RaycastResult> hits = UiRaycastHelper.RaycastUIStackSkippingUIToolkitPanels(screenPos, eventSystem);
+            if (hits.Count == 0)
             {
                 return ResolvedPointerTargets.Empty;
             }
 
-            return ResolveRaycastPressablePointerTargets(hit.Value, pointerData);
+            ResolvedPointerTargets resolved = ResolveRaycastPressablePointerTargets(hits[0], pointerData);
+            return resolved.Target != null
+                ? resolved
+                : resolved.WithBlockedTarget(FindFirstPressableTarget(hits));
+        }
+
+        // Compares handlers, not the graphics that were hit, so a label or background leads to its own control.
+        private static GameObject? FindFirstPressableTarget(List<RaycastResult> hits)
+        {
+            return hits
+                .Select(hit => ExecuteEvents.GetEventHandler<IPointerDownHandler>(hit.gameObject)
+                    ?? ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit.gameObject))
+                .FirstOrDefault(target => target != null);
         }
 
         private static ResolvedPointerTargets ResolveBypassPressablePointerTargets(

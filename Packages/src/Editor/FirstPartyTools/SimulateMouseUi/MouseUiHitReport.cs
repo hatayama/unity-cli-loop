@@ -1,4 +1,5 @@
 #nullable enable
+using UnityEngine;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -38,5 +39,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Set only on a report with no hit, for the element under the pointer that took no click or press.
         internal string? UnpressedTargetName { get; private set; }
         internal MouseUiUnpressedTargetInput UnpressedTargetInput { get; private set; }
+
+        // Set only on a report with no hit, for the target the element under the pointer covers.
+        internal string? BlockedTargetPath { get; private set; }
+
+        internal string? NotInteractableReason { get; private set; }
+
+        internal MouseUiHitReport WithBlockedTargetPath(string path)
+        {
+            Debug.Assert(!HasHit, "A press that reached a target was not blocked.");
+            MouseUiHitReport report = (MouseUiHitReport)MemberwiseClone();
+            report.BlockedTargetPath = path;
+            return report;
+        }
+
+        internal MouseUiHitReport WithNotInteractableReason(string? reason)
+        {
+            MouseUiHitReport report = (MouseUiHitReport)MemberwiseClone();
+            report.NotInteractableReason = reason;
+            return report;
+        }
     }
 }

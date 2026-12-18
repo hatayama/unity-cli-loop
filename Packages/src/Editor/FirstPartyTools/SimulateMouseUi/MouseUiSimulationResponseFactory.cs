@@ -73,14 +73,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 Success = true,
                 Message = hit.HasHit
-                    ? parameters.BypassRaycast
+                    ? (parameters.BypassRaycast
                         ? $"Bypass-clicked '{targetName}' at ({inputPos.x:F1}, {inputPos.y:F1}) via '{parameters.TargetPath}'"
-                        : $"Clicked {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1})"
+                        : $"Clicked {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1})") + DescribeNoReaction(hit)
                     : $"Clicked at ({inputPos.x:F1}, {inputPos.y:F1}) - {DescribeNoHit(hit, "clicks")}",
                 Action = MouseAction.Click.ToString(),
                 HitGameObjectName = targetName,
                 UiSystem = hit.UiSystem,
                 HitPath = hit.Path,
+                NotInteractableReason = hit.NotInteractableReason,
+                BlockedTargetPath = hit.BlockedTargetPath,
                 PositionX = inputPos.x,
                 PositionY = inputPos.y
             };
@@ -96,14 +98,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 Success = true,
                 Message = hit.HasHit
-                    ? parameters.BypassRaycast
+                    ? (parameters.BypassRaycast
                         ? $"Bypass-long-pressed '{targetName}' at ({inputPos.x:F1}, {inputPos.y:F1}) via '{parameters.TargetPath}' for {parameters.Duration:F1}s"
-                        : $"Long-pressed {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s"
+                        : $"Long-pressed {DescribeHit(hit)} at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s") + DescribeNoReaction(hit)
                     : $"Long-pressed at ({inputPos.x:F1}, {inputPos.y:F1}) for {parameters.Duration:F1}s - {DescribeNoHit(hit, "presses")}",
                 Action = MouseAction.LongPress.ToString(),
                 HitGameObjectName = targetName,
                 UiSystem = hit.UiSystem,
                 HitPath = hit.Path,
+                NotInteractableReason = hit.NotInteractableReason,
+                BlockedTargetPath = hit.BlockedTargetPath,
                 PositionX = inputPos.x,
                 PositionY = inputPos.y
             };
@@ -119,14 +123,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return "no UI element hit";
             }
 
-            switch (hit.UnpressedTargetInput)
+            string blocked = hit.BlockedTargetPath != null
+                ? $" It covers '{hit.BlockedTargetPath}', which takes {pressNoun}."
+                : "";
+            string reason = hit.NotInteractableReason != null ? $" {hit.NotInteractableReason}." : "";
+            return $"no UI element hit: '{name}' under the pointer {DescribeUnpressedInput(hit.UnpressedTargetInput, pressNoun)}{blocked}{reason}";
+        }
+
+        private static string DescribeNoReaction(MouseUiHitReport hit)
+        {
+            return hit.NotInteractableReason != null ? $" - {hit.NotInteractableReason}" : "";
+        }
+
+        private static string DescribeUnpressedInput(MouseUiUnpressedTargetInput input, string pressNoun)
+        {
+            switch (input)
             {
                 case MouseUiUnpressedTargetInput.Drag:
-                    return $"no UI element hit: '{name}' under the pointer takes drags, not {pressNoun}. Use --action Drag.";
+                    return $"takes drags, not {pressNoun}. Use --action Drag.";
                 case MouseUiUnpressedTargetInput.Drop:
-                    return $"no UI element hit: '{name}' under the pointer takes drops, not {pressNoun}. Drag something onto it with --action Drag.";
+                    return $"takes drops, not {pressNoun}. Drag something onto it with --action Drag.";
                 default:
-                    return $"no UI element hit: '{name}' under the pointer takes no {pressNoun}.";
+                    return $"takes no {pressNoun}.";
             }
         }
 
