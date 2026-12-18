@@ -146,7 +146,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     });
                 }
 
-                using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                // Why not linked to ct: a cancel that lands after the write ran would end the timeout wait canceled,
+                // and if that wait won the race the write was reported as never applied, so a canceled Press left
+                // its key pressed. A cancel before the write already ends the wait through the registration above.
+                using CancellationTokenSource timeoutCts = new CancellationTokenSource();
                 Task timeoutTask = TimerDelay.Wait(
                     InputSystemUpdateHelper.ApplyTimeoutMilliseconds,
                     timeoutCts.Token);
