@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.22.0...dispatcher-v3.23.0) (2026-12-18)
+
+
+### Features
+
+* record-video records the Play Mode audio with --audio ([#3828](https://github.com/hatayama/unity-cli-loop/issues/3828)) ([29e3d6c](https://github.com/hatayama/unity-cli-loop/commit/29e3d6c4f36a13071d93ae75cb808f24d245e723))
+
 ## [3.22.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.3...dispatcher-v3.22.0) (2026-12-17)
 
 
