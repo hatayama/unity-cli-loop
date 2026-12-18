@@ -58,10 +58,11 @@ These are measurements, not verdicts:
 
 - `SampleRate` / `Channels`: The track's format. While the recording runs, `status` fills in only these two; read the rest after the stop.
 - `Silent`: `true` when nothing reached -60 dBFS.
-- `PeakDbfs`: The loudest sample. Omitted when every sample was zero.
+- `PeakDbfs`: The loudest sample. Omitted when `Silent` is `true`.
 - `SoundRanges`: When sound played, as `{StartSeconds, EndSeconds, PeakDbfs}` on the same clock as `MarkSeconds` and the sheets' `Seconds`. Measured in 50 ms steps; a pause shorter than 0.2 s does not split a range. At most 20 ranges; `SoundRangesTruncated` is `true` when there were more.
 - `SilenceInsertedSeconds`: Silence added because no audio arrived, for example while no listener was enabled.
 - `RejectedSeconds`: Audio the encoder refused. Above 0, that much sound is missing from the file although `SoundRanges` counts it.
+- `DiscardedSeconds`: Audio left out to keep the sound in step with the video, because more arrived than time had passed. Neither the file nor `SoundRanges` has it.
 
 To check that a sound plays at the right moment, compare its `StartSeconds` with `MarkSeconds` or with the tile that shows the event. `StartSeconds` is the start of the 50 ms step the sound began in, so it can read slightly earlier than the event; treat a difference under 0.1 s as simultaneous.
 
@@ -73,7 +74,8 @@ A start with `--audio` fails, and writes no file, when:
 - Unity's Audio module (`com.unity.modules.audio`) is not enabled;
 - no AudioListener is enabled in the loaded scenes;
 - the AudioListener's GameObject also has an AudioSource → move the AudioSource to a child object;
-- Unity's audio clock stands still → turn off Disable Unity Audio in Project Settings > Audio;
+- Play Mode is paused → resume it first (a pause during the recording is fine and records silence);
+- Unity's audio clock stands still for another reason → turn off Disable Unity Audio in Project Settings > Audio;
 - Unity mixes faster than real time, which it does without a sound device, as in a Linux container → start a virtual one before the Editor, then restart the Editor:
 
 ```bash

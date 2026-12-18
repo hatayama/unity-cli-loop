@@ -29,6 +29,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         // The mixer plays a few buffers late, and a busy Editor starts the tone a frame or two after the call.
         private const double TimingToleranceSeconds = 0.25;
 
+        // Ends the pause even if the start never answers, so a broken start fails one test instead of stalling the run.
+        private const double PausedAnswerTimeoutSeconds = 10;
+
         private readonly List<GameObject> _created = new List<GameObject>();
         private readonly List<AudioListener> _disabledListeners = new List<AudioListener>();
         private AudioClip _tone;
@@ -121,6 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.That(audio.SoundRanges[0].EndSeconds, Is.EqualTo(silencedAt).Within(TimingToleranceSeconds));
             Assert.That(audio.RejectedSeconds, Is.EqualTo(0.0));
             Assert.That(audio.SilenceInsertedSeconds, Is.LessThan(TimingToleranceSeconds));
+            Assert.That(audio.DiscardedSeconds, Is.LessThan(TimingToleranceSeconds));
         }
 
         /// <summary>
@@ -182,7 +186,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             yield return Execute(StopParameters(), result => response = result);
 
             Assert.That(response.Audio.Silent, Is.False);
-            Assert.That(Resources.FindObjectsOfTypeAll<RecordVideoAudioTap>(), Is.Empty);
+            Assert.That(FindTaps(), Is.Empty);
         }
 
         /// <summary>
@@ -192,6 +196,60 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         public IEnumerator Start_WithoutListener_Refuses()
         {
             yield return AssertStartRefused(StartParameters(), RecordVideoAudioPreflight.NoListenerMessage);
+        }
+
+        /// <summary>
+        /// Verifies a start while Play Mode is paused is refused with how to resume, and answers while still paused:
+        /// Unity runs nothing posted to its own context then, so an await that returns there would never come back.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Start_WhilePaused_AnswersWithHowToResume()
+        {
+            CreateListenerWithSource("Listener");
+            Task<RecordVideoResponse> start = null;
+            bool answeredWhilePaused = false;
+            double deadline = EditorApplication.timeSinceStartup + PausedAnswerTimeoutSeconds;
+
+            // This coroutine stops while paused, so the Editor's own update ends the pause again.
+            void ResumeOnceAnswered()
+            {
+                if (!start.IsCompleted && EditorApplication.timeSinceStartup < deadline)
+                {
+                    return;
+                }
+
+                answeredWhilePaused = start.IsCompleted;
+                EditorApplication.update -= ResumeOnceAnswered;
+                EditorApplication.isPaused = false;
+            }
+
+            EditorApplication.isPaused = true;
+            start = new RecordVideoUseCase().ExecuteAsync(StartParameters(), CancellationToken.None);
+            EditorApplication.update += ResumeOnceAnswered;
+            yield return null;
+            yield return new WaitUntil(() => !EditorApplication.isPaused);
+
+            Assert.That(answeredWhilePaused, Is.True);
+            Assert.That(start.Result.Success, Is.False);
+            Assert.That(start.Result.Message, Is.EqualTo(RecordVideoAudioPreflight.PausedMessage));
+            Assert.That(Directory.Exists(_outputDirectory), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies the mixer's pace is judged by how far both clocks moved, not by where they stood.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator MeasureAsync_ClockRunsFast_ReportsFasterThanRealtime()
+        {
+            double wallStart = EditorApplication.timeSinceStartup;
+            Task<AudioMixingClockState> measuring = AudioMixingClockCheck.MeasureAsync(
+                () => 1000.0 + (EditorApplication.timeSinceStartup - wallStart) * 10.0,
+                () => EditorApplication.timeSinceStartup,
+                CancellationToken.None);
+
+            yield return new WaitUntil(() => measuring.IsCompleted);
+
+            Assert.That(measuring.Result, Is.EqualTo(AudioMixingClockState.FasterThanRealtime));
         }
 
         /// <summary>
@@ -262,6 +320,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             RecordVideoResponse response = null;
             yield return Execute(StartParameters(), result => response = result);
             Assert.That(response.Success, Is.True, response.Message);
+            // The tap goes on at the recording's first tick. A test that changes the listener before that would not
+            // show whether a recording already under way follows the change.
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.That(FindTaps().Length, Is.EqualTo(1));
+        }
+
+        private static RecordVideoAudioTap[] FindTaps()
+        {
+            return Resources.FindObjectsOfTypeAll<RecordVideoAudioTap>();
         }
 
         private static IEnumerator Execute(RecordVideoSchema parameters, Action<RecordVideoResponse> onCompleted)

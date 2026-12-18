@@ -56,9 +56,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void DescribeClockState_Stopped_Refuses()
         {
-            string problem = RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.Stopped);
+            string problem = RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.Stopped, false);
 
             Assert.That(problem, Is.EqualTo(RecordVideoAudioPreflight.StoppedMixerMessage));
+        }
+
+        /// <summary>
+        /// Verifies a mixer stopped by a paused Play Mode is refused with how to resume, not with the audio settings.
+        /// </summary>
+        [Test]
+        public void DescribeClockState_StoppedWhilePaused_SaysToResume()
+        {
+            string problem = RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.Stopped, true);
+
+            Assert.That(problem, Is.EqualTo(RecordVideoAudioPreflight.PausedMessage));
         }
 
         /// <summary>
@@ -67,7 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void DescribeClockState_Faster_Refuses()
         {
-            string problem = RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.FasterThanRealtime);
+            string problem = RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.FasterThanRealtime, false);
 
             Assert.That(problem, Is.EqualTo(RecordVideoAudioPreflight.FasterThanRealtimeMessage));
             Assert.That(problem, Does.Contain("PulseAudio null sink"));
@@ -79,7 +90,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void DescribeClockState_Realtime_AllowsTheStart()
         {
-            Assert.That(RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.Realtime), Is.Null);
+            Assert.That(RecordVideoAudioPreflight.DescribeClockState(AudioMixingClockState.Realtime, false), Is.Null);
         }
 
         /// <summary>

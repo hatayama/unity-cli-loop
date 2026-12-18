@@ -16,6 +16,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string NoListenerMessage =
             "--audio found no enabled AudioListener in the loaded scenes, so there is no Play Mode audio to record.";
 
+        internal const string PausedMessage =
+            "--audio cannot start while Play Mode is paused, because Unity's audio stands still with it. "
+            + "Resume first with control-play-mode --action Resume.";
+
         internal const string StoppedMixerMessage =
             "--audio found Unity's audio stopped: its clock did not advance. "
             + "Check that Disable Unity Audio is off in Project Settings > Audio.";
@@ -56,12 +60,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 + "Move the AudioSource to a child object, or record without --audio.";
         }
 
-        internal static string DescribeClockState(AudioMixingClockState state)
+        internal static string DescribeClockState(AudioMixingClockState state, bool isPlayModePaused)
         {
             switch (state)
             {
                 case AudioMixingClockState.Stopped:
-                    return StoppedMixerMessage;
+                    return isPlayModePaused ? PausedMessage : StoppedMixerMessage;
                 case AudioMixingClockState.FasterThanRealtime:
                     return FasterThanRealtimeMessage;
                 default:

@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 #if ULOOP_HAS_AUDIO_MODULE
 using UnityEditor;
 using UnityEngine;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 #endif
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -54,7 +56,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 () => AudioSettings.dspTime,
                 () => EditorApplication.timeSinceStartup,
                 ct).ConfigureAwait(false);
-            return RecordVideoAudioPreflight.DescribeClockState(state);
+            await MainThreadSwitcher.SwitchToMainThread(ct);
+            return RecordVideoAudioPreflight.DescribeClockState(state, EditorApplication.isPaused);
         }
 #else
         private const string UnavailableMessage =
