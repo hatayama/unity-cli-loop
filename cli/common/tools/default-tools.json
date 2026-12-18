@@ -837,7 +837,7 @@
     },
     {
       "name": "record-video",
-      "description": "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. One shot: --seconds N --trigger '<uloop command>'.",
+      "description": "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. --audio adds the Play Mode sound and reports when it played. One shot: --seconds N --trigger '<uloop command>'.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -895,6 +895,11 @@
             ],
             "description": "Encoder bitrate preset: low, medium, or high. Used by start only.",
             "default": "medium"
+          },
+          "Audio": {
+            "type": "boolean",
+            "description": "Also record the Play Mode audio, even while the Editor is muted; Audio then reports when sound played. Not with --window-name. Used by start only.",
+            "default": false
           }
         }
       }

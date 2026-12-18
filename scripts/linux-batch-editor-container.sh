@@ -45,6 +45,22 @@ Xvfb :99 -screen 0 1280x1024x24 >/tmp/xvfb.log 2>&1 &
 DISPLAY=:99
 export DISPLAY
 
+# Why a virtual sound device: the container has no sound card, and without a device Unity mixes audio hundreds of times
+# faster than real time, so record-video --audio refuses to start. A PulseAudio null sink plays at real time into
+# nothing. XDG_RUNTIME_DIR is where the Editor finds the server's socket, and PulseAudio needs it private to the user.
+mkdir -p "$OUTPUT_DIR" /tmp/xdg-runtime
+chmod 700 /tmp/xdg-runtime
+XDG_RUNTIME_DIR=/tmp/xdg-runtime
+export XDG_RUNTIME_DIR
+{
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq pulseaudio pulseaudio-utils
+    pulseaudio -D --exit-idle-time=-1
+    pactl load-module module-null-sink sink_name=uloop_null
+    pactl set-default-sink uloop_null
+    pactl info
+} >"$OUTPUT_DIR/pulseaudio.log" 2>&1
+
 LICENSE_VALUE=$(printf '%s' "$UNITY_LICENSE" | tr '\n' ' ' | sed -n 's/.*<DeveloperData Value="\([^"]*\)"\/>.*/\1/p')
 test -n "$LICENSE_VALUE"
 printf '%s' "$LICENSE_VALUE" | base64 -d >/tmp/developer-data.bin
@@ -94,7 +110,6 @@ test -x "$HUB_EDITOR_DIR/Editor/Unity"
 # uloop launch waits for the Editor to become ready.
 # Why the time limits: a hung Editor would otherwise run into the step timeout, which stops the container without
 # running clean_up, so the license would stay activated. timeout stops the command's whole process group.
-mkdir -p "$OUTPUT_DIR"
 timeout 1200 unity-editor -batchmode -quit \
     -logFile "$OUTPUT_DIR/unity-import.log" \
     -projectPath "$PROJECT_PATH"

@@ -12,26 +12,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class RecordVideoSessionHost
     {
-        private readonly Func<string, int, int, int, bool, RecordVideoQuality, IVideoFrameEncoder> _createEncoder;
+        private readonly Func<string, int, int, int, bool, RecordVideoQuality, int, IVideoFrameEncoder> _createEncoder;
         private readonly Func<double> _clock;
         private readonly Action<EditorApplication.CallbackFunction> _subscribeUpdate;
         private readonly Action<EditorApplication.CallbackFunction> _unsubscribeUpdate;
         private readonly Action _applyDefaultDirectoryRetention;
         private readonly Func<int, int, IRecordingFrameAnalyzer> _createAnalyzer;
         private readonly Func<int, IDisposable> _startWakingEditor;
+        private readonly Func<int, int, IAudioSampleSink, RecordingAudio> _createAudio;
         private VideoRecordingSession _session;
         private IDisposable _editorWaker;
         private bool _usedDefaultOutputPath;
         private bool _stopOnPlayModeExit;
 
         internal RecordVideoSessionHost(
-            Func<string, int, int, int, bool, RecordVideoQuality, IVideoFrameEncoder> createEncoder,
+            Func<string, int, int, int, bool, RecordVideoQuality, int, IVideoFrameEncoder> createEncoder,
             Func<double> clock,
             Action<EditorApplication.CallbackFunction> subscribeUpdate,
             Action<EditorApplication.CallbackFunction> unsubscribeUpdate,
             Action applyDefaultDirectoryRetention,
             Func<int, int, IRecordingFrameAnalyzer> createAnalyzer,
-            Func<int, IDisposable> startWakingEditor)
+            Func<int, IDisposable> startWakingEditor,
+            Func<int, int, IAudioSampleSink, RecordingAudio> createAudio)
         {
             Debug.Assert(createEncoder != null, "createEncoder must not be null");
             Debug.Assert(clock != null, "clock must not be null");
@@ -40,6 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(applyDefaultDirectoryRetention != null, "applyDefaultDirectoryRetention must not be null");
             Debug.Assert(createAnalyzer != null, "createAnalyzer must not be null");
             Debug.Assert(startWakingEditor != null, "startWakingEditor must not be null");
+            Debug.Assert(createAudio != null, "createAudio must not be null");
 
             _createEncoder = createEncoder;
             _clock = clock;
@@ -48,6 +51,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _applyDefaultDirectoryRetention = applyDefaultDirectoryRetention;
             _createAnalyzer = createAnalyzer;
             _startWakingEditor = startWakingEditor;
+            _createAudio = createAudio;
         }
 
         internal bool IsRecording => _session != null && _session.Snapshot().IsRecording;
@@ -61,9 +65,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int height,
             IGameViewFrameSource frameSource,
             bool stopOnPlayModeExit,
-            RecordVideoQuality quality)
+            RecordVideoQuality quality,
+            int audioSampleRate)
         {
             Debug.Assert(!IsRecording, "Start must not run while a recording is already active.");
+            Debug.Assert(audioSampleRate >= 0, "audioSampleRate must be zero (no audio) or positive.");
             Debug.Assert(!string.IsNullOrEmpty(outputPath), "outputPath must not be empty.");
             Debug.Assert(width > 0, "encoder width must be a positive even size.");
             Debug.Assert(height > 0, "encoder height must be a positive even size.");
@@ -71,6 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert((height & 1) == 0, "encoder height must be even.");
 
             IVideoFrameEncoder encoder = null;
+            RecordingAudio audio = null;
             try
             {
                 string directory = Path.GetDirectoryName(outputPath);
@@ -87,7 +94,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     height,
                     frameRate,
                     useVp8,
-                    quality);
+                    quality,
+                    audioSampleRate);
+                audio = CreateAudio(encoder, audioSampleRate, frameRate);
                 // Started before the session exists, so a failure here leaves no half-started recording behind.
                 _editorWaker = _startWakingEditor(frameRate);
                 _session = new VideoRecordingSession(
@@ -98,7 +107,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     maxDurationSeconds,
                     outputPath,
                     quality,
-                    _createAnalyzer(width, height));
+                    _createAnalyzer(width, height),
+                    audio);
                 _usedDefaultOutputPath = usedDefaultOutputPath;
                 _stopOnPlayModeExit = stopOnPlayModeExit;
                 LastCompletedRecordingStore.Clear();
@@ -114,9 +124,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     StopWakingEditor();
                     frameSource.Dispose();
+                    audio?.Abandon();
                     encoder?.Dispose();
                 }
             }
+        }
+
+        private RecordingAudio CreateAudio(IVideoFrameEncoder encoder, int audioSampleRate, int frameRate)
+        {
+            if (audioSampleRate == 0)
+            {
+                return null;
+            }
+
+            IAudioSampleSink sink = encoder as IAudioSampleSink;
+            Debug.Assert(sink != null, "An encoder made with an audio track must take audio samples.");
+            return _createAudio(audioSampleRate, frameRate, sink);
         }
 
         internal VideoRecordingSnapshot Stop(string reason)

@@ -19,7 +19,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool isRecording,
             string quality,
             RecordingAnalysisResult analysis,
-            IReadOnlyList<double> markSeconds)
+            IReadOnlyList<double> markSeconds,
+            RecordedAudioSummary audio)
         {
             OutputPath = outputPath;
             Width = width;
@@ -33,6 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Quality = quality;
             Analysis = analysis;
             MarkSeconds = markSeconds;
+            Audio = audio;
         }
 
         internal string OutputPath { get; }
@@ -64,5 +66,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Recording-relative seconds of every mark; null for a default snapshot.
         /// </summary>
         internal IReadOnlyList<double> MarkSeconds { get; }
+
+        /// <summary>
+        /// The recorded audio; null when the recording has no audio track.
+        /// </summary>
+        internal RecordedAudioSummary Audio { get; }
     }
 }

@@ -73,5 +73,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public FrameChangeSummary FrameChange { get; set; }
+
+        /// <summary>
+        /// The recorded audio; only present when the recording was started with --audio.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RecordedAudioSummary Audio { get; set; }
     }
 }

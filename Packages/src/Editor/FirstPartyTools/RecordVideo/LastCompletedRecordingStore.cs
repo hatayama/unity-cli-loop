@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using UnityEditor;
 using UnityEngine;
 
@@ -21,6 +22,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string ReportedKey = KeyPrefix + "reported";
         // Only the sidecar path is kept: the analysis itself lives in that file and is read back from it.
         private const string AnalysisPathKey = KeyPrefix + "analysisPath";
+        // The audio summary exists only in memory, so it is kept whole as JSON; empty means no audio track.
+        private const string AudioKey = KeyPrefix + "audio";
 
         internal static void Save(VideoRecordingSnapshot snapshot)
         {
@@ -37,6 +40,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(StoppedByKey, snapshot.StoppedBy);
             SessionState.SetString(QualityKey, snapshot.Quality);
             SessionState.SetString(AnalysisPathKey, snapshot.Analysis?.Path ?? string.Empty);
+            SessionState.SetString(
+                AudioKey,
+                snapshot.Audio == null ? string.Empty : JsonConvert.SerializeObject(snapshot.Audio));
             SessionState.SetInt(ReportedKey, 0);
         }
 
@@ -61,7 +67,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 false,
                 SessionState.GetString(QualityKey, string.Empty),
                 analysis,
-                analysis?.Document.MarkSeconds);
+                analysis?.Document.MarkSeconds,
+                ReadAudio(SessionState.GetString(AudioKey, string.Empty)));
             bool isReported = SessionState.GetInt(ReportedKey, 0) != 0;
             return new LastCompletedRecording(snapshot, isReported);
         }
@@ -83,7 +90,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(StoppedByKey, string.Empty);
             SessionState.SetString(QualityKey, string.Empty);
             SessionState.SetString(AnalysisPathKey, string.Empty);
+            SessionState.SetString(AudioKey, string.Empty);
             SessionState.SetInt(ReportedKey, 0);
+        }
+
+        private static RecordedAudioSummary ReadAudio(string json)
+        {
+            if (string.IsNullOrEmpty(json))
+            {
+                return null;
+            }
+
+            return JsonConvert.DeserializeObject<RecordedAudioSummary>(json);
         }
 
         private static RecordingAnalysisResult ReadAnalysis(string analysisPath)

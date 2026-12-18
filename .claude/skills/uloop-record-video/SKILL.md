@@ -1,7 +1,7 @@
 ---
 name: uloop-record-video
 toolName: record-video
-description: "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. One shot: --seconds N --trigger '<uloop command>'."
+description: "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. --audio adds the Play Mode sound and reports when it played. One shot: --seconds N --trigger '<uloop command>'."
 ---
 
 # Task
@@ -41,7 +41,7 @@ When another tab covers the Game view, `start` first switches to its tab, becaus
 
 ```bash
 uloop record-video --seconds <1-600> [--trigger "<uloop command>"] [start options]
-uloop record-video --action start [--frame-rate <fps>] [--max-duration-seconds <sec>] [--resolution-scale <0.1-1.0>] [--quality <low|medium|high>] [--window-name <name>] [--match-mode <exact|prefix|contains>] [--output-path <file>]
+uloop record-video --action start [--frame-rate <fps>] [--max-duration-seconds <sec>] [--resolution-scale <0.1-1.0>] [--quality <low|medium|high>] [--window-name <name>] [--match-mode <exact|prefix|contains>] [--output-path <file>] [--audio]
 uloop record-video --action mark|status|stop
 uloop record-video --video <file> --frame-at <s> | --sheet-from <s> --sheet-to <s>
 ```
@@ -58,6 +58,7 @@ uloop record-video --video <file> --frame-at <s> | --sheet-from <s> --sheet-to <
 | `--window-name` | string | empty | Editor window title to record instead of the Game View (for example Scene, Inspector, Console). Empty records the Game View and requires Play Mode. A window recording does not require Play Mode, brings the tab to the front, repaints it every frame, and keeps running when Play Mode stops. Used by `start` only. |
 | `--match-mode` | enum | `exact` | Window title matching for `--window-name`: `exact`, `prefix`, or `contains` (case-insensitive). Used by `start` only. |
 | `--output-path` | string | empty | Output file path. Empty uses `.uloop/outputs/Videos/gameview_<yyyyMMdd_HHmmss_fff>.mp4` (`.webm` on Linux). Extension must be `.mp4` (H.264) or `.webm` (VP8). Linux rejects `.mp4`. Used by `start` only. |
+| `--audio` | flag | - | Also record the Play Mode audio, even while the Editor is muted; `Audio` then reports when sound played. Not with `--window-name`. Used by `start` only. |
 | `--seconds` | integer | - | CLI-only. Record one clip in a single command: start, the trigger, a mark, wait this long, stop. 1–600, at most `--max-duration-seconds` (default 60); raise both for a longer clip. |
 | `--trigger` | string | - | CLI-only. uloop command run after start, then marked. Implies `--seconds 3`. |
 | `--video` | string | - | CLI-only. Recorded video to cut frames from (`OutputPath`). Needs ffmpeg; does not contact Unity. |
