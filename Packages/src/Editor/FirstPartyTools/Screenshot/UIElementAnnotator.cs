@@ -343,7 +343,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // quarter of the element, as a list over a button does at some Game View sizes; a finer grid would multiply
         // the cost of every covered element for strips rarer still.
         // Only the part of the bounds inside the Game View is probed, and bounds wholly outside it get no point,
-        // because a raycast still hits an element off screen, where no real pointer can click it.
+        // because a raycast still hits an element off screen, where no real pointer can click it. Bounds that only
+        // touch an edge from outside count as outside: clamped, they shrink to that edge, where the raycast still
+        // hits.
         internal static Vector2[] GenerateReachabilityProbePoints(
             float boundsMinX,
             float boundsMinY,
@@ -355,7 +357,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY = Mathf.Max(boundsMinY, 0f);
             float maxX = Mathf.Min(boundsMaxX, gameViewSize.x);
             float maxY = Mathf.Min(boundsMaxY, gameViewSize.y);
-            if (minX > maxX || minY > maxY)
+            bool shrankToEdgeX = boundsMaxX > boundsMinX && minX >= maxX;
+            bool shrankToEdgeY = boundsMaxY > boundsMinY && minY >= maxY;
+            if (minX > maxX || minY > maxY || shrankToEdgeX || shrankToEdgeY)
             {
                 return System.Array.Empty<Vector2>();
             }

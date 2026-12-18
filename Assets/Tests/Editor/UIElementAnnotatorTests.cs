@@ -312,15 +312,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies that bounds entirely outside the Game View get no probe point, so the element is not listed.
+        /// Verifies that bounds entirely outside the Game View, including bounds that only touch one of its edges
+        /// from outside, get no probe point, so the element is not listed.
         /// </summary>
-        [Test]
-        public void GenerateReachabilityProbePoints_WhenBoundsAreOutsideTheGameView_ShouldReturnNoPoint()
+        [TestCase(-90f, 10f, -10f, 50f)]
+        [TestCase(10f, 490f, 50f, 530f)]
+        [TestCase(-90f, 10f, 0f, 50f)]
+        [TestCase(640f, 10f, 720f, 50f)]
+        [TestCase(10f, -50f, 50f, 0f)]
+        [TestCase(10f, 480f, 50f, 530f)]
+        public void GenerateReachabilityProbePoints_WhenBoundsAreOutsideTheGameView_ShouldReturnNoPoint(
+            float minX,
+            float minY,
+            float maxX,
+            float maxY)
         {
-            Vector2 gameView = new Vector2(640f, 480f);
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(
+                minX, minY, maxX, maxY, new Vector2(640f, 480f));
 
-            Assert.That(UIElementAnnotator.GenerateReachabilityProbePoints(-90f, 10f, -10f, 50f, gameView), Is.Empty);
-            Assert.That(UIElementAnnotator.GenerateReachabilityProbePoints(10f, 490f, 50f, 530f, gameView), Is.Empty);
+            Assert.That(points, Is.Empty);
         }
 
         /// <summary>
