@@ -68,7 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 UguiInteractability.DescribeNotInteractable(button.gameObject),
                 Is.EqualTo(
-                    "'Root/Panel/Buy' is not interactable: Button.interactable is false and "
+                    "Button on 'Root/Panel/Buy' is not interactable: Button.interactable is false and "
                     + "CanvasGroup.interactable is false on 'Root/Panel' and "
                     + "CanvasGroup.interactable is false on 'Root'"));
         }
@@ -116,22 +116,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(
                 UguiInteractability.DescribeNotInteractable(button.gameObject),
-                Is.EqualTo("'Root/Buy' is not interactable: Button.enabled is false"));
+                Is.EqualTo("Button on 'Root/Buy' is not interactable: Button.enabled is false"));
         }
 
         /// <summary>
-        /// Verifies that a control whose own code refuses input is reported by that method, because neither the
-        /// flag nor a group explains it.
+        /// Verifies that the control's own IsInteractable override is not called, because the game's code must run
+        /// only where uGUI runs it and an exception there would keep the click from being sent.
         /// </summary>
         [Test]
-        public void DescribeNotInteractable_WhenSubclassRefuses_NamesTheMethod()
+        public void DescribeNotInteractable_WhenOverrideThrows_DoesNotCallIt()
         {
             GameObject control = CreateChild("Buy", CreateRoot());
-            control.AddComponent<RefusingButton>();
+            ThrowingButton button = control.AddComponent<ThrowingButton>();
+            button.Throws = true;
+
+            Assert.That(UguiInteractability.DescribeNotInteractable(control), Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies that when only the control that takes the pointer-down is off, the reason also says where the
+        /// click goes, because the object there can still react.
+        /// </summary>
+        [Test]
+        public void DescribePress_WhenOnlyDownTargetIsOff_AlsoNamesTheClickTarget()
+        {
+            GameObject root = CreateRoot();
+            Button clickTarget = CreateButton(root);
+            Slider downTarget = CreateChild("Volume", clickTarget.gameObject).AddComponent<Slider>();
+            downTarget.interactable = false;
 
             Assert.That(
-                UguiInteractability.DescribeNotInteractable(control),
-                Is.EqualTo("'Root/Buy' is not interactable: RefusingButton.IsInteractable() returns false"));
+                UguiInteractability.DescribePress(new UguiPressHandlers(downTarget.gameObject, clickTarget.gameObject)),
+                Is.EqualTo(
+                    "Slider on 'Root/Buy/Volume' is not interactable: Slider.interactable is false; "
+                    + "the click goes to 'Root/Buy'"));
         }
 
         private GameObject CreateRoot()
@@ -154,11 +172,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// A control that refuses input in code, with its flag still on.
+        /// A control whose own interactable check fails, as one that reads a released model does.
         /// </summary>
-        private sealed class RefusingButton : Button
+        private sealed class ThrowingButton : Button
         {
-            public override bool IsInteractable() { return false; }
+            public bool Throws { get; set; }
+
+            public override bool IsInteractable()
+            {
+                return Throws ? throw new System.InvalidOperationException() : base.IsInteractable();
+            }
         }
     }
 }

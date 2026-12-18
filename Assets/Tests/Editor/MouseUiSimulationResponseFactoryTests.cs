@@ -170,7 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void CreatePressResults_WithNotInteractableReason_AppendIt()
         {
-            const string reason = "'Canvas/Buy' is not interactable: Button.interactable is false";
+            const string reason = "Button on 'Canvas/Buy' is not interactable: Button.interactable is false";
             MouseUiHitReport hit = new MouseUiHitReport("Buy", "Canvas/Buy", "UGUI").WithNotInteractableReason(reason);
             Vector2 position = new(10f, 20f);
 
@@ -196,6 +196,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.That(response.NotInteractableReason, Is.EqualTo(reason));
                 Assert.That(response.BlockedTargetPath, Is.Null);
             }
+        }
+
+        /// <summary>
+        /// Verifies that a bypass press on a path without a handler fails with its reason, if the control there has
+        /// one.
+        /// </summary>
+        [TestCase("Click", null, "TargetPath 'Canvas/Buy' has no pointer click or pointer down handler.")]
+        [TestCase("Click", "Button on 'Canvas/Buy' is not interactable: Button.enabled is false", "TargetPath 'Canvas/Buy' has no pointer click or pointer down handler. Button on 'Canvas/Buy' is not interactable: Button.enabled is false.")]
+        [TestCase("LongPress", null, "TargetPath 'Canvas/Buy' has no pointer down or pointer click handler.")]
+        public void CreateMissingHandlerFailure_WithOrWithoutReason_MapsMessage(string action, string? reason, string expectedMessage)
+        {
+            MouseUiSimulationCommand command = CreateCommand(new SimulateMouseUiSchema
+            {
+                Action = System.Enum.Parse<UnityCliLoopMouseUiAction>(action),
+                BypassRaycast = true,
+                TargetPath = "Canvas/Buy"
+            });
+            MouseUiHitReport hit = MouseUiHitReport
+                .ForUnpressedTarget("Buy", MouseUiUnpressedTargetInput.Nothing)
+                .WithNotInteractableReason(reason);
+
+            SimulateMouseUiResponse response =
+                MouseUiSimulationResponseFactory.CreateMissingHandlerFailure(command, new Vector2(10f, 20f), hit);
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Is.EqualTo(expectedMessage));
+            Assert.That(response.Action, Is.EqualTo(action));
+            Assert.That(response.NotInteractableReason, Is.EqualTo(reason));
+            Assert.That(response.PositionX, Is.EqualTo(10f));
+            Assert.That(response.PositionY, Is.EqualTo(20f));
         }
 
         /// <summary>

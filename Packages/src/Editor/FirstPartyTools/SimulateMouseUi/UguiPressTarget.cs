@@ -24,7 +24,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool shouldReleasePointer = resolvedTargets.RawTarget != null && resolvedTargets.Target != null;
             _shouldReleasePointer = shouldReleasePointer;
             Report = resolvedTargets.Target == null && resolvedTargets.RawTarget != null
-                ? MouseUiGameObjectHitReport.CreateForUnpressedTarget(resolvedTargets.RawTarget, resolvedTargets.BlockedTarget)
+                ? MouseUiGameObjectHitReport.CreateForUnpressedTarget(resolvedTargets.RawTarget, resolvedTargets.BlockedHandlers)
                 : MouseUiGameObjectHitReport.Create(resolvedTargets.Target);
         }
 
@@ -64,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (_resolvedTargets.ClickTarget != null)
             {
                 notInteractableReason =
-                    UguiInteractability.DescribeNotInteractable(_resolvedTargets.ClickTarget) ?? notInteractableReason;
+                    UguiInteractability.DescribeClick(_resolvedTargets.ClickTarget, notInteractableReason);
                 ExecuteEvents.Execute(
                     _resolvedTargets.ClickTarget,
                     _pointerData,

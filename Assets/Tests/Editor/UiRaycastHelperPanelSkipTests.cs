@@ -12,8 +12,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// <summary>
     /// Verifies how EventSystem results that come from uGUI's UI Toolkit bridge are handled when choosing a hit.
     /// The results are built by hand with real raycaster components as their module, because in EditMode the
-    /// bridge raycaster never registers and returns nothing. No Canvas-space hit is passed, since comparing one
-    /// reads Screen.
+    /// bridge raycaster never registers and returns nothing. Hits stay at the screen origin, which is inside Screen
+    /// whatever its size is.
     /// </summary>
     public sealed class UiRaycastHelperPanelSkipTests
     {
@@ -109,6 +109,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies that the stack and the single-hit choice agree on the front hit when both hit tests found
+        /// something: an overlay graphic beats a physics hit, and inside the screen the EventSystem's graphic
+        /// beats the Canvas-space one.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StackHitsSkippingUIToolkitPanels_WithBothSources_AgreesWithChooseHit(bool eventSystemHitIsPhysics)
+        {
+            RaycastResult eventSystemHit = eventSystemHitIsPhysics ? CreatePhysicsHit() : CreateGraphicHit();
+            RaycastResult canvasSpaceHit = CreateGraphicHit();
+            List<RaycastResult> eventSystemHits = new List<RaycastResult> { eventSystemHit };
+
+            List<RaycastResult> stack = UiRaycastHelper.StackHitsSkippingUIToolkitPanels(
+                eventSystemHits, new List<RaycastResult> { canvasSpaceHit });
+            RaycastResult? chosen = UiRaycastHelper.ChooseHitSkippingUIToolkitPanels(eventSystemHits, canvasSpaceHit);
+
+            GameObject expected = eventSystemHitIsPhysics ? canvasSpaceHit.gameObject : eventSystemHit.gameObject;
+            Assert.That(chosen.Value.gameObject, Is.SameAs(expected));
+            Assert.That(stack[0].gameObject, Is.SameAs(expected));
+        }
+
+        /// <summary>
         /// Verifies the type name the bridge results are recognised by matches the uGUI type.
         /// </summary>
         [Test]
@@ -121,6 +143,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             GameObject panelObject = CreateGameObject("Panel");
             return new RaycastResult { gameObject = panelObject, module = panelObject.AddComponent<PanelRaycaster>() };
+        }
+
+        private RaycastResult CreatePhysicsHit()
+        {
+            GameObject cameraObject = CreateGameObject("Camera");
+            cameraObject.AddComponent<Camera>();
+            return new RaycastResult { gameObject = cameraObject, module = cameraObject.AddComponent<Physics2DRaycaster>() };
         }
 
         private RaycastResult CreateGraphicHit()

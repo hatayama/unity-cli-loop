@@ -6,6 +6,7 @@ using io.github.hatayama.UnityCliLoop.Runtime;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -49,6 +50,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            EditorApplication.isPaused = false;
             Object.Destroy(canvasGo);
             Object.Destroy(eventSystemGo);
             yield return null;
@@ -92,7 +94,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.IsTrue(lastResponse.Success);
             Assert.AreEqual("BuyButton", lastResponse.HitGameObjectName);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
             StringAssert.EndsWith(" - " + lastResponse.NotInteractableReason, lastResponse.Message);
         }
@@ -112,7 +114,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
             Assert.AreEqual(0, clickCount);
             Assert.AreEqual(
-                "'TestCanvas/Panel/BuyButton' is not interactable: CanvasGroup.interactable is false on 'TestCanvas/Panel'",
+                "Button on 'TestCanvas/Panel/BuyButton' is not interactable: CanvasGroup.interactable is false on 'TestCanvas/Panel'",
                 lastResponse.NotInteractableReason);
         }
 
@@ -132,7 +134,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.AreEqual(0, clickCount);
             Assert.IsNull(lastResponse.HitGameObjectName);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.enabled is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.enabled is false",
                 lastResponse.NotInteractableReason);
             StringAssert.EndsWith(" " + lastResponse.NotInteractableReason + ".", lastResponse.Message);
         }
@@ -146,13 +148,94 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         {
             Button button = CreateButton("BuyButton", canvasGo.transform);
             button.interactable = false;
+            CreateImage("FadedModal", canvasGo.transform, new Vector2(400f, 400f));
             yield return null;
 
             yield return Run(button.gameObject, MouseAction.Click, "TestCanvas/BuyButton");
 
             Assert.AreEqual(0, clickCount);
+            Assert.AreEqual("TestCanvas/BuyButton", lastResponse.HitPath);
+            Assert.IsNull(lastResponse.BlockedTargetPath);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                lastResponse.NotInteractableReason);
+        }
+
+        /// <summary>
+        /// Verifies that a bypass click on a Button whose component is disabled fails and says the component is off,
+        /// because the missing handler alone does not tell.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_WithBypassRaycastOnDisabledButtonComponent_Should_FailAndExplainIt()
+        {
+            Button button = CreateButton("BuyButton", canvasGo.transform);
+            button.enabled = false;
+            yield return null;
+
+            yield return Run(button.gameObject, MouseAction.Click, "TestCanvas/BuyButton");
+
+            Assert.AreEqual(0, clickCount);
+            Assert.IsFalse(lastResponse.Success);
+            Assert.AreEqual(
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.enabled is false",
+                lastResponse.NotInteractableReason);
+        }
+
+        /// <summary>
+        /// Verifies that a disabled Button is still explained when another component on the same object takes the
+        /// click, as a click-sound script does.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_OnDisabledButtonBesideWorkingHandler_Should_ExplainTheButton()
+        {
+            Button button = CreateButton("BuyButton", canvasGo.transform);
+            button.enabled = false;
+            ClickTracker tracker = button.gameObject.AddComponent<ClickTracker>();
+            yield return null;
+
+            yield return Click(button.gameObject);
+
+            Assert.AreEqual(0, clickCount);
+            Assert.IsTrue(tracker.PointerClickCalled);
+            Assert.AreEqual("TestCanvas/BuyButton", lastResponse.HitPath);
+            Assert.AreEqual(
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.enabled is false",
+                lastResponse.NotInteractableReason);
+        }
+
+        /// <summary>
+        /// Verifies that the explanation survives when Unity pauses right after the press was sent.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Press_WhenUnityPausesAfterIt_Should_StillExplain(
+            [Values(MouseAction.Click, MouseAction.LongPress)] MouseAction action)
+        {
+            Button button = CreateButton("BuyButton", canvasGo.transform);
+            button.interactable = false;
+            button.gameObject.AddComponent<PointerDownPauser>();
+            yield return null;
+
+            Task<UnityCliLoopToolResponse> task = Start(button.gameObject, action, "");
+            double deadline = EditorApplication.timeSinceStartup + 5.0;
+
+            // This coroutine stops while paused, so the Editor's own update ends the pause again.
+            void ResumeOnceAnswered()
+            {
+                if (!task.IsCompleted && EditorApplication.timeSinceStartup < deadline)
+                {
+                    return;
+                }
+
+                EditorApplication.update -= ResumeOnceAnswered;
+                EditorApplication.isPaused = false;
+            }
+
+            EditorApplication.update += ResumeOnceAnswered;
+            yield return Await(task);
+
+            Assert.IsTrue(lastResponse.InterruptedByPausePoint);
+            Assert.AreEqual(
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
         }
 
@@ -175,7 +258,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.AreEqual(1, downCounter.Count);
             Assert.AreEqual("TestCanvas/BuyButton/Ripple", lastResponse.HitPath);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
         }
 
@@ -196,7 +279,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.AreEqual(1, clickCount);
             Assert.AreEqual("TestCanvas/Panel/Volume", lastResponse.HitPath);
             Assert.AreEqual(
-                "'TestCanvas/Panel/Volume' is not interactable: Slider.interactable is false",
+                "Slider on 'TestCanvas/Panel/Volume' is not interactable: Slider.interactable is false; the click goes to 'TestCanvas/Panel'",
                 lastResponse.NotInteractableReason);
         }
 
@@ -235,7 +318,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
             Assert.AreEqual(0, clickCount);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
         }
 
@@ -279,8 +362,48 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.AreEqual(0, clickCount);
             Assert.AreEqual("TestCanvas/BuyButton", lastResponse.BlockedTargetPath);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
+        }
+
+        /// <summary>
+        /// Verifies that a covered Button whose child takes the pointer-down is explained by the Button, where the
+        /// click would go, as it is without the blocker.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_OnBlockerOverSeparateDownHandler_Should_ExplainTheClickTarget()
+        {
+            Button button = CreateButton("BuyButton", canvasGo.transform);
+            button.interactable = false;
+            CreateImage("Ripple", button.transform, ButtonSize).AddComponent<PointerDownCounter>();
+            GameObject blocker = CreateImage("FadedModal", canvasGo.transform, new Vector2(400f, 400f));
+            yield return null;
+
+            yield return Click(blocker);
+
+            Assert.AreEqual(0, clickCount);
+            Assert.AreEqual("TestCanvas/BuyButton/Ripple", lastResponse.BlockedTargetPath);
+            Assert.AreEqual(
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                lastResponse.NotInteractableReason);
+        }
+
+        /// <summary>
+        /// Verifies that a long press does not name a covered object that only takes clicks, because a long press
+        /// sends none.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LongPress_OnBlockerOverClickOnlyObject_Should_NameNothing()
+        {
+            CreateImage("ClickOnly", canvasGo.transform, ButtonSize).AddComponent<ClickOnlyTracker>();
+            GameObject blocker = CreateImage("FadedModal", canvasGo.transform, new Vector2(400f, 400f));
+            yield return null;
+
+            yield return Run(blocker, MouseAction.LongPress, "");
+            Assert.IsNull(lastResponse.BlockedTargetPath);
+
+            yield return Click(blocker);
+            Assert.AreEqual("TestCanvas/ClickOnly", lastResponse.BlockedTargetPath);
         }
 
         /// <summary>
@@ -305,19 +428,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         /// <summary>
-        /// Verifies that a long press on a Button with interactable off says so.
+        /// Verifies that a long press on a Button with interactable off says so, and that the press and release are
+        /// still sent.
         /// </summary>
         [UnityTest]
         public IEnumerator LongPress_OnNonInteractableButton_Should_ExplainIt()
         {
             Button button = CreateButton("BuyButton", canvasGo.transform);
             button.interactable = false;
+            ClickTracker tracker = button.gameObject.AddComponent<ClickTracker>();
             yield return null;
 
             yield return Run(button.gameObject, MouseAction.LongPress, "");
 
+            Assert.IsTrue(tracker.PointerDownCalled);
+            Assert.IsTrue(tracker.PointerUpCalled);
             Assert.AreEqual(
-                "'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
+                "Button on 'TestCanvas/BuyButton' is not interactable: Button.interactable is false",
                 lastResponse.NotInteractableReason);
             StringAssert.EndsWith(" - " + lastResponse.NotInteractableReason, lastResponse.Message);
         }
@@ -396,6 +523,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             public int Count { get; private set; }
 
             public void OnPointerDown(PointerEventData eventData) { Count++; }
+        }
+
+        /// <summary>
+        /// Pauses the Editor on pointer-down, as a pause point in a handler does.
+        /// </summary>
+        private sealed class PointerDownPauser : MonoBehaviour, IPointerDownHandler
+        {
+            public void OnPointerDown(PointerEventData eventData) { EditorApplication.isPaused = true; }
         }
 
         /// <summary>

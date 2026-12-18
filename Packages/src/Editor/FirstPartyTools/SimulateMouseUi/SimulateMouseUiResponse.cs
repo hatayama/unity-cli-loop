@@ -34,17 +34,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string? HitPath { get; set; }
 
         /// <summary>
-        /// Why the uGUI control a click or long press went to does not react, naming the control and each cause
-        /// (its interactable flag, a CanvasGroup above it, a disabled component). When BlockedTargetPath is set, it
-        /// can be about that target instead. Null when the control is interactable, when the target is no uGUI
-        /// control, and always for UI Toolkit.
+        /// Why a uGUI control under a click or long press ignores it, naming the control and each cause (its enabled
+        /// and interactable flags, a CanvasGroup above it). It is about that control only: another component on the
+        /// object, or the parent that gets the click, can still react. Null when no such cause was found, when a
+        /// timeout or pause came before the press was sent, and always for UI Toolkit and drags.
         /// </summary>
         public string? NotInteractableReason { get; set; }
 
         /// <summary>
         /// Path of the nearest target behind the element under the pointer, when that element takes no click or
-        /// press and so keeps it from this target. Null when the press reached a target, when no uGUI or physics
-        /// target lies behind, and always for UI Toolkit.
+        /// press and so keeps it from this target. Null when the press reached a target, when nothing behind would
+        /// take it, when a timeout or pause came before the press was sent, and always for UI Toolkit and drags.
         /// </summary>
         public string? BlockedTargetPath { get; set; }
         public float PositionX { get; set; }

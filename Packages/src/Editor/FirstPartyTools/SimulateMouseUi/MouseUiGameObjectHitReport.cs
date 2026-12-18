@@ -29,7 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // drag from this point goes; otherwise the element under the pointer itself. Drags are found by
         // IDragHandler alone, as --action Drag and the EventSystem find them, so the advice always works.
         // Also names the target behind that element, and why that target or a control on this element is off.
-        internal static MouseUiHitReport CreateForUnpressedTarget(GameObject rawTarget, GameObject? blockedTarget)
+        internal static MouseUiHitReport CreateForUnpressedTarget(GameObject rawTarget, UguiPressHandlers blockedHandlers)
         {
             Debug.Assert(rawTarget != null, "rawTarget must not be null");
             MouseUiHitReport report = NameUnpressedTarget(rawTarget!);
@@ -39,14 +39,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string? reason = disabledControl != null
                 ? UguiInteractability.DescribeNotInteractable(disabledControl.gameObject)
                 : null;
-            if (blockedTarget == null)
+            if (blockedHandlers.Named == null)
             {
                 return report.WithNotInteractableReason(reason);
             }
 
             return report
-                .WithBlockedTargetPath(GameObjectPathUtility.GetFullPath(blockedTarget))
-                .WithNotInteractableReason(reason ?? UguiInteractability.DescribeNotInteractable(blockedTarget));
+                .WithBlockedTargetPath(GameObjectPathUtility.GetFullPath(blockedHandlers.Named))
+                .WithNotInteractableReason(reason ?? UguiInteractability.DescribePress(blockedHandlers));
         }
 
         private static MouseUiHitReport NameUnpressedTarget(GameObject rawTarget)

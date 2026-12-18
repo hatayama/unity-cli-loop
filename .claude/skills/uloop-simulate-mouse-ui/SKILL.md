@@ -109,7 +109,7 @@ The response reports `Success`, `Message`, `Action`, `HitGameObjectName`, coordi
 and its path as in annotations. `Success = true` does not mean a control reacted:
 `Click`/`LongPress` on empty space return it with `HitGameObjectName = null` (drags there fail).
 On uGUI, `NotInteractableReason` says why a control ignored the press, and `BlockedTargetPath`
-names the target the hit element covers. A player's click fails there too: find the cause
-before retrying or bypassing.
+names the target the hit element covers. Find the cause before you retry or bypass, which can
+hide a bug that players hit.
 Field-by-field semantics are in `references/output.md`. Verify the visual outcome with a
 follow-up `uloop screenshot --capture-mode rendering --annotate-elements`.
