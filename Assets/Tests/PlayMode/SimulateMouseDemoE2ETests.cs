@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -35,6 +36,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator SetUp()
         {
+            // Why ignore without a graphics device here: Unity cannot create the Game view the fixture opens there, and
+            // the replay needs this size, which such an Editor keeps at its own on Unity before 6000.3.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null && !WindowlessSizeScope.IsAvailable())
+            {
+                Assert.Ignore($"This batch Editor has no graphics device and cannot take the {FIXTURE_WIDTH}x{FIXTURE_HEIGHT} the replay needs.");
+            }
+
             _replayCompleted = false;
             InputReplayer.AddReplayCompletedHandler(OnReplayCompleted);
             // Why not a Game view in every Editor: a batch Editor has no window, and opening one for this test would

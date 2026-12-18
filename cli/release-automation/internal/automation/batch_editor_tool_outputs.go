@@ -68,7 +68,9 @@ type batchEditorResponse struct {
 	InjectedUnityPositionX  float64
 	InjectedUnityPositionY  float64
 	InterruptedByPausePoint bool
-	ResumedFromPause        bool
+	// HitGameObjectName is the UI element a simulate-mouse-ui click reached, empty when it reached none.
+	HitGameObjectName string
+	ResumedFromPause  bool
 	// IsPaused is a pointer for the same reason as IsPlaying: the resume step expects false.
 	IsPaused        *bool
 	Watches         []batchEditorWatch
@@ -214,7 +216,7 @@ func RunBatchEditorToolOutputsCheck(stdout io.Writer, stderr io.Writer, options 
 }
 
 func evaluateBatchEditorSteps(outputDir string, platform string) []batchEditorStepResult {
-	steps := batchEditorStepsFor(platform)
+	steps := batchEditorStepsFor(platform, outputDir)
 	known := make(map[string]bool, len(steps))
 	results := make([]batchEditorStepResult, 0, len(steps))
 	for _, step := range steps {

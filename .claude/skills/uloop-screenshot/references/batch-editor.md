@@ -26,7 +26,7 @@
 
 ## Opening a Game window
 
-`uloop game-view-mode --to GameView` opens a visible Game window in the batch Editor, at the window's own size. Captures then read that window, and `set-game-view-size` changes its size. Open it only to look at the game: the window stays on screen, and `--reset` does not close it. It does not come back by itself on the next batch start.
+`uloop game-view-mode --to GameView` opens a visible Game window in the batch Editor, at the window's own size. Captures then read that window, and `set-game-view-size` changes its size. Open it only to look at the game: the window stays on screen, and `--reset` does not close it. It does not come back by itself on the next batch start. A batch Editor without a graphics device refuses to open it.
 
 Once the window closes, the batch Editor is back at the windowless size: `Screen`, camera pixel sizes, captures, and input coordinates return to it within a frame in Play Mode, and the next Play Mode session starts at it.
 

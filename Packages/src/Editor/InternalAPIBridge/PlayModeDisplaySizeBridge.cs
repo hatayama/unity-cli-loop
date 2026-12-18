@@ -1,6 +1,7 @@
 using System;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 {
@@ -53,13 +54,19 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         // Why a throwaway view: the setters live on a view, and a new view does nothing until it is attached,
         // because only attaching creates its native side. Attaching to no window creates it without putting
         // anything on screen, which is what Unity does to a view it takes out of a window.
+        // Why not attach without a graphics device: attaching initializes the view for rendering, which logs an error
+        // there and creates nothing, while the setters write the sizes without it.
         private static void ApplyThroughViewWithoutWindow(Action<GUIView> apply)
         {
             GUIView view = ScriptableObject.CreateInstance<GUIView>();
             view.hideFlags = HideFlags.HideAndDontSave;
             try
             {
-                view.SetWindow(null);
+                if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                {
+                    view.SetWindow(null);
+                }
+
                 apply(view);
             }
             finally

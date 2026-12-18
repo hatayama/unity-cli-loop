@@ -235,6 +235,66 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
+        public void Execute_GameViewWithoutGraphicsDevice_RefusesWithoutOpening()
+        {
+            // Verifies a batch Editor without a graphics device opens no Game view, because Unity logs an error for
+            // every window it tries to create there.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, ViewsShowable = false };
+
+            GameViewModeResponse response =
+                new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.GameView));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Does.Contain("no graphics device"));
+            Assert.That(response.Message, Does.Contain("set-game-view-size"));
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That(response.Changed, Is.False);
+            Assert.That(port.CountCalls("OpenView"), Is.Zero);
+            Assert.That(port.CountCalls("SwapMainViewTo"), Is.Zero);
+        }
+
+        [Test]
+        public void Execute_DeviceWithoutGraphicsDevice_RefusesBeforeLoadingDevices()
+        {
+            // Verifies a --device request, which means the Simulator, is refused the same way before any device list
+            // is loaded or any view is opened.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, ViewsShowable = false };
+
+            GameViewModeResponse response =
+                new GameViewModeUseCase(port).Execute(DeviceRequest(null, "iPhone 12"));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Does.Contain("no graphics device"));
+            Assert.That(port.CountCalls("LoadSimulatorDeviceNames"), Is.Zero);
+            Assert.That(port.CountCalls("OpenView"), Is.Zero);
+        }
+
+        [Test]
+        public void Execute_WithoutTargetWithoutGraphicsDevice_StillReports()
+        {
+            // Verifies reading the current view still works in a batch Editor without a graphics device.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, ViewsShowable = false };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(null));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.View, Is.EqualTo("None"));
+        }
+
+        [Test]
+        public void Execute_ListDevicesWithoutGraphicsDevice_StillLists()
+        {
+            // Verifies listing the Simulator's devices still works without a graphics device, because it opens no view.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, ViewsShowable = false };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(ListRequest());
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.AvailableDevices, Is.EqualTo(port.DeviceNames.ToArray()));
+            Assert.That(port.CountCalls("OpenView"), Is.Zero);
+        }
+
+        [Test]
         public void Execute_SimulatorWhenSimulatorIsUnavailable_FailsBeforeTouchingTheView()
         {
             // Verifies an Editor without the Device Simulator gets a failed response and no swap.
@@ -603,6 +663,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             public PlayModeViewKind Kind { get; set; } = PlayModeViewKind.GameView;
             public bool SimulatorAvailable { get; set; } = true;
+            public bool ViewsShowable { get; set; } = true;
             public Vector2 TargetSize { get; set; } = LandscapeSize;
             public OrientationPolicy Policy { get; set; } = EverythingAllowed();
             public bool RotationApplies { get; set; } = true;
@@ -633,6 +694,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 Calls.Add("IsSimulatorAvailable");
                 return SimulatorAvailable;
+            }
+
+            public bool CanShowViews()
+            {
+                Calls.Add("CanShowViews");
+                return ViewsShowable;
             }
 
             public Vector2 GetMainViewTargetSize()
