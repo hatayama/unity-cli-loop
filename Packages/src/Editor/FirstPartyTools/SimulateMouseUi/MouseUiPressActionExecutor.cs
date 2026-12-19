@@ -32,14 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             MouseUiHitReport report = pressTarget.Report;
             if (parameters.BypassRaycast && !report.HasHit)
             {
-                return new SimulateMouseUiResponse
-                {
-                    Success = false,
-                    Message = $"TargetPath '{parameters.TargetPath}' has no pointer click or pointer down handler.",
-                    Action = MouseAction.Click.ToString(),
-                    PositionX = inputPos.x,
-                    PositionY = inputPos.y
-                };
+                return MouseUiSimulationResponseFactory.CreateMissingHandlerFailure(parameters, inputPos, report);
             }
 
             string? targetName = report.Name;
@@ -65,6 +58,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Fire click events after expand animation so the user sees where the click lands
             pressTarget.Click();
 
+            // Only now does the report say whether the control reacts. Taken before the next await, which can end off
+            // the main thread.
+            report = pressTarget.Report;
+
             MouseUiFrameWaitOutcome dissipateOutcome = await MouseUiOverlayAnimator.PlayDissipateAnimation(ct).ConfigureAwait(false);
             if (dissipateOutcome == MouseUiFrameWaitOutcome.TimedOut)
             {
@@ -74,9 +71,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (dissipateOutcome == MouseUiFrameWaitOutcome.Paused)
             {
                 cleanupScheduler.QueueOverlayClear();
-                return MouseUiSimulationResponseFactory.CreateInterruptedResult(
+                SimulateMouseUiResponse interrupted = MouseUiSimulationResponseFactory.CreateInterruptedResult(
                     MouseAction.Click, inputPos, targetName,
                     "Click was already dispatched. Unity paused during Pause Point inspection while the click overlay animation was still playing; only the animation was interrupted.");
+                return MouseUiSimulationResponseFactory.AddPressDiagnosis(interrupted, report);
             }
             await MainThreadSwitcher.SwitchToMainThread(ct);
 
@@ -107,14 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             MouseUiHitReport report = pressTarget.Report;
             if (parameters.BypassRaycast && !report.HasHit)
             {
-                return new SimulateMouseUiResponse
-                {
-                    Success = false,
-                    Message = $"TargetPath '{parameters.TargetPath}' has no pointer down or pointer click handler.",
-                    Action = MouseAction.LongPress.ToString(),
-                    PositionX = inputPos.x,
-                    PositionY = inputPos.y
-                };
+                return MouseUiSimulationResponseFactory.CreateMissingHandlerFailure(parameters, inputPos, report);
             }
 
             string? targetName = report.Name;
@@ -142,11 +133,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Inside the try: a UI Toolkit handler that throws on the press still gets the release, which is
                 // safe to send when nothing was pressed.
                 pressTarget.PressDown();
+                report = pressTarget.Report;
                 SimulateMouseUiResponse? holdAbort = await HoldLongPressOrAbortAsync(
                     parameters.Duration, inputPos, targetName, cleanupScheduler, ct).ConfigureAwait(false);
                 if (holdAbort != null)
                 {
-                    return holdAbort;
+                    return MouseUiSimulationResponseFactory.AddPressDiagnosis(holdAbort, report);
                 }
             }
             finally
@@ -168,9 +160,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (dissipateOutcome == MouseUiFrameWaitOutcome.Paused)
             {
                 cleanupScheduler.QueueOverlayClear();
-                return MouseUiSimulationResponseFactory.CreateInterruptedResult(
+                SimulateMouseUiResponse interrupted = MouseUiSimulationResponseFactory.CreateInterruptedResult(
                     MouseAction.LongPress, inputPos, targetName,
                     "Long-press was already completed (pointerDown and pointerUp both dispatched). Unity paused during Pause Point inspection while the overlay animation was still playing; only the animation was interrupted.");
+                return MouseUiSimulationResponseFactory.AddPressDiagnosis(interrupted, report);
             }
             await MainThreadSwitcher.SwitchToMainThread(ct);
 

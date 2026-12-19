@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -53,13 +55,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // UI Toolkit is resolved separately at the requested point; the bridge's panel hits are flipped with
             // Screen.height and would land on the wrong element.
-            RaycastResult? hit = UiRaycastHelper.RaycastUISkippingUIToolkitPanels(screenPos, eventSystem);
-            if (hit == null)
+            List<RaycastResult> hits = UiRaycastHelper.RaycastUIStackSkippingUIToolkitPanels(screenPos, eventSystem);
+            if (hits.Count == 0)
             {
                 return ResolvedPointerTargets.Empty;
             }
 
-            return ResolveRaycastPressablePointerTargets(hit.Value, pointerData);
+            ResolvedPointerTargets resolved = ResolveRaycastPressablePointerTargets(hits[0], pointerData);
+            return resolved.Target != null
+                ? resolved
+                : resolved.WithBlockedHandlers(FindFirstHandlers(hits, action));
+        }
+
+        // Compares handlers, not the graphics that were hit, so a label or background leads to its own control.
+        private static UguiPressHandlers FindFirstHandlers(List<RaycastResult> hits, MouseAction action)
+        {
+            return hits
+                .Select(hit => UguiPressHandlers.Find(hit.gameObject))
+                .Select(handlers => action == MouseAction.LongPress ? handlers.WithoutClick() : handlers)
+                .FirstOrDefault(handlers => handlers.Named != null);
         }
 
         private static ResolvedPointerTargets ResolveBypassPressablePointerTargets(
@@ -101,17 +115,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject rawTarget,
             PointerEventData pointerData)
         {
-            // Execute dispatches only to the exact target; composite controls need hierarchy traversal.
-            GameObject? pressTarget = ExecuteEvents.GetEventHandler<IPointerDownHandler>(rawTarget);
-            GameObject? clickTarget = ExecuteEvents.GetEventHandler<IPointerClickHandler>(rawTarget);
-            GameObject? target = pressTarget ?? clickTarget;
+            UguiPressHandlers handlers = UguiPressHandlers.Find(rawTarget);
+            GameObject? target = handlers.Named;
             if (target != null)
             {
                 pointerData.pointerPress = target;
                 pointerData.rawPointerPress = rawTarget;
             }
 
-            return ResolvedPointerTargets.Success(rawTarget, pressTarget, clickTarget, target);
+            return ResolvedPointerTargets.Success(rawTarget, handlers.Down, handlers.Click, target);
         }
 
         internal static (GameObject? Target, SimulateMouseUiResponse? FailureResponse) ResolveGameObjectPath(

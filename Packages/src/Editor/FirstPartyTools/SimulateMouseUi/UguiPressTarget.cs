@@ -24,11 +24,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool shouldReleasePointer = resolvedTargets.RawTarget != null && resolvedTargets.Target != null;
             _shouldReleasePointer = shouldReleasePointer;
             Report = resolvedTargets.Target == null && resolvedTargets.RawTarget != null
-                ? MouseUiGameObjectHitReport.CreateForUnpressedTarget(resolvedTargets.RawTarget)
+                ? MouseUiGameObjectHitReport.CreateForUnpressedTarget(resolvedTargets.RawTarget, resolvedTargets.BlockedHandlers)
                 : MouseUiGameObjectHitReport.Create(resolvedTargets.Target);
         }
 
-        public MouseUiHitReport Report { get; }
+        public MouseUiHitReport Report { get; private set; }
 
         public void Click()
         {
@@ -37,8 +37,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            // Read right before each event rather than when the target was resolved: frames pass in between, and the
+            // pointer-down itself can switch the control off before the click.
+            string? notInteractableReason = null;
             if (_resolvedTargets.PressTarget != null)
             {
+                if (_resolvedTargets.PressTarget != _resolvedTargets.ClickTarget)
+                {
+                    notInteractableReason = UguiInteractability.DescribeNotInteractable(_resolvedTargets.PressTarget);
+                }
+
                 ExecuteEvents.ExecuteHierarchy(
                     _resolvedTargets.RawTarget,
                     _pointerData,
@@ -55,10 +63,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (_resolvedTargets.ClickTarget != null)
             {
+                notInteractableReason =
+                    UguiInteractability.DescribeClick(_resolvedTargets.ClickTarget, notInteractableReason);
                 ExecuteEvents.Execute(
                     _resolvedTargets.ClickTarget,
                     _pointerData,
                     ExecuteEvents.pointerClickHandler);
+            }
+
+            // With no hit, the report already carries the reason found when the target was resolved.
+            if (Report.HasHit)
+            {
+                Report = Report.WithNotInteractableReason(notInteractableReason);
             }
         }
 
@@ -67,6 +83,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (_resolvedTargets.RawTarget == null || _resolvedTargets.Target == null)
             {
                 return;
+            }
+
+            if (_resolvedTargets.PressTarget != null)
+            {
+                Report = Report.WithNotInteractableReason(
+                    UguiInteractability.DescribeNotInteractable(_resolvedTargets.PressTarget));
             }
 
             ExecuteEvents.ExecuteHierarchy(

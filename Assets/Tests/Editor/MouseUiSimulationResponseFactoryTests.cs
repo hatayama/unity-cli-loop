@@ -164,6 +164,100 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies that a hit on a control that is not interactable carries the reason in its own field and at
+        /// the end of the message, for clicks, bypass clicks, and long presses alike.
+        /// </summary>
+        [Test]
+        public void CreatePressResults_WithNotInteractableReason_AppendIt()
+        {
+            const string reason = "Button on 'Canvas/Buy' is not interactable: Button.interactable is false";
+            MouseUiHitReport hit = new MouseUiHitReport("Buy", "Canvas/Buy", "UGUI").WithNotInteractableReason(reason);
+            Vector2 position = new(10f, 20f);
+
+            SimulateMouseUiResponse click = MouseUiSimulationResponseFactory.CreateClickResult(
+                CreateCommand(new SimulateMouseUiSchema { Action = UnityCliLoopMouseUiAction.Click }), position, hit);
+            SimulateMouseUiResponse bypassClick = MouseUiSimulationResponseFactory.CreateClickResult(
+                CreateCommand(new SimulateMouseUiSchema
+                {
+                    Action = UnityCliLoopMouseUiAction.Click,
+                    BypassRaycast = true,
+                    TargetPath = "Canvas/Buy"
+                }), position, hit);
+            SimulateMouseUiResponse longPress = MouseUiSimulationResponseFactory.CreateLongPressResult(
+                CreateCommand(new SimulateMouseUiSchema { Action = UnityCliLoopMouseUiAction.LongPress, Duration = 0.5f }), position, hit);
+
+            Assert.That(click.Message, Is.EqualTo($"Clicked 'Buy' at (10.0, 20.0) - {reason}"));
+            Assert.That(bypassClick.Message, Is.EqualTo($"Bypass-clicked 'Buy' at (10.0, 20.0) via 'Canvas/Buy' - {reason}"));
+            Assert.That(longPress.Message, Is.EqualTo($"Long-pressed 'Buy' at (10.0, 20.0) for 0.5s - {reason}"));
+            foreach (SimulateMouseUiResponse response in new[] { click, bypassClick, longPress })
+            {
+                Assert.That(response.Success, Is.True);
+                Assert.That(response.HitPath, Is.EqualTo("Canvas/Buy"));
+                Assert.That(response.NotInteractableReason, Is.EqualTo(reason));
+                Assert.That(response.BlockedTargetPath, Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a bypass press on a path without a handler fails with its reason, if the control there has
+        /// one.
+        /// </summary>
+        [TestCase("Click", null, "TargetPath 'Canvas/Buy' has no pointer click or pointer down handler.")]
+        [TestCase("Click", "Button on 'Canvas/Buy' is not interactable: Button.enabled is false", "TargetPath 'Canvas/Buy' has no pointer click or pointer down handler. Button on 'Canvas/Buy' is not interactable: Button.enabled is false.")]
+        [TestCase("LongPress", null, "TargetPath 'Canvas/Buy' has no pointer down or pointer click handler.")]
+        public void CreateMissingHandlerFailure_WithOrWithoutReason_MapsMessage(string action, string? reason, string expectedMessage)
+        {
+            MouseUiSimulationCommand command = CreateCommand(new SimulateMouseUiSchema
+            {
+                Action = System.Enum.Parse<UnityCliLoopMouseUiAction>(action),
+                BypassRaycast = true,
+                TargetPath = "Canvas/Buy"
+            });
+            MouseUiHitReport hit = MouseUiHitReport
+                .ForUnpressedTarget("Buy", MouseUiUnpressedTargetInput.Nothing)
+                .WithNotInteractableReason(reason);
+
+            SimulateMouseUiResponse response =
+                MouseUiSimulationResponseFactory.CreateMissingHandlerFailure(command, new Vector2(10f, 20f), hit);
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Is.EqualTo(expectedMessage));
+            Assert.That(response.Action, Is.EqualTo(action));
+            Assert.That(response.NotInteractableReason, Is.EqualTo(reason));
+            Assert.That(response.PositionX, Is.EqualTo(10f));
+            Assert.That(response.PositionY, Is.EqualTo(20f));
+        }
+
+        /// <summary>
+        /// Verifies that a miss on an element that covers a control names the control after the usual no-hit
+        /// message, and still reports no hit.
+        /// </summary>
+        [Test]
+        public void CreatePressResults_WithBlockedTarget_NameIt()
+        {
+            MouseUiHitReport hit = MouseUiHitReport
+                .ForUnpressedTarget("Modal", MouseUiUnpressedTargetInput.Nothing)
+                .WithBlockedTargetPath("Canvas/Buy");
+            Vector2 position = new(10f, 20f);
+
+            SimulateMouseUiResponse click = MouseUiSimulationResponseFactory.CreateClickResult(
+                CreateCommand(new SimulateMouseUiSchema { Action = UnityCliLoopMouseUiAction.Click }), position, hit);
+            SimulateMouseUiResponse longPress = MouseUiSimulationResponseFactory.CreateLongPressResult(
+                CreateCommand(new SimulateMouseUiSchema { Action = UnityCliLoopMouseUiAction.LongPress, Duration = 0.5f }), position, hit);
+
+            Assert.That(click.Message, Is.EqualTo(
+                "Clicked at (10.0, 20.0) - no UI element hit: 'Modal' under the pointer takes no clicks. It covers 'Canvas/Buy', which takes clicks."));
+            Assert.That(longPress.Message, Is.EqualTo(
+                "Long-pressed at (10.0, 20.0) for 0.5s - no UI element hit: 'Modal' under the pointer takes no presses. It covers 'Canvas/Buy', which takes presses."));
+            foreach (SimulateMouseUiResponse response in new[] { click, longPress })
+            {
+                Assert.That(response.HitGameObjectName, Is.Null);
+                Assert.That(response.HitPath, Is.Null);
+                Assert.That(response.BlockedTargetPath, Is.EqualTo("Canvas/Buy"));
+            }
+        }
+
+        /// <summary>
         /// Verifies long-press results retain normal, bypass, and no-hit message contracts.
         /// </summary>
         [TestCase(false, true, "PressTarget", "", "Long-pressed 'PressTarget' at (10.3, 20.8) for 1.3s")]
