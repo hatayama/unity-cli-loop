@@ -50,7 +50,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            EditorApplication.isPaused = false;
+            ResumeIfPaused();
             Object.Destroy(canvasGo);
             Object.Destroy(eventSystemGo);
             yield return null;
@@ -227,7 +227,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
                 }
 
                 EditorApplication.update -= ResumeOnceAnswered;
-                EditorApplication.isPaused = false;
+                ResumeIfPaused();
             }
 
             EditorApplication.update += ResumeOnceAnswered;
@@ -508,6 +508,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             go.transform.SetParent(parent, false);
             go.GetComponent<RectTransform>().sizeDelta = size;
             return go;
+        }
+
+        // Why the check: Unity lays out its windows for this assignment even when nothing is paused, which opens a
+        // Game view in a batch Editor and changes the size every later test renders at.
+        private static void ResumeIfPaused()
+        {
+            if (EditorApplication.isPaused)
+            {
+                EditorApplication.isPaused = false;
+            }
         }
 
         private static Vector2 ScreenPosition(GameObject go)
