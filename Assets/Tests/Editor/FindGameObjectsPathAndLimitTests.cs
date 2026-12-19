@@ -1,9 +1,11 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
@@ -172,11 +174,96 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             FindGameObjectsResponse response = Execute(parameters);
 
             Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Message, Does.Contain("--tag"));
+            Assert.That(response.Message, Does.Not.Contain("--layer"));
+            Assert.That(response.Message, Does.Not.Contain("--required-components"));
+            Assert.That(response.Message, Does.Not.Contain("--include-inactive"));
+        }
+
+        /// <summary>
+        /// Verifies an inactive object that also fails the tag filter names both reasons, so the message does
+        /// not promise that --include-inactive alone returns it.
+        /// </summary>
+        [Test]
+        public void PathSearch_InactiveObjectWithMismatchingTag_NamesBothReasons()
+        {
+            _leaf.SetActive(false);
+            FindGameObjectsSchema parameters = PathSearch(FullPath, includeInactive: false);
+            parameters.Tag = "MainCamera";
+
+            FindGameObjectsResponse response = Execute(parameters);
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Message, Does.Contain("--include-inactive"));
+            Assert.That(response.Message, Does.Contain("--tag"));
+        }
+
+        /// <summary>
+        /// Verifies a path whose object cannot be read is reported through ProcessingErrors and the message,
+        /// instead of an empty result that looks like a clean miss.
+        /// </summary>
+        [Test]
+        public void PathSearch_ObjectThatFailsToSerialize_ReportsTheFailure()
+        {
+            _leaf.AddComponent<FindGameObjectsUnreadableFixture>().Kind = (FindGameObjectsUnreadableKind)99;
+            LogAssert.Expect(LogType.Warning, new Regex(LeafName));
+
+            FindGameObjectsResponse response = Execute(PathSearch(FullPath, includeInactive: false));
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ProcessingErrors.Single().GameObjectPath, Is.EqualTo(FullPath));
+            Assert.That(response.Message, Does.Contain("ProcessingErrors"));
+        }
+
+        /// <summary>
+        /// Verifies a name search reports an object it could not read through ProcessingErrors.
+        /// </summary>
+        [Test]
+        public void NameSearch_ObjectThatFailsToSerialize_ReportsTheFailure()
+        {
+            _leaf.AddComponent<FindGameObjectsUnreadableFixture>().Kind = (FindGameObjectsUnreadableKind)99;
+            LogAssert.Expect(LogType.Warning, new Regex(LeafName));
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = LeafName,
+                SearchMode = SearchMode.exact
+            });
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ProcessingErrors.Single().GameObjectName, Is.EqualTo(LeafName));
+        }
+
+        /// <summary>
+        /// Verifies a --max-count below 1 is rejected for a path search before anything is returned.
+        /// </summary>
+        [Test]
+        public void PathSearch_MaxCountZero_IsRejected()
+        {
+            FindGameObjectsSchema parameters = PathSearch(FullPath, includeInactive: false);
+            parameters.MaxCount = 0;
+
+            FindGameObjectsResponse response = Execute(parameters);
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ErrorMessage, Does.Contain("--max-count"));
+        }
+
+        /// <summary>
+        /// Verifies a --max-count below 1 is rejected for a name search before anything is returned.
+        /// </summary>
+        [Test]
+        public void NameSearch_NegativeMaxCount_IsRejected()
+        {
+            FindGameObjectsResponse response = Execute(ContainsSearch(maxCount: -1));
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ErrorMessage, Does.Contain("--max-count"));
         }
 
         /// <summary>
         /// Verifies a name search reports an object under an inactive parent as switched on but not active
-        /// in the hierarchy, instead of one IsActive value that hid the parent.
+        /// in the hierarchy, instead of a single active flag that hid the parent.
         /// </summary>
         [Test]
         public void NameSearch_ObjectUnderInactiveParent_ReportsBothActiveStates()
@@ -247,5 +334,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(task.IsCompletedSuccessfully, Is.True);
             return task.Result;
         }
+    }
+
+    /// <summary>
+    /// Kind values for the unreadable fixture; a value outside them makes the serializer throw.
+    /// </summary>
+    internal enum FindGameObjectsUnreadableKind
+    {
+        First,
+        Second
+    }
+
+    /// <summary>
+    /// Component whose serialized enum holds an undefined value, so reading its properties fails.
+    /// </summary>
+    internal sealed class FindGameObjectsUnreadableFixture : MonoBehaviour
+    {
+        public FindGameObjectsUnreadableKind Kind;
     }
 }

@@ -55,7 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 results.Add(CreateDetails(gameObject));
             }
 
-            return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null);
+            return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null, false, new string[0]);
         }
 
         /// <summary>
@@ -67,21 +67,44 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject found = FindGameObjectByPath(options.NamePattern);
             if (found == null)
             {
-                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null);
+                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null, false, new string[0]);
             }
 
             GameObjectDetails details = CreateDetails(found);
-            if (!options.IncludeInactive && !found.activeInHierarchy)
+            bool heldBackAsInactive = !options.IncludeInactive && !found.activeInHierarchy;
+            string[] mismatchedFilters = GetMismatchedFilters(found, options);
+            if (heldBackAsInactive || mismatchedFilters.Length > 0)
             {
-                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Inactive, details);
+                return new GameObjectSearchResult(
+                    new GameObjectDetails[0], false, PathLookupOutcome.HeldBack, details, heldBackAsInactive, mismatchedFilters);
             }
 
-            if (!MatchesNonNameCriteria(found, options))
+            return new GameObjectSearchResult(new[] { details }, false, PathLookupOutcome.Returned, details, false, new string[0]);
+        }
+
+        /// <summary>
+        /// Names every component, tag, or layer filter the object fails, so a held-back path result can list
+        /// all of them instead of suggesting a retry that would still exclude it.
+        /// </summary>
+        private static string[] GetMismatchedFilters(GameObject gameObject, GameObjectSearchOptions options)
+        {
+            List<string> mismatched = new();
+            if (!GameObjectSearchFilters.HasRequiredComponents(gameObject, options.RequiredComponents))
             {
-                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.FilteredOut, details);
+                mismatched.Add("--required-components");
             }
 
-            return new GameObjectSearchResult(new[] { details }, false, PathLookupOutcome.Returned, details);
+            if (!GameObjectSearchFilters.MatchesTag(gameObject, options.Tag))
+            {
+                mismatched.Add("--tag");
+            }
+
+            if (!GameObjectSearchFilters.MatchesLayer(gameObject, options.Layer))
+            {
+                mismatched.Add("--layer");
+            }
+
+            return mismatched.ToArray();
         }
 
         private GameObjectDetails CreateDetails(GameObject gameObject)

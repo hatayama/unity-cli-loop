@@ -236,7 +236,7 @@
           },
           "MaxCount": {
             "type": "integer",
-            "description": "Maximum number of results",
+            "description": "Maximum number of results; must be at least 1",
             "default": 20
           },
           "IncludeInactive": {
