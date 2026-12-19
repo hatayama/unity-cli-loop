@@ -18,7 +18,8 @@ uloop record-video --seconds 3 --trigger "simulate-keyboard --action Press --key
   everything before the first `:`, so names with dots or spaces are fine.
 - `<Type>`: a component's simple name (`Rigidbody`, `PlayerController`), or `GameObject`. When two loaded
   types share a simple name, the error lists both in bracketed form:
-  `[MyGame.Player+Movement, Assembly-CSharp]`. Nested types use `+`.
+  `[MyGame.Player+Movement, Assembly-CSharp]`. Nested types use `+`. A bracketed name contains a comma,
+  so pass it in the JSON form (below).
 - `<member>`: up to 6 steps. Each step is an instance field (public or private), or one of these engine
   properties:
   - `Transform`: `position`, `localPosition`, `eulerAngles`, `localEulerAngles`, `localScale`.
@@ -40,11 +41,12 @@ recording starts, so a spec cannot step through it.
 
 The CLI keeps only the last `--track`. Pass every spec in one value:
 
-- Comma form: `--track "A:Transform.position.x,B:Transform.position.x"`. You cannot use it when a name
-  contains a comma.
-- JSON form, for names with commas: `--track '["Enemy, big:Transform.position.x","Hud/Score:ScoreLabel.value"]'`.
-  In PowerShell, escape the inner quotes:
-  `--track '[\"Enemy, big:Transform.position.x\"]'`.
+- Comma form: `--track "A:Transform.position.x,B:Transform.position.x"`. It cannot carry a bracketed type
+  name such as `[MyGame.Health, Assembly-CSharp]`, which always has a comma, or an object name with a comma.
+- JSON form, for those cases: `--track '["Enemy, big:Transform.position.x","Hud/Score:[MyGame.Score, Assembly-CSharp].value"]'`.
+  - zsh/bash and PowerShell 7 (`pwsh`): single-quote the JSON as shown.
+  - Windows PowerShell 5.1: it removes unescaped double quotes from native command arguments, so escape
+    them as `\"`: `--track '[\"Enemy, big:Transform.position.x\"]'`.
 
 `--track` works with `start` and with the one-shot `--seconds`/`--trigger`. With `stop`, `status` or `mark`
 it is an error, so a mistyped command cannot stop a recording before it is rejected.

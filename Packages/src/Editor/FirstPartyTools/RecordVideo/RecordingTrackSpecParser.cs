@@ -154,7 +154,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int close = rest.IndexOf(']');
             if (close < 0)
             {
-                return "a bracketed type name needs a closing ']'.";
+                // The usual cause is the CLI splitting --track on the comma inside [Type, Assembly].
+                return "a bracketed type name needs a closing ']'. If it was cut at its comma, pass --track as "
+                    + "a JSON array: '[\"path:[Namespace.Type, Assembly].member\"]'.";
             }
 
             string inside = rest.Substring(1, close - 1);

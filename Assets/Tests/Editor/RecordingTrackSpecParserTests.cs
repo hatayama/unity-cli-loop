@@ -109,6 +109,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a bracketed name cut at its comma, which is what the CLI's comma splitting leaves behind,
+        /// points the user to the JSON array form instead of only reporting the missing ']'.
+        /// </summary>
+        [Test]
+        public void Parse_BracketedNameCutAtComma_SuggestsJsonArray()
+        {
+            RecordingTrackSpecParseResult result = RecordingTrackSpecParser.Parse("Ball:[UnityEngine.Rigidbody");
+
+            Assert.That(result.Spec, Is.Null);
+            Assert.That(result.Error, Does.Contain("JSON array"));
+        }
+
+        /// <summary>
         /// What: no specs at all means no tracks, so an empty array behaves like an omitted option.
         /// </summary>
         [Test]
