@@ -510,8 +510,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             return go;
         }
 
-        // Why the check: Unity lays out its windows for this assignment even when nothing is paused, which opens a
-        // Game view in a batch Editor and changes the size every later test renders at.
+        // Why the check: Unity lays out its windows for this assignment even when nothing is paused, and a Game view
+        // opened by that would change the size every later test renders at.
         private static void ResumeIfPaused()
         {
             if (EditorApplication.isPaused)
