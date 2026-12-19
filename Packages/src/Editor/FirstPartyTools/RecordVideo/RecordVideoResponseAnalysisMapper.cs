@@ -11,6 +11,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         internal static void Apply(RecordVideoResponse response, VideoRecordingSnapshot snapshot)
         {
+            if (snapshot.TrackBandHeight > 0)
+            {
+                response.TrackBandHeight = snapshot.TrackBandHeight;
+            }
+
             if (snapshot.MarkSeconds != null && snapshot.MarkSeconds.Count > 0)
             {
                 response.MarkSeconds = new List<double>(snapshot.MarkSeconds);
@@ -24,6 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RecordingAnalysisDocument document = snapshot.Analysis.Document;
             response.AnalysisPath = snapshot.Analysis.Path;
             response.FrameChange = document.Summary;
+            response.Tracks = document.Tracks;
             if (document.Timeline != null)
             {
                 response.TimelineSheetPath = document.Timeline.Path;

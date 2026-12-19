@@ -66,7 +66,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IGameViewFrameSource frameSource,
             bool stopOnPlayModeExit,
             RecordVideoQuality quality,
-            int audioSampleRate)
+            int audioSampleRate,
+            RecordingTrackPipeline tracks)
         {
             Debug.Assert(!IsRecording, "Start must not run while a recording is already active.");
             Debug.Assert(audioSampleRate >= 0, "audioSampleRate must be zero (no audio) or positive.");
@@ -88,10 +89,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Path.GetExtension(outputPath),
                     RecordVideoConstants.WebmExtension,
                     StringComparison.OrdinalIgnoreCase);
+                // width x height is the game frame; the --track band, if any, is encoded below it.
                 encoder = _createEncoder(
                     outputPath,
                     width,
-                    height,
+                    height + (tracks?.BandHeight ?? 0),
                     frameRate,
                     useVp8,
                     quality,
@@ -108,7 +110,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     outputPath,
                     quality,
                     _createAnalyzer(width, height),
-                    audio);
+                    audio,
+                    tracks);
                 _usedDefaultOutputPath = usedDefaultOutputPath;
                 _stopOnPlayModeExit = stopOnPlayModeExit;
                 LastCompletedRecordingStore.Clear();
@@ -126,6 +129,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     frameSource.Dispose();
                     audio?.Abandon();
                     encoder?.Dispose();
+                    tracks?.Dispose();
                 }
             }
         }
@@ -186,13 +190,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            _session.Tick();
-            if (_session.Snapshot().IsRecording)
+            VideoRecordingSession session = _session;
+            session.Tick();
+            // Tick can reach Editor code that stops this recording (and even starts another) through the host;
+            // the stop already finished it then, and the current session is not this one any more.
+            if (!ReferenceEquals(_session, session) || session.Snapshot().IsRecording)
             {
                 return;
             }
 
-            FinishStoppedSession(_session.Snapshot().StoppedBy);
+            FinishStoppedSession(session.Snapshot().StoppedBy);
         }
 
         private VideoRecordingSnapshot FinishStoppedSession(string reason)

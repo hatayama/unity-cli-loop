@@ -572,7 +572,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 frameSource,
                 stopOnPlayModeExit: true,
                 RecordVideoQuality.high,
-                48000);
+                48000,
+                null);
 
             Assert.That(_encoderAudioSampleRates, Is.EqualTo(new List<int> { 48000 }));
             Assert.That(_audioRequests.Count, Is.EqualTo(1));
@@ -607,7 +608,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 frameSource,
                 stopOnPlayModeExit,
                 RecordVideoQuality.high,
-                0);
+                0,
+                null);
         }
 
         private IVideoFrameEncoder CreateEncoder(
@@ -758,7 +760,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             internal int FinishCallCount { get; private set; }
 
-            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds)
+            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds, IReadOnlyList<RecordingTrackSlot> trackSlots)
             {
             }
 
@@ -767,7 +769,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 MarkSeconds.Add(seconds);
             }
 
-            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate)
+            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate, List<RecordingTrackSummary> tracks)
             {
                 FinishCallCount++;
                 string analysisPath = RecordVideoSidecarPaths.Analysis(videoPath);

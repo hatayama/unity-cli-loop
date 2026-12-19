@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why check the size first: a Game view opened mid-recording can change the size, and rendering a frame
             // that is then discarded would spend a full camera pass on every frame.
             Vector2Int size = OffscreenGameRender.GetRenderSize();
-            if (!VideoFrameSizePolicy.MatchesEncoderSize(
+            if (!VideoFrameSizePolicy.MatchesCaptureSize(
                     size.x,
                     size.y,
                     _resolutionScale,

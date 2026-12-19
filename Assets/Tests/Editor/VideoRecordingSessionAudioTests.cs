@@ -167,7 +167,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 "/tmp/gameview.mp4",
                 RecordVideoQuality.medium,
                 new NullAnalyzer(),
-                audio);
+                audio,
+                null);
         }
 
         private void WriteTone(int frames)
@@ -265,7 +266,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private sealed class NullAnalyzer : IRecordingFrameAnalyzer
         {
-            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds)
+            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds, IReadOnlyList<RecordingTrackSlot> trackSlots)
             {
             }
 
@@ -273,7 +274,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
             }
 
-            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate)
+            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate, List<RecordingTrackSummary> tracks)
             {
                 return null;
             }

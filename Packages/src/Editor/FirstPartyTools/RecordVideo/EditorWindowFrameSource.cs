@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // A resized window no longer matches the fixed encoder size, so that tick is skipped
             // the same way the Play Mode view source handles a resized Game View.
-            if (!VideoFrameSizePolicy.MatchesEncoderSize(
+            if (!VideoFrameSizePolicy.MatchesCaptureSize(
                     sourceWidth,
                     sourceHeight,
                     _resolutionScale,
