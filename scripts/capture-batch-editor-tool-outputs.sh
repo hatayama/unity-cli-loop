@@ -161,6 +161,10 @@ run_step stop-after-input control-play-mode --action Stop
 run_step use-default-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = false; UnityEditor.PlayerSettings.runInBackground = false; return \"default\";"
 run_step play-with-reload control-play-mode --action Play
 run_step runs-in-background execute-dynamic-code --code "return UnityEngine.Application.runInBackground ? \"on\" : \"off\";"
+# Why here: Unity runs the window layout that can open a Game view for this assignment too, although nothing is paused,
+# but only until the first resume of a Play Mode session.
+run_step release-absent-pause execute-dynamic-code --code "UnityEditor.EditorApplication.isPaused = false; return \"released\";"
+run_step no-view-after-release game-view-mode
 run_step stop-after-reload control-play-mode --action Stop
 run_step project-setting-after-play execute-dynamic-code --code "return UnityEditor.PlayerSettings.runInBackground ? \"on\" : \"off\";"
 # Why set the options too: on Unity 6 turning them off and on again also disables the scene reload, and the Hot Reload

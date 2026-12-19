@@ -63,6 +63,7 @@ func TestBatchEditorToolChecksFailOnlyTheToolWithoutAnEffect(t *testing.T) {
 		{name: "reload on entering Play Mode lost Run In Background", step: "runs-in-background", old: `"Result":"on"`, replacement: `"Result":"off"`, detail: "want \"on\""},
 		{name: "Play Mode changed the project's setting", step: "project-setting-after-play", old: `"Result":"off"`, replacement: `"Result":"on"`, detail: "want \"off\""},
 		{name: "play settings not restored", step: "restore-play-settings", old: `"Result":"restored"`, replacement: `"Result":""`, detail: "want \"restored\""},
+		{name: "releasing a pause that is not there opened a Game view", step: "no-view-after-release", old: `"View":"None"`, replacement: `"View":"GameView"`, detail: "GameView"},
 		{name: "a harness left a Game view", step: "no-view-after-harnesses", old: `"View":"None"`, replacement: `"View":"GameView"`, detail: "GameView"},
 		{name: "no watch cleared", step: "clear-watch", old: `"ClearedCount":1`, replacement: `"ClearedCount":0`, detail: "cleared 0"},
 		{name: "a test failed", step: "play-mode-tests", old: `"FailedCount":0`, replacement: `"FailedCount":2`, detail: "2 test(s) failed"},

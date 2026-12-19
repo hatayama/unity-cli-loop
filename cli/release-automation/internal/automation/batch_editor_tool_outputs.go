@@ -167,6 +167,8 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "use-default-play-settings", judge: respondsWith(resultCheck("default"))},
 		{name: "play-with-reload", judge: respondsWith(playModeCheck(true))},
 		{name: "runs-in-background", judge: respondsWith(resultCheck("on"))},
+		{name: "release-absent-pause", judge: respondsWith(resultCheck("released"))},
+		{name: "no-view-after-release", judge: respondsWith(gameViewCheck("None"))},
 		{name: "stop-after-reload", judge: respondsWith(playModeCheck(false))},
 		{name: "project-setting-after-play", judge: respondsWith(resultCheck("off"))},
 		{name: "restore-play-settings", judge: respondsWith(resultCheck("restored"))},
