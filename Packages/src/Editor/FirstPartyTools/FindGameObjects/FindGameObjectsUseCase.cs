@@ -66,14 +66,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     MaxCount = parameters.MaxCount
                 };
                 
-                GameObjectDetails[] foundObjects = _finderService.FindGameObjectsAdvanced(options);
+                GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
             
                 // 3. Result conversion and formatting
                 ct.ThrowIfCancellationRequested();
                 
                 List<FindGameObjectResult> results = new();
                 
-                foreach (GameObjectDetails details in foundObjects)
+                foreach (GameObjectDetails details in searchResult.Matches)
                 {
                     // Check cancellation less frequently for better performance
                     if (results.Count % 100 == 0)
@@ -84,7 +84,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         FindGameObjectResult result = new()                        {
                             Name = details.Name,
                             Path = details.Path,
-                            IsActive = details.IsActive,
+                            ActiveSelf = details.ActiveSelf,
+                            ActiveInHierarchy = details.ActiveInHierarchy,
                             Tag = details.GameObject.tag,
                             Layer = details.GameObject.layer,
                             Components = _componentSerializer.SerializeComponents(details.GameObject)
@@ -108,7 +109,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 FindGameObjectsResponse response = new()                {
                     Results = results.ToArray(),
                     TotalFound = results.Count,
-                    Message = BuildZeroHitExactModeHint(parameters, results.Count)
+                    HasMore = searchResult.HasMore,
+                    Message = BuildSearchMessage(parameters, searchResult, results.Count)
                 };
 
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
@@ -131,6 +133,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ErrorMessage = "Search execution failed. Please check the logs for details."
                 });
             }
+        }
+
+        /// <summary>
+        /// Explains an empty or clipped search: what a hierarchy path resolved to when the filters held it
+        /// back or nothing was there, and that more objects matched than MaxCount returned.
+        /// </summary>
+        private static string BuildSearchMessage(FindGameObjectsSchema parameters, GameObjectSearchResult searchResult, int totalFound)
+        {
+            string path = parameters.NamePattern;
+            GameObjectDetails resolved = searchResult.ResolvedPathObject;
+            switch (searchResult.PathOutcome)
+            {
+                case PathLookupOutcome.Missing:
+                    return $"No GameObject, active or inactive, exists at path '{path}'.";
+                case PathLookupOutcome.Inactive:
+                    string reason = resolved.ActiveSelf ? "an inactive parent hides it" : "its own active state is off";
+                    return $"Path '{path}' resolves to '{resolved.Path}', which is inactive in the hierarchy ({reason}). " +
+                           "Pass --include-inactive to return it.";
+                case PathLookupOutcome.FilteredOut:
+                    return $"Path '{path}' resolves to '{resolved.Path}', but it does not match the --required-components, --tag, or --layer filters.";
+            }
+
+            if (searchResult.HasMore)
+            {
+                return $"More GameObjects match than --max-count {parameters.MaxCount} returned. Raise --max-count to see the rest.";
+            }
+
+            return BuildZeroHitExactModeHint(parameters, totalFound);
         }
 
         /// <summary>
@@ -187,7 +217,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     FindGameObjectResult result = new()                    {
                         Name = details.Name,
                         Path = details.Path,
-                        IsActive = details.IsActive,
+                        ActiveSelf = details.ActiveSelf,
+                        ActiveInHierarchy = details.ActiveInHierarchy,
                         Tag = details.GameObject.tag,
                         Layer = details.GameObject.layer,
                         Components = _componentSerializer.SerializeComponents(details.GameObject)

@@ -27,53 +27,76 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return GetFullPath(gameObject.transform.parent.gameObject) + "/" + gameObject.name;
         }
         
-        public GameObjectDetails[] FindGameObjectsAdvanced(GameObjectSearchOptions options)
+        public GameObjectSearchResult FindGameObjectsAdvanced(GameObjectSearchOptions options)
         {
-            List<GameObjectDetails> results = new();
-            
-            // Handle hierarchy path search separately
             if (options.SearchMode == SearchMode.path && !string.IsNullOrEmpty(options.NamePattern))
             {
-                GameObject found = FindGameObjectByPath(options.NamePattern);
-                if (found != null)
-                {
-                    GameObjectDetails details = new()                    {
-                        Found = true,
-                        GameObject = found,
-                        Name = found.name,
-                        Path = GetFullPath(found),
-                        IsActive = found.activeSelf
-                    };
-                    results.Add(details);
-                }
-                return results.ToArray();
+                return FindByPath(options);
             }
-            
-            // Get all root GameObjects from all loaded scenes
+
+            List<GameObjectDetails> results = new();
+            bool hasMore = false;
             List<GameObject> allGameObjects = GetAllGameObjects(options.IncludeInactive);
-            
+
             foreach (GameObject gameObject in allGameObjects)
             {
-                if (MatchesAllCriteria(gameObject, options))
+                if (!MatchesAllCriteria(gameObject, options))
                 {
-                    GameObjectDetails details = new()                    {
-                        Found = true,
-                        GameObject = gameObject,
-                        Name = gameObject.name,
-                        Path = GetFullPath(gameObject),
-                        IsActive = gameObject.activeSelf
-                    };
-                    
-                    results.Add(details);
-                    
-                    if (results.Count >= options.MaxCount)
-                        break;
+                    continue;
                 }
+
+                // One match past MaxCount is enough to tell the caller the list was clipped.
+                if (results.Count >= options.MaxCount)
+                {
+                    hasMore = true;
+                    break;
+                }
+
+                results.Add(CreateDetails(gameObject));
             }
-            
-            return results.ToArray();
+
+            return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null);
         }
-        
+
+        /// <summary>
+        /// Resolves a hierarchy path, then applies the active-state, component, tag, and layer filters to the
+        /// resolved object, keeping it in the result so the caller can explain why it was held back.
+        /// </summary>
+        private GameObjectSearchResult FindByPath(GameObjectSearchOptions options)
+        {
+            GameObject found = FindGameObjectByPath(options.NamePattern);
+            if (found == null)
+            {
+                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null);
+            }
+
+            GameObjectDetails details = CreateDetails(found);
+            if (!options.IncludeInactive && !found.activeInHierarchy)
+            {
+                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Inactive, details);
+            }
+
+            if (!MatchesNonNameCriteria(found, options))
+            {
+                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.FilteredOut, details);
+            }
+
+            return new GameObjectSearchResult(new[] { details }, false, PathLookupOutcome.Returned, details);
+        }
+
+        private GameObjectDetails CreateDetails(GameObject gameObject)
+        {
+            return new GameObjectDetails
+            {
+                Found = true,
+                GameObject = gameObject,
+                Name = gameObject.name,
+                Path = GetFullPath(gameObject),
+                ActiveSelf = gameObject.activeSelf,
+                ActiveInHierarchy = gameObject.activeInHierarchy
+            };
+        }
+
         private GameObject FindGameObjectByPath(string path)
         {
             // GameObject.Find() does not work in Prefab Stage; Transform.Find() intentionally
@@ -81,7 +104,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PrefabStage prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
             if (prefabStage == null)
             {
-                return GameObject.Find(path);
+                // GameObject.Find also reaches DontDestroyOnLoad objects, but it misses any path whose
+                // first name is an inactive object, so the loaded scenes are walked when it finds nothing.
+                GameObject foundByUnity = GameObject.Find(path);
+                return foundByUnity != null ? foundByUnity : FindInLoadedScenesByPath(path);
             }
 
             GameObject prefabRoot = prefabStage.prefabContentsRoot;
@@ -101,6 +127,40 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             Transform directFind = prefabRoot.transform.Find(trimmedPath);
             return directFind != null ? directFind.gameObject : null;
+        }
+
+        /// <summary>
+        /// Resolves a path the way GameObject.Find does, inactive objects included: a leading slash anchors
+        /// the first name at a scene root; otherwise the first name may be any object in the loaded scenes.
+        /// </summary>
+        private GameObject FindInLoadedScenesByPath(string path)
+        {
+            bool anchoredAtRoot = path.StartsWith("/");
+            string trimmedPath = path.TrimStart('/');
+            int separatorIndex = trimmedPath.IndexOf('/');
+            string firstName = separatorIndex < 0 ? trimmedPath : trimmedPath.Substring(0, separatorIndex);
+            string remainingPath = separatorIndex < 0 ? "" : trimmedPath.Substring(separatorIndex + 1);
+
+            foreach (GameObject candidate in GetAllGameObjects(true))
+            {
+                if (candidate.name != firstName || (anchoredAtRoot && candidate.transform.parent != null))
+                {
+                    continue;
+                }
+
+                if (remainingPath.Length == 0)
+                {
+                    return candidate;
+                }
+
+                Transform descendant = candidate.transform.Find(remainingPath);
+                if (descendant != null)
+                {
+                    return descendant.gameObject;
+                }
+            }
+
+            return null;
         }
 
         private List<GameObject> GetAllGameObjects(bool includeInactive)
@@ -151,16 +211,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!GameObjectSearchFilters.MatchesNamePattern(gameObject, options.NamePattern, options.SearchMode))
                 return false;
 
-            // Check required components
-            if (!GameObjectSearchFilters.HasRequiredComponents(gameObject, options.RequiredComponents))
-                return false;
-
-            // Check tag
-            if (!GameObjectSearchFilters.MatchesTag(gameObject, options.Tag))
-                return false;
-
-            // Check layer
-            if (!GameObjectSearchFilters.MatchesLayer(gameObject, options.Layer))
+            if (!MatchesNonNameCriteria(gameObject, options))
                 return false;
 
             // Check active state
@@ -168,6 +219,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
 
             return true;
+        }
+
+        private static bool MatchesNonNameCriteria(GameObject gameObject, GameObjectSearchOptions options)
+        {
+            return GameObjectSearchFilters.HasRequiredComponents(gameObject, options.RequiredComponents) &&
+                   GameObjectSearchFilters.MatchesTag(gameObject, options.Tag) &&
+                   GameObjectSearchFilters.MatchesLayer(gameObject, options.Layer);
         }
 
         /// <summary>
@@ -198,15 +256,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                GameObjectDetails details = new()                {
-                    Found = true,
-                    GameObject = gameObject,
-                    Name = gameObject.name,
-                    Path = GetFullPath(gameObject),
-                    IsActive = gameObject.activeSelf
-                };
-
-                results.Add(details);
+                results.Add(CreateDetails(gameObject));
             }
 
             return results.ToArray();
