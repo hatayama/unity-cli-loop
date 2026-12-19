@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.42.0](https://github.com/hatayama/unity-cli-loop/compare/v3.41.0...v3.42.0) (2026-12-19)
+
+
+### Features
+
+* simulate-mouse-ui says why a uGUI click did nothing ([#3832](https://github.com/hatayama/unity-cli-loop/issues/3832)) ([8f2bd1a](https://github.com/hatayama/unity-cli-loop/commit/8f2bd1a45215b6ddb3ad7373db71748e98f44c94))
+
+
+### Bug Fixes
+
+* Releasing a pause that is not there no longer opens a Game view in a batch Editor ([#3833](https://github.com/hatayama/unity-cli-loop/issues/3833)) ([4f47187](https://github.com/hatayama/unity-cli-loop/commit/4f471879d4379d11e141dd4079b6fa538b7d4a82))
+
 ## [3.41.0](https://github.com/hatayama/unity-cli-loop/compare/v3.40.2...v3.41.0) (2026-12-18)
 
 
