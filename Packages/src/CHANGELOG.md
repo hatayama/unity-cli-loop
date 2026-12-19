@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.42.1](https://github.com/hatayama/unity-cli-loop/compare/v3.42.0...v3.42.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* find-game-objects tells a missing object from a switched-off or hidden one ([#3835](https://github.com/hatayama/unity-cli-loop/issues/3835)) ([84d4c1d](https://github.com/hatayama/unity-cli-loop/commit/84d4c1d1e642827a52f9c98e6aec19435674e16f))
+
 ## [3.42.0](https://github.com/hatayama/unity-cli-loop/compare/v3.41.0...v3.42.0) (2026-12-19)
 
 
