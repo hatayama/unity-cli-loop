@@ -26,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            if (!VideoFrameSizePolicy.MatchesEncoderSize(
+            if (!VideoFrameSizePolicy.MatchesCaptureSize(
                     renderTexture.width,
                     renderTexture.height,
                     _resolutionScale,

@@ -238,6 +238,27 @@ func TestRunRecordVideoOneShot_RunsTriggerThenMarksThenWaitsThenStops(t *testing
 	}
 }
 
+// Verifies --track reaches start unchanged in both its comma form and its JSON array form,
+// so a one-shot recording draws the same value band as a manual start.
+func TestRunRecordVideoOneShot_ForwardsTrackValuesUnchanged(t *testing.T) {
+	trackValues := []string{
+		"Player:Transform.position.y,Player:Rigidbody.velocity.x",
+		`["Enemy (1):Transform.position.x","Hud/Score:ScoreLabel.value"]`,
+	}
+	for _, trackValue := range trackValues {
+		fake := newRecordVideoOneShotFake()
+		fake.install(t)
+
+		runRecordVideoOneShotForTest(context.Background(),
+			[]string{"--seconds", "1", "--track", trackValue})
+
+		want := []string{"--track", trackValue, "--action", "start"}
+		if strings.Join(fake.startArgs, "\x00") != strings.Join(want, "\x00") {
+			t.Fatalf("start args = %q, want %q", fake.startArgs, want)
+		}
+	}
+}
+
 // Verifies an enable-pause-point trace await trigger marks once the line was hit, and the stop
 // response's own fields (the burst anchor) pass through.
 func TestRunRecordVideoOneShot_TraceAwaitTrigger_MarksOnHit(t *testing.T) {

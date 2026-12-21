@@ -79,5 +79,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public RecordedAudioSummary Audio { get; set; }
+
+        /// <summary>
+        /// Pixels the --track band adds below the game image; Height includes them. Only with --track.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? TrackBandHeight { get; set; }
+
+        /// <summary>
+        /// One summary per --track spec of a stopped recording, in order. Only with --track.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<RecordingTrackSummary> Tracks { get; set; }
     }
 }

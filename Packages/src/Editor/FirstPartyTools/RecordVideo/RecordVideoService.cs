@@ -52,7 +52,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IGameViewFrameSource frameSource,
             bool stopOnPlayModeExit,
             RecordVideoQuality quality,
-            bool recordAudio)
+            bool recordAudio,
+            RecordingTrackPipeline tracks)
         {
             // Read once here so the encoder's audio track and the captured audio share one rate.
             int audioSampleRate = recordAudio ? RecordVideoAudioModule.ReadOutputSampleRate() : 0;
@@ -66,7 +67,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 frameSource,
                 stopOnPlayModeExit,
                 quality,
-                audioSampleRate);
+                audioSampleRate,
+                tracks);
         }
 
         internal static VideoRecordingSnapshot Stop(string reason)

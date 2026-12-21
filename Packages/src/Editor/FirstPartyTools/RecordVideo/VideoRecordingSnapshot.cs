@@ -20,7 +20,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string quality,
             RecordingAnalysisResult analysis,
             IReadOnlyList<double> markSeconds,
-            RecordedAudioSummary audio)
+            RecordedAudioSummary audio,
+            int trackBandHeight = 0)
         {
             OutputPath = outputPath;
             Width = width;
@@ -35,6 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Analysis = analysis;
             MarkSeconds = markSeconds;
             Audio = audio;
+            TrackBandHeight = trackBandHeight;
         }
 
         internal string OutputPath { get; }
@@ -71,5 +73,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// The recorded audio; null when the recording has no audio track.
         /// </summary>
         internal RecordedAudioSummary Audio { get; }
+
+        /// <summary>
+        /// Pixels the --track band adds below the game frame; 0 without tracks. Width and Height include it.
+        /// </summary>
+        internal int TrackBandHeight { get; }
     }
 }

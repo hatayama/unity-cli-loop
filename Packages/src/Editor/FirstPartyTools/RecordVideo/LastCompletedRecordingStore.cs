@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string AnalysisPathKey = KeyPrefix + "analysisPath";
         // The audio summary exists only in memory, so it is kept whole as JSON; empty means no audio track.
         private const string AudioKey = KeyPrefix + "audio";
+        // Kept apart from the sidecar so the encoded size stays explainable even when the analysis failed.
+        private const string TrackBandHeightKey = KeyPrefix + "trackBandHeight";
 
         internal static void Save(VideoRecordingSnapshot snapshot)
         {
@@ -43,6 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(
                 AudioKey,
                 snapshot.Audio == null ? string.Empty : JsonConvert.SerializeObject(snapshot.Audio));
+            SessionState.SetInt(TrackBandHeightKey, snapshot.TrackBandHeight);
             SessionState.SetInt(ReportedKey, 0);
         }
 
@@ -68,7 +71,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 SessionState.GetString(QualityKey, string.Empty),
                 analysis,
                 analysis?.Document.MarkSeconds,
-                ReadAudio(SessionState.GetString(AudioKey, string.Empty)));
+                ReadAudio(SessionState.GetString(AudioKey, string.Empty)),
+                SessionState.GetInt(TrackBandHeightKey, 0));
             bool isReported = SessionState.GetInt(ReportedKey, 0) != 0;
             return new LastCompletedRecording(snapshot, isReported);
         }
@@ -91,6 +95,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(QualityKey, string.Empty);
             SessionState.SetString(AnalysisPathKey, string.Empty);
             SessionState.SetString(AudioKey, string.Empty);
+            SessionState.SetInt(TrackBandHeightKey, 0);
             SessionState.SetInt(ReportedKey, 0);
         }
 

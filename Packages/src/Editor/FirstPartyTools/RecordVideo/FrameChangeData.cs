@@ -21,6 +21,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public double MeanVsTwoBack { get; set; }
 
         public int ChangedCellsVsTwoBack { get; set; }
+
+        /// <summary>
+        /// The --track values read when this frame was captured, one per track in --track order; null where a
+        /// track had no value. Omitted when the recording has no tracks.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<object> Values { get; set; }
+
+        /// <summary>
+        /// Why tracks had no value on this frame ("missing", "null", "ambiguous", "error"), null for tracks with
+        /// a value. Omitted when every track had a value.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<string> ValueIssues { get; set; }
     }
 
     /// <summary>

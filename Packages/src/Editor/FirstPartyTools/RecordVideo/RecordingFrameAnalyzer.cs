@@ -47,7 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _series = new FrameChangeSeries(width, height, _gridColumns, _gridRows);
         }
 
-        public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds)
+        public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds, IReadOnlyList<RecordingTrackSlot> trackSlots)
         {
             Debug.Assert(frame.width == _width && frame.height == _height, "frame size must match the recording.");
 
@@ -57,6 +57,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             raw.CopyTo(_source);
             _sampler.Sample(_source, _tile, _grid);
             FrameChangeSample sample = _series.Add(encodedFrame, seconds, _grid);
+            if (trackSlots != null)
+            {
+                // The sheets keep this sample object, so the tiles pick these values up when they are written.
+                sample.Values = RecordingTrackWire.ToValues(trackSlots);
+                sample.ValueIssues = RecordingTrackWire.ToIssues(trackSlots);
+            }
+
             _burst.Add(_tile, sample);
             _timeline.Add(_tile, sample);
         }
@@ -66,7 +73,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _burst.Mark(seconds);
         }
 
-        public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate)
+        public RecordingAnalysisResult Finish(
+            string videoPath,
+            int width,
+            int height,
+            int frameRate,
+            List<RecordingTrackSummary> tracks)
         {
             FrameChangeSummary summary = _series.Summarize();
             summary.TileWidth = _tileWidth;
@@ -84,7 +96,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 CellChangedThreshold = FrameChangeSeries.CellChangedThreshold,
                 Samples = new List<FrameChangeSample>(_series.Samples),
                 Summary = summary,
-                MarkSeconds = new List<double>(_burst.MarkSeconds)
+                MarkSeconds = new List<double>(_burst.MarkSeconds),
+                Tracks = tracks
             };
 
             // One frame is not a sequence; a sheet of it would only repeat what a screenshot shows.
@@ -117,7 +130,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     CapturedIndex = frame.Sample.CapturedIndex,
                     EncodedFrame = frame.Sample.EncodedFrame,
-                    Seconds = frame.Sample.Seconds
+                    Seconds = frame.Sample.Seconds,
+                    Values = frame.Sample.Values,
+                    ValueIssues = frame.Sample.ValueIssues
                 });
             }
 

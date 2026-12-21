@@ -900,6 +900,13 @@
             "type": "boolean",
             "description": "Also record the Play Mode audio, even while the Editor is muted; Audio then reports when sound played. Not with --window-name. Used by start only.",
             "default": false
+          },
+          "Track": {
+            "type": "array",
+            "description": "Up to 8 <path>:<Type>.<member> values (e.g. Player:Rigidbody.velocity.y) read every frame, drawn below the image and returned per frame. Used by start only.",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
