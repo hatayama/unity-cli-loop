@@ -7,61 +7,51 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class ConsoleLogModeClassifier
     {
-        private const int AssertModeFlag = 1 << 1;
-        private const int ScriptingAssertionModeFlag = 1 << 21;
+        // Values of Unity's internal LogMessageFlags and ConsoleWindow.Mode. The script flags alone are not enough:
+        // messages that the engine, the importers, or the compiler write carry their own severity flags.
+        private const int NativeErrorFlag = 1 << 0;
+        private const int NativeAssertFlag = 1 << 1;
+        private const int FatalFlag = 1 << 4;
+        private const int AssetImportErrorFlag = 1 << 6;
+        private const int AssetImportWarningFlag = 1 << 7;
+        private const int ScriptingErrorFlag = 1 << 8;
+        private const int ScriptingWarningFlag = 1 << 9;
+        private const int ScriptCompileErrorFlag = 1 << 11;
+        private const int ScriptCompileWarningFlag = 1 << 12;
+        private const int ScriptingExceptionFlag = 1 << 17;
+        private const int GraphCompileErrorFlag = 1 << 20;
+        private const int ScriptingAssertionFlag = 1 << 21;
+
+        private const int AssertFlags = NativeAssertFlag | ScriptingAssertionFlag;
+
+        private const int ErrorFlags =
+            NativeErrorFlag | FatalFlag | AssetImportErrorFlag | ScriptingErrorFlag |
+            ScriptCompileErrorFlag | ScriptingExceptionFlag | GraphCompileErrorFlag;
+
+        private const int WarningFlags = AssetImportWarningFlag | ScriptingWarningFlag | ScriptCompileWarningFlag;
 
         /// <summary>
-        /// Converts Unity's internal log mode to a LogType enum.
+        /// Converts Unity's internal log mode to a LogType enum, with the severity the Console window shows.
         /// </summary>
         internal LogType Classify(int mode)
         {
-            // Assertion modes omit the scripting severity bits inspected below, so classify
-            // their dedicated flags first instead of allowing them to fall back to Log.
-            if ((mode & (AssertModeFlag | ScriptingAssertionModeFlag)) != 0)
+            if ((mode & AssertFlags) != 0)
             {
                 return LogType.Assert;
             }
 
-            // Analyze the observed patterns:
-            // 0x804400 = Log
-            // 0x804200 = Warning
-            // 0x804100 = Error
-
-            // Extract bits 8-11 (shift right 8, mask 4 bits)
-            int logType = (mode >> 8) & 0xF;
-
-            LogType result = logType switch
+            // An entry can carry flags of several severities, and the Console window shows the most severe one.
+            if ((mode & ErrorFlags) != 0)
             {
-                0x01 => LogType.Error, // 0x804100 -> (0x4100 >> 8) & 0xF = 0x41 & 0xF = 0x1
-                0x02 => LogType.Warning, // 0x804200 -> (0x4200 >> 8) & 0xF = 0x42 & 0xF = 0x2
-                0x04 => LogType.Log, // 0x804400 -> (0x4400 >> 8) & 0xF = 0x44 & 0xF = 0x4
-                _ => DetermineLogTypeFromModeAnalysis(mode)
-            };
+                return LogType.Error;
+            }
 
-            return result;
-        }
+            if ((mode & WarningFlags) != 0)
+            {
+                return LogType.Warning;
+            }
 
-        /// <summary>
-        /// Analyzes mode values to determine log type when standard mapping fails.
-        /// </summary>
-        private LogType DetermineLogTypeFromModeAnalysis(int mode)
-        {
-            // Analyze the mode values we've seen:
-            // 8406016 (0x802000) - appears to be Log type
-            // 8405504 (0x801E00) - appears to be Warning type
-            // 8405248 (0x801D00) - appears to be Error type
-
-            // Let's try different bit extraction strategies
-            // int lowerBits = mode & 0x7; // Lower 3 bits
-            // int midBits = (mode >> 8) & 0x7; // Bits 8-10
-            // int higherBits = (mode >> 16) & 0x7; // Bits 16-18
-
-            // Based on observed patterns, try to determine type
-            if (mode == 8406016) return LogType.Log; // This is a test log message
-            if (mode == 8405504) return LogType.Warning; // This is a test warning message
-            if (mode == 8405248) return LogType.Error; // This is a test error message
-
-            return LogType.Log; // Default to Log for unknown types
+            return LogType.Log;
         }
     }
 }

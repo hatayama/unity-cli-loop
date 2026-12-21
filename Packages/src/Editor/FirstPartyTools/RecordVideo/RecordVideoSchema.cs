@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -22,5 +24,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public float ResolutionScale { get; set; } = 1.0f;
 
         public RecordVideoQuality Quality { get; set; } = RecordVideoQuality.medium;
+
+        public bool Audio { get; set; } = false;
+
+        /// <summary>
+        /// --track specs (path:Type.member) read on every captured frame. Empty means no tracks.
+        /// </summary>
+        [JsonConverter(typeof(RecordingTrackStringArrayConverter))]
+        public string[] Track { get; set; } = new string[0];
     }
 }

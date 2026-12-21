@@ -15,70 +15,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     public class OffscreenGameRenderTests
     {
         /// <summary>
-        /// Verifies batch Editors on every platform take the offscreen path when they have no Play Mode view and a
-        /// rendering device.
+        /// Verifies an Editor with no Play Mode view and a graphics device takes the offscreen path, GUI or batch, on
+        /// every platform, since there is no view to read. A Windows GUI Editor was left out before.
         /// </summary>
         [Test]
-        public void ShouldRenderForBatchEditorWithoutPlayModeView()
+        public void ShouldRenderWithoutPlayModeView()
         {
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Metal),
-                Is.True);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.LinuxEditor, PlayModeViewKind.None, GraphicsDeviceType.Vulkan),
-                Is.True);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.WindowsEditor, PlayModeViewKind.None, GraphicsDeviceType.Direct3D11),
-                Is.True);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.None, GraphicsDeviceType.Metal), Is.True);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.None, GraphicsDeviceType.Vulkan), Is.True);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.None, GraphicsDeviceType.Direct3D11), Is.True);
         }
 
         /// <summary>
-        /// Verifies macOS and Linux GUI Editors with no Play Mode view render offscreen, since there is no view to read.
-        /// </summary>
-        [Test]
-        public void ShouldRenderForMacAndLinuxGuiEditorsWithoutPlayModeView()
-        {
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Metal),
-                Is.True);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.LinuxEditor, PlayModeViewKind.None, GraphicsDeviceType.Vulkan),
-                Is.True);
-        }
-
-        /// <summary>
-        /// Verifies a Windows GUI Editor never renders offscreen, because it does not keep the size such a render uses.
-        /// </summary>
-        [Test]
-        public void ShouldNotRenderInWindowsGuiEditor()
-        {
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.WindowsEditor, PlayModeViewKind.None, GraphicsDeviceType.Direct3D11),
-                Is.False);
-        }
-
-        /// <summary>
-        /// Verifies an existing Play Mode view of any kind is used as the source instead of an offscreen render, in
-        /// batch and GUI Editors alike.
+        /// Verifies an existing Play Mode view of any kind is used as the source instead of an offscreen render.
         /// </summary>
         [Test]
         public void ShouldNotRenderWhenPlayModeViewExists()
         {
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.OSXEditor, PlayModeViewKind.GameView, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.OSXEditor, PlayModeViewKind.Simulator, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.OSXEditor, PlayModeViewKind.Other, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.OSXEditor, PlayModeViewKind.GameView, GraphicsDeviceType.Metal),
-                Is.False);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.LinuxEditor, PlayModeViewKind.Simulator, GraphicsDeviceType.Vulkan),
-                Is.False);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.GameView, GraphicsDeviceType.Metal), Is.False);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.Simulator, GraphicsDeviceType.Metal), Is.False);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.Other, GraphicsDeviceType.Direct3D11), Is.False);
         }
 
         /// <summary>
@@ -87,12 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void ShouldNotRenderOnNullGraphicsDevice()
         {
-            Assert.That(
-                OffscreenGameRender.ShouldRender(true, RuntimePlatform.OSXEditor, PlayModeViewKind.None, GraphicsDeviceType.Null),
-                Is.False);
-            Assert.That(
-                OffscreenGameRender.ShouldRender(false, RuntimePlatform.LinuxEditor, PlayModeViewKind.None, GraphicsDeviceType.Null),
-                Is.False);
+            Assert.That(OffscreenGameRender.ShouldRender(PlayModeViewKind.None, GraphicsDeviceType.Null), Is.False);
         }
 
         /// <summary>
@@ -129,61 +80,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a Windows batch Editor resets the render size through its hidden host window.
-        /// </summary>
-        [Test]
-        public void ChooseDisplaySizeResetUsesHostWindowForWindowsBatchEditor()
-        {
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.WindowsEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.ThroughHostWindow));
-        }
-
-        /// <summary>
-        /// Verifies macOS and Linux Editors, GUI or batch, reset the render size through a view without a window.
-        /// </summary>
-        [Test]
-        public void ChooseDisplaySizeResetUsesViewWithoutWindowForMacAndLinuxEditors()
-        {
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.OSXEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(true, RuntimePlatform.LinuxEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.OSXEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.LinuxEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.WithoutWindow));
-        }
-
-        /// <summary>
-        /// Verifies a Windows GUI Editor resets nothing, so the view without a window never runs on Windows, not even
-        /// from tests.
-        /// </summary>
-        [Test]
-        public void ChooseDisplaySizeResetDoesNothingInWindowsGuiEditor()
-        {
-            Assert.That(
-                OffscreenGameRender.ChooseDisplaySizeReset(false, RuntimePlatform.WindowsEditor),
-                Is.EqualTo(OffscreenGameRender.DisplaySizeReset.None));
-        }
-
-        /// <summary>
         /// Verifies RenderToTemporary leaves RenderTexture.active as the caller had it and returns a target sized like the Game view.
         /// </summary>
         [Test]
         public void RenderToTemporaryRestoresActiveRenderTexture()
         {
+            IgnoreOnNullGraphicsDevice();
+
             RenderTexture callerTarget = RenderTexture.GetTemporary(8, 8, 0);
             RenderTexture previousActive = RenderTexture.active;
             RenderTexture renderTarget = null;
             try
             {
                 RenderTexture.active = callerTarget;
-                renderTarget = OffscreenGameRender.RenderToTemporary();
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    renderTarget = OffscreenGameRender.RenderToTemporary(paint);
+                }
 
                 Assert.That(RenderTexture.active, Is.SameAs(callerTarget));
                 Vector2Int expectedSize = OffscreenGameRender.GetRenderSize();
@@ -198,6 +111,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(callerTarget);
+            }
+        }
+
+        /// <summary>
+        /// Verifies the Game cameras refuse to render outside a view's repaint, where the Built-in pipeline would leave
+        /// the graphics device's frame open.
+        /// </summary>
+        [Test]
+        public void RenderPlayModeCamerasIntoThrowsOutsideARepaint()
+        {
+            RenderTexture target = RenderTexture.GetTemporary(8, 8, 24);
+            try
+            {
+                Assert.Throws<System.InvalidOperationException>(() => GameViewBridge.RenderPlayModeCamerasInto(target));
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(target);
             }
         }
 
@@ -221,7 +152,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Camera probeCamera = cameraObject.AddComponent<Camera>();
             probeCamera.targetDisplay = 0;
 
-            void RecordAllowAsync(ScriptableRenderContext context, Camera camera)
+            void RecordAllowAsync(Camera camera)
             {
                 if (camera != probeCamera)
                 {
@@ -231,20 +162,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 allowAsyncDuringRender = ShaderUtil.allowAsyncCompilation;
             }
 
-            RenderPipelineManager.beginCameraRendering += RecordAllowAsync;
+            void RecordAllowAsyncInPipeline(ScriptableRenderContext context, Camera camera)
+            {
+                RecordAllowAsync(camera);
+            }
+
+            // Why both: a render pipeline asset (URP, HDRP) raises only beginCameraRendering, the Built-in pipeline
+            // only Camera.onPreRender.
+            RenderPipelineManager.beginCameraRendering += RecordAllowAsyncInPipeline;
+            Camera.onPreRender += RecordAllowAsync;
             try
             {
                 // Why force true: when the project already compiles synchronously, the test would pass without the fix.
                 EditorSettings.asyncShaderCompilation = true;
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    paint.Run(
+                        new Vector2Int(target.width, target.height),
+                        () => GameViewBridge.RenderPlayModeCamerasInto(target));
+                }
 
                 Assert.That(cameraRendered, Is.True, "The probe camera never rendered, so nothing was checked.");
                 Assert.That(allowAsyncDuringRender, Is.False);
             }
             finally
             {
-                RenderPipelineManager.beginCameraRendering -= RecordAllowAsync;
+                RenderPipelineManager.beginCameraRendering -= RecordAllowAsyncInPipeline;
+                Camera.onPreRender -= RecordAllowAsync;
                 RestoreEditorSettings(editorSettings, originalSetting, originalDirty);
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
@@ -359,7 +304,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
                 Assume.That(EditorUtility.IsDirty(editorSettings), Is.EqualTo(dirtyBeforeRender));
 
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                using (OffscreenViewPaint paint = new OffscreenViewPaint())
+                {
+                    paint.Run(
+                        new Vector2Int(target.width, target.height),
+                        () => GameViewBridge.RenderPlayModeCamerasInto(target));
+                }
 
                 return new EditorSettingsAfterRender(
                     EditorSettings.asyncShaderCompilation,

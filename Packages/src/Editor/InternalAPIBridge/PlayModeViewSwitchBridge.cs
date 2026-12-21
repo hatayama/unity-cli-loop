@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
     public static class PlayModeViewSwitchBridge
     {
         private const string SimulatorWindowFullName = "UnityEditor.DeviceSimulation.SimulatorWindow";
+        private const string LastFocusedViewFieldName = "s_LastFocused";
         private const string DeviceLoaderFullName = "UnityEditor.DeviceSimulation.DeviceLoader";
         private const BindingFlags PublicInstance = BindingFlags.Public | BindingFlags.Instance;
         private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
@@ -71,6 +72,34 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             }
 
             return view;
+        }
+
+        /// <summary>
+        /// Makes Unity forget the main Play Mode view once its window has closed. Returns false when there was nothing
+        /// to forget, such as when the view is still open or another one took its place.
+        /// </summary>
+        // Why: Unity keeps the closed window as the last focused view, and UI Toolkit in Unity 6 reads the size
+        // of that window behind a null check that a destroyed window passes, so runtime panels stay laid out for a
+        // window that is gone.
+        public static bool ForgetClosedMainView()
+        {
+            PlayModeView view = PlayModeView.GetMainPlayModeView();
+            bool isClosedWindow = view is object && view == null;
+            if (!isClosedWindow)
+            {
+                return false;
+            }
+
+            FieldInfo lastFocusedView = typeof(PlayModeView).GetField(
+                LastFocusedViewFieldName,
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (lastFocusedView == null)
+            {
+                throw new InvalidOperationException("This Unity version does not expose the last focused Play Mode view.");
+            }
+
+            lastFocusedView.SetValue(null, null);
+            return true;
         }
 
         /// <summary>

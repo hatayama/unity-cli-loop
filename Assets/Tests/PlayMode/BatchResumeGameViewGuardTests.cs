@@ -8,7 +8,7 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 {
     /// <summary>
-    /// Verifies that resuming Play Mode opens no Game view in a batch Editor.
+    /// Verifies that releasing a pause opens no Game view in a batch Editor, whether Play Mode was paused or not.
     /// </summary>
     public class BatchResumeGameViewGuardTests
     {
@@ -53,11 +53,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         /// <summary>
+        /// Verifies a script that releases a pause while nothing is paused leaves the batch Editor without a Play Mode
+        /// view. Scripts do so when they reset the state without looking at it first.
+        /// </summary>
+        // Why first: after a resume in the same Play Mode session Unity skips the layout anyway, and this test would pass
+        // without checking anything. The no-view-after-release step of the Linux Batch Editor Tools workflow checks the
+        // same at the start of a session of its own.
+        [UnityTest]
+        [Order(0)]
+        public IEnumerator ReleasePause_WhenNothingIsPaused_OpensNoGameView()
+        {
+            EditorApplication.isPaused = false;
+            yield return null;
+            yield return null;
+
+            Assert.That(PlayModeViewSwitchBridge.GetMainViewKind(), Is.EqualTo(PlayModeViewKind.None));
+        }
+
+        /// <summary>
         /// Verifies a script that pauses and resumes Play Mode twice leaves the batch Editor without a Play Mode view.
         /// </summary>
-        // Why twice: the first pause follows the start of Play Mode and the second one a resume, and Unity remembers
-        // a different window layout before each.
+        // Why twice: a pause clears the mark that makes Unity skip its layout, so one right resume does not show that
+        // the next one is right too.
         [UnityTest]
+        [Order(1)]
         public IEnumerator PauseAndResume_InBatchEditorWithoutView_OpensNoGameView()
         {
             for (int resumeCount = 0; resumeCount < 2; resumeCount++)

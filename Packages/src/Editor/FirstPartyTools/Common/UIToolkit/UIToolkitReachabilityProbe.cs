@@ -8,17 +8,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Finds the first probe point at which pointer input would reach a UI Toolkit element, following the order
-    /// Unity routes input: panels in front first, then the element's own panel.
+    /// Unity routes input: other UI in front of the panel and panels in front first, then the element's own panel.
     /// </summary>
     internal static class UIToolkitReachabilityProbe
     {
         // Probe points and pickers use top-left screen coordinates. Front pickers are ordered front to back and
-        // return null where their panel would not take the input.
+        // return null where their panel would not take the input. isTakenInFront is true where UI outside UI Toolkit,
+        // such as uGUI, takes the input before the element's panel.
         internal static Vector2? FindReachablePoint(
             IReadOnlyList<Vector2> probePoints,
             VisualElement target,
             IReadOnlyList<Func<Vector2, VisualElement?>> frontPanelPickers,
-            Func<Vector2, VisualElement?> ownPanelPicker)
+            Func<Vector2, VisualElement?> ownPanelPicker,
+            Func<Vector2, bool> isTakenInFront)
         {
             foreach (Vector2 point in probePoints)
             {
@@ -35,7 +37,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (picked == target || IsDescendantOf(picked, target))
+                if (picked != target && !IsDescendantOf(picked, target))
+                {
+                    continue;
+                }
+
+                // Checked last because it raycasts every uGUI graphic, while the panel picks above are cheap.
+                if (!isTakenInFront(point))
                 {
                     return point;
                 }

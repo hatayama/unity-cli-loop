@@ -71,3 +71,31 @@ func TestParseWindowsUnityProcessesKeepsBatchEditorStartedByUloop(t *testing.T) 
 		t.Fatalf("windows batch editor process mismatch: %#v", processes[0])
 	}
 }
+
+// Verifies a Linux Editor started with -nographics, in any letter case, is listed with the NoGraphics mark, and one
+// started without it is not, so launch can tell a reused Editor cannot render.
+func TestMatchLinuxUnityProcessMarksEditorWithoutGraphics(t *testing.T) {
+	cases := []struct {
+		name string
+		arg  string
+		want bool
+	}{
+		{name: "lower case", arg: "-nographics", want: true},
+		{name: "mixed case", arg: "-noGraphics", want: true},
+		{name: "other switch", arg: "-ignorecompilererrors", want: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			process, matched := matchLinuxUnityProcess(
+				325,
+				[]string{"/opt/Unity/Editor/Unity", "-batchmode", testCase.arg, "-projectpath", "/work/game", "-launchedByUloop"},
+			)
+			if !matched {
+				t.Fatal("expected a Linux batch Editor started by uloop launch to match")
+			}
+			if process.NoGraphics != testCase.want {
+				t.Fatalf("NoGraphics = %v, want %v: %#v", process.NoGraphics, testCase.want, process)
+			}
+		})
+	}
+}

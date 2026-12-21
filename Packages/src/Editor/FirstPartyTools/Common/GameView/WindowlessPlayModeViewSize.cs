@@ -10,28 +10,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Keeps an Editor whose Play Mode has no Play Mode view at the windowless size, so that Screen, camera pixel
-    /// sizes, captures, and input coordinates all agree on it: macOS and Linux Editors, and Windows batch Editors.
+    /// sizes, captures, and input coordinates all agree on it: every Editor, GUI or batch, with or without a graphics
+    /// device.
     /// </summary>
     // Why it exists: a Play Mode view writes the size Screen reports and display 1's render size, and nothing resets
     // either when the last view closes. An Editor whose Game view closed kept that view's size, so UI was laid out
     // for a screen that no capture or input used.
     internal static class WindowlessPlayModeViewSize
     {
-        /// <summary>
-        /// How an Editor that keeps the windowless size sets it.
-        /// </summary>
-        internal enum ResetPath
-        {
-            /// <summary>Through a view without a window, in macOS and Linux Editors.</summary>
-            WithoutWindow,
-
-            /// <summary>Through the hidden host window a Windows batch Editor already uses for captures.</summary>
-            ThroughHostWindow,
-        }
-
         // Why one instance: the size is reset when the last Play Mode view closes, and only the view seen before tells
         // that a view was there.
         private static readonly ViewCloseTracker ViewCloses = new ViewCloseTracker();
+
+        // Why by version: in a batch Editor without a graphics device, Unity 6000.3 and later give Play Mode the sizes
+        // written without a window, while 2022.3 through 6000.2 keep it at 640x480 and ignore them.
+#if UNITY_6000_3_OR_NEWER
+        private const bool UnityTakesSizeWithoutGraphicsDevice = true;
+#else
+        private const bool UnityTakesSizeWithoutGraphicsDevice = false;
+#endif
 
         /// <summary>
         /// Starts keeping the size. Called once per domain load, at Editor startup.
@@ -49,44 +46,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// True for the Editors that keep the windowless size themselves: macOS and Linux Editors, GUI or batch, and
-        /// Windows batch Editors, each with a graphics device and no Play Mode view.
-        /// Why not a Windows GUI Editor: it has no hidden host window to set the size through, and a view without a
-        /// window crashed a later render on Windows.
-        /// Why not without a graphics device: no camera renders there, and neither path has ever run there.
+        /// True for the Editors that keep the windowless size themselves: every Editor, GUI or batch, with no Play Mode
+        /// view. A batch Editor without a graphics device is one of them: no camera renders there, but Screen, camera
+        /// pixel rects, UI layout, and input coordinates still need a size, and Unity 6000.3 leaves them 0 pixels wide.
+        /// Unity versions that keep such an Editor at their own size ignore the size written there, which costs nothing.
         /// Why not with a Play Mode view: that view writes both sizes itself, and its size is the one the user chose.
         /// </summary>
-        internal static bool IsKeptHere(
-            bool isBatchMode,
-            RuntimePlatform platform,
-            PlayModeViewKind currentView,
-            GraphicsDeviceType graphicsDevice)
+        internal static bool IsKeptHere(PlayModeViewKind currentView)
         {
-            if (platform == RuntimePlatform.WindowsEditor && !isBatchMode)
-            {
-                return false;
-            }
-
-            if (currentView != PlayModeViewKind.None)
-            {
-                return false;
-            }
-
-            return graphicsDevice != GraphicsDeviceType.Null;
-        }
-
-        /// <summary>
-        /// Chooses how the given Editor sets the windowless size: through the hidden host window where captures
-        /// already need one, through a view without a window elsewhere.
-        /// </summary>
-        internal static ResetPath ChooseResetPath(bool isBatchMode, RuntimePlatform platform)
-        {
-            if (OffscreenRenderHostWindow.IsRequired(isBatchMode, platform))
-            {
-                return ResetPath.ThroughHostWindow;
-            }
-
-            return ResetPath.WithoutWindow;
+            return currentView == PlayModeViewKind.None;
         }
 
         /// <summary>
@@ -115,52 +83,105 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// True for the Editors where resetting the Game view size closes the Game view that set-game-view-size
-        /// opened, so the windowless size takes over: batch Editors that keep that size.
-        /// Why not GUI: there the Game tab belongs to the person, and a reset never closes it.
+        /// True for the Editors that take another windowless size than Unity's own: batch Editors with a graphics
+        /// device, and those without one where Unity gives Play Mode the size written there.
+        /// Why not GUI: there a size change opens the Game view the person works with, so no size applies without one.
+        /// Why not without a device where Unity keeps its own size: the size would be reported but never reach Play
+        /// Mode, and the other way to a size, opening a Game view, fails with Unity errors there.
         /// </summary>
-        internal static bool ClosesOpenedWindowOnReset(
-            bool isBatchMode,
-            RuntimePlatform platform,
-            GraphicsDeviceType graphicsDevice)
+        /// <param name="takesSizeWithoutGraphicsDevice">Whether this Unity version gives Play Mode the size written
+        /// without a window when there is no graphics device</param>
+        internal static bool IsSettable(bool isBatchMode, GraphicsDeviceType graphicsDevice, bool takesSizeWithoutGraphicsDevice)
         {
-            // Why ask with no view: that is the state closing the window leaves behind.
-            return isBatchMode && IsKeptHere(isBatchMode, platform, PlayModeViewKind.None, graphicsDevice);
-        }
-
-        /// <summary>
-        /// Throws unless the given Editor is one that keeps the windowless size, the only Editors where setting it is
-        /// safe. The Play Mode view is not part of the check: callers decide whether a view is there.
-        /// </summary>
-        // Why throw and not assert: past this check a Windows GUI Editor would set the size through a view without a
-        // window, which has crashed a later render there, and an assert would only log before that.
-        internal static void RequireKeptHere(bool isBatchMode, RuntimePlatform platform, GraphicsDeviceType graphicsDevice)
-        {
-            if (IsKeptHere(isBatchMode, platform, PlayModeViewKind.None, graphicsDevice))
+            if (!isBatchMode)
             {
-                return;
+                return false;
             }
 
-            throw new InvalidOperationException(
-                $"This Editor ({platform}, batch mode: {isBatchMode}, graphics device: {graphicsDevice}) does not keep the windowless Play Mode view size, so it must not set it.");
+            return graphicsDevice != GraphicsDeviceType.Null || takesSizeWithoutGraphicsDevice;
         }
 
         /// <summary>
-        /// Sets Screen's main size and display 1's render size to size in the current Editor, the way it keeps them.
-        /// Must run on the editor main thread. Throws in an Editor that does not keep the windowless size; see
-        /// <see cref="RequireKeptHere"/>.
+        /// <see cref="IsSettable"/> for the current Editor.
+        /// </summary>
+        internal static bool IsSettableInCurrentEditor()
+        {
+            return IsSettable(Application.isBatchMode, SystemInfo.graphicsDeviceType, UnityTakesSizeWithoutGraphicsDevice);
+        }
+
+        /// <summary>
+        /// Makes size the windowless size of the current Editor until <see cref="ResetForCurrentEditor"/> or until the
+        /// Editor quits. Must run on the editor main thread, in an Editor that <see cref="IsSettableInCurrentEditor"/>,
+        /// with no Play Mode view open; throws otherwise. Screen takes the size on the next frame, so while Play Mode is paused it
+        /// keeps the old one until a step or a resume.
+        /// </summary>
+        internal static void SetForCurrentEditor(Vector2Int size)
+        {
+            if (!IsSettableInCurrentEditor())
+            {
+                throw new InvalidOperationException(
+                    "Only a batch Editor takes another windowless size, and without a graphics device only on Unity 6000.3 and later.");
+            }
+
+            if (PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None)
+            {
+                throw new InvalidOperationException("An open Play Mode view decides the size, so the windowless size must not be set.");
+            }
+
+            // Why apply first: a size that could not be applied must not come back on the next Play Mode entry.
+            ApplyForCurrentEditor(size);
+            WindowlessSizeSetting.Save(size);
+        }
+
+        /// <summary>
+        /// Puts the windowless size of the current Editor back at Unity's own. With a Play Mode view open it only
+        /// forgets the size that was set; that view keeps deciding the size until it closes.
+        /// </summary>
+        internal static void ResetForCurrentEditor()
+        {
+            if (IsKeptInCurrentEditor(PlayModeViewSwitchBridge.GetMainViewKind()))
+            {
+                // Why ask Unity itself here: every other reader still answers the size that is being reset.
+                // Why apply before forgetting it: if applying fails, the tools must keep using the size that Screen
+                // and the cameras still have.
+                Vector2 unitySize = Handles.GetMainGameViewSize();
+                ApplyForCurrentEditor(new Vector2Int(Mathf.RoundToInt(unitySize.x), Mathf.RoundToInt(unitySize.y)));
+            }
+
+            WindowlessSizeSetting.Clear();
+        }
+
+        /// <summary>
+        /// The size set by <see cref="SetForCurrentEditor"/>, or null when none is set or it is not in effect because
+        /// a Play Mode view decides the size.
+        /// </summary>
+        internal static Vector2Int? FindSetSizeInEffect()
+        {
+            Vector2Int? size = WindowlessSizeSetting.Read();
+            if (!size.HasValue || !IsKeptInCurrentEditor(PlayModeViewSwitchBridge.GetMainViewKind()))
+            {
+                return null;
+            }
+
+            return size;
+        }
+
+        private static bool IsKeptInCurrentEditor(PlayModeViewKind currentView)
+        {
+            return IsKeptHere(currentView);
+        }
+
+        /// <summary>
+        /// Sets Screen's main size and display 1's render size to size in the current Editor, the way it keeps them, and
+        /// makes Unity forget a closed view, whose size UI Toolkit panels would keep otherwise.
+        /// Must run on the editor main thread.
         /// </summary>
         internal static void ApplyForCurrentEditor(Vector2Int size)
         {
-            RequireKeptHere(Application.isBatchMode, Application.platform, SystemInfo.graphicsDeviceType);
-            if (ChooseResetPath(Application.isBatchMode, Application.platform) == ResetPath.ThroughHostWindow)
-            {
-                OffscreenRenderHostWindow.ApplyPlayModeViewSize(size);
-                return;
-            }
-
             PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(size);
             PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, size);
+
+            PlayModeViewSwitchBridge.ForgetClosedMainView();
         }
 
         // Why on entering Play Mode: a view closed in Edit Mode left its size behind, and no Play Mode tick sees that
@@ -178,7 +199,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // view of the last Play Mode session, and a view closed in Edit Mode since then would count as closing in
             // this one. Why from the view there now: one that closes before the next tick still counts.
             ViewCloses.StartFrom(currentView);
-            if (!IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
+            if (!IsKeptInCurrentEditor(currentView))
             {
                 return;
             }
@@ -188,7 +209,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Why every tick in Play Mode: a Game window can close at any point of a Play session, and Screen takes a new
         // size only on a later frame, so waiting for the next capture or input would leave that one misframed.
-        // Why reset only on the tick the last view closes: every reset paints the hidden host window or builds two
+        // Why reset only on the tick the last view closes: every reset builds two
         // throwaway views, which is too much for every tick, and once set the sizes stay until a Play Mode view writes
         // them again.
         // Why not compare Screen with the windowless size instead: Screen read in an Editor tick reports the Editor
@@ -204,7 +225,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             PlayModeViewKind currentView = PlayModeViewSwitchBridge.GetMainViewKind();
             bool hasViewClosed = ViewCloses.ObserveClosed(currentView);
-            if (!hasViewClosed || !IsKeptHere(Application.isBatchMode, Application.platform, currentView, SystemInfo.graphicsDeviceType))
+            if (!hasViewClosed || !IsKeptInCurrentEditor(currentView))
             {
                 return;
             }

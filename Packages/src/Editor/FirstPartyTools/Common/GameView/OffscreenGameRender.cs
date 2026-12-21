@@ -1,4 +1,3 @@
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -8,7 +7,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Renders the Game cameras into a temporary RenderTexture for captures in an Editor with no Play Mode view to read:
-    /// a batch Editor, or a macOS or Linux GUI Editor whose Game view and Simulator are closed.
+    /// a batch Editor, or a GUI Editor whose Game view and Simulator are closed.
     /// </summary>
     internal static class OffscreenGameRender
     {
@@ -20,63 +19,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const int RenderedDisplayIndex = 0;
 
         /// <summary>
-        /// How the display's render size is set right before an offscreen render.
-        /// </summary>
-        internal enum DisplaySizeReset
-        {
-            /// <summary>Nothing is set, in a Windows GUI Editor. Only tests render offscreen there.</summary>
-            None,
-
-            /// <summary>Through the hidden host window a Windows batch Editor needs anyway.</summary>
-            ThroughHostWindow,
-
-            /// <summary>Through a view without a window, in macOS and Linux Editors, GUI or batch.</summary>
-            WithoutWindow,
-        }
-
-        /// <summary>
-        /// Chooses how the render size is set before an offscreen render in the given Editor.
-        /// Why never WithoutWindow on Windows: that view has never run there, and on Windows a view opened and closed
-        /// before the render crashed that render until the host window painted again.
-        /// </summary>
-        internal static DisplaySizeReset ChooseDisplaySizeReset(bool isBatchMode, RuntimePlatform platform)
-        {
-            if (OffscreenRenderHostWindow.IsRequired(isBatchMode, platform))
-            {
-                return DisplaySizeReset.ThroughHostWindow;
-            }
-
-            if (platform == RuntimePlatform.WindowsEditor)
-            {
-                return DisplaySizeReset.None;
-            }
-
-            return DisplaySizeReset.WithoutWindow;
-        }
-
-        /// <summary>
-        /// True for an Editor with no Play Mode view that keeps the windowless size: macOS and Linux Editors, GUI or
-        /// batch, and Windows batch Editors, each with a graphics device. There is no view to read in that state, and
-        /// the image then has the size Play Mode reports, so the image, Screen, and input coordinates agree.
-        /// Why not a Windows GUI Editor: it does not keep the windowless size, so its frames can use another size than
-        /// an offscreen render would.
+        /// True for an Editor with no Play Mode view and a graphics device, GUI or batch. Such an Editor keeps the
+        /// windowless size, there is no view to read, and the image then has the size Play Mode reports, so the
+        /// image, Screen, and input coordinates agree.
         /// Why not with a view: an existing Play Mode view is the source the user chose, so it wins.
-        /// Why not Null device: without a graphics device no camera renders, so the offscreen path would return black.
+        /// Why not Null device: without a graphics device no camera renders, so the offscreen path would return black,
+        /// though such an Editor keeps the windowless size too.
         /// </summary>
-        internal static bool ShouldRender(
-            bool isBatchMode,
-            RuntimePlatform platform,
-            PlayModeViewKind currentView,
-            GraphicsDeviceType graphicsDevice)
+        internal static bool ShouldRender(PlayModeViewKind currentView, GraphicsDeviceType graphicsDevice)
         {
-            return WindowlessPlayModeViewSize.IsKeptHere(isBatchMode, platform, currentView, graphicsDevice);
+            return WindowlessPlayModeViewSize.IsKeptHere(currentView) && graphicsDevice != GraphicsDeviceType.Null;
         }
 
         /// <summary>
         /// Message for a rendering capture or recording that cannot render because the batch Editor has no graphics device.
         /// </summary>
         internal const string NoGraphicsDeviceMessage =
-            "This batch Editor has no graphics device, so no camera can render. It was probably started with -nographics.";
+            "This batch Editor has no graphics device, so no camera can render. It was probably started with -nographics, " +
+            "which uloop launch --batch adds on Linux when there is no X display. To render, restart it with graphics: " +
+            "on Linux set DISPLAY to an X display first (a virtual one such as Xvfb works), then run uloop launch --restart --batch.";
 
         /// <summary>
         /// True for a batch Editor with a Null graphics device (for example started with -nographics), where no camera renders.
@@ -103,11 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static bool IsActiveForCurrentEditor()
         {
-            return ShouldRender(
-                Application.isBatchMode,
-                Application.platform,
-                PlayModeViewSwitchBridge.GetMainViewKind(),
-                SystemInfo.graphicsDeviceType);
+            return ShouldRender(PlayModeViewSwitchBridge.GetMainViewKind(), SystemInfo.graphicsDeviceType);
         }
 
         /// <summary>
@@ -116,7 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static Vector2Int GetRenderSize()
         {
-            Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
             return new Vector2Int(Mathf.RoundToInt(gameViewSize.x), Mathf.RoundToInt(gameViewSize.y));
         }
 
@@ -124,7 +81,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Renders the Game cameras into a temporary RenderTexture. Must run on the editor main thread.
         /// Pair every call with <see cref="Release"/>.
         /// </summary>
-        internal static RenderTexture RenderToTemporary()
+        /// <param name="paint">Paint to render in; renders that follow each other, such as the frames of a recording,
+        /// should share one, because creating its window costs more than the render</param>
+        internal static RenderTexture RenderToTemporary(OffscreenViewPaint paint)
         {
             Vector2Int size = GetRenderSize();
             Debug.Assert(size.x > 0 && size.y > 0, "the Game view size must be positive");
@@ -139,7 +98,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             try
             {
                 ClearTarget(target);
-                GameViewBridge.RenderPlayModeCamerasInto(target);
+                paint.Run(size, () => GameViewBridge.RenderPlayModeCamerasInto(target));
                 succeeded = true;
                 return target;
             }
@@ -159,19 +118,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // stale size inside a target of renderSize.
         private static void PrepareDisplayForRender(Vector2Int renderSize)
         {
-            DisplaySizeReset reset = ChooseDisplaySizeReset(Application.isBatchMode, Application.platform);
-            if (reset == DisplaySizeReset.ThroughHostWindow)
-            {
-                // Why the host window: the camera render crashes a Windows batch Editor unless a host window exists,
-                // and that window also sets the size.
-                OffscreenRenderHostWindow.PrepareForRender(renderSize);
-                return;
-            }
-
-            if (reset == DisplaySizeReset.WithoutWindow)
-            {
-                PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
-            }
+            PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(RenderedDisplayIndex, renderSize);
         }
 
         // Why clear: a pooled RenderTexture keeps the previous frame's pixels, and a scene with no Game camera

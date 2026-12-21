@@ -1,7 +1,6 @@
 #nullable enable
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -50,7 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!start.HasTarget)
             {
                 SimulateMouseUiOverlayState.Update(
-                    MouseAction.DragStart, inputPos, null, Handles.GetMainGameViewSize());
+                    MouseAction.DragStart, inputPos, null, GameViewCoordinateUtility.GetMainGameViewSize());
                 MouseUiFrameWaitOutcome noTargetExpandOutcome = await MouseUiOverlayAnimator.PlayExpandAnimation(ct).ConfigureAwait(false);
                 if (noTargetExpandOutcome == MouseUiFrameWaitOutcome.TimedOut)
                 {
@@ -98,7 +97,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             string targetName = session.Report.Name!;
             SimulateMouseUiOverlayState.Update(
-                MouseAction.DragStart, inputPos, inputPos, Handles.GetMainGameViewSize());
+                MouseAction.DragStart, inputPos, inputPos, GameViewCoordinateUtility.GetMainGameViewSize());
 
             bool animationCompleted = false;
             try
@@ -185,7 +184,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 MouseAction.DragMove,
                 session.CurrentInputPosition,
                 SimulateMouseUiOverlayState.DragStartPosition,
-                Handles.GetMainGameViewSize());
+                GameViewCoordinateUtility.GetMainGameViewSize());
 
             // Cancellation leaves drag state intact so the user can continue with DragMove/DragEnd
             MouseUiFrameWaitOutcome dragOutcome = await MouseUiDragEventExecutor.InterpolateDragPosition(
@@ -271,7 +270,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 MouseAction.DragEnd,
                 session.CurrentInputPosition,
                 SimulateMouseUiOverlayState.DragStartPosition,
-                Handles.GetMainGameViewSize());
+                GameViewCoordinateUtility.GetMainGameViewSize());
 
             // Any Paused exit inside this try still runs FinalizeDrag + MouseDragState.Clear()
             // in the finally below, so every in-try branch reports the drag as finalized early.
@@ -327,7 +326,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             SimulateMouseUiOverlayState.Update(
-                MouseAction.DragEnd, inputEnd, null, Handles.GetMainGameViewSize());
+                MouseAction.DragEnd, inputEnd, null, GameViewCoordinateUtility.GetMainGameViewSize());
 
             MouseUiFrameWaitOutcome dissipateOutcome = await MouseUiOverlayAnimator.PlayDissipateAnimation(ct).ConfigureAwait(false);
             if (dissipateOutcome == MouseUiFrameWaitOutcome.TimedOut)

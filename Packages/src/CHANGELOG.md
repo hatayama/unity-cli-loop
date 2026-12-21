@@ -1,5 +1,70 @@
 # Changelog
 
+## [3.42.1](https://github.com/hatayama/unity-cli-loop/compare/v3.42.0...v3.42.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* find-game-objects tells a missing object from a switched-off or hidden one ([#3835](https://github.com/hatayama/unity-cli-loop/issues/3835)) ([84d4c1d](https://github.com/hatayama/unity-cli-loop/commit/84d4c1d1e642827a52f9c98e6aec19435674e16f))
+
+## [3.42.0](https://github.com/hatayama/unity-cli-loop/compare/v3.41.0...v3.42.0) (2026-12-19)
+
+
+### Features
+
+* simulate-mouse-ui says why a uGUI click did nothing ([#3832](https://github.com/hatayama/unity-cli-loop/issues/3832)) ([8f2bd1a](https://github.com/hatayama/unity-cli-loop/commit/8f2bd1a45215b6ddb3ad7373db71748e98f44c94))
+
+
+### Bug Fixes
+
+* Releasing a pause that is not there no longer opens a Game view in a batch Editor ([#3833](https://github.com/hatayama/unity-cli-loop/issues/3833)) ([4f47187](https://github.com/hatayama/unity-cli-loop/commit/4f471879d4379d11e141dd4079b6fa538b7d4a82))
+
+## [3.41.0](https://github.com/hatayama/unity-cli-loop/compare/v3.40.2...v3.41.0) (2026-12-18)
+
+
+### Features
+
+* record-video records the Play Mode audio with --audio ([#3828](https://github.com/hatayama/unity-cli-loop/issues/3828)) ([29e3d6c](https://github.com/hatayama/unity-cli-loop/commit/29e3d6c4f36a13071d93ae75cb808f24d245e723))
+
+## [3.40.2](https://github.com/hatayama/unity-cli-loop/compare/v3.40.1...v3.40.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* A canceled key press always releases the key it pressed ([#3825](https://github.com/hatayama/unity-cli-loop/issues/3825)) ([6763b1c](https://github.com/hatayama/unity-cli-loop/commit/6763b1cea3178145a7c13e76bdcbe3f41ccc7317))
+* Clicks on drag-only elements name the element, and annotated click points stay on screen ([#3826](https://github.com/hatayama/unity-cli-loop/issues/3826)) ([1958c8f](https://github.com/hatayama/unity-cli-loop/commit/1958c8f37862805b261b675e8a817432e1f04166))
+
+## [3.40.1](https://github.com/hatayama/unity-cli-loop/compare/v3.40.0...v3.40.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Linux batch Editors without an X display lay out the Play Mode screen and open no windows ([#3823](https://github.com/hatayama/unity-cli-loop/issues/3823)) ([c29d52f](https://github.com/hatayama/unity-cli-loop/commit/c29d52ff8496771d3593ff307adcac0984fbe2b7))
+
+## [3.40.0](https://github.com/hatayama/unity-cli-loop/compare/v3.39.16...v3.40.0) (2026-12-17)
+
+
+### Features
+
+* A Linux batch Editor starts without an X display ([#3819](https://github.com/hatayama/unity-cli-loop/issues/3819)) ([86963f1](https://github.com/hatayama/unity-cli-loop/commit/86963f13e9d557ffb5e79377300d27ea525f1aa3))
+
+## [3.39.16](https://github.com/hatayama/unity-cli-loop/compare/v3.39.15...v3.39.16) (2026-12-17)
+
+
+### Bug Fixes
+
+* A Windows GUI Editor without a Game view captures and takes input at the windowless size ([#3815](https://github.com/hatayama/unity-cli-loop/issues/3815)) ([25d4d16](https://github.com/hatayama/unity-cli-loop/commit/25d4d165487c0c55c02da7e98c9ef93407d90cca))
+* Annotated click points are no longer taken by the other UI system ([#3816](https://github.com/hatayama/unity-cli-loop/issues/3816)) ([26c8090](https://github.com/hatayama/unity-cli-loop/commit/26c809066ff8dd528061c465b134ce3040517257))
+* Captures without a Game view no longer cause an error or a pause on the Built-in pipeline ([#3814](https://github.com/hatayama/unity-cli-loop/issues/3814)) ([b6dd91c](https://github.com/hatayama/unity-cli-loop/commit/b6dd91c50b2cd32e850216aff657dc11e6defffb))
+* get-logs --log-type Error also lists errors that Unity itself writes ([#3813](https://github.com/hatayama/unity-cli-loop/issues/3813)) ([fea304b](https://github.com/hatayama/unity-cli-loop/commit/fea304b57be766f22e64dbc5782a90a6643fb27a))
+
+## [3.39.15](https://github.com/hatayama/unity-cli-loop/compare/v3.39.14...v3.39.15) (2026-12-16)
+
+
+### Bug Fixes
+
+* set-game-view-size no longer opens a window in a batch Editor ([#3809](https://github.com/hatayama/unity-cli-loop/issues/3809)) ([bad5c7e](https://github.com/hatayama/unity-cli-loop/commit/bad5c7e2307dcd7a044e0e229492ad86112f4ac9))
+
 ## [3.39.14](https://github.com/hatayama/unity-cli-loop/compare/v3.39.13...v3.39.14) (2026-12-16)
 
 

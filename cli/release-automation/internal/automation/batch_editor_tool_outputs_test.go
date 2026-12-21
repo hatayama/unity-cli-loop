@@ -18,14 +18,17 @@ const batchEditorFixtureDir = "testdata/batch_editor_tool_outputs"
 
 var batchEditorStepNames = []string{
 	"launch", "open-scene", "play", "screenshot-without-view", "record-without-view", "stop", "keeper-tests",
-	"play-again", "open-view", "screenshot-with-view", "close-view", "screenshot-after-view-closed", "stop-again",
+	"play-again", "set-size", "screenshot-at-set-size", "record-at-set-size", "click-at-set-size",
+	"open-view", "size-view", "screenshot-with-view", "close-view", "screenshot-after-view-closed",
+	"reset-size", "screenshot-after-reset", "stop-again",
 	"restart", "launch-again", "debug-optimization", "status", "compile", "list", "sync", "hello-world", "open-scene-again",
 	"find-game-objects", "get-hierarchy", "write-log", "get-logs", "clear-console", "get-logs-after-clear",
 	"get-dialogs",
 	"refuse-focus-window", "refuse-edit-mode-capture", "refuse-window-capture", "refuse-window-recording",
 	"play-for-input", "simulate-keyboard", "simulate-mouse-input", "pause", "enable-watch", "step-frame",
 	"get-watch-values", "clear-watch", "resume", "no-view-after-resume", "stop-after-input",
-	"use-default-play-settings", "play-with-reload", "runs-in-background", "stop-after-reload",
+	"use-default-play-settings", "play-with-reload", "runs-in-background", "release-absent-pause",
+	"no-view-after-release", "stop-after-reload",
 	"project-setting-after-play", "restore-play-settings", "edit-mode-tests", "play-mode-tests",
 	"harness-key-state-after-pause-interruption", "harness-pause-point-trigger", "harness-resume-play-paused-arm",
 	"harness-physics-callback-existing-instance", "harness-annotated-screenshot-mismatch", "harness-hot-reload",
@@ -62,7 +65,10 @@ func prepareBatchEditorOutputs(t *testing.T) string {
 		writeTestFile(t, filepath.Join(outputDir, entry.Name()), replaced)
 	}
 
-	for _, step := range []string{"screenshot-without-view", "screenshot-with-view", "screenshot-after-view-closed"} {
+	for _, step := range []string{
+		"screenshot-without-view", "screenshot-at-set-size", "screenshot-with-view", "screenshot-after-view-closed",
+		"screenshot-after-reset",
+	} {
 		var response struct {
 			Screenshots []struct {
 				ImagePath string
@@ -75,13 +81,15 @@ func prepareBatchEditorOutputs(t *testing.T) string {
 		writeCaptureImage(t, shot.ImagePath, markedCapture(shot.Width, shot.Height, shot.Width, shot.Height))
 	}
 
-	var recording struct {
-		OutputPath        string
-		TimelineSheetPath string
+	for _, step := range []string{"record-without-view", "record-at-set-size"} {
+		var recording struct {
+			OutputPath        string
+			TimelineSheetPath string
+		}
+		readStepResponse(t, outputDir, step, &recording)
+		writeTestFile(t, recording.OutputPath, "video bytes")
+		writeCaptureImage(t, recording.TimelineSheetPath, markedCapture(320, 240, 320, 240))
 	}
-	readStepResponse(t, outputDir, "record-without-view", &recording)
-	writeTestFile(t, recording.OutputPath, "video bytes")
-	writeCaptureImage(t, recording.TimelineSheetPath, markedCapture(320, 240, 320, 240))
 	writeTestFile(t, filepath.Join(outputDir, "unity-editor.log"), "GfxDevice: creating device client\nRenderer: llvmpipe (LLVM 15.0.7, 256 bits)\n")
 	return outputDir
 }
@@ -279,7 +287,7 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 			name: "capture framed for the windowless size inside a larger view",
 			step: "screenshot-with-view",
 			breakIt: func(t *testing.T, outputDir string) {
-				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-with-view"), markedCapture(1000, 400, 640, 480))
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-with-view"), markedCapture(800, 500, 640, 480))
 			},
 			detail: "red mark",
 		},
@@ -305,18 +313,34 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 			name: "keeper test ignored itself",
 			step: "keeper-tests",
 			breakIt: func(t *testing.T, outputDir string) {
-				replaceInStep(t, outputDir, "keeper-tests", `"PassedCount":1`, `"PassedCount":0`)
+				replaceInStep(t, outputDir, "keeper-tests", `"PassedCount":3`, `"PassedCount":0`)
 				replaceInStep(t, outputDir, "keeper-tests", `"SkippedCount":0`, `"SkippedCount":1`)
 			},
 			detail: "skipped",
 		},
 		{
 			name: "Game view left open",
-			step: "close-view",
+			step: "reset-size",
 			breakIt: func(t *testing.T, outputDir string) {
-				replaceInStep(t, outputDir, "close-view", `"View":"None"`, `"View":"GameView"`)
+				replaceInStep(t, outputDir, "reset-size", `"View":"None"`, `"View":"GameView"`)
 			},
 			detail: "GameView",
+		},
+		{
+			name: "size change that opened a window",
+			step: "set-size",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "set-size", `"View":"None"`, `"View":"GameView"`)
+			},
+			detail: "GameView",
+		},
+		{
+			name: "recording still at the default size",
+			step: "record-at-set-size",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "record-at-set-size", `"Width":1000`, `"Width":640`)
+			},
+			detail: "recording is 640x400",
 		},
 		{
 			name: "scene not opened",
@@ -472,7 +496,7 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 			name: "keeper test filter matched nothing",
 			step: "keeper-tests",
 			breakIt: func(t *testing.T, outputDir string) {
-				replaceInStep(t, outputDir, "keeper-tests", `"PassedCount":1`, `"PassedCount":0`)
+				replaceInStep(t, outputDir, "keeper-tests", `"PassedCount":3`, `"PassedCount":0`)
 			},
 			detail: "no test ran",
 		},
@@ -511,22 +535,22 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 		},
 		{
 			name: "overlay drawn at a larger scale",
-			step: "screenshot-after-view-closed",
+			step: "screenshot-after-reset",
 			breakIt: func(t *testing.T, outputDir string) {
 				capture := markedCapture(640, 480, 640, 480)
 				fillRect(capture, image.Rect(400, 20, 620, 240), redColor)
-				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-after-view-closed"), capture)
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-after-reset"), capture)
 			},
 			detail: "reaches",
 		},
 		{
 			name: "overlay drawn without the cameras",
-			step: "screenshot-with-view",
+			step: "screenshot-at-set-size",
 			breakIt: func(t *testing.T, outputDir string) {
 				capture := filledImage(1000, 400, blackColor)
 				fillRect(capture, image.Rect(880, 20, 980, 120), redColor)
 				fillRect(capture, image.Rect(20, 320, 180, 380), greenColor)
-				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-with-view"), capture)
+				writeCaptureImage(t, screenshotPath(t, outputDir, "screenshot-at-set-size"), capture)
 			},
 			detail: "background",
 		},

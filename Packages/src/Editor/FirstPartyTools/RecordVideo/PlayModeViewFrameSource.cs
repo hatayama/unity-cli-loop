@@ -26,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            if (!VideoFrameSizePolicy.MatchesEncoderSize(
+            if (!VideoFrameSizePolicy.MatchesCaptureSize(
                     renderTexture.width,
                     renderTexture.height,
                     _resolutionScale,
@@ -38,6 +38,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             PlayModeViewReadback.ReadUpright(renderTexture, destination);
             return true;
+        }
+
+        // Why empty: the view and its render texture belong to Unity.
+        public void Dispose()
+        {
         }
     }
 }

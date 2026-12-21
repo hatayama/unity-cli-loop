@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// When true, removes the size entries this tool added and restores the previous selection. In a batch Editor
-        /// it also closes the Game View that a size change opened. Cannot be combined with Width / Height.
+        /// it also puts the size used without a window back to Unity's own. Cannot be combined with Width / Height.
         /// </summary>
         public bool Reset { get; set; } = false;
     }
