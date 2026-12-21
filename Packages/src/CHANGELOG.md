@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.43.0](https://github.com/hatayama/unity-cli-loop/compare/v3.42.1...v3.43.0) (2026-12-21)
+
+
+### Features
+
+* record-video --track draws runtime values below the video and reports them per frame ([#3838](https://github.com/hatayama/unity-cli-loop/issues/3838)) ([383939d](https://github.com/hatayama/unity-cli-loop/commit/383939d14638d0a5ed2572c62aa9fc0db7297db2))
+
 ## [3.42.1](https://github.com/hatayama/unity-cli-loop/compare/v3.42.0...v3.42.1) (2026-12-19)
 
 
