@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.23.0...dispatcher-v3.24.0) (2026-12-21)
+
+
+### Features
+
+* record-video --track draws runtime values below the video and reports them per frame ([#3838](https://github.com/hatayama/unity-cli-loop/issues/3838)) ([383939d](https://github.com/hatayama/unity-cli-loop/commit/383939d14638d0a5ed2572c62aa9fc0db7297db2))
+
 ## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.22.0...dispatcher-v3.23.0) (2026-12-18)
 
 
