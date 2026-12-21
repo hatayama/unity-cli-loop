@@ -142,15 +142,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            // Analyzed and sampled once per captured frame, before the repeats below: a slow Editor repeats the
-            // same frame to keep pace, and counting those repeats as still frames would read as stutter.
-            RecordingTrackSlot[] slots = _tracks?.Sample(elapsed);
-            _analyzer.OnCapturedFrame(_frameTexture, _encodedFrameCount, elapsed, slots);
-            // Capturing and sampling can reach Editor code; the recording may have been stopped meanwhile.
+            // Reading a window's frame repaints it, which can reach Editor code that stops this recording;
+            // Stop has then released the frame texture and summarized the tracks, so nothing below may run.
             if (_stopped)
             {
                 return;
             }
+
+            // Analyzed and sampled once per captured frame, before the repeats below: a slow Editor repeats the
+            // same frame to keep pace, and counting those repeats as still frames would read as stutter.
+            RecordingTrackSlot[] slots = _tracks?.Sample(elapsed);
+            _analyzer.OnCapturedFrame(_frameTexture, _encodedFrameCount, elapsed, slots);
 
             Texture2D toEncode = ComposeForEncoder(slots, elapsed);
             _capturedFrameCount++;

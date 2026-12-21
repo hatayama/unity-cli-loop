@@ -192,6 +192,75 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: when the band cannot be drawn, the due frames are counted as skipped instead of encoded,
+        /// and the recording keeps running so later ticks are still handled.
+        /// </summary>
+        [Test]
+        public void Session_BandCompositionFails_SkipsFramesAndKeepsRecording()
+        {
+            RecordingTrackPipeline pipeline = CreatePipeline("Speed");
+            // Two extra rows make the session's capture height disagree with the pipeline's, so Compose throws.
+            RecordingEncoder encoder = new RecordingEncoder(Width, Height + pipeline.BandHeight + 2);
+            double now = 0.0;
+            VideoRecordingSession session = new VideoRecordingSession(
+                encoder,
+                new SolidFrameSource(),
+                () => now,
+                30,
+                60.0,
+                Path.Combine(_directory, "clip.mp4"),
+                RecordVideoQuality.medium,
+                new RecordingFrameAnalyzer(Width, Height + 2),
+                null,
+                pipeline);
+
+            now = 0.1;
+            session.Tick();
+            int skippedAfterFirstTick = session.Snapshot().SkippedFrameCount;
+            now = 0.2;
+            session.Tick();
+            VideoRecordingSnapshot running = session.Snapshot();
+            session.Stop(RecordVideoConstants.StoppedByCli);
+
+            Assert.That(encoder.Sizes, Is.Empty);
+            Assert.That(running.EncodedFrameCount, Is.EqualTo(0));
+            Assert.That(skippedAfterFirstTick, Is.GreaterThan(0));
+            Assert.That(running.SkippedFrameCount, Is.GreaterThan(skippedAfterFirstTick));
+        }
+
+        /// <summary>
+        /// What: a recording stopped while its frame is being read does not sample or analyze that frame,
+        /// because Stop already released the frame texture and summarized the tracks.
+        /// </summary>
+        [Test]
+        public void Session_StoppedDuringFrameRead_DoesNotTouchTheReleasedFrame()
+        {
+            RecordingTrackPipeline pipeline = CreatePipeline("Speed");
+            RecordingEncoder encoder = new RecordingEncoder(Width, Height + pipeline.BandHeight);
+            StoppingFrameSource source = new StoppingFrameSource();
+            double now = 0.0;
+            VideoRecordingSession session = new VideoRecordingSession(
+                encoder,
+                source,
+                () => now,
+                30,
+                60.0,
+                Path.Combine(_directory, "clip.mp4"),
+                RecordVideoQuality.medium,
+                new RecordingFrameAnalyzer(Width, Height),
+                null,
+                pipeline);
+            source.OnRead = () => session.Stop(RecordVideoConstants.StoppedByCli);
+
+            now = 0.1;
+            Assert.DoesNotThrow(() => session.Tick());
+
+            VideoRecordingSnapshot snapshot = session.Snapshot();
+            Assert.That(encoder.Sizes, Is.Empty);
+            Assert.That(snapshot.Analysis.Document.Tracks[0].ValueFrames, Is.EqualTo(0));
+        }
+
+        /// <summary>
         /// What: an auto-stopped recording read back from the store keeps its band height and its tracks, even without a burst sheet.
         /// </summary>
         [Test]
@@ -328,6 +397,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public bool TryReadFrame(Texture2D destination)
             {
+                return true;
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        /// <summary>
+        /// Frame source double that runs a callback while reading, the way a window repaint can reach Editor code.
+        /// </summary>
+        private sealed class StoppingFrameSource : IGameViewFrameSource
+        {
+            internal Action OnRead { get; set; }
+
+            public bool IsSourceClosed => false;
+
+            public bool TryReadFrame(Texture2D destination)
+            {
+                OnRead?.Invoke();
                 return true;
             }
 
