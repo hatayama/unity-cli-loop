@@ -7,7 +7,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal interface IMouseUiPressTarget
     {
-        // Captured when the target is created, so it stays valid after the target goes away.
+        // Plain strings, so it stays valid after the target goes away. What was hit is fixed when the target is
+        // created; whether the control reacts is known only once Click or PressDown has run, so read it again then.
         MouseUiHitReport Report { get; }
 
         void Click();

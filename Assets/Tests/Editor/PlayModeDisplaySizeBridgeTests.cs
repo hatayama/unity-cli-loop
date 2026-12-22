@@ -8,8 +8,8 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies the display render size can be set without any Editor window, which the windowless captures of
-    /// macOS and Linux batch Editors rely on.
+    /// Verifies the display render size can be set without any Editor window, which every windowless capture relies
+    /// on.
     /// </summary>
     [TestFixture]
     public class PlayModeDisplaySizeBridgeTests
@@ -24,13 +24,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [SetUp]
         public void SetUp()
         {
-            // Why not on Windows: the package sets the size without a window only on macOS and Linux, and on Windows
-            // a view opened and closed right before a render has crashed the Editor, so the view is never run there.
-            if (UnityEngine.Application.platform == RuntimePlatform.WindowsEditor)
-            {
-                Assert.Ignore("The display size is set without a window on macOS and Linux only.");
-            }
-
             // Why DontSave: the camera only reads the display size, so it must never be written into the open scene.
             // Why not hidden from the Hierarchy: Unity sizes such a camera by the Editor's screen instead of the
             // display's render size, so every assertion would read a value this bridge never sets.

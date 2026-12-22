@@ -1,7 +1,6 @@
 #nullable enable
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -64,7 +63,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             string targetName = session.Report.Name!;
             SimulateMouseUiOverlayState.Update(
-                MouseAction.Drag, inputStart, inputStart, Handles.GetMainGameViewSize());
+                MouseAction.Drag, inputStart, inputStart, GameViewCoordinateUtility.GetMainGameViewSize());
 
             // Any Paused exit inside this try still runs FinalizeDrag in the finally below
             // (pointerUp/drop/endDrag), so every branch reports the drag as finalized early
@@ -99,7 +98,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             await MainThreadSwitcher.SwitchToMainThread(ct);
 
             SimulateMouseUiOverlayState.Update(
-                MouseAction.Drag, inputEnd, inputStart, Handles.GetMainGameViewSize());
+                MouseAction.Drag, inputEnd, inputStart, GameViewCoordinateUtility.GetMainGameViewSize());
 
             MouseUiFrameWaitOutcome dissipateOutcome = await MouseUiOverlayAnimator.PlayDissipateAnimation(ct).ConfigureAwait(false);
             if (dissipateOutcome == MouseUiFrameWaitOutcome.TimedOut)
@@ -129,7 +128,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             const string NoTargetInterruptedMessage =
                 "Drag stopped because Unity paused during Pause Point inspection. No draggable target was found at the start position, so no drag was initiated.";
             SimulateMouseUiOverlayState.Update(
-                MouseAction.Drag, inputStart, null, Handles.GetMainGameViewSize());
+                MouseAction.Drag, inputStart, null, GameViewCoordinateUtility.GetMainGameViewSize());
             SimulateMouseUiResponse? expandAbort = AbortDragOnOverlayOutcome(
                 await MouseUiOverlayAnimator.PlayExpandAnimation(ct).ConfigureAwait(false),
                 inputStart,

@@ -1,5 +1,6 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -30,6 +31,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return context.RaycastSkippingUIToolkitPanels(screenPosition);
         }
 
+        // Every hit at the point, front to back. The first is the hit RaycastUISkippingUIToolkitPanels returns; the
+        // rest say what lies behind it.
+        internal static List<RaycastResult> RaycastUIStackSkippingUIToolkitPanels(Vector2 screenPosition, EventSystem eventSystem)
+        {
+            RaycastContext context = new(eventSystem);
+            return context.RaycastStackSkippingUIToolkitPanels(screenPosition);
+        }
+
         // Picks the EventSystem's first hit, unless the Canvas-space hit should win over it; with no
         // EventSystem hit, the Canvas-space hit.
         internal static RaycastResult? ChooseHit(List<RaycastResult> eventSystemResults, RaycastResult? canvasSpaceHit)
@@ -55,8 +64,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<RaycastResult> eventSystemResults,
             RaycastResult? canvasSpaceHit)
         {
-            List<RaycastResult> withoutPanels = eventSystemResults.FindAll(result => !IsPanelRaycasterHit(result));
-            return ChooseHit(withoutPanels, canvasSpaceHit);
+            return ChooseHit(WithoutUIToolkitPanels(eventSystemResults), canvasSpaceHit);
+        }
+
+        // Expects the Canvas-space hits front to back. Puts them first under the same condition as ChooseHit, so
+        // that both agree on the front hit.
+        internal static List<RaycastResult> StackHitsSkippingUIToolkitPanels(
+            List<RaycastResult> eventSystemResults,
+            List<RaycastResult> canvasSpaceHits)
+        {
+            List<RaycastResult> withoutPanels = WithoutUIToolkitPanels(eventSystemResults);
+            if (canvasSpaceHits.Count == 0)
+            {
+                return withoutPanels;
+            }
+
+            bool canvasSpaceFirst = withoutPanels.Count == 0 || ShouldPreferCanvasSpaceHit(canvasSpaceHits[0], withoutPanels[0]);
+            return canvasSpaceFirst ? canvasSpaceHits.Concat(withoutPanels).ToList() : withoutPanels;
+        }
+
+        private static List<RaycastResult> WithoutUIToolkitPanels(List<RaycastResult> eventSystemResults)
+        {
+            return eventSystemResults.FindAll(result => !IsPanelRaycasterHit(result));
         }
 
         private static bool IsPanelRaycasterHit(RaycastResult result)
@@ -104,6 +133,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             RaycastResult? bestHit = null;
 
+            foreach (RaycastResult candidate in EnumerateCanvasSpaceHits(canvasPosition, canvasRaycastSources))
+            {
+                if (bestHit == null || CompareRaycastPriority(candidate, bestHit.Value) > 0)
+                {
+                    bestHit = candidate;
+                }
+            }
+
+            return bestHit;
+        }
+
+        // Yields every graphic hit at the point, in no particular order.
+        private static IEnumerable<RaycastResult> EnumerateCanvasSpaceHits(
+            Vector2 canvasPosition,
+            List<CanvasRaycastSource> canvasRaycastSources)
+        {
             foreach (CanvasRaycastSource source in canvasRaycastSources)
             {
                 foreach (Graphic graphic in source.Graphics)
@@ -113,7 +158,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         continue;
                     }
 
-                    RaycastResult candidate = new RaycastResult
+                    yield return new RaycastResult
                     {
                         gameObject = graphic.gameObject,
                         module = source.Raycaster,
@@ -122,15 +167,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         sortingOrder = source.Canvas.sortingOrder,
                         depth = graphic.depth
                     };
-
-                    if (bestHit == null || CompareRaycastPriority(candidate, bestHit.Value) > 0)
-                    {
-                        bestHit = candidate;
-                    }
                 }
             }
-
-            return bestHit;
         }
 
         // Reuses EventSystem and Canvas-space raycast buffers for callers that test
@@ -163,13 +201,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return ChooseHitSkippingUIToolkitPanels(_eventSystemResults, canvasSpaceHit);
             }
 
+            internal List<RaycastResult> RaycastStackSkippingUIToolkitPanels(Vector2 screenPosition)
+            {
+                RaycastEventSystem(screenPosition);
+
+                // The sort is stable, so of equal hits the first stays in front, as RaycastCanvasSpaceFromSources
+                // picks it.
+                List<RaycastResult> canvasSpaceHits = EnumerateCanvasSpaceHits(screenPosition, _canvasRaycastSources)
+                    .OrderByDescending(hit => hit, Comparer<RaycastResult>.Create(CompareRaycastPriority))
+                    .ToList();
+                return StackHitsSkippingUIToolkitPanels(_eventSystemResults, canvasSpaceHits);
+            }
+
             // Fills the EventSystem results and returns the Canvas-space hit for the same point.
             private RaycastResult? RaycastBothWays(Vector2 screenPosition)
+            {
+                RaycastEventSystem(screenPosition);
+                return RaycastCanvasSpaceFromSources(screenPosition, _canvasRaycastSources);
+            }
+
+            private void RaycastEventSystem(Vector2 screenPosition)
             {
                 _eventSystemResults.Clear();
                 _pointerData.position = screenPosition;
                 _eventSystem.RaycastAll(_pointerData, _eventSystemResults);
-                return RaycastCanvasSpaceFromSources(screenPosition, _canvasRaycastSources);
             }
         }
 

@@ -25,8 +25,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 gameViewSize);
         }
 
+        /// <summary>
+        /// Size in pixels that the game is laid out and rendered at: the main Play Mode view's, or the windowless size
+        /// when no view is open. Must run on the editor main thread.
+        /// Why every tool reads the size here: with no view open Unity always answers 640x480, whatever windowless
+        /// size was set, so a tool that asks Unity itself would place its input in another coordinate space.
+        /// </summary>
         internal static Vector2 GetMainGameViewSize()
         {
+            Vector2Int? windowlessSize = WindowlessPlayModeViewSize.FindSetSizeInEffect();
+            if (windowlessSize.HasValue)
+            {
+                return windowlessSize.Value;
+            }
+
             return Handles.GetMainGameViewSize();
         }
     }

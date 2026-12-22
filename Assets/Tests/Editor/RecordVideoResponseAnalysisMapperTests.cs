@@ -131,7 +131,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static VideoRecordingSnapshot Snapshot(RecordingAnalysisResult analysis, IReadOnlyList<double> markSeconds)
         {
-            return new VideoRecordingSnapshot("clip.mp4", 4, 2, 30, 1, 0, 1.0, "cli", false, "medium", analysis, markSeconds);
+            return new VideoRecordingSnapshot("clip.mp4", 4, 2, 30, 1, 0, 1.0, "cli", false, "medium", analysis, markSeconds, null);
         }
     }
 }

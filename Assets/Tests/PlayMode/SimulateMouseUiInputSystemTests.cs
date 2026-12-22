@@ -8,7 +8,6 @@ using io.github.hatayama.UnityCliLoop.Runtime;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -168,7 +167,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 
         private Vector2 ScreenToInput(Vector2 screenPosition)
         {
-            float targetHeight = Handles.GetMainGameViewSize().y;
+            float targetHeight = GameViewCoordinateUtility.GetMainGameViewSize().y;
             return new Vector2(screenPosition.x, targetHeight - screenPosition.y);
         }
 

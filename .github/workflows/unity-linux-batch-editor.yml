@@ -99,7 +99,7 @@ jobs:
       - name: Check the tool outputs
         if: always() && env.HAS_UNITY_LICENSE == 'true'
         working-directory: cli/release-automation
-        run: go run ./cmd/check-batch-editor-tool-outputs --dir "$GITHUB_WORKSPACE/$OUTPUT_DIR" --summary "$GITHUB_STEP_SUMMARY"
+        run: go run ./cmd/check-batch-editor-tool-outputs --dir "$GITHUB_WORKSPACE/$OUTPUT_DIR" --summary "$GITHUB_STEP_SUMMARY" --platform linux
 
       # Why: artifacts of a public repository can be downloaded by anyone and are not masked the way the job log is.
       - name: Check the uploads for credentials
