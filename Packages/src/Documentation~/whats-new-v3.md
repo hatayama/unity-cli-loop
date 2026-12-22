@@ -2,7 +2,7 @@
 
 English | [日本語](whats-new-v3_ja.md)
 
-In V3, driving Unity from an AI agent no longer needs a Node.js setup or any port management. Connection stability is also improved.
+In V3, driving Unity from an AI agent no longer needs any port management, and the connection is more stable.
 
 CLI version management is gone, too. V2 required manually reinstalling a CLI that matched the package on every update; in V3 you install the CLI once and it updates itself from then on. It also selects the right CLI version per project automatically, so working on projects with different package versions in parallel never requires switching CLIs by hand.
 
