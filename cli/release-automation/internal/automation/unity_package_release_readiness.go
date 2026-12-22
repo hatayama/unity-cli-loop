@@ -30,16 +30,19 @@ type unityPackageReleaseReadinessInput struct {
 }
 
 // unityPackageReleaseReadinessDeps are the calls the readiness check makes outside the repository
-// checkout. requiredAssets lists the assets a release of the tag must carry; verifyProtocol and
+// checkout. requiredAssets lists the assets a release of the tag must carry; verifyRunnerAttestation
+// takes an asset's lowercase hex SHA-256, its bundle, and the commit of its release tag, and fails
+// unless the project runner publish workflow signed the asset at that commit; verifyProtocol and
 // verifyPin check a release commit and return what they confirmed. Everything the check reports
 // along the way goes to log.
 type unityPackageReleaseReadinessDeps struct {
-	runOutput       func(context.Context, string, ...string) (string, error)
-	requiredAssets  func(ctx context.Context, repoRoot string, verifyScript string, tag string) ([]string, error)
-	fetchReleaseTag func(ctx context.Context, tag string) error
-	verifyProtocol  func(ctx context.Context, repoRoot string, ref string) (string, error)
-	verifyPin       func(ctx context.Context, repoRoot string, ref string) (string, error)
-	log             io.Writer
+	runOutput               func(context.Context, string, ...string) (string, error)
+	requiredAssets          func(ctx context.Context, repoRoot string, verifyScript string, tag string) ([]string, error)
+	fetchReleaseTag         func(ctx context.Context, tag string) error
+	verifyRunnerAttestation func(assetDigest string, bundleData []byte, commitSHA string) error
+	verifyProtocol          func(ctx context.Context, repoRoot string, ref string) (string, error)
+	verifyPin               func(ctx context.Context, repoRoot string, ref string) (string, error)
+	log                     io.Writer
 }
 
 // unityPackageReleaseDependencies are the runner and dispatcher releases the release commit
