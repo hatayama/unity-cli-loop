@@ -162,13 +162,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (waitOutcome == InputSimulationWaitOutcome.Paused)
             {
                 // Why: ApplyOnNextConfiguredUpdate already disposed any pending press
-                // subscription when it returned Paused. Release + latch-sync only after
-                // that dispose — a live queued edge or a stale wasPressedThisFrame latch
-                // (armed by edge monitoring even when apply never committed) would both
-                // look like a re-press after resume.
-                KeyboardInputMainThreadCleanup.ReleaseKeyStateImmediatelyAfterPauseInterruption(
-                    keyboard,
-                    key);
+                // subscription when it returned Paused. Release only after that dispose,
+                // or a live queued edge would look like a re-press after resume. A press
+                // that reached the device is released in the next player update, where
+                // gameplay sees the release; one that never did gets the latch sync,
+                // since edge monitoring can arm a stale wasPressedThisFrame latch anyway.
+                if (pressWasApplied)
+                {
+                    KeyboardInputMainThreadCleanup.ReleaseKeyStateOnNextPlayerUpdate(keyboard, key);
+                }
+                else
+                {
+                    KeyboardInputMainThreadCleanup.ReleaseKeyStateImmediatelyAfterPauseInterruption(
+                        keyboard,
+                        key);
+                }
 
                 KeyboardKeyState.UnregisterTransientKey(key);
                 SimulateKeyboardOverlayState.ClearPress();

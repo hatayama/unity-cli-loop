@@ -26,6 +26,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return PlayModeViewSwitchBridge.IsSimulatorAvailable();
         }
 
+        public bool CanShowViews()
+        {
+            return !OffscreenGameRender.IsBatchWithoutGraphicsDeviceForCurrentEditor();
+        }
+
         public Vector2 GetMainViewTargetSize()
         {
             PlayModeWindow.GetRenderingResolution(out uint width, out uint height);

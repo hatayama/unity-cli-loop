@@ -82,7 +82,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     busyEx.IsCompiling,
                     busyEx.IsUpdating,
                     busyEx.RunningToolElapsedSeconds,
-                    busyEx.RunningToolPhase);
+                    busyEx.RunningToolPhase,
+                    busyEx.IsCompileHeldUntilPlayModeEnds);
             }
             else if (ex is UnityCliLoopToolCancelledException cancelledEx)
             {

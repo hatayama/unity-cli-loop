@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int MaxConversationAttempts = 2;
 
         public static readonly TransformWorkerHost Shared = new TransformWorkerHost(
-            TransformWorkerLaunchTargetResolution.ResolveAsync,
+            new TransformWorkerLaunchTargetResolution().ResolveAsync,
             TransformWorkerProcessChannel.Start,
             HotReloadConstants.WorkerProcessTimeoutMilliseconds);
 

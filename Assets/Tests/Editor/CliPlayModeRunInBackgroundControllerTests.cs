@@ -89,7 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             CliPlayModeRunInBackgroundController controller = new CliPlayModeRunInBackgroundController(store);
             controller.OnCliPlayStarting(currentRunInBackground: false);
 
-            bool? desired = controller.OnEditorStartup(isPlaying: true);
+            bool? desired = controller.OnEditorStartup(isInOrEnteringPlayMode: true);
 
             Assert.That(desired, Is.True);
             Assert.That(store.IsActive, Is.True);
@@ -104,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             store.Activate(originalRunInBackground: false);
             CliPlayModeRunInBackgroundController controller = new CliPlayModeRunInBackgroundController(store);
 
-            bool? desired = controller.OnEditorStartup(isPlaying: false);
+            bool? desired = controller.OnEditorStartup(isInOrEnteringPlayMode: false);
 
             Assert.That(desired, Is.False);
             Assert.That(store.IsActive, Is.False);
@@ -117,7 +117,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             InMemoryCliPlayModeRunInBackgroundStore store = new InMemoryCliPlayModeRunInBackgroundStore();
             CliPlayModeRunInBackgroundController controller = new CliPlayModeRunInBackgroundController(store);
 
-            bool? desired = controller.OnEditorStartup(isPlaying: true);
+            bool? desired = controller.OnEditorStartup(isInOrEnteringPlayMode: true);
 
             Assert.That(desired, Is.Null);
         }

@@ -20,12 +20,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private double _now;
         private bool _clockThrows;
         private List<EncoderRequest> _encoderRequests;
+        private List<int> _encoderAudioSampleRates;
+        private List<(int sampleRate, int frameRate, IAudioSampleSink sink)> _audioRequests;
         private List<FakeVideoFrameEncoder> _encoders;
         private List<EditorApplication.CallbackFunction> _updateCallbacks;
         private int _unsubscribeCount;
         private int _retentionCount;
         private RecordVideoSessionHost _host;
         private List<FakeRecordingFrameAnalyzer> _analyzers;
+        private List<FakeEditorWaker> _wakers;
+        private bool _wakerThrows;
+        private List<FakeGameViewFrameSource> _frameSources;
+        private bool _encoderCreationThrows;
 
         [SetUp]
         public void SetUp()
@@ -42,11 +48,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _now = 0.0;
             _clockThrows = false;
             _encoderRequests = new List<EncoderRequest>();
+            _encoderAudioSampleRates = new List<int>();
+            _audioRequests = new List<(int sampleRate, int frameRate, IAudioSampleSink sink)>();
             _encoders = new List<FakeVideoFrameEncoder>();
             _updateCallbacks = new List<EditorApplication.CallbackFunction>();
             _unsubscribeCount = 0;
             _retentionCount = 0;
             _analyzers = new List<FakeRecordingFrameAnalyzer>();
+            _wakers = new List<FakeEditorWaker>();
+            _wakerThrows = false;
+            _frameSources = new List<FakeGameViewFrameSource>();
+            _encoderCreationThrows = false;
             _host = new RecordVideoSessionHost(
                 CreateEncoder,
                 ReadClock,
@@ -57,7 +69,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     _updateCallbacks.Remove(callback);
                 },
                 () => _retentionCount++,
-                CreateAnalyzer);
+                CreateAnalyzer,
+                frameRate =>
+                {
+                    if (_wakerThrows)
+                    {
+                        throw new InvalidOperationException("waker failed");
+                    }
+
+                    FakeEditorWaker waker = new FakeEditorWaker(frameRate);
+                    _wakers.Add(waker);
+                    return waker;
+                },
+                CreateAudio);
         }
 
         [TearDown]
@@ -117,7 +141,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: when the session cannot be created, Start disposes the encoder it created and stays idle.
+        /// What: when the session cannot be created, Start disposes the encoder it created and the frame source it was
+        /// given, and stays idle.
         /// </summary>
         [Test]
         public void Start_WhenSessionCreationThrows_DisposesEncoderAndStaysIdle()
@@ -135,8 +160,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
             Assert.That(_host.IsRecording, Is.False);
             Assert.That(_updateCallbacks, Is.Empty);
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -175,6 +202,159 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(lastRecording.Snapshot.StoppedBy, Is.EqualTo(RecordVideoConstants.StoppedByMaxDuration));
             Assert.That(_retentionCount, Is.EqualTo(1));
             Assert.That(_host.GetSnapshot().OutputPath, Is.Null);
+        }
+
+        /// <summary>
+        /// What: when the wake-ups cannot start, Start disposes the encoder, subscribes nothing, and stays idle.
+        /// </summary>
+        [Test]
+        public void Start_WhenTheWakeUpsCannotStart_DisposesEncoderAndStaysIdle()
+        {
+            _wakerThrows = true;
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false));
+
+            Assert.That(exception.Message, Is.EqualTo("waker failed"));
+            Assert.That(_encoders[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_updateCallbacks, Is.Empty);
+            Assert.That(_host.IsRecording, Is.False);
+        }
+
+        /// <summary>
+        /// What: the wake-ups end even when closing the encoder fails, so no timer is left running.
+        /// </summary>
+        [Test]
+        public void Stop_WhenClosingTheEncoderFails_StillEndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _encoders[0].DisposeThrows = true;
+
+            Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: when the encoder cannot be created, the most common way a start fails, Start releases the frame source it
+        /// was given and stays idle.
+        /// </summary>
+        [Test]
+        public void Start_WhenEncoderCreationThrows_ReleasesTheFrameSource()
+        {
+            _encoderCreationThrows = true;
+
+            Assert.Throws<InvalidOperationException>(
+                () => StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false));
+
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_host.IsRecording, Is.False);
+            Assert.That(_wakers, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: the frame source is released even when closing the encoder fails, so no paint window is left open.
+        /// </summary>
+        [Test]
+        public void Stop_WhenClosingTheEncoderFails_StillReleasesTheFrameSource()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _encoders[0].DisposeThrows = true;
+
+            Assert.Throws<InvalidOperationException>(() => _host.Stop(RecordVideoConstants.StoppedByCli));
+
+            Assert.That(_frameSources[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the Editor is woken at the recording's frame rate while it records, and no longer after a CLI stop.
+        /// </summary>
+        [Test]
+        public void Stop_ByCli_EndsTheWakeUpsStartedAtTheFrameRate()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+
+            Assert.That(_wakers.Count, Is.EqualTo(1));
+            Assert.That(_wakers[0].FrameRate, Is.EqualTo(30));
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(0));
+
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the wake-ups end when the recording stops on its own at its maximum duration.
+        /// </summary>
+        [Test]
+        public void EditorUpdate_WhenMaxDurationReached_EndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _now = 11.0;
+
+            _updateCallbacks[0]();
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the wake-ups end before an assembly reload, so no timer outlives the recording's domain.
+        /// </summary>
+        [Test]
+        public void OnBeforeAssemblyReload_WhileRecording_EndsTheWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+
+            _host.OnBeforeAssemblyReload();
+
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: a second recording gets its own wake-ups, and stopping it does not end the first one's again.
+        /// </summary>
+        [Test]
+        public void Start_AfterAStoppedRecording_StartsNewWakeUps()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "first.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+            StartRecording(Path.Combine(_outputDirectory, "second.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: false);
+            _host.Stop(RecordVideoConstants.StoppedByCli);
+
+            Assert.That(_wakers.Count, Is.EqualTo(2));
+            Assert.That(_wakers[0].DisposeCallCount, Is.EqualTo(1));
+            Assert.That(_wakers[1].DisposeCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: the wake-up timer fires once per output frame (whole milliseconds, rounded down), each firing wakes
+        /// the Editor, and the caller gets the timer itself to end them.
+        /// </summary>
+        [TestCase(1, 1000)]
+        [TestCase(30, 33)]
+        [TestCase(60, 16)]
+        public void StartWakingEditor_RunsATimerAtTheFrameRate(int frameRate, int expectedMilliseconds)
+        {
+            int wakeCount = 0;
+            int intervalMilliseconds = 0;
+            Action timerCallback = null;
+            FakeEditorWaker timer = new FakeEditorWaker(frameRate);
+
+            IDisposable started = RecordingEditorWaker.Start(
+                frameRate,
+                () => wakeCount++,
+                (callback, milliseconds) =>
+                {
+                    timerCallback = callback;
+                    intervalMilliseconds = milliseconds;
+                    return timer;
+                });
+            timerCallback();
+            timerCallback();
+
+            Assert.That(intervalMilliseconds, Is.EqualTo(expectedMilliseconds));
+            Assert.That(wakeCount, Is.EqualTo(2));
+            Assert.That(started, Is.SameAs(timer));
         }
 
         /// <summary>
@@ -373,8 +553,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(LastCompletedRecordingStore.TryRead().Snapshot.Analysis.Path, Is.EqualTo(RecordVideoSidecarPaths.Analysis(outputPath)));
         }
 
+        /// <summary>
+        /// Verifies a start with an audio sample rate gives the encoder an audio track and builds the audio from that encoder.
+        /// </summary>
+        [Test]
+        public void Start_WithAudioSampleRate_CreatesAudioFromTheEncoder()
+        {
+            FakeGameViewFrameSource frameSource = new FakeGameViewFrameSource();
+            _frameSources.Add(frameSource);
+
+            _host.Start(
+                frameRate: 30,
+                maxDurationSeconds: 10,
+                Path.Combine(_outputDirectory, "clip.mp4"),
+                usedDefaultOutputPath: false,
+                width: 4,
+                height: 2,
+                frameSource,
+                stopOnPlayModeExit: true,
+                RecordVideoQuality.high,
+                48000,
+                null);
+
+            Assert.That(_encoderAudioSampleRates, Is.EqualTo(new List<int> { 48000 }));
+            Assert.That(_audioRequests.Count, Is.EqualTo(1));
+            Assert.That(_audioRequests[0].sampleRate, Is.EqualTo(48000));
+            Assert.That(_audioRequests[0].frameRate, Is.EqualTo(30));
+            Assert.That(_audioRequests[0].sink, Is.SameAs(_encoders[0]));
+        }
+
+        /// <summary>
+        /// Verifies a start without audio makes an encoder without an audio track and builds no audio.
+        /// </summary>
+        [Test]
+        public void Start_WithoutAudio_CreatesNoAudio()
+        {
+            StartRecording(Path.Combine(_outputDirectory, "clip.mp4"), usedDefaultOutputPath: false, stopOnPlayModeExit: true);
+
+            Assert.That(_encoderAudioSampleRates, Is.EqualTo(new List<int> { 0 }));
+            Assert.That(_audioRequests, Is.Empty);
+        }
+
         private VideoRecordingSnapshot StartRecording(string outputPath, bool usedDefaultOutputPath, bool stopOnPlayModeExit)
         {
+            FakeGameViewFrameSource frameSource = new FakeGameViewFrameSource();
+            _frameSources.Add(frameSource);
             return _host.Start(
                 frameRate: 30,
                 maxDurationSeconds: 10,
@@ -382,9 +605,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 usedDefaultOutputPath,
                 width: 4,
                 height: 2,
-                new FakeGameViewFrameSource(),
+                frameSource,
                 stopOnPlayModeExit,
-                RecordVideoQuality.high);
+                RecordVideoQuality.high,
+                0,
+                null);
         }
 
         private IVideoFrameEncoder CreateEncoder(
@@ -393,12 +618,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             int height,
             int frameRate,
             bool useVp8,
-            RecordVideoQuality quality)
+            RecordVideoQuality quality,
+            int audioSampleRate)
         {
             _encoderRequests.Add(new EncoderRequest(outputPath, width, height, frameRate, useVp8, quality));
+            _encoderAudioSampleRates.Add(audioSampleRate);
+            if (_encoderCreationThrows)
+            {
+                throw new InvalidOperationException("encoder creation failed");
+            }
+
             FakeVideoFrameEncoder encoder = new(width, height);
             _encoders.Add(encoder);
             return encoder;
+        }
+
+        // Records the request; the session runs without audio, since these tests cover the host's wiring only.
+        private RecordingAudio CreateAudio(int sampleRate, int frameRate, IAudioSampleSink sink)
+        {
+            _audioRequests.Add((sampleRate, frameRate, sink));
+            return null;
         }
 
         private IRecordingFrameAnalyzer CreateAnalyzer(int width, int height)
@@ -432,6 +671,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 false,
                 "high",
                 null,
+                null,
                 null);
         }
 
@@ -461,7 +701,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public RecordVideoQuality Quality { get; }
         }
 
-        private sealed class FakeVideoFrameEncoder : IVideoFrameEncoder
+        private sealed class FakeEditorWaker : IDisposable
+        {
+            internal FakeEditorWaker(int frameRate)
+            {
+                FrameRate = frameRate;
+            }
+
+            internal int FrameRate { get; }
+
+            internal int DisposeCallCount { get; private set; }
+
+            public void Dispose()
+            {
+                DisposeCallCount++;
+            }
+        }
+
+        private sealed class FakeVideoFrameEncoder : IVideoFrameEncoder, IAudioSampleSink
         {
             public FakeVideoFrameEncoder(int width, int height)
             {
@@ -470,6 +727,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             internal int DisposeCallCount { get; private set; }
+
+            internal bool DisposeThrows { get; set; }
 
             public int Width { get; }
 
@@ -480,9 +739,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 return true;
             }
 
+            public bool AddSamples(float[] interleaved, int frameCount)
+            {
+                return true;
+            }
+
             public void Dispose()
             {
                 DisposeCallCount++;
+                if (DisposeThrows)
+                {
+                    throw new InvalidOperationException("encoder dispose failed");
+                }
             }
         }
 
@@ -492,7 +760,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             internal int FinishCallCount { get; private set; }
 
-            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds)
+            public void OnCapturedFrame(Texture2D frame, int encodedFrame, double seconds, IReadOnlyList<RecordingTrackSlot> trackSlots)
             {
             }
 
@@ -501,7 +769,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 MarkSeconds.Add(seconds);
             }
 
-            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate)
+            public RecordingAnalysisResult Finish(string videoPath, int width, int height, int frameRate, List<RecordingTrackSummary> tracks)
             {
                 FinishCallCount++;
                 string analysisPath = RecordVideoSidecarPaths.Analysis(videoPath);
@@ -513,11 +781,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private sealed class FakeGameViewFrameSource : IGameViewFrameSource
         {
+            internal int DisposeCallCount { get; private set; }
+
             public bool IsSourceClosed => false;
 
             public bool TryReadFrame(Texture2D destination)
             {
                 return true;
+            }
+
+            public void Dispose()
+            {
+                DisposeCallCount++;
             }
         }
     }

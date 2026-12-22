@@ -15,6 +15,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         bool IsSimulatorAvailable();
 
+        /// <summary>
+        /// False when this Editor cannot create a view window: a batch Editor without a graphics device, where Unity
+        /// logs an error for every window it tries to create.
+        /// </summary>
+        bool CanShowViews();
+
         /// <summary>Rendering resolution of the main view. Precondition: a main view exists.</summary>
         Vector2 GetMainViewTargetSize();
 

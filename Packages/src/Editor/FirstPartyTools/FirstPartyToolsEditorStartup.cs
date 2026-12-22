@@ -29,11 +29,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ExecuteDynamicCodeEditorStartup.Initialize();
             GetLogsEditorStartup.Initialize();
             ScreenshotEditorStartup.Initialize();
+            WindowlessPlayModeViewSize.InitializeForEditorStartup();
+            BatchResumeGameViewGuard.InitializeForEditorStartup();
             RecordVideoEditorStartup.Initialize();
 #if ULOOP_HAS_TEST_FRAMEWORK
             RunTestsTestFrameworkStartup.Initialize();
 #endif
 #if ULOOP_HAS_INPUT_SYSTEM
+            BatchEditorInputDevices.InitializeForEditorStartup();
             RecordInputEditorStartup.Initialize();
             ReplayInputEditorStartup.Initialize();
             SimulateKeyboardEditorStartup.Initialize();

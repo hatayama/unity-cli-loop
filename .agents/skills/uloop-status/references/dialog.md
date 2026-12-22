@@ -90,3 +90,9 @@ Press a button only when it clearly fits what the user asked for. Ask the user f
 - On macOS, both need Accessibility access for the app that runs uloop (System Settings > Privacy & Security > Accessibility); macOS does not ask for it, so allow it there before the first use. On Windows, neither needs a permission.
 - Not while the macOS screen is locked: macOS does not let uloop read other apps' windows then, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and says the screen is locked. Unlock it, or ask the user to.
 - Not a Unity Editor started as administrator on Windows while uloop runs as a standard user: uloop cannot tell which project that Editor has open, so `get-dialogs` returns `DIALOG_CHECK_FAILED` and `press-dialog-button` returns `DIALOG_ANSWER_FAILED` with `SafeToRetry: true`. Nothing is pressed; ask the user to answer the dialog.
+
+## How uloop status finds a dialog
+
+Unity 6000.7 or later reports message boxes and modal Editor windows itself, on every OS. uloop also looks in Unity's windows, so it finds dialogs in older Editors and startup prompts: on Windows as soon as an answer that would say `Ready`, `Compiling`, or `ImportingAssets` shows a main thread that has not run for 0.3 seconds; on macOS when the main thread has not run for 1 second or more and still has not when asked again; on both when it has not run for 5 seconds or more while a command runs, or when Unity runs without its server. On Linux it does not look: with an Editor older than 6000.7, or before the package has loaded, such a dialog shows as `Busy`, `MainThreadBlocked`, or `ServerUnavailable`.
+
+On macOS that look needs Accessibility access for the app that runs uloop; on Windows it needs no permission. When it fails, the state is unchanged and, once the main thread has not run for 5 seconds or more, `DialogCheckError` says why; a dialog may still be open.

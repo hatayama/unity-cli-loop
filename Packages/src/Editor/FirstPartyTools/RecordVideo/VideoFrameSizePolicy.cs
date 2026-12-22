@@ -24,15 +24,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RoundDownToEven(FloorScaled(sourceHeight, scale)));
         }
 
-        internal static bool MatchesEncoderSize(
+        internal static bool MatchesCaptureSize(
             int sourceWidth,
             int sourceHeight,
             float scale,
-            int encoderWidth,
-            int encoderHeight)
+            int captureWidth,
+            int captureHeight)
         {
             (int width, int height) resolved = Resolve(sourceWidth, sourceHeight, scale);
-            return resolved.width == encoderWidth && resolved.height == encoderHeight;
+            return resolved.width == captureWidth && resolved.height == captureHeight;
         }
 
         private static int FloorScaled(int sourceSize, float scale)

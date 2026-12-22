@@ -8,8 +8,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using UnityEditor.Compilation;
-
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -1048,15 +1046,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string targetDllPath = Path.Combine(projectRoot, "Library", "ScriptAssemblies", TestAssemblyName + ".dll");
             Assert.That(File.Exists(targetDllPath), Is.True, "Test assembly dll missing: " + targetDllPath);
 
-            UnityEditor.Compilation.Assembly compilationAssembly = null;
-            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies())
-            {
-                if (assembly.name == TestAssemblyName)
-                {
-                    compilationAssembly = assembly;
-                    break;
-                }
-            }
+            UnityEditor.Compilation.Assembly compilationAssembly =
+                HotReloadCompilationAssemblies.FindByName(TestAssemblyName);
 
             Assert.That(compilationAssembly, Is.Not.Null, "CompilationPipeline assembly not found.");
 

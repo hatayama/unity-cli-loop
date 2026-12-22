@@ -10,6 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     public sealed class EditorRuntimeStateService : IEditorRuntimeStatePort
     {
         public bool IsCompiling => EditorApplication.isCompiling;
+        public bool IsCompileHeldUntilPlayModeEnds => PlayModeHeldCompile.IsHeld();
         public bool IsUpdating => EditorApplication.isUpdating;
         public bool IsPlaying => EditorApplication.isPlaying;
         public bool IsPaused => EditorApplication.isPaused;

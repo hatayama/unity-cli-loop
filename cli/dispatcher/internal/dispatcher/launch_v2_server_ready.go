@@ -17,6 +17,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/ui"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/vibelog"
 )
 
@@ -216,11 +217,21 @@ func readPreviousV2ServerSessionID(projectRoot string) string {
 	return settings.ServerSessionID
 }
 
-func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, pid int, stdout io.Writer, stderr io.Writer, deps launchDeps) int {
-	logLaunchExistingFocusWithDeps(ctx, projectRoot, pid, deps)
+func waitForExistingV2LaunchReadiness(
+	ctx context.Context,
+	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	batchRequested bool,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
+	// Why focus even for batch: V2 server readiness depends on the focus, as it does on a fresh V2 launch.
+	logLaunchExistingFocusWithDeps(ctx, projectRoot, runningProcess.Pid, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
+	pid := runningProcess.Pid
 	lookout := v2LaunchDialogLookout(projectRoot, pid, deps)
 	if err := deps.waitForV2ServerReady(ctx, projectRoot, "", lookout, launchV2ServerReadyPoll, launchReadinessTimeout); err != nil {
 		// Why not a restart: launch reaches an open Editor's wait only without --restart.
@@ -230,5 +241,5 @@ func waitForExistingV2LaunchReadiness(ctx context.Context, projectRoot string, p
 		return 1
 	}
 	spinner.Stop()
-	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid)
+	return writeExistingV2LaunchReadyResponse(stdout, stderr, projectRoot, pid, existingV2LaunchReadyMessage(runningProcess.Batch, batchRequested), runningProcess.NoGraphics)
 }

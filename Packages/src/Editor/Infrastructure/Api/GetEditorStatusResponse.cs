@@ -20,6 +20,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public bool IsPlaying { get; set; }
         public bool IsPaused { get; set; }
         public bool IsCompiling { get; set; }
+        // True while Unity holds an accepted compile until Play Mode ends under Recompile After Finished Playing;
+        // IsCompiling is true then too.
+        public bool IsCompileHeldUntilPlayModeEnds { get; set; }
         public bool IsUpdating { get; set; }
         public double SecondsSinceLastMainThreadTick { get; set; }
         public EditorDialogInfo[] OpenDialogs { get; set; }

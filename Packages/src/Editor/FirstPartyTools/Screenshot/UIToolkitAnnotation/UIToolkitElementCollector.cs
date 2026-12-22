@@ -10,17 +10,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Collects the interactive controls of the screen-space UI Toolkit panels shown in the Game View, in the
     /// same shape and bottom-left screen coordinates as the uGUI annotator, skipping controls that pointer input
-    /// at the screenshot's point of view could not reach.
+    /// at the screenshot's point of view could not reach, including where uGUI in front takes the click.
     /// </summary>
     internal static class UIToolkitElementCollector
     {
         // gameViewHeight, not Screen.height: uloop commands run outside the player loop, where Screen reports the
         // size of the last Editor view drawn. ConvertToSimCoordinates flips the result back with the Game View
-        // height, so the same height is used here.
-        internal static void Collect(List<UIElementInfo> elements, float gameViewHeight)
+        // height, so the same height is used here. A null clickArbiter leaves uGUI out of the check.
+        internal static void Collect(List<UIElementInfo> elements, Vector2 gameViewSize, UiSystemClickArbiter? clickArbiter)
         {
+            float gameViewHeight = gameViewSize.y;
             IReadOnlyList<UIToolkitScreenControl> controls = UIToolkitScreenElements.CollectControls(
-                topLeftBounds => GenerateTopLeftProbePoints(topLeftBounds, gameViewHeight));
+                topLeftBounds => GenerateTopLeftProbePoints(topLeftBounds, gameViewSize),
+                (topLeftPoint, panelSortingOrder) =>
+                    clickArbiter != null && clickArbiter.UguiTakesBeforePanel(topLeftPoint, panelSortingOrder));
             foreach (UIToolkitScreenControl control in controls)
             {
                 Rect bottomLeftBounds = ToBottomLeft(control.TopLeftBounds, gameViewHeight);
@@ -44,13 +47,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         // Probes the same points as the uGUI annotator, converted to the top-left origin panels take input in.
-        private static IReadOnlyList<Vector2> GenerateTopLeftProbePoints(Rect topLeftBounds, float gameViewHeight)
+        private static IReadOnlyList<Vector2> GenerateTopLeftProbePoints(Rect topLeftBounds, Vector2 gameViewSize)
         {
-            Rect bottomLeftBounds = ToBottomLeft(topLeftBounds, gameViewHeight);
+            Rect bottomLeftBounds = ToBottomLeft(topLeftBounds, gameViewSize.y);
             Vector2[] bottomLeftProbes = UIElementAnnotator.GenerateReachabilityProbePoints(
-                bottomLeftBounds.xMin, bottomLeftBounds.yMin, bottomLeftBounds.xMax, bottomLeftBounds.yMax);
+                bottomLeftBounds.xMin, bottomLeftBounds.yMin, bottomLeftBounds.xMax, bottomLeftBounds.yMax, gameViewSize);
             return bottomLeftProbes
-                .Select(probe => new Vector2(probe.x, gameViewHeight - probe.y))
+                .Select(probe => new Vector2(probe.x, gameViewSize.y - probe.y))
                 .ToArray();
         }
 

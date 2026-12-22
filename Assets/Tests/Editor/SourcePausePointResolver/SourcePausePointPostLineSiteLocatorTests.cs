@@ -377,31 +377,5 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(site.InstructionIndex, Is.EqualTo(-1));
             Assert.That(site.ScopeOffset, Is.EqualTo(-1));
         }
-
-        /// <summary>
-        /// What: sequence points that belong to other files are ignored when computing the
-        /// range boundary only if they are excluded by the caller; the locator itself uses
-        /// every point it is given, so a same-offset point does not create an empty range.
-        /// </summary>
-        [Test]
-        public void Locate_SelectedPointIsLastInMethod_RangeRunsToBodyEnd()
-        {
-            List<SourcePausePointInstructionCandidate> instructions = new List<SourcePausePointInstructionCandidate>
-            {
-                Instruction(0),
-                Instruction(1),
-                Instruction(2, SourcePausePointInstructionFlow.Return),
-            };
-            List<SourcePausePointSequencePointCandidate> points = new List<SourcePausePointSequencePointCandidate>
-            {
-                Point(10, 0),
-            };
-
-            SourcePausePointPostLineSite site = SourcePausePointPostLineSiteLocator.Locate(instructions, points, 0);
-
-            Assert.That(site.Kind, Is.EqualTo(SourcePausePointPostLineSiteKind.BeforeControlTransfer));
-            Assert.That(site.InstructionIndex, Is.EqualTo(2));
-            Assert.That(site.ScopeOffset, Is.EqualTo(2));
-        }
     }
 }

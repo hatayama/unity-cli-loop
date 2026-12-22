@@ -190,7 +190,7 @@ func TestLaunchReadinessKeepsACancellationOverAnOlderPackageRefusal(t *testing.T
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, false, deps)
 
 	if err == nil || readiness.olderPackageProtocol {
 		t.Fatalf("expected the wait to fail without the field, got err=%v readiness=%+v", err, readiness)

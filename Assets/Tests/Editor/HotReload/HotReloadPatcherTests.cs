@@ -116,6 +116,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a delegate created before the patch, such as a subscribed event handler, runs the new
+        /// body afterwards.
+        /// </summary>
+        [Test]
+        public void Apply_DelegateCreatedBeforeThePatch_RunsTheNewBody()
+        {
+            MethodInfo original = AccessTools.Method(
+                typeof(HotReloadCoreFixture), nameof(HotReloadCoreFixture.ReplaceableCompute));
+            MethodInfo shim = AccessTools.Method(
+                typeof(HotReloadHandwrittenShims), nameof(HotReloadHandwrittenShims.ReplaceableCompute__shim0));
+            Func<int, int> compute = new HotReloadCoreFixture().ReplaceableCompute;
+            Assert.That(compute(5), Is.EqualTo(-5), "Precondition: original sentinel body.");
+
+            HotReloadPatchResult result = new HotReloadDomainTestAccess().ApplyPatch(
+                original, shim, HotReloadPatchShape.Transplant, "Assets/Tests/Fixture.cs");
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(compute(5), Is.EqualTo(47));
+        }
+
+        /// <summary>
         /// What: a static shim transplant changes StaticPing's return value.
         /// </summary>
         [Test]

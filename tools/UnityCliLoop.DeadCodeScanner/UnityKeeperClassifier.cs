@@ -58,7 +58,8 @@ namespace UnityCliLoop.DeadCodeScanner
             "CreateGUI",
             "OnFocus",
             "Reset",
-            "OnValidate"
+            "OnValidate",
+            "OnAudioFilterRead"
         };
 
         private static readonly HashSet<string> AwaiterMemberNames = new(StringComparer.Ordinal)

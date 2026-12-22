@@ -60,10 +60,12 @@ log "Arming pause-point on $MARKER_FILE:$MARKER_LINE..."
 run_uloop enable-pause-point --file "$MARKER_FILE" --line "$MARKER_LINE" --timeout-seconds 30 > /dev/null
 
 log "Awaiting the marker with --trigger driving Press for ${PRESS_DURATION}s in one call..."
+# Why stdout only: the CLI prints a wait notice on stderr before a blocking pause-point wait, and jq reads
+# this file as JSON.
 START_SECONDS=$(date +%s)
 run_uloop await-pause-point --id "$MARKER_ID" --timeout-seconds 30 \
     --trigger "simulate-keyboard --action Press --key Space --duration $PRESS_DURATION" \
-    > "$RESULT_FILE" 2>&1 || true
+    > "$RESULT_FILE" || true
 ELAPSED_SECONDS=$(( $(date +%s) - START_SECONDS ))
 
 STATUS="$(jq -r '.Status' "$RESULT_FILE")"

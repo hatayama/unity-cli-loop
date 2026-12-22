@@ -316,6 +316,27 @@ namespace UnityCliLoop.DeadCodeScanner.Tests
                 && issue.FullName.Contains("ShouldSerializeMissingMember", StringComparison.Ordinal)), Is.True);
         }
 
+        /// <summary>
+        /// Verifies that the audio callback, which Unity calls by name on its audio thread, is kept and not reported
+        /// as an unused private member.
+        /// </summary>
+        [Test]
+        public async Task ScanAsync_WhenAudioCallbackHasNoDirectReferences_ShouldReportKeptAndNotUnused()
+        {
+            DeadCodeScanner scanner = new();
+            ScanOptions options = CreatePublicScopeOptions(_rootPath, includeKept: true);
+
+            System.Collections.Generic.IReadOnlyList<DeadCodeIssue> issues =
+                await scanner.ScanAsync(options, CancellationToken.None);
+
+            Assert.That(issues.Any(issue =>
+                issue.Category == DeadCodeCategory.KeptByUnityOrReflection
+                && issue.FullName.Contains("OnAudioFilterRead", StringComparison.Ordinal)), Is.True);
+            Assert.That(issues.Any(issue =>
+                issue.Category == DeadCodeCategory.UnusedPrivateMember
+                && issue.FullName.Contains("OnAudioFilterRead", StringComparison.Ordinal)), Is.False);
+        }
+
         private static ScanOptions CreatePublicScopeOptions(string rootPath, bool includeKept)
         {
             return new ScanOptions(
@@ -403,6 +424,10 @@ namespace UnityCliLoop.DeadCodeScanner.Tests
                         }
 
                         private void UnusedPrivateMethod()
+                        {
+                        }
+
+                        private void OnAudioFilterRead(float[] data, int channels)
                         {
                         }
 

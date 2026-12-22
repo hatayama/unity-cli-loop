@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public void SetUp()
         {
             _host = new TransformWorkerHost(
-                TransformWorkerLaunchTargetResolution.ResolveAsync,
+                new TransformWorkerLaunchTargetResolution().ResolveAsync,
                 TransformWorkerProcessChannel.Start,
                 HotReloadConstants.WorkerProcessTimeoutMilliseconds);
         }

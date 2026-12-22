@@ -280,7 +280,7 @@ func TestRunFreshCompileReportsCancellationWhileWaitingAfterDisconnect(t *testin
 	if queried != 1 {
 		t.Fatalf("compile status queries = %d, want 1", queried)
 	}
-	if !strings.Contains(stderr.String(), context.Canceled.Error()) {
+	if !strings.Contains(stderr.String(), "INTERRUPTED") {
 		t.Fatalf("stderr must report the cancellation:\n%s", stderr.String())
 	}
 }

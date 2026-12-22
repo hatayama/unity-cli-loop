@@ -24,26 +24,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             UnityCliLoopEditorStateSnapshot.ClearForTesting();
 
-            (bool HasValue, bool IsCompiling, bool IsUpdating) compileState =
+            (bool HasValue, bool IsCompiling, bool IsCompileHeldUntilPlayModeEnds, bool IsUpdating) compileState =
                 UnityCliLoopEditorStateSnapshot.GetCompileState();
 
             Assert.That(compileState.HasValue, Is.False);
         }
 
         /// <summary>
-        /// What: a recorded compile state is read back with the compiling and updating values as set.
+        /// What: a recorded compile state is read back with the compiling, held, and updating values as set.
         /// </summary>
         [Test]
         public void GetCompileState_AfterSet_ReturnsRecordedValues()
         {
             UnityCliLoopEditorStateSnapshot.ClearForTesting();
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: true, isUpdating: false);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(
+                isCompiling: true,
+                isUpdating: false,
+                isCompileHeldUntilPlayModeEnds: true);
 
-            (bool HasValue, bool IsCompiling, bool IsUpdating) compileState =
+            (bool HasValue, bool IsCompiling, bool IsCompileHeldUntilPlayModeEnds, bool IsUpdating) compileState =
                 UnityCliLoopEditorStateSnapshot.GetCompileState();
 
             Assert.That(compileState.HasValue, Is.True);
             Assert.That(compileState.IsCompiling, Is.True);
+            Assert.That(compileState.IsCompileHeldUntilPlayModeEnds, Is.True);
             Assert.That(compileState.IsUpdating, Is.False);
         }
 
@@ -53,10 +57,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void ClearForTesting_AfterCompileStateWasSet_ResetsToNoValue()
         {
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: true, isUpdating: true);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: true, isCompileHeldUntilPlayModeEnds: false, isUpdating: true);
 
             UnityCliLoopEditorStateSnapshot.ClearForTesting();
-            (bool HasValue, bool IsCompiling, bool IsUpdating) compileState =
+            (bool HasValue, bool IsCompiling, bool IsCompileHeldUntilPlayModeEnds, bool IsUpdating) compileState =
                 UnityCliLoopEditorStateSnapshot.GetCompileState();
 
             Assert.That(compileState.HasValue, Is.False);

@@ -27,7 +27,9 @@
         "GUID:dc04f38471c3a459fb4d31124ee9127d",
         "GUID:6399a27a6ac3945be87994ba344509be",
         "GUID:96b8d4624fb74ea2849fed17e7ad69d3",
-        "GUID:a0bdbd2c5705643fbb9aef9fac8fd46a"
+        "GUID:a0bdbd2c5705643fbb9aef9fac8fd46a",
+        "GUID:5079a8d3a72924a81aa1cbc25f65ed1b",
+        "GUID:548ac963c0508475482ff2c4c34f400d"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -46,6 +48,11 @@
             "name": "com.unity.inputsystem",
             "expression": "",
             "define": "ULOOP_HAS_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.modules.audio",
+            "expression": "",
+            "define": "ULOOP_HAS_AUDIO_MODULE"
         }
     ],
     "noEngineReferences": false

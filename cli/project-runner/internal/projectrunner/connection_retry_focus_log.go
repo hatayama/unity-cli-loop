@@ -90,7 +90,7 @@ func logConnectionRetryFocusRestoreSuccess(
 	_ = vibelog.WriteCLIVibeLog(connection.ProjectRoot, vibelog.CLIVibeLogEntry{
 		Level:     "INFO",
 		Operation: "cli_connection_retry_focus_restore_success",
-		Message:   "Restored the previously frontmost application after the focus rescue.",
+		Message:   "Gave the front back after the focus rescue, unless another application had taken it already.",
 		Context: map[string]any{
 			"command":  method,
 			"pid":      pid,

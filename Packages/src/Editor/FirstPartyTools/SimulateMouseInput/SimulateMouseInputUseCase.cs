@@ -82,6 +82,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
             }
 
+            // Why here too: a batch Editor uloop did not launch gets no devices at startup, and a game can remove them.
+            BatchEditorInputDevices.EnsureKeyboardAndMouse(UnityEngine.Application.isBatchMode);
             Mouse? mouse = Mouse.current;
             if (mouse == null)
             {

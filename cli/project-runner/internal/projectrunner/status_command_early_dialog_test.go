@@ -264,5 +264,5 @@ func TestRunStatusCommandReportsCancellationDuringTheEarlyLook(t *testing.T) {
 
 	run := runStatusForTest(ctx, server.connection, nil, deps)
 
-	assertStatusError(t, run, "context canceled")
+	assertStatusError(t, run, "INTERRUPTED")
 }

@@ -6,6 +6,9 @@ func unityServerBusyNextActions(data serverBusyErrorData) []string {
 	if isWaitingForStalledMainThread(data) {
 		return mainThreadWaitBusyNextActions(data.RunningToolName)
 	}
+	if isCompileHeldUntilPlayModeEnds(data) {
+		return append([]string(nil), heldCompileBusyNextActions...)
+	}
 
 	actions := []string{
 		"Wait for the running Unity command to complete.",
@@ -83,6 +86,7 @@ func ClientDisconnectCancelsRunningTool(runningToolName string) bool {
 func unityServerBusyEditorActivitySummary(data serverBusyErrorData) map[string]any {
 	summary := map[string]any{}
 	copyOptionalTrueBool(summary, "isCompiling", data.IsCompiling)
+	copyOptionalTrueBool(summary, "isCompileHeldUntilPlayModeEnds", data.IsCompileHeldUntilPlayModeEnds)
 	copyOptionalTrueBool(summary, "isUpdating", data.IsUpdating)
 	copyOptionalTrueBool(summary, "isPlaying", data.IsPlaying)
 	copyOptionalTrueBool(summary, "isPaused", data.IsPaused)

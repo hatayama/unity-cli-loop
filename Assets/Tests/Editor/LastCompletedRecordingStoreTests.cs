@@ -51,6 +51,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 false,
                 RecordVideoQuality.high.ToString(),
                 null,
+                null,
                 null);
 
             LastCompletedRecordingStore.Save(snapshot);
@@ -149,7 +150,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 false,
                 RecordVideoQuality.high.ToString(),
                 analysis,
-                analysis?.Document.MarkSeconds);
+                analysis?.Document.MarkSeconds,
+                null);
         }
     }
 }

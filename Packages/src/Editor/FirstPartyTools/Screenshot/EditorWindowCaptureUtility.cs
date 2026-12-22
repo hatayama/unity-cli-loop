@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private const int UNIFORM_COLOR_CAPTURE_ATTEMPTS = 3;
         private const int WINDOW_UNIFORM_RETRY_WAIT_FRAMES = 2;
+        private const int SHOWN_TAB_LAYOUT_WAIT_FRAMES = 2;
 
         /// <summary>
         /// Find all EditorWindows matching the given name (title bar text).
@@ -169,6 +170,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return EditorWindowFinder.GetOpenWindowNames();
         }
 
+        /// <summary>
+        /// Switches to the tab of the Game view or Device Simulator when another tab covers it, and waits for its layout.
+        /// Every rendering capture starts with this, because Unity does not render a covered view.
+        /// Must start on the editor main thread.
+        /// </summary>
+        /// <returns>False when the Editor frames for the layout did not come in time</returns>
+        internal static async Task<bool> ShowCoveredGameTabAsync(int frameWaitTimeoutMilliseconds, CancellationToken ct)
+        {
+            if (!GameViewBridge.ShowMainPlayModeViewTabIfCovered())
+            {
+                return true;
+            }
+
+            return await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                SHOWN_TAB_LAYOUT_WAIT_FRAMES,
+                frameWaitTimeoutMilliseconds,
+                ct).ConfigureAwait(false);
+        }
+
         // Captures game rendering by reading the Play Mode view RenderTexture (PlayMode only).
         // Works for both GameView and Device Simulator via PlayModeView.m_TargetTexture.
         // Contains all cameras + Screen Space Overlay Canvas, without tab bar or borders.
@@ -201,6 +221,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
+            // Why separate path: the offscreen render is synchronous and always fresh, so the uniform-color retry
+            // (which works around a stale window RT) does not apply.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                return CaptureOffscreenGameRendering(resolutionScale, renderingImageInfo);
+            }
+
             Texture2D? texture = null;
             Color32? uniformColor = null;
             GameRenderingImageInfo captureInfo = default;
@@ -211,13 +238,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Debug.LogWarning("[EditorWindowCaptureUtility] Play Mode view RenderTexture is not available");
                     GameRenderingImageInfo unavailableInfo = renderingImageInfo ??
-                        CreateUnavailableGameRenderingImageInfo(Handles.GetMainGameViewSize());
+                        CreateUnavailableGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize());
                     return (null, unavailableInfo, false);
                 }
 
                 // Play Mode view RenderTexture can be shorter than the full input area, so raw image Y needs this offset.
                 captureInfo = renderingImageInfo ??
-                    CreateGameRenderingImageInfo(Handles.GetMainGameViewSize(), rt.width, rt.height);
+                    CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
 
                 texture = ReadPlayModeViewTexture(rt, resolutionScale);
                 uniformColor = UniformColorDetector.DetectUniformColor(texture.GetPixels32());
@@ -263,36 +290,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return (texture, captureInfo, false);
         }
 
-        // Reads and vertically flips the Play Mode view RT into a Texture2D (top-left origin).
-        internal static Texture2D ReadPlayModeViewTexture(RenderTexture rt, float resolutionScale)
+        // Reads one synchronous offscreen render. Must run on the editor main thread.
+        private static (Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut) CaptureOffscreenGameRendering(
+            float resolutionScale,
+            GameRenderingImageInfo? renderingImageInfo)
         {
-            RenderTextureDescriptor flipDescriptor = new(rt.width, rt.height, rt.format, 0);
-            // Why sRGB: Blit samples the source through sRGB decode in Linear color space, so the
-            // destination must re-encode on write; ReadPixels copies raw destination bytes into the
-            // PNG, which viewers interpret as sRGB. In Gamma color space this flag is ignored.
-            flipDescriptor.sRGB = true;
+            RenderTexture rt;
+            using (OffscreenViewPaint paint = new OffscreenViewPaint())
+            {
+                rt = OffscreenGameRender.RenderToTemporary(paint);
+            }
 
-            // Capture the caller's active target before Blit: Blit leaves the destination
-            // assigned to RenderTexture.active, so saving afterwards would "restore" the
-            // temporary itself and releasing it would warn about an active render texture.
-            RenderTexture previousActive = RenderTexture.active;
-            RenderTexture flipped = RenderTexture.GetTemporary(flipDescriptor);
-            Texture2D texture;
             try
             {
-                Graphics.Blit(rt, flipped, new Vector2(1f, -1f), new Vector2(0f, 1f));
-
-                RenderTexture.active = flipped;
-
-                texture = new(rt.width, rt.height, TextureFormat.RGB24, false);
-                texture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-                texture.Apply();
+                GameRenderingImageInfo captureInfo = renderingImageInfo ??
+                    CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
+                Texture2D texture = ReadPlayModeViewTexture(rt, resolutionScale);
+                return (texture, captureInfo, false);
             }
             finally
             {
-                RenderTexture.active = previousActive;
-                RenderTexture.ReleaseTemporary(flipped);
+                OffscreenGameRender.Release(rt);
             }
+        }
+
+        // Reads the Play Mode view RT upright into a Texture2D, then applies resolution scaling.
+        internal static Texture2D ReadPlayModeViewTexture(RenderTexture rt, float resolutionScale)
+        {
+            Texture2D texture = new(rt.width, rt.height, TextureFormat.RGB24, false);
+            PlayModeViewReadback.ReadUpright(rt, texture);
 
             if (!Mathf.Approximately(resolutionScale, 1.0f))
             {
@@ -322,7 +348,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
-            Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
+            // Why offscreen size: with no Play Mode view there is no view RT, so the offscreen target defines the image geometry.
+            if (OffscreenGameRender.IsActiveForCurrentEditor())
+            {
+                Vector2Int offscreenSize = OffscreenGameRender.GetRenderSize();
+                return (CreateGameRenderingImageInfo(gameViewSize, offscreenSize.x, offscreenSize.y), false);
+            }
+
             RenderTexture rt = GameViewBridge.GetRenderTexture();
             if (rt == null)
             {

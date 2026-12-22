@@ -36,6 +36,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(exception.IsUpdating, Is.EqualTo(isUpdating));
             Assert.That(exception.IsPlaying, Is.EqualTo(isPlaying));
             Assert.That(exception.IsPaused, Is.EqualTo(isPaused));
+            Assert.That(exception.IsCompileHeldUntilPlayModeEnds, Is.False);
+        }
+
+        /// <summary>
+        /// Verifies a guarded tool refused while Unity holds a compile until Play Mode ends reports the hold, so the
+        /// CLI can name the command that ends it.
+        /// </summary>
+        [Test]
+        public void Validate_WhenDynamicCodeRequestedWhileCompileHeld_ThrowsBusyReportingTheHold()
+        {
+            ScriptedEditorRuntimeStatePort editorState = new ScriptedEditorRuntimeStatePort(true, false, true, false)
+            {
+                IsCompileHeldUntilPlayModeEnds = true
+            };
+
+            UnityCliLoopToolBusyException exception = Assert.Throws<UnityCliLoopToolBusyException>(
+                () => UnityCliLoopEditorStateGuard.Validate(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, editorState));
+
+            Assert.That(exception.IsCompileHeldUntilPlayModeEnds, Is.True);
         }
 
         /// <summary>
@@ -48,6 +67,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(
                 () => UnityCliLoopEditorStateGuard.Validate(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, editorState),
+                Throws.Nothing);
+        }
+
+        /// <summary>
+        /// Verifies control-play-mode passes while Unity holds a compile until Play Mode ends, which needs the
+        /// guard to hand the port's held-compile flag to the readiness policy.
+        /// </summary>
+        [Test]
+        public void Validate_WhenPlayModeControlRequestedWhilePlayingWithCompileHeld_DoesNotThrow()
+        {
+            ScriptedEditorRuntimeStatePort editorState = new ScriptedEditorRuntimeStatePort(true, false, true, false)
+            {
+                IsCompileHeldUntilPlayModeEnds = true
+            };
+
+            Assert.That(
+                () => UnityCliLoopEditorStateGuard.Validate(UnityCliLoopConstants.TOOL_NAME_CONTROL_PLAY_MODE, editorState),
                 Throws.Nothing);
         }
 
@@ -65,6 +101,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             public bool IsCompiling { get; }
+            public bool IsCompileHeldUntilPlayModeEnds { get; set; }
             public bool IsUpdating { get; }
             public bool IsPlaying { get; }
             public bool IsPaused { get; }

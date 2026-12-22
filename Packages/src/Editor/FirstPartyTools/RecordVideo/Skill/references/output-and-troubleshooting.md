@@ -15,6 +15,7 @@ Every action returns JSON containing:
 - `EncodedFrameCount`: Frames written to the encoder.
 - `SkippedFrameCount`: Frame slots that could not be captured (Game View closed or resized, or encoder refused a frame). The video keeps its timeline; skipped slots are simply missing.
 - `ElapsedSeconds`: Seconds since start (frozen after stop).
+- `ThrottledInBackground`: Returned by a successful `start` only. `true` means Unity updates too slowly behind other windows to keep `FrameRate`, so frames will be missing.
 - `StoppedBy`: Why the recording ended — `"cli"`, `"max-duration"`, `"play-mode-exit"`, `"window-closed"`, `"assembly-reload"`, or `"editor-quit"`. Omitted while recording.
 
 A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-stop) also returns:
@@ -24,10 +25,11 @@ A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-s
 - `TimelineSheetPath` / `TimelineSheetColumns` / `TimelineFrames`: The timeline sheet (`<stem>_timeline.png`, 5 columns), tiles half a second apart; past 40 tiles every other one is dropped and the spacing doubles, so it always covers the whole recording. Written whenever at least one frame was captured.
 - `MarkSeconds`: The seconds of every mark accepted.
 - `FrameChange`: The numbers below.
+- `Audio`: Only for a recording started with `--audio`. See [Audio](#audio).
 
 Each entry of `BurstFrames` and `TimelineFrames` is `{CapturedIndex, EncodedFrame, Seconds}`. `Seconds` is the capture clock, the same clock as `MarkSeconds`. `EncodedFrame` is the frame number in the video. The two clocks can drift by a frame or more, so match frames by `EncodedFrame`.
 
-A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, `FocusWindowNote` when focusing Unity failed, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
+A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `FocusWindowNote` (only when Unity was too slow behind other windows: whether uloop could bring it to the front while recording), `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
 
 ## Reading the numbers
 
@@ -48,6 +50,41 @@ These are measurements, not verdicts:
 - An area smaller than one cell (1/64 of the width) does not register. Read the burst sheet for small elements.
 - Record the broken state first and check the symptom shows. If it does not, the numbers cannot confirm the fix; say so.
 
+## Audio
+
+`--audio` writes what the active AudioListener hears into the video as a stereo track (AAC in `.mp4`, Vorbis in `.webm`). The Editor's Mute Audio does not silence it. When the game switches to another listener, the recording follows it. Without `--audio` the file has no audio track. On a surround output only the front left and right channels are recorded.
+
+`Audio` holds:
+
+- `SampleRate` / `Channels`: The track's format.
+- `Silent`: `true` when nothing reached -60 dBFS.
+- `PeakDbfs`: The loudest sample. Omitted when `Silent` is `true`.
+- `SoundRanges`: When sound played, as `{StartSeconds, EndSeconds, PeakDbfs}` on the same clock as `MarkSeconds` and the sheets' `Seconds`. Measured in 50 ms steps; a pause shorter than 0.2 s does not split a range. At most 20 ranges; `SoundRangesTruncated` is `true` when there were more.
+- `SilenceInsertedSeconds`: Silence added because no audio arrived, for example while no listener was enabled.
+- `RejectedSeconds`: Audio the encoder refused. Above 0, that much sound is missing from the file although `SoundRanges` counts it.
+- `DiscardedSeconds`: Audio left out to keep the sound in step with the video, because more arrived than time had passed. Neither the file nor `SoundRanges` has it.
+
+To check that a sound plays at the right moment, compare its `StartSeconds` with `MarkSeconds` or with the tile that shows the event. `StartSeconds` is the start of the 50 ms step the sound began in, so it can read slightly earlier than the event; treat a difference under 0.1 s as simultaneous.
+
+CRI ADX, Wwise, and FMOD Studio play through their own output instead of Unity's mixer, so `--audio` does not hear them. `Silent: true` while you can hear the game usually means that.
+
+A start with `--audio` fails, and writes no file, when:
+
+- it is combined with `--window-name`;
+- Unity's Audio module (`com.unity.modules.audio`) is not enabled;
+- no AudioListener is enabled in the loaded scenes;
+- the AudioListener's GameObject also has an AudioSource → move the AudioSource to a child object;
+- Play Mode is paused → resume it first (a pause during the recording is fine and records silence);
+- Unity's audio clock stands still for another reason → turn off Disable Unity Audio in Project Settings > Audio;
+- Unity mixes faster than real time, which it does without a sound device, as in a Linux container → start a virtual one before the Editor, then restart the Editor:
+
+```bash
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$(mktemp -d)}"
+pulseaudio -D --exit-idle-time=-1
+pactl load-module module-null-sink sink_name=uloop_null
+pactl set-default-sink uloop_null
+```
+
 ## Cutting frames out of a finished recording
 
 ```bash
@@ -65,9 +102,12 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 ## Troubleshooting
 
 - `Success: false` with `Message` "A recording is already in progress" → run `stop` first, then `start` again.
-- `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop focus-window`) and make sure a camera renders.
+- `Success: false` with "Play Mode view RenderTexture is not available" → open the Game View tab (`uloop game-view-mode --to GameView`) and make sure a camera renders.
 - `SkippedFrameCount` growing while `EncodedFrameCount` stays flat → the Game View is closed, hidden, or resized. Restore it; recording resumes without restarting.
-- `EncodedFrameCount` far below `ElapsedSeconds × FrameRate` with few skips → the Editor is unfocused and throttling draws; run `uloop focus-window` before the next recording. The one-shot does this for you.
+- No frame changes although the game moves → another tab was opened over the Game view during the recording, so Unity stopped rendering it. Switch back to the Game tab and record again.
+- `CapturedFrameCount` far below `EncodedFrameCount` → the Editor drew fewer frames than the video needs, so frames repeat.
+  - `ThrottledInBackground: true`, or a `FocusWindowNote` → Unity is slow because it is behind other windows. For the Game View, stop Play Mode and start it with `uloop control-play-mode --action Play`, which keeps it at full speed there. For `--window-name`, record with `--seconds` instead of `--action start`: it brings Unity to the front when needed. If the `FocusWindowNote` says that failed, as it always does on Linux, ask the user to bring Unity to the front, then record again.
+  - Otherwise the scene is too heavy: lower `--frame-rate` or lighten the scene.
 - `Success: false` with "Window '...' not found" → pick the right title from the `Open windows:` list in the message, or use `--match-mode prefix`.
 - `StoppedBy` is not `"cli"` → the recording ended on its own; the file is still valid up to that point.
 - A compile auto-stops and finalizes the recording (when Unity's Script Changes While Playing is `Recompile After Finished Playing`, the compile is refused instead and the recording continues). Exiting Play Mode stops a Game View recording; a `--window-name` recording keeps running.

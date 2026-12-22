@@ -24,6 +24,29 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
+// Verifies connection-retry recovery never focuses a batch Editor, which has no window to bring forward.
+func TestConnectionRetryFocusControllerSkipsBatchEditor(t *testing.T) {
+	focusCalls := 0
+	deps := defaultConnectionRetryDeps()
+	deps.findRunningUnityProcess = func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: 123, Batch: true}, nil
+	}
+	deps.focusUnityProcess = func(context.Context, int) (unityprocess.RestoreFocusFunc, error) {
+		focusCalls++
+		return nil, nil
+	}
+	controller := newConnectionRetryFocusController(
+		unityipc.Connection{ProjectRoot: t.TempDir()},
+		"get-logs",
+		deps,
+	)
+	controller.tryFocus(context.Background(), focusReasonMainThreadStall, errors.New("main thread stalled"))
+
+	if focusCalls != 0 {
+		t.Fatalf("focus calls for a batch Editor = %d, want 0", focusCalls)
+	}
+}
+
 // Verifies connection-retry focus rescue bounds the focus external command with a deadline.
 func TestConnectionRetryFocusControllerBoundsFocusContext(t *testing.T) {
 	var receivedContext context.Context

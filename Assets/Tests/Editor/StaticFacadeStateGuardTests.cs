@@ -281,13 +281,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ScreenshotUseCase_WhenDestroyingTimedOutAnnotationOverlay_UsesReferenceNullCheck()
         {
             // Tests that screenshot timeout cleanup does not call UnityEngine.Object null operators off-thread.
+            // Why each method is checked on its own: the render wait and the cleanup both live in
+            // ScreenshotOverlayControl, so one match across the file would let either lose its reference check while
+            // the other keeps one. The use case only hands the overlay over, so it has no check of its own.
             string useCaseSource = ReadSourceFile("Packages/src/Editor/FirstPartyTools/Screenshot/ScreenshotUseCase.cs");
             string overlaySource = ReadSourceFile(
                 "Packages/src/Editor/FirstPartyTools/Screenshot/ScreenshotOverlayControl.cs");
+            string cleanupSource = ReadMethodSource(overlaySource, "internal static void DestroyAnnotationOverlay(");
+            string renderWaitSource = ReadMethodSource(
+                overlaySource,
+                "internal static async Task<ScreenshotResponse> WaitAfterShowingAnnotationOverlayAsync(");
 
-            Assert.That(useCaseSource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
             Assert.That(useCaseSource, Does.Not.Contain("annotationOverlay == null"));
-            Assert.That(overlaySource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
+            Assert.That(cleanupSource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
+            Assert.That(renderWaitSource, Does.Contain("ReferenceEquals(annotationOverlay, null)"));
             Assert.That(overlaySource, Does.Not.Contain("annotationOverlay == null"));
         }
 
@@ -397,6 +404,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string projectRoot = UnityCliLoopPathResolver.GetProjectRoot();
             string absolutePath = Path.Combine(projectRoot, relativePath);
             return File.ReadAllText(absolutePath);
+        }
+
+        /// <summary>
+        /// Returns the source of one method, from its signature to its closing brace.
+        /// </summary>
+        private static string ReadMethodSource(string source, string signature)
+        {
+            int start = source.IndexOf(signature, System.StringComparison.Ordinal);
+            Assert.That(start, Is.GreaterThanOrEqualTo(0), $"Method not found: {signature}");
+            // Why this end marker: members sit at eight spaces of indentation, so the first closing brace at that
+            // depth after the signature ends the method. Braces inside the method are indented further.
+            int end = source.IndexOf("\n        }", start, System.StringComparison.Ordinal);
+            Assert.That(end, Is.GreaterThan(start), $"End of method not found: {signature}");
+            return source.Substring(start, end - start);
         }
 
         private static List<string> FindMutableStaticFieldViolations(string[] relativePaths)

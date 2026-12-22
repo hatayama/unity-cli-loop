@@ -1,5 +1,63 @@
 # Changelog
 
+## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.23.0...dispatcher-v3.24.0) (2026-12-21)
+
+
+### Features
+
+* record-video --track draws runtime values below the video and reports them per frame ([#3838](https://github.com/hatayama/unity-cli-loop/issues/3838)) ([383939d](https://github.com/hatayama/unity-cli-loop/commit/383939d14638d0a5ed2572c62aa9fc0db7297db2))
+
+## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.22.0...dispatcher-v3.23.0) (2026-12-18)
+
+
+### Features
+
+* record-video records the Play Mode audio with --audio ([#3828](https://github.com/hatayama/unity-cli-loop/issues/3828)) ([29e3d6c](https://github.com/hatayama/unity-cli-loop/commit/29e3d6c4f36a13071d93ae75cb808f24d245e723))
+
+## [3.22.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.3...dispatcher-v3.22.0) (2026-12-17)
+
+
+### Features
+
+* A Linux batch Editor starts without an X display ([#3819](https://github.com/hatayama/unity-cli-loop/issues/3819)) ([86963f1](https://github.com/hatayama/unity-cli-loop/commit/86963f13e9d557ffb5e79377300d27ea525f1aa3))
+
+## [3.21.3](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.2...dispatcher-v3.21.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* Ctrl+C lets a uloop command clean up, so an interrupted recording stops ([#3802](https://github.com/hatayama/unity-cli-loop/issues/3802)) ([8f1b919](https://github.com/hatayama/unity-cli-loop/commit/8f1b91924b89c92baab80a8cbcc8f3fe8b450069))
+* Recording a clip brings Unity to the front only when frames would be missed, and gives the front back ([#3799](https://github.com/hatayama/unity-cli-loop/issues/3799)) ([50623c9](https://github.com/hatayama/unity-cli-loop/commit/50623c9087cb3640fe78a3e3c6989eb5114b83b6))
+* The app you were using comes back to the front after uloop wakes Unity on macOS ([#3801](https://github.com/hatayama/unity-cli-loop/issues/3801)) ([969096d](https://github.com/hatayama/unity-cli-loop/commit/969096d3c976b3feefa5fdf0ef3553621dca2014))
+
+## [3.21.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.1...dispatcher-v3.21.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* Busy errors and uloop status tell callers to stop Play Mode while Unity holds a compile ([#3767](https://github.com/hatayama/unity-cli-loop/issues/3767)) ([668fd46](https://github.com/hatayama/unity-cli-loop/commit/668fd46f608af756522a93439ba0fae8c52c7e15))
+
+## [3.21.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.0...dispatcher-v3.21.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Fix the batch Editor capture crash on Windows, startup with compile errors, and window advice ([#3754](https://github.com/hatayama/unity-cli-loop/issues/3754)) ([4503091](https://github.com/hatayama/unity-cli-loop/commit/450309157656098431a452e035ac9ddf66cb9824))
+
+## [3.21.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.2...dispatcher-v3.21.0) (2026-12-12)
+
+
+### Features
+
+* Add --batch to uloop launch and windowless Game view capture ([#3749](https://github.com/hatayama/unity-cli-loop/issues/3749)) ([582d485](https://github.com/hatayama/unity-cli-loop/commit/582d48521114a1944b28c8633a83ff236c255bf2))
+
+## [3.20.2](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.1...dispatcher-v3.20.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* uloop binaries are built with Go 1.27.5 and golang.org/x/net v0.64.0, fixing encoding/json and IDNA vulnerabilities ([#3740](https://github.com/hatayama/unity-cli-loop/issues/3740)) ([eee4fdd](https://github.com/hatayama/unity-cli-loop/commit/eee4fdd65e87fffc9f64681110138734cb11cc76))
+
 ## [3.20.1](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.20.0...dispatcher-v3.20.1) (2026-12-05)
 
 

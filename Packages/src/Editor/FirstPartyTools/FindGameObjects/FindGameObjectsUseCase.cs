@@ -51,6 +51,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 });
             }
 
+            if (parameters.MaxCount < 1)
+            {
+                return Task.FromResult(new FindGameObjectsResponse
+                {
+                    Results = new FindGameObjectResult[0],
+                    TotalFound = 0,
+                    ErrorMessage = $"--max-count must be at least 1 (got {parameters.MaxCount})."
+                });
+            }
+
             // 2. GameObject search execution
             ct.ThrowIfCancellationRequested();
             
@@ -66,49 +76,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     MaxCount = parameters.MaxCount
                 };
                 
-                GameObjectDetails[] foundObjects = _finderService.FindGameObjectsAdvanced(options);
+                GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
             
                 // 3. Result conversion and formatting
                 ct.ThrowIfCancellationRequested();
                 
-                List<FindGameObjectResult> results = new();
-                
-                foreach (GameObjectDetails details in foundObjects)
-                {
-                    // Check cancellation less frequently for better performance
-                    if (results.Count % 100 == 0)
-                        ct.ThrowIfCancellationRequested();
-                    
-                    try
-                    {
-                        FindGameObjectResult result = new()                        {
-                            Name = details.Name,
-                            Path = details.Path,
-                            IsActive = details.IsActive,
-                            Tag = details.GameObject.tag,
-                            Layer = details.GameObject.layer,
-                            Components = _componentSerializer.SerializeComponents(details.GameObject)
-                        };
-                        
-                        results.Add(result);
-                    }
-                    catch (System.Exception ex)
-                    {
-                        // Log error but continue processing other GameObjects
-                        UnityEngine.Debug.LogWarning($"Failed to process GameObject '{details.Name}': {ex.Message}");
-                        VibeLogger.LogWarning(
-                            "gameobject_processing_failed", 
-                            $"Failed to process GameObject: {details.Name}", 
-                            new { gameObjectName = details.Name, gameObjectPath = details.Path, error = ex.Message }
-                        );
-                        continue;
-                    }
-                }
-                
+                ConvertedResults converted = ConvertResults(searchResult.Matches, ct);
+
                 FindGameObjectsResponse response = new()                {
-                    Results = results.ToArray(),
-                    TotalFound = results.Count,
-                    Message = BuildZeroHitExactModeHint(parameters, results.Count)
+                    Results = converted.Results,
+                    TotalFound = converted.Results.Length,
+                    HasMore = searchResult.HasMore,
+                    ProcessingErrors = converted.Errors,
+                    Message = FindGameObjectsSearchMessage.Build(parameters, searchResult, converted.Results.Length)
                 };
 
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
@@ -134,24 +114,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Builds a hint pointing agents at partial-matching search modes when an Exact name-pattern
-        /// search finds nothing, since Exact is the tool's default and a literal-looking pattern
-        /// (e.g. "Camera") silently misses partial matches (e.g. "Main Camera") without this hint.
-        /// </summary>
-        private static string BuildZeroHitExactModeHint(FindGameObjectsSchema parameters, int totalFound)
-        {
-            if (totalFound != 0 ||
-                parameters.SearchMode != SearchMode.exact ||
-                string.IsNullOrEmpty(parameters.NamePattern))
-            {
-                return null;
-            }
-
-            return $"Exact match found nothing for name pattern '{parameters.NamePattern}'. " +
-                   "Try --search-mode contains or regex for partial matching.";
-        }
-
-        /// <summary>
         /// Execute Selected mode: get currently selected GameObjects in Unity Editor
         /// Single selection returns JSON directly, multiple selection exports to file
         /// </summary>
@@ -174,46 +136,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
             }
 
-            // Convert to FindGameObjectResult array
-            List<FindGameObjectResult> results = new();
-            List<ProcessingError> errors = new();
-
-            foreach (GameObjectDetails details in selectedObjects)
-            {
-                ct.ThrowIfCancellationRequested();
-
-                try
-                {
-                    FindGameObjectResult result = new()                    {
-                        Name = details.Name,
-                        Path = details.Path,
-                        IsActive = details.IsActive,
-                        Tag = details.GameObject.tag,
-                        Layer = details.GameObject.layer,
-                        Components = _componentSerializer.SerializeComponents(details.GameObject)
-                    };
-
-                    results.Add(result);
-                }
-                catch (System.Exception ex)
-                {
-                    UnityEngine.Debug.LogWarning($"Failed to process selected GameObject '{details.Name}': {ex.Message}");
-                    VibeLogger.LogWarning(
-                        "selected_gameobject_processing_failed",
-                        $"Failed to process selected GameObject: {details.Name}",
-                        new { gameObjectName = details.Name, gameObjectPath = details.Path, error = ex.Message }
-                    );
-                    errors.Add(new ProcessingError
-                    {
-                        GameObjectName = details.Name,
-                        GameObjectPath = details.Path,
-                        Error = ex.Message
-                    });
-                }
-            }
-
-            FindGameObjectResult[] resultArray = results.ToArray();
-            ProcessingError[] errorArray = errors.Count > 0 ? errors.ToArray() : null;
+            ConvertedResults converted = ConvertResults(selectedObjects, ct);
+            FindGameObjectResult[] resultArray = converted.Results;
+            ProcessingError[] errorArray = converted.Errors;
 
             // Single selection: return JSON directly
             if (resultArray.Length == 1)
@@ -248,6 +173,69 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Message = $"Multiple objects selected ({resultArray.Length}). Results exported to file.",
                 ProcessingErrors = errorArray
             };
+        }
+
+        /// <summary>
+        /// Converts found GameObjects into results, collecting a ProcessingError for each object whose
+        /// components cannot be read instead of dropping it without a trace.
+        /// </summary>
+        private ConvertedResults ConvertResults(GameObjectDetails[] foundObjects, CancellationToken ct)
+        {
+            List<FindGameObjectResult> results = new();
+            List<ProcessingError> errors = new();
+
+            foreach (GameObjectDetails details in foundObjects)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    results.Add(new FindGameObjectResult
+                    {
+                        Name = details.Name,
+                        Path = details.Path,
+                        ActiveSelf = details.ActiveSelf,
+                        ActiveInHierarchy = details.ActiveInHierarchy,
+                        Tag = details.GameObject.tag,
+                        Layer = details.GameObject.layer,
+                        Components = _componentSerializer.SerializeComponents(details.GameObject)
+                    });
+                }
+                catch (System.Exception ex)
+                {
+                    // One unreadable object must not fail the whole search; it is reported in ProcessingErrors.
+                    UnityEngine.Debug.LogWarning($"Failed to process GameObject '{details.Name}': {ex.Message}");
+                    VibeLogger.LogWarning(
+                        "gameobject_processing_failed",
+                        $"Failed to process GameObject: {details.Name}",
+                        new { gameObjectName = details.Name, gameObjectPath = details.Path, error = ex.Message }
+                    );
+                    errors.Add(new ProcessingError
+                    {
+                        GameObjectName = details.Name,
+                        GameObjectPath = details.Path,
+                        Error = ex.Message
+                    });
+                }
+            }
+
+            return new ConvertedResults(results.ToArray(), errors.Count > 0 ? errors.ToArray() : null);
+        }
+
+        /// <summary>
+        /// Results converted from found GameObjects, and the objects that could not be read (null when none).
+        /// </summary>
+        private sealed class ConvertedResults
+        {
+            public ConvertedResults(FindGameObjectResult[] results, ProcessingError[] errors)
+            {
+                Results = results;
+                Errors = errors;
+            }
+
+            public FindGameObjectResult[] Results { get; }
+
+            public ProcessingError[] Errors { get; }
         }
     }
 }

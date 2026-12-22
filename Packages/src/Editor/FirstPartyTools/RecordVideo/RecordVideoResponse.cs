@@ -31,6 +31,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public double ElapsedSeconds { get; set; }
 
+        /// <summary>
+        /// Set by a successful start only: whether Unity updates too slowly behind other windows to keep the frame rate.
+        /// The one-shot of the CLI reads it to decide whether to bring Unity to the front.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? ThrottledInBackground { get; set; }
+
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string StoppedBy { get; set; }
 
@@ -66,5 +73,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public FrameChangeSummary FrameChange { get; set; }
+
+        /// <summary>
+        /// The recorded audio; only present when the recording was started with --audio.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RecordedAudioSummary Audio { get; set; }
+
+        /// <summary>
+        /// Pixels the --track band adds below the game image; Height includes them. Only with --track.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? TrackBandHeight { get; set; }
+
+        /// <summary>
+        /// One summary per --track spec of a stopped recording, in order. Only with --track.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<RecordingTrackSummary> Tracks { get; set; }
     }
 }

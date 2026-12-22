@@ -1,6 +1,9 @@
+using System;
 using System.IO;
+using System.Threading;
 using UnityEditor;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -11,18 +14,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal static class RecordVideoService
     {
         private static readonly RecordVideoSessionHost ServiceValue = new RecordVideoSessionHost(
-            (outputPath, width, height, frameRate, useVp8, quality) => new MediaEncoderVideoFrameEncoder(
+            (outputPath, width, height, frameRate, useVp8, quality, audioSampleRate) => new MediaEncoderVideoFrameEncoder(
                 outputPath,
                 width,
                 height,
                 frameRate,
                 useVp8,
-                quality),
+                quality,
+                audioSampleRate),
             () => EditorApplication.timeSinceStartup,
             callback => EditorApplication.update += callback,
             callback => EditorApplication.update -= callback,
             ApplyDefaultDirectoryRetention,
-            (width, height) => new RecordingFrameAnalyzer(width, height));
+            (width, height) => new RecordingFrameAnalyzer(width, height),
+            frameRate => RecordingEditorWaker.Start(frameRate, EditorApplicationTickBridge.SignalTick, StartTimer),
+            RecordVideoAudioModule.CreateRecordingAudio);
 
         internal static bool IsRecording => ServiceValue.IsRecording;
 
@@ -45,8 +51,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int height,
             IGameViewFrameSource frameSource,
             bool stopOnPlayModeExit,
-            RecordVideoQuality quality)
+            RecordVideoQuality quality,
+            bool recordAudio,
+            RecordingTrackPipeline tracks)
         {
+            // Read once here so the encoder's audio track and the captured audio share one rate.
+            int audioSampleRate = recordAudio ? RecordVideoAudioModule.ReadOutputSampleRate() : 0;
             return ServiceValue.Start(
                 frameRate,
                 maxDurationSeconds,
@@ -56,7 +66,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 height,
                 frameSource,
                 stopOnPlayModeExit,
-                quality);
+                quality,
+                audioSampleRate,
+                tracks);
         }
 
         internal static VideoRecordingSnapshot Stop(string reason)
@@ -72,6 +84,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static VideoRecordingSnapshot GetSnapshot()
         {
             return ServiceValue.GetSnapshot();
+        }
+
+        // Disposing the timer does not wait for a callback that is already running. That is fine here: a late wake-up
+        // only makes the Editor run its next update sooner.
+        private static IDisposable StartTimer(Action callback, int intervalMilliseconds)
+        {
+            return new Timer(_ => callback(), null, intervalMilliseconds, intervalMilliseconds);
         }
 
         private static void ApplyDefaultDirectoryRetention()

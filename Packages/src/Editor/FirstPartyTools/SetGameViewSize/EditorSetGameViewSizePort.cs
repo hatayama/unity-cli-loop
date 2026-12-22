@@ -79,6 +79,38 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SessionState.SetString(RememberedSelectionKey(), string.Empty);
         }
 
+        public bool CanSizeWithoutWindow()
+        {
+            return Application.isBatchMode;
+        }
+
+        public bool CanChangeWindowlessSize()
+        {
+            return WindowlessPlayModeViewSize.IsSettableInCurrentEditor();
+        }
+
+        public (uint Width, uint Height) GetWindowlessSize()
+        {
+            Debug.Assert(GetMainViewKind() == PlayModeViewKind.None, "an open Play Mode view decides the size");
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
+            return ((uint)size.x, (uint)size.y);
+        }
+
+        public int GetMaxWindowlessEdgeLength()
+        {
+            return SystemInfo.maxTextureSize;
+        }
+
+        public void SetWindowlessSize(uint width, uint height)
+        {
+            WindowlessPlayModeViewSize.SetForCurrentEditor(new Vector2Int((int)width, (int)height));
+        }
+
+        public void ResetWindowlessSize()
+        {
+            WindowlessPlayModeViewSize.ResetForCurrentEditor();
+        }
+
         private static string RememberedSelectionKey()
         {
             return RememberedSelectionKeyPrefix + GameViewSizeListBridge.GetCurrentGroupName();

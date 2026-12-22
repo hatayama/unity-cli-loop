@@ -31,7 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             UnityCliLoopToolRegistrarService registrar = CreateRegistrar(new ToolExecutionSession());
             UnityCliLoopEditorStateSnapshot.SetPlayStateForTesting(isPlaying: true, isPaused: false);
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isUpdating: true);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isCompileHeldUntilPlayModeEnds: false, isUpdating: true);
 
             GetEditorStatusResponse response = EditorStatusBridgeCommand.Execute(registrar, 1.5, Array.Empty<EditorDialogInfo>(), TestEditorProcessId, toolCatalogCachePublished: true);
 
@@ -43,8 +43,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.IsPlaying, Is.True);
             Assert.That(response.IsPaused, Is.False);
             Assert.That(response.IsCompiling, Is.False);
+            Assert.That(response.IsCompileHeldUntilPlayModeEnds, Is.False);
             Assert.That(response.IsUpdating, Is.True);
             Assert.That(response.SecondsSinceLastMainThreadTick, Is.EqualTo(1.5));
+        }
+
+        /// <summary>
+        /// What: a compile Unity holds until Play Mode ends is reported from the cached compile state.
+        /// </summary>
+        [Test]
+        public void Execute_WhenTheCachedCompileIsHeld_ReportsIt()
+        {
+            UnityCliLoopToolRegistrarService registrar = CreateRegistrar(new ToolExecutionSession());
+            UnityCliLoopEditorStateSnapshot.SetPlayStateForTesting(isPlaying: true, isPaused: false);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(
+                isCompiling: true,
+                isUpdating: false,
+                isCompileHeldUntilPlayModeEnds: true);
+
+            GetEditorStatusResponse response = EditorStatusBridgeCommand.Execute(registrar, 0.1, Array.Empty<EditorDialogInfo>(), TestEditorProcessId, toolCatalogCachePublished: true);
+
+            Assert.That(response.IsCompiling, Is.True);
+            Assert.That(response.IsCompileHeldUntilPlayModeEnds, Is.True);
         }
 
         /// <summary>
@@ -56,7 +76,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             UnityCliLoopToolRegistrarService registrar = CreateRegistrar(new ToolExecutionSession());
             UnityCliLoopEditorStateSnapshot.SetPlayStateForTesting(isPlaying: false, isPaused: false);
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isUpdating: false);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isCompileHeldUntilPlayModeEnds: false, isUpdating: false);
 
             GetEditorStatusResponse response = EditorStatusBridgeCommand.Execute(
                 registrar,
@@ -129,7 +149,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             UnityCliLoopToolRegistrarService registrar = CreateRegistrar(new ToolExecutionSession());
             UnityCliLoopEditorStateSnapshot.ClearForTesting();
-            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isUpdating: false);
+            UnityCliLoopEditorStateSnapshot.SetCompileStateForTesting(isCompiling: false, isCompileHeldUntilPlayModeEnds: false, isUpdating: false);
 
             GetEditorStatusResponse response = EditorStatusBridgeCommand.Execute(registrar, 0, Array.Empty<EditorDialogInfo>(), TestEditorProcessId, toolCatalogCachePublished: true);
 
