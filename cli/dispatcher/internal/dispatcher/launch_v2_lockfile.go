@@ -78,6 +78,7 @@ func waitForV2ProjectOpened(
 	ctx context.Context,
 	projectRoot string,
 	restart bool,
+	noGraphics bool,
 	runningProcess *unityprocess.UnityProcess,
 	previousStop launchStopMethod,
 	currentPid int,
@@ -113,5 +114,5 @@ func waitForV2ProjectOpened(
 	if runningProcess != nil {
 		previousPid = &runningProcess.Pid
 	}
-	return writeLaunchedV2ReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid)
+	return writeLaunchedV2ReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid, noGraphics)
 }

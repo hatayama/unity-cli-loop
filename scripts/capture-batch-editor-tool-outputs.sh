@@ -12,7 +12,8 @@ set -eu
 # Prerequisites:
 #   - No Editor is running for this project (launch starts a fresh batch Editor)
 #   - The Unity version in ProjectVersion.txt is installed where uloop launch looks for it
-#   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode
+#   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode. The last steps run
+#     on Linux only and restart the Editor with DISPLAY unset, which launch must start without graphics
 #   - jq is installed (the regression harnesses read responses with it)
 #
 # The Editor keeps running afterwards; quit it with `<uloop-binary> launch -q`.
@@ -97,10 +98,20 @@ run_step stop control-play-mode --action Stop
 run_step keeper-tests run-tests --test-mode PlayMode --filter-type class --filter-value WindowlessPlayModeViewSizeKeeperTests
 # Why after every windowless capture: an Editor that has shown a Game view is no longer in its fresh state.
 run_step play-again control-play-mode --action Play
-run_step open-view set-game-view-size --width 1000 --height 400
+# Why another size: at 640x480 a tool that asks Unity instead of uloop for the size gets the same answer, so only
+# another size shows that captures, recordings, and clicks all follow the one that was set.
+run_step set-size set-game-view-size --width 1000 --height 400
+run_step screenshot-at-set-size screenshot --capture-mode rendering
+run_step record-at-set-size record-video --seconds 1
+run_step click-at-set-size simulate-mouse-input --action Click --x 900 --y 300
+run_step open-view game-view-mode --to GameView
+run_step size-view set-game-view-size --width 800 --height 500
 run_step screenshot-with-view screenshot --capture-mode rendering
-run_step close-view set-game-view-size --reset
+# Why through C#: no uloop command closes a window.
+run_step close-view execute-dynamic-code --code "foreach (UnityEditor.EditorWindow window in UnityEngine.Resources.FindObjectsOfTypeAll<UnityEditor.EditorWindow>()) { if (window.GetType().Name == \"GameView\") { window.Close(); } } return \"closed\";"
 run_step screenshot-after-view-closed screenshot --capture-mode rendering
+run_step reset-size set-game-view-size --reset
+run_step screenshot-after-reset screenshot --capture-mode rendering
 run_step stop-again control-play-mode --action Stop
 
 # Why restart: the steps below must not depend on the window opened above, and a restart is a launch option to check.
@@ -150,9 +161,15 @@ run_step stop-after-input control-play-mode --action Stop
 run_step use-default-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = false; UnityEditor.PlayerSettings.runInBackground = false; return \"default\";"
 run_step play-with-reload control-play-mode --action Play
 run_step runs-in-background execute-dynamic-code --code "return UnityEngine.Application.runInBackground ? \"on\" : \"off\";"
+# Why here: Unity runs the window layout that can open a Game view for this assignment too, although nothing is paused,
+# but only until the first resume of a Play Mode session.
+run_step release-absent-pause execute-dynamic-code --code "UnityEditor.EditorApplication.isPaused = false; return \"released\";"
+run_step no-view-after-release game-view-mode
 run_step stop-after-reload control-play-mode --action Stop
 run_step project-setting-after-play execute-dynamic-code --code "return UnityEditor.PlayerSettings.runInBackground ? \"on\" : \"off\";"
-run_step restore-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = true; UnityEditor.PlayerSettings.runInBackground = true; return \"restored\";"
+# Why set the options too: on Unity 6 turning them off and on again also disables the scene reload, and the Hot Reload
+# harness for wired values needs that reload.
+run_step restore-play-settings execute-dynamic-code --code "UnityEditor.EditorSettings.enterPlayModeOptionsEnabled = true; UnityEditor.EditorSettings.enterPlayModeOptions = UnityEditor.EnterPlayModeOptions.DisableDomainReload; UnityEditor.PlayerSettings.runInBackground = true; return \"restored\";"
 
 run_step edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
 run_step play-mode-tests run-tests --test-mode PlayMode --filter-type assembly --filter-value UnityCLILoop.Tests.PlayMode
@@ -176,3 +193,50 @@ run_step cancelled-tests run-tests --test-mode PlayMode --filter-type assembly -
 wait_for_running_tests
 run_step cancel cancel
 wait
+
+# Why a subshell: DISPLAY must be gone only for this launch, so the Editor it starts finds no X display.
+launch_without_display() {
+    (
+        unset DISPLAY
+        run_uloop launch --restart --batch --log-file "$OUTPUT_DIR/unity-editor-no-display.log"
+    )
+}
+
+UI_SCENE_PATH="Assets/Scenes/SimulateMouseDemoScene.unity"
+# Why the camera too: Screen and the camera pixel size come from two sizes that uloop sets apart, and on Unity 6 an
+# Editor without graphics left the camera 0 pixels wide.
+SCREEN_AND_CAMERA_SIZE_CODE='UnityEngine.Camera camera = UnityEngine.Camera.main; return UnityEngine.Screen.width + "x" + UnityEngine.Screen.height + "/" + camera.pixelWidth + "x" + camera.pixelHeight;'
+
+# Why from the log: Unity logs this error for every window it tries to create without a graphics device, and no tool
+# response mentions it. A missing log prints nothing, which the check fails.
+count_window_errors() {
+    grep -c -F "No graphic device is available" "$OUTPUT_DIR/unity-editor-no-display.log" || true
+}
+
+# Why last and on Linux only: there an Editor with no X display exits at startup unless it runs without graphics, so
+# launch starts it with -nographics. These steps restart it that way and check that tools still work and that a
+# rendering capture says why it cannot draw. The Editor stays without graphics, which no earlier step could use.
+if [ "$(uname -s)" = Linux ]; then
+    save_output no-display-launch launch_without_display
+    run_step no-display-compile compile
+    run_step no-display-edit-mode-tests run-tests --test-mode EditMode --filter-type class --filter-value BatchEditorInputDevicesTests
+    save_output no-display-open-scene open_scene "$CHECK_SCENE_PATH"
+    run_step no-display-play control-play-mode --action Play
+    run_step no-display-simulate-keyboard simulate-keyboard --action Press --key Space
+    run_step no-display-simulate-mouse-input simulate-mouse-input --action Click --x 100 --y 100
+    run_step no-display-screenshot screenshot --capture-mode rendering
+    run_step no-display-stop control-play-mode --action Stop
+    run_step no-display-open-view game-view-mode --to GameView
+    # Why a uGUI scene: Unity 6 lays uGUI out for the screen, which was 0 pixels wide there, so clicks hit nothing.
+    save_output no-display-open-ui-scene open_scene "$UI_SCENE_PATH"
+    run_step no-display-play-ui control-play-mode --action Play
+    run_step no-display-screen-size execute-dynamic-code --code "$SCREEN_AND_CAMERA_SIZE_CODE"
+    run_step no-display-click-ui simulate-mouse-ui --action Click --x 100 --y 100
+    run_step no-display-stop-ui control-play-mode --action Stop
+    run_step no-display-set-size set-game-view-size --width 1000 --height 400
+    run_step no-display-play-at-set-size control-play-mode --action Play
+    run_step no-display-screen-size-at-set-size execute-dynamic-code --code "$SCREEN_AND_CAMERA_SIZE_CODE"
+    run_step no-display-stop-at-set-size control-play-mode --action Stop
+    run_step no-display-reset-size set-game-view-size --reset
+    save_output no-display-window-errors count_window_errors
+fi

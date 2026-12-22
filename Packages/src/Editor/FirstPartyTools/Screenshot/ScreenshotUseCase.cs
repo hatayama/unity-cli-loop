@@ -112,7 +112,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Success = false,
                     Message = OffscreenGameRender.NoGraphicsDeviceMessage,
-                    NextActions = new[] { "Restart the Editor without -nographics, for example with `uloop launch --restart --batch`, then retry the rendering screenshot." }
+                    NextActions = new[] { "Start the Editor with graphics: on Linux, first set DISPLAY to an X display (a virtual one such as Xvfb works). Then run `uloop launch --restart --batch` and retry the rendering screenshot." }
                 };
             }
 

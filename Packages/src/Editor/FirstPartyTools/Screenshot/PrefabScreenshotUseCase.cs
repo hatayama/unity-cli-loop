@@ -24,7 +24,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal PrefabScreenshotUseCase(IPrefabPreviewRenderer renderer = null, Func<Vector2> gameViewSizeReader = null)
         {
             _renderer = renderer ?? new PrefabPreviewRenderer();
-            _gameViewSizeReader = gameViewSizeReader ?? Handles.GetMainGameViewSize;
+            _gameViewSizeReader = gameViewSizeReader ?? GameViewCoordinateUtility.GetMainGameViewSize;
         }
 
         /// <summary>

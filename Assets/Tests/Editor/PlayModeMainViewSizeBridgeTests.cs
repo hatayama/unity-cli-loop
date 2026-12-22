@@ -3,30 +3,20 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies the main size that Screen reports can be set without any Editor window, which puts a macOS or Linux
-    /// batch Editor back at the windowless size after a Game window closes. That Screen follows the size is checked
+    /// Verifies the main size that Screen reports can be set without any Editor window, which puts an Editor back at
+    /// the windowless size after a Game window closes. That Screen follows the size is checked
     /// in Play Mode by WindowlessPlayModeViewSizeKeeperTests, because Edit Mode Screen does not follow it.
     /// </summary>
     [TestFixture]
     public class PlayModeMainViewSizeBridgeTests
     {
         private const string GuiViewTypeName = "UnityEditor.GUIView";
-
-        [SetUp]
-        public void SetUp()
-        {
-            // Why not on Windows: the package sets sizes without a window on macOS and Linux only, and on Windows
-            // a view opened and closed right before a render has crashed the Editor, so the view is never run there.
-            if (UnityEngine.Application.platform == RuntimePlatform.WindowsEditor)
-            {
-                Assert.Ignore("The main size is set without a window on macOS and Linux only.");
-            }
-        }
 
         /// <summary>
         /// Verifies a call leaves no view behind, because the batch Editor makes one whenever a closed window left
@@ -63,7 +53,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static Vector2Int ReadMainGameViewSize()
         {
-            Vector2 size = Handles.GetMainGameViewSize();
+            Vector2 size = GameViewCoordinateUtility.GetMainGameViewSize();
             return new Vector2Int(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y));
         }
     }

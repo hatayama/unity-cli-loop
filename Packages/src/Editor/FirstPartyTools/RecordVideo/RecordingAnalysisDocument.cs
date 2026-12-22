@@ -15,6 +15,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int EncodedFrame { get; set; }
 
         public double Seconds { get; set; }
+
+        /// <summary>The --track values of this frame; see <see cref="FrameChangeSample.Values"/>.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<object> Values { get; set; }
+
+        /// <summary>Why tracks had no value; see <see cref="FrameChangeSample.ValueIssues"/>.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<string> ValueIssues { get; set; }
     }
 
     /// <summary>
@@ -69,9 +77,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public SheetInfo Timeline { get; set; }
 
+        /// <summary>One summary per --track spec, in order. Omitted when the recording has no tracks.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<RecordingTrackSummary> Tracks { get; set; }
+
         internal static void Write(string path, RecordingAnalysisDocument document)
         {
             File.WriteAllText(path, JsonConvert.SerializeObject(document, Formatting.Indented));
+        }
+
+        /// <summary>
+        /// Reads a sidecar's JSON. Dates are not parsed, so a --track string that looks like a date stays the
+        /// exact string that was written.
+        /// </summary>
+        internal static RecordingAnalysisDocument Parse(string json)
+        {
+            JsonSerializerSettings settings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+            return JsonConvert.DeserializeObject<RecordingAnalysisDocument>(json, settings);
         }
 
         /// <summary>
@@ -87,7 +109,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             try
             {
-                return JsonConvert.DeserializeObject<RecordingAnalysisDocument>(File.ReadAllText(path));
+                return Parse(File.ReadAllText(path));
             }
             catch (JsonException)
             {

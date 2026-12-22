@@ -18,19 +18,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         /// <param name="probePointsForTopLeftBounds">
         /// Gives the candidate points to try for a control's bounds, in the order to try them. The first point
-        /// that is not covered by a panel in front or by another element becomes the reachable point.
+        /// that is not covered by a panel in front, by another element, or by other UI in front becomes the
+        /// reachable point.
+        /// </param>
+        /// <param name="isTakenInFrontOfPanel">
+        /// Tells whether UI outside UI Toolkit, such as uGUI, takes a click at a point before a panel with the given
+        /// sorting order.
         /// </param>
         public static IReadOnlyList<UIToolkitScreenControl> CollectControls(
-            Func<Rect, IReadOnlyList<Vector2>> probePointsForTopLeftBounds)
+            Func<Rect, IReadOnlyList<Vector2>> probePointsForTopLeftBounds,
+            Func<Vector2, float, bool> isTakenInFrontOfPanel)
         {
             if (probePointsForTopLeftBounds == null)
             {
                 throw new ArgumentNullException(nameof(probePointsForTopLeftBounds));
             }
 
+            if (isTakenInFrontOfPanel == null)
+            {
+                throw new ArgumentNullException(nameof(isTakenInFrontOfPanel));
+            }
+
             List<UIToolkitScreenPanels.PanelEntry> panels = UIToolkitScreenPanels.Gather();
             UIToolkitScreenPanels.SettleLayouts(panels);
-            return UIToolkitControlCollector.Collect(panels, probePointsForTopLeftBounds);
+            return UIToolkitControlCollector.Collect(panels, probePointsForTopLeftBounds, isTakenInFrontOfPanel);
         }
 
         /// <summary>

@@ -130,9 +130,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// What: scale 0.5 of 1286×723 matches a 642×360 encoder after Resolve.
         /// </summary>
         [Test]
-        public void MatchesEncoderSize_WhenHalfOf1286x723_Matches642x360()
+        public void MatchesCaptureSize_WhenHalfOf1286x723_Matches642x360()
         {
-            bool matches = VideoFrameSizePolicy.MatchesEncoderSize(
+            bool matches = VideoFrameSizePolicy.MatchesCaptureSize(
                 1286,
                 723,
                 0.5f,
@@ -146,9 +146,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// What: a resized Game View fails the 0.5 match against the original encoder size.
         /// </summary>
         [Test]
-        public void MatchesEncoderSize_WhenSourceResized_DoesNotMatchOriginalEncoder()
+        public void MatchesCaptureSize_WhenSourceResized_DoesNotMatchOriginalEncoder()
         {
-            bool matches = VideoFrameSizePolicy.MatchesEncoderSize(
+            bool matches = VideoFrameSizePolicy.MatchesCaptureSize(
                 1288,
                 724,
                 0.5f,
@@ -162,9 +162,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// What: a 3px-narrower Game View at 0.5 does not match the original encoder size.
         /// </summary>
         [Test]
-        public void MatchesEncoderSize_WhenSourceShrinksByThreePixelsAtHalf_DoesNotMatch()
+        public void MatchesCaptureSize_WhenSourceShrinksByThreePixelsAtHalf_DoesNotMatch()
         {
-            bool matches = VideoFrameSizePolicy.MatchesEncoderSize(
+            bool matches = VideoFrameSizePolicy.MatchesCaptureSize(
                 1283,
                 723,
                 0.5f,

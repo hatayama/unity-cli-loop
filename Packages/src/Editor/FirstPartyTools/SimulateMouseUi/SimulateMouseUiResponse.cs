@@ -32,6 +32,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// hit or when a UI Toolkit element belongs to no document, such as an open dropdown's menu.
         /// </summary>
         public string? HitPath { get; set; }
+
+        /// <summary>
+        /// Why a uGUI control under a click or long press ignores it, naming the control and each cause (its enabled
+        /// and interactable flags, a CanvasGroup above it). It is about that control only: another component on the
+        /// object, or the parent that gets the click, can still react. Null when no such cause was found, when a
+        /// timeout or pause came before the press was sent, and always for UI Toolkit and drags.
+        /// </summary>
+        public string? NotInteractableReason { get; set; }
+
+        /// <summary>
+        /// Path of the nearest target behind the element under the pointer, when that element takes no click or
+        /// press and so keeps it from this target. Null when the press reached a target, when nothing behind would
+        /// take it, when a timeout or pause came before the press was sent, and always for UI Toolkit and drags.
+        /// </summary>
+        public string? BlockedTargetPath { get; set; }
         public float PositionX { get; set; }
         public float PositionY { get; set; }
         public float? EndPositionX { get; set; }

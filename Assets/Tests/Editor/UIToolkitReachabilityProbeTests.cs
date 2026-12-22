@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
     /// Verifies which probe point, if any, reaches a UI Toolkit element given what the panels in front of it
-    /// and its own panel pick at each point.
+    /// and its own panel pick at each point, and where uGUI in front of the panel takes the click.
     /// </summary>
     public sealed class UIToolkitReachabilityProbeTests
     {
@@ -35,7 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             VisualElement target = new VisualElement();
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, NoFrontPanels(), _ => target);
+                ProbePoints, target, NoFrontPanels(), _ => target, NothingInFront);
 
             Assert.That(point, Is.EqualTo(Center));
         }
@@ -51,7 +51,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Func<Vector2, VisualElement> frontPanel = point => point == Center ? cover : null;
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => target);
+                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => target, NothingInFront);
 
             Assert.That(point, Is.EqualTo(Second));
         }
@@ -70,7 +70,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Func<Vector2, VisualElement> frontPanel = _ => null;
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => grandChild);
+                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => grandChild, NothingInFront);
 
             Assert.That(point, Is.EqualTo(Center));
         }
@@ -87,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             parent.hierarchy.Add(target);
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, NoFrontPanels(), _ => parent);
+                ProbePoints, target, NoFrontPanels(), _ => parent, NothingInFront);
 
             Assert.That(point, Is.Null);
         }
@@ -101,7 +101,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             VisualElement target = new VisualElement();
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, NoFrontPanels(), _ => null);
+                ProbePoints, target, NoFrontPanels(), _ => null, NothingInFront);
 
             Assert.That(point, Is.Null);
         }
@@ -118,9 +118,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Func<Vector2, VisualElement> frontPanel = _ => cover;
 
             Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
-                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => target);
+                ProbePoints, target, new List<Func<Vector2, VisualElement>> { frontPanel }, _ => target, NothingInFront);
 
             Assert.That(point, Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies a point where uGUI in front of the panel takes the click is skipped, even though the target's
+        /// own panel picks it there, and the next point the target owns is returned.
+        /// </summary>
+        [Test]
+        public void FindReachablePoint_UguiInFrontTakesCenter_ShouldReturnSecondPoint()
+        {
+            VisualElement target = new VisualElement();
+
+            Vector2? point = UIToolkitReachabilityProbe.FindReachablePoint(
+                ProbePoints, target, NoFrontPanels(), _ => target, point => point == Center);
+
+            Assert.That(point, Is.EqualTo(Second));
+        }
+
+        private static bool NothingInFront(Vector2 point)
+        {
+            return false;
         }
 
         private static List<Func<Vector2, VisualElement>> NoFrontPanels()

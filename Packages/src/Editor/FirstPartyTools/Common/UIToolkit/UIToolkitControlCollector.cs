@@ -15,7 +15,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Expects the panels' layouts to be settled already, because bounds and picking read them.
         internal static List<UIToolkitScreenControl> Collect(
             List<UIToolkitScreenPanels.PanelEntry> panels,
-            Func<Rect, IReadOnlyList<Vector2>> probePointsForTopLeftBounds)
+            Func<Rect, IReadOnlyList<Vector2>> probePointsForTopLeftBounds,
+            Func<Vector2, float, bool> isTakenInFrontOfPanel)
         {
             List<UIToolkitScreenControl> controls = new List<UIToolkitScreenControl>();
             foreach (UIToolkitScreenPanels.PanelEntry entry in panels)
@@ -30,6 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     entry.Mapping,
                     UIToolkitScreenPanels.CreateFrontPickers(panels, entry),
                     point => UIToolkitScreenPanels.PickInPanel(entry.Panel, point),
+                    point => isTakenInFrontOfPanel(point, entry.SortingOrder),
                     probePointsForTopLeftBounds,
                     controls);
                 foreach (UIDocument document in entry.Documents)
@@ -85,7 +87,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Rect topLeftBounds = Rect.MinMaxRect(topLeftMin.x, topLeftMin.y, topLeftMax.x, topLeftMax.y);
 
             Vector2? reachable = UIToolkitReachabilityProbe.FindReachablePoint(
-                context.ProbePointsForTopLeftBounds(topLeftBounds), element, context.FrontPickers, context.OwnPicker);
+                context.ProbePointsForTopLeftBounds(topLeftBounds),
+                element,
+                context.FrontPickers,
+                context.OwnPicker,
+                context.IsTakenInFront);
             if (reachable == null)
             {
                 return;
@@ -119,6 +125,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 UIToolkitScreenMapping mapping,
                 List<Func<Vector2, VisualElement?>> frontPickers,
                 Func<Vector2, VisualElement?> ownPicker,
+                Func<Vector2, bool> isTakenInFront,
                 Func<Rect, IReadOnlyList<Vector2>> probePointsForTopLeftBounds,
                 List<UIToolkitScreenControl> controls)
             {
@@ -126,6 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Mapping = mapping;
                 FrontPickers = frontPickers;
                 OwnPicker = ownPicker;
+                IsTakenInFront = isTakenInFront;
                 ProbePointsForTopLeftBounds = probePointsForTopLeftBounds;
                 Controls = controls;
             }
@@ -134,6 +142,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal UIToolkitScreenMapping Mapping { get; }
             internal List<Func<Vector2, VisualElement?>> FrontPickers { get; }
             internal Func<Vector2, VisualElement?> OwnPicker { get; }
+            internal Func<Vector2, bool> IsTakenInFront { get; }
             internal Func<Rect, IReadOnlyList<Vector2>> ProbePointsForTopLeftBounds { get; }
             internal List<UIToolkitScreenControl> Controls { get; }
         }

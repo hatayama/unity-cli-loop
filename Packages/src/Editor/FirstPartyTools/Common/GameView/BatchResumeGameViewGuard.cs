@@ -6,11 +6,12 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Keeps a batch Editor without a Play Mode view that way when Play Mode resumes from a pause.
+    /// Keeps a batch Editor without a Play Mode view that way when Play Mode resumes from a pause, or when a script
+    /// releases a pause that is not there.
     /// </summary>
-    // Why it exists: in a batch Editor Unity skips its window layout when Play Mode starts, but not when it resumes.
-    // With the default preference that layout opens a Game view, so every pause left a window behind, and captures,
-    // Screen, and input coordinates took that window's size instead of the windowless one.
+    // Why it exists: in a batch Editor Unity skips its window layout when Play Mode starts, but not when the pause is
+    // released. With the default preference that layout opens a Game view, so captures, Screen, and input coordinates
+    // took that window's size instead of the windowless one.
     internal static class BatchResumeGameViewGuard
     {
         /// <summary>
@@ -21,6 +22,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why this event and not the resume commands: scripts, pause points, and a compile resume Play Mode too.
             EditorApplication.pauseStateChanged -= OnPauseStateChanged;
             EditorApplication.pauseStateChanged += OnPauseStateChanged;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        /// <summary>
+        /// True when Unity must count its window layout as done from the start of Play Mode: in a batch Editor, where
+        /// Unity skipped it.
+        /// Why not wait for a pause: setting isPaused to false while nothing is paused runs the layout too, and raises
+        /// no event.
+        /// Why not in a GUI Editor: there Unity has laid out the windows itself.
+        /// </summary>
+        internal static bool CountsWindowLayoutAsDone(bool isBatchMode, PlayModeStateChange change)
+        {
+            return isBatchMode && change == PlayModeStateChange.EnteredPlayMode;
         }
 
         /// <summary>
@@ -40,6 +55,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 && isPlaying
                 && change == PauseState.Unpaused
                 && currentView == PlayModeViewKind.None;
+        }
+
+        // Why whatever view is open: this is the state a GUI Editor is in during Play Mode, and Unity leaves it by itself
+        // when Play Mode pauses or stops.
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (CountsWindowLayoutAsDone(Application.isBatchMode, change))
+            {
+                PlayModeLayoutBridge.MarkLaidOutForPlayMode();
+            }
         }
 
         // Why not on pausing: Unity clears the mark after it has raised the event for a pause, but reads it after it has

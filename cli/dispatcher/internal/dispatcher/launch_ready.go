@@ -48,9 +48,12 @@ type launchReadyResponse struct {
 	SafeModePromptIgnored bool `json:"SafeModePromptIgnored,omitempty"`
 	// OlderPackageProtocol is left out unless the package refused this dispatcher's newer IPC
 	// protocol, so launch could confirm only that the Editor answers.
-	OlderPackageProtocol bool   `json:"OlderPackageProtocol,omitempty"`
-	ProjectRoot          string `json:"ProjectRoot"`
-	Message              string `json:"Message"`
+	OlderPackageProtocol bool `json:"OlderPackageProtocol,omitempty"`
+	// NoGraphics is left out unless launch started a batch Editor with -nographics because there is no X display,
+	// so rendering screenshots and recordings cannot work in it.
+	NoGraphics  bool   `json:"NoGraphics,omitempty"`
+	ProjectRoot string `json:"ProjectRoot"`
+	Message     string `json:"Message"`
 }
 
 func writeLaunchReadinessWait(stdout io.Writer, spinner *ui.TerminalSpinner) {
@@ -81,6 +84,7 @@ func writeDetectionFallbackLaunchReadyResponse(
 
 func writeExistingLaunchReadyResponse(
 	stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string, readiness launchReadiness,
+	noGraphics bool,
 ) int {
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:               true,
@@ -91,9 +95,19 @@ func writeExistingLaunchReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
-		Message:               message,
+		Message:               withReusedNoGraphicsNote(message, noGraphics),
 	})
+}
+
+// withReusedNoGraphicsNote adds to the reuse message that the reused Editor cannot render, when it runs without
+// graphics.
+func withReusedNoGraphicsNote(message string, noGraphics bool) string {
+	if !noGraphics {
+		return message
+	}
+	return message + " " + launchReusedNoGraphicsNote
 }
 
 // existingLaunchReadyMessage words the reuse result. Why the batch wording only without --batch: plain launch
@@ -121,7 +135,9 @@ func launchReadyMessageAfter(message string, readiness launchReadiness) string {
 	return message
 }
 
-func writeExistingV2LaunchReadyResponse(stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string) int {
+func writeExistingV2LaunchReadyResponse(
+	stdout io.Writer, stderr io.Writer, projectRoot string, currentPid int, message string, noGraphics bool,
+) int {
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:          true,
 		Ready:            true,
@@ -129,8 +145,9 @@ func writeExistingV2LaunchReadyResponse(stdout io.Writer, stderr io.Writer, proj
 		ProjectIpcReady:  false,
 		AlreadyRunning:   true,
 		CurrentProcessId: &currentPid,
+		NoGraphics:       noGraphics,
 		ProjectRoot:      projectRoot,
-		Message:          message,
+		Message:          withReusedNoGraphicsNote(message, noGraphics),
 	})
 }
 
@@ -151,7 +168,12 @@ func writeLaunchedReadyResponse(
 	previousStop launchStopMethod,
 	currentPid int,
 	readiness launchReadiness,
+	noGraphics bool,
 ) int {
+	message := launchReadyMessageAfter(launchReadyMessage, readiness)
+	if noGraphics {
+		message += " " + launchNoGraphicsNote
+	}
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:               true,
 		Ready:                 true,
@@ -164,8 +186,9 @@ func writeLaunchedReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
-		Message:               launchReadyMessageAfter(launchReadyMessage, readiness),
+		Message:               message,
 	})
 }
 
@@ -176,7 +199,12 @@ func writeLaunchedV2ReadyResponse(
 	previousPid *int,
 	previousStop launchStopMethod,
 	currentPid int,
+	noGraphics bool,
 ) int {
+	message := "Unity started and the V2 uloop server is ready. This project uses uloop V2; commands run through the V2 CLI."
+	if noGraphics {
+		message += " " + launchNoGraphicsNote
+	}
 	return writeLaunchResponse(stdout, stderr, launchReadyResponse{
 		Success:           true,
 		Ready:             true,
@@ -187,8 +215,9 @@ func writeLaunchedV2ReadyResponse(
 		PreviousProcessId: previousPid,
 		StopMethod:        string(previousStop),
 		CurrentProcessId:  &currentPid,
+		NoGraphics:        noGraphics,
 		ProjectRoot:       projectRoot,
-		Message:           "Unity started and the V2 uloop server is ready. This project uses uloop V2; commands run through the V2 CLI.",
+		Message:           message,
 	})
 }
 

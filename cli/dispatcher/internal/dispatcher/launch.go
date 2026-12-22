@@ -47,6 +47,8 @@ type launchOptions struct {
 	platform       string
 	logFile        string
 	maxDepth       int
+	// noGraphics is decided by launch, not parsed: a batch launch with no X display on Linux gets -nographics.
+	noGraphics bool
 }
 
 func tryHandleLaunchRequestWithDeps(
@@ -264,7 +266,7 @@ func waitForExistingLaunchReadiness(
 	}
 	spinner.Stop()
 	message := existingLaunchReadyMessage(runningProcess.Batch, batchRequested, readiness)
-	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness)
+	return writeExistingLaunchReadyResponse(stdout, stderr, projectRoot, runningProcess.Pid, message, readiness, runningProcess.NoGraphics)
 }
 
 func startUnityAndWaitForReadiness(
@@ -313,9 +315,8 @@ func startUnityAndWaitForReadiness(
 		clicore.WriteFormat(stdout, "Editor Log: %s\n", options.logFile)
 	}
 	clicore.WriteLine(stdout, "Unity Hub launch options: none")
-	if options.batch {
-		clicore.WriteLine(stdout, "Editor mode: batch (no window)")
-	}
+	options.noGraphics = launchNeedsNoGraphics(options, deps)
+	writeLaunchEditorMode(stdout, options)
 
 	launchStartedAt := deps.now()
 	command := newUnityLaunchCommand(unityPath, buildUnityLaunchArgs(projectRoot, options))
@@ -329,7 +330,7 @@ func startUnityAndWaitForReadiness(
 		return 1
 	}
 	if isV2 {
-		return waitForV2ProjectOpened(ctx, projectRoot, options.restart, runningProcess, previousStop, currentPid, stdout, stderr, launchStartedAt, previousV2ServerSessionID, spinner, deps)
+		return waitForV2ProjectOpened(ctx, projectRoot, options.restart, options.noGraphics, runningProcess, previousStop, currentPid, stdout, stderr, launchStartedAt, previousV2ServerSessionID, spinner, deps)
 	}
 	if err := deps.waitForUnityStartupMarker(ctx, unityLockfilePath(projectRoot), launchLockfilePoll, launchLockfileTimeout); err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
@@ -351,7 +352,7 @@ func startUnityAndWaitForReadiness(
 	if runningProcess != nil {
 		previousPid = &runningProcess.Pid
 	}
-	return writeLaunchedReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid, readiness)
+	return writeLaunchedReadyResponse(stdout, stderr, projectRoot, previousPid, previousStop, currentPid, readiness, options.noGraphics)
 }
 
 // uloopLaunchMarkerArg tells an Editor started by uloop launch apart from one started by
@@ -368,12 +369,16 @@ func buildUnityLaunchArgs(projectRoot string, options launchOptions) []string {
 		launchArgs = append(launchArgs, "-logFile", options.logFile)
 	}
 	// Why -batchmode alone and not -nographics: it leaves the graphics device, which screenshot and
-	// recording tools need, while the Editor still runs without a window.
+	// recording tools need, while the Editor still runs without a window. The exception is Linux with no X
+	// display, where an Editor with graphics exits at startup, so -nographics is the only way it runs.
 	// Why -ignorecompilererrors for batch only: a batch Editor aborts startup when scripts do not compile,
 	// so without it the caller could never reach the Editor to see and fix the errors. A GUI Editor ignores
 	// the switch and shows the Safe Mode prompt instead, which launch answers on its own.
 	if options.batch {
 		launchArgs = append(launchArgs, "-batchmode", "-ignorecompilererrors")
+	}
+	if options.batch && options.noGraphics {
+		launchArgs = append(launchArgs, "-nographics")
 	}
 	launchArgs = append(launchArgs, uloopLaunchMarkerArg)
 	return launchArgs

@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.23.0...dispatcher-v3.24.0) (2026-12-21)
+
+
+### Features
+
+* record-video --track draws runtime values below the video and reports them per frame ([#3838](https://github.com/hatayama/unity-cli-loop/issues/3838)) ([383939d](https://github.com/hatayama/unity-cli-loop/commit/383939d14638d0a5ed2572c62aa9fc0db7297db2))
+
+## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.22.0...dispatcher-v3.23.0) (2026-12-18)
+
+
+### Features
+
+* record-video records the Play Mode audio with --audio ([#3828](https://github.com/hatayama/unity-cli-loop/issues/3828)) ([29e3d6c](https://github.com/hatayama/unity-cli-loop/commit/29e3d6c4f36a13071d93ae75cb808f24d245e723))
+
+## [3.22.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.3...dispatcher-v3.22.0) (2026-12-17)
+
+
+### Features
+
+* A Linux batch Editor starts without an X display ([#3819](https://github.com/hatayama/unity-cli-loop/issues/3819)) ([86963f1](https://github.com/hatayama/unity-cli-loop/commit/86963f13e9d557ffb5e79377300d27ea525f1aa3))
+
 ## [3.21.3](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.21.2...dispatcher-v3.21.3) (2026-12-15)
 
 
