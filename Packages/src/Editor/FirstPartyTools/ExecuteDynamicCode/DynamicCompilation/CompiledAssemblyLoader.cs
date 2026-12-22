@@ -5,7 +5,7 @@ using Debug = UnityEngine.Debug;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Compiled Assembly Loader behavior for Unity Loop Harness.
+    /// Provides Compiled Assembly Loader behavior for uLoop.
     /// </summary>
     internal static class CompiledAssemblyLoader
     {

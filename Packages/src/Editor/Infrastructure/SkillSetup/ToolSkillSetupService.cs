@@ -9,7 +9,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
-    // Infrastructure adapter for project skill files managed by Unity Loop Harness.
+    // Infrastructure adapter for project skill files managed by uLoop.
     /// <summary>
     /// Provides Tool Skill Setup operations for its owning module.
     /// </summary>

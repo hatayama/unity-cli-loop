@@ -4,7 +4,7 @@ using UnityEditor;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Domain Reload Disable Scope behavior for Unity Loop Harness.
+    /// Provides Domain Reload Disable Scope behavior for uLoop.
     /// </summary>
     public class DomainReloadDisableScope : IDisposable
     {

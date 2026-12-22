@@ -13,7 +13,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Roslyn Compiler Backend behavior for Unity Loop Harness.
+    /// Provides Roslyn Compiler Backend behavior for uLoop.
     /// </summary>
     internal static class RoslynCompilerBackend
     {

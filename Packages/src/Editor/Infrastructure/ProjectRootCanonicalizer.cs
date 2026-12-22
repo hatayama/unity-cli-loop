@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// Provides Project Root Canonicalizer behavior for Unity Loop Harness.
+    /// Provides Project Root Canonicalizer behavior for uLoop.
     /// </summary>
     internal static class ProjectRootCanonicalizer
     {

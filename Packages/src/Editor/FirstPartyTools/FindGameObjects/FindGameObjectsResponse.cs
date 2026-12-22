@@ -46,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Processing Error behavior for Unity Loop Harness.
+    /// Provides Processing Error behavior for uLoop.
     /// </summary>
     public class ProcessingError
     {

@@ -2,7 +2,7 @@
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Input Event Types behavior for Unity Loop Harness.
+    /// Provides Input Event Types behavior for uLoop.
     /// </summary>
     internal static class InputEventTypes
     {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Prepared Dynamic Code behavior for Unity Loop Harness.
+    /// Provides Prepared Dynamic Code behavior for uLoop.
     /// </summary>
     public sealed class PreparedDynamicCode
     {

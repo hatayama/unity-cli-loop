@@ -1,7 +1,7 @@
 namespace io.github.hatayama.UnityCliLoop.Domain
 {
     /// <summary>
-    /// Defines the CLI and skill layout contract used by Unity Loop Harness.
+    /// Defines the CLI and skill layout contract used by uLoop.
     /// </summary>
     public static class CliConstants
     {

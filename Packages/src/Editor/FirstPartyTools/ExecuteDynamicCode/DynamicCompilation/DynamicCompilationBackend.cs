@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Dynamic Compilation Backend behavior for Unity Loop Harness.
+    /// Provides Dynamic Compilation Backend behavior for uLoop.
     /// </summary>
     internal sealed class DynamicCompilationBackend
     {
