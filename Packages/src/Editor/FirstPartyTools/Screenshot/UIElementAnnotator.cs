@@ -12,23 +12,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     // over interactive UI elements. The overlay is captured by PlayModeView.m_TargetTexture
     // (OnGUI-based overlays are NOT included in the RT).
     /// <summary>
-    /// Provides UI Element Annotator behavior for Unity Loop Harness.
+    /// Provides UI Element Annotator behavior for uLoop.
     /// </summary>
     public static class UIElementAnnotator
     {
         private const int OVERLAY_SORT_ORDER = 32767;
         private const float PROBE_QUARTER = 0.25f;
         private const float PROBE_THREE_QUARTERS = 0.75f;
+        private const float PROBE_HALF = 0.5f;
+        private const float PROBE_EIGHTH = 0.125f;
+        private const float PROBE_SEVEN_EIGHTHS = 0.875f;
 
         public static List<UIElementInfo> CollectInteractiveElements()
         {
             List<UIElementInfo> elements = new();
             HashSet<GameObject> processedObjects = new();
-            UiRaycastHelper.RaycastContext? raycastContext = CreateRaycastContextForCurrentEventSystem();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
+            UiSystemClickArbiter clickArbiter = CreateClickArbiterForCurrentEventSystem(gameViewSize);
 
-            CollectSelectables(elements, processedObjects, raycastContext);
-            CollectEventHandlers(elements, processedObjects, raycastContext);
-            UIToolkitElementCollector.Collect(elements, GameViewCoordinateUtility.GetMainGameViewSize().y);
+            CollectSelectables(elements, processedObjects, clickArbiter);
+            CollectEventHandlers(elements, processedObjects, clickArbiter);
+            UIToolkitElementCollector.Collect(elements, gameViewSize, clickArbiter);
 
             return elements;
         }
@@ -101,7 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectSelectables(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter clickArbiter)
         {
             Selectable[] selectables = Selectable.allSelectablesArray;
             foreach (Selectable selectable in selectables)
@@ -114,7 +118,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 processedObjects.Add(selectable.gameObject);
 
                 string type = ClassifySelectable(selectable);
-                AddElementInfo(elements, selectable.gameObject, selectable.name, type, raycastContext);
+                AddElementInfo(elements, selectable.gameObject, selectable.name, type, clickArbiter);
             }
         }
 
@@ -123,7 +127,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void CollectEventHandlers(
             List<UIElementInfo> elements,
             HashSet<GameObject> processedObjects,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter clickArbiter)
         {
 #if UNITY_6000_4_OR_NEWER
             MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
@@ -156,7 +160,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 processedObjects.Add(behaviour.gameObject);
-                AddElementInfo(elements, behaviour.gameObject, behaviour.name, type, raycastContext);
+                AddElementInfo(elements, behaviour.gameObject, behaviour.name, type, clickArbiter);
             }
         }
 
@@ -191,7 +195,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject go,
             string name,
             string type,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter clickArbiter)
         {
             RectTransform rectTransform = go.GetComponent<RectTransform>();
             if (rectTransform == null)
@@ -221,7 +225,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY = Mathf.Min(SharedScreenCorners[0].y, SharedScreenCorners[1].y, SharedScreenCorners[2].y, SharedScreenCorners[3].y);
             float maxY = Mathf.Max(SharedScreenCorners[0].y, SharedScreenCorners[1].y, SharedScreenCorners[2].y, SharedScreenCorners[3].y);
 
-            (bool reachable, Vector2 reachablePoint) = TryFindReachablePoint(go, minX, minY, maxX, maxY, raycastContext);
+            (bool reachable, Vector2 reachablePoint) = TryFindReachablePoint(go, minX, minY, maxX, maxY, clickArbiter);
             if (!reachable)
             {
                 return;
@@ -251,7 +255,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return canvas.isActiveAndEnabled && raycaster != null && raycaster.isActiveAndEnabled;
         }
 
-        // Uses the same raycast path as simulate-mouse so annotations match UI input behavior.
+        // Decides with simulate-mouse-ui's own rules, including UI Toolkit panels in front, so a click at the listed
+        // point reaches the element.
         // why: a center-only check drops visible clickable elements whose center is covered by another raycast blocker
         private static (bool reachable, Vector2 point) TryFindReachablePoint(
             GameObject go,
@@ -259,20 +264,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             float minY,
             float maxX,
             float maxY,
-            UiRaycastHelper.RaycastContext? raycastContext)
+            UiSystemClickArbiter clickArbiter)
         {
             Vector2 center = new((minX + maxX) / 2f, (minY + maxY) / 2f);
-            if (raycastContext == null)
-            {
-                return (true, center);
-            }
-
-            Vector2[] probePoints = GenerateReachabilityProbePoints(minX, minY, maxX, maxY);
+            Vector2[] probePoints = GenerateReachabilityProbePoints(minX, minY, maxX, maxY, clickArbiter.GameViewSize);
             for (int i = 0; i < probePoints.Length; i++)
             {
                 Vector2 probePoint = probePoints[i];
-                RaycastResult? raycastResult = raycastContext.Raycast(probePoint);
-                if (IsHitOnTarget(go, raycastResult))
+                if (clickArbiter.UguiReaches(go, probePoint))
                 {
                     return (true, probePoint);
                 }
@@ -281,29 +280,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return (false, center);
         }
 
-        private static bool IsHitOnTarget(GameObject go, RaycastResult? raycastResult)
-        {
-            if (raycastResult == null)
-            {
-                return false;
-            }
-
-            Transform targetTransform = go.transform;
-            Transform hitTransform = raycastResult.Value.gameObject.transform;
-            return hitTransform == targetTransform || hitTransform.IsChildOf(targetTransform);
-        }
-
         // Reuses one raycast context while collecting annotations because a screenshot can
         // test many UI elements in one frame.
-        private static UiRaycastHelper.RaycastContext? CreateRaycastContextForCurrentEventSystem()
+        private static UiSystemClickArbiter CreateClickArbiterForCurrentEventSystem(Vector2 gameViewSize)
         {
             EventSystem eventSystem = EventSystem.current;
-            if (eventSystem == null)
-            {
-                return null;
-            }
-
-            return new UiRaycastHelper.RaycastContext(eventSystem);
+            UiRaycastHelper.RaycastContext? raycastContext =
+                eventSystem == null ? null : new UiRaycastHelper.RaycastContext(eventSystem);
+            return new UiSystemClickArbiter(raycastContext, gameViewSize);
         }
 
         // Writes 4 corners into SharedScreenCorners in screen pixel coordinates (bottom-left origin).
@@ -353,19 +337,51 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return true;
         }
 
-        internal static Vector2[] GenerateReachabilityProbePoints(float minX, float minY, float maxX, float maxY)
+        // The center, the four interior quarter points, then one point an eighth inside each edge, halfway along it.
+        // Callers stop at the first point a click reaches, so an element with a free center costs one probe, and a
+        // covered one costs all nine. The edge points exist because a cover can leave free a strip narrower than a
+        // quarter of the element, as a list over a button does at some Game View sizes; a finer grid would multiply
+        // the cost of every covered element for strips rarer still.
+        // Only the part of the bounds inside the Game View is probed, and bounds wholly outside it get no point,
+        // because a raycast still hits an element off screen, where no real pointer can click it. Bounds that only
+        // touch an edge from outside count as outside: clamped, they shrink to that edge, where the raycast still
+        // hits.
+        internal static Vector2[] GenerateReachabilityProbePoints(
+            float boundsMinX,
+            float boundsMinY,
+            float boundsMaxX,
+            float boundsMaxY,
+            Vector2 gameViewSize)
         {
+            float minX = Mathf.Max(boundsMinX, 0f);
+            float minY = Mathf.Max(boundsMinY, 0f);
+            float maxX = Mathf.Min(boundsMaxX, gameViewSize.x);
+            float maxY = Mathf.Min(boundsMaxY, gameViewSize.y);
+            bool shrankToEdgeX = boundsMaxX > boundsMinX && minX >= maxX;
+            bool shrankToEdgeY = boundsMaxY > boundsMinY && minY >= maxY;
+            if (minX > maxX || minY > maxY || shrankToEdgeX || shrankToEdgeY)
+            {
+                return System.Array.Empty<Vector2>();
+            }
+
             float width = maxX - minX;
             float height = maxY - minY;
-            float centerX = (minX + maxX) / 2f;
-            float centerY = (minY + maxY) / 2f;
+            Vector2 At(float xFraction, float yFraction)
+            {
+                return new Vector2(minX + width * xFraction, minY + height * yFraction);
+            }
+
             return new Vector2[]
             {
-                new(centerX, centerY),
-                new(minX + width * PROBE_QUARTER, minY + height * PROBE_QUARTER),
-                new(minX + width * PROBE_THREE_QUARTERS, minY + height * PROBE_QUARTER),
-                new(minX + width * PROBE_QUARTER, minY + height * PROBE_THREE_QUARTERS),
-                new(minX + width * PROBE_THREE_QUARTERS, minY + height * PROBE_THREE_QUARTERS)
+                new((minX + maxX) / 2f, (minY + maxY) / 2f),
+                At(PROBE_QUARTER, PROBE_QUARTER),
+                At(PROBE_THREE_QUARTERS, PROBE_QUARTER),
+                At(PROBE_QUARTER, PROBE_THREE_QUARTERS),
+                At(PROBE_THREE_QUARTERS, PROBE_THREE_QUARTERS),
+                At(PROBE_EIGHTH, PROBE_HALF),
+                At(PROBE_SEVEN_EIGHTHS, PROBE_HALF),
+                At(PROBE_HALF, PROBE_EIGHTH),
+                At(PROBE_HALF, PROBE_SEVEN_EIGHTHS)
             };
         }
 

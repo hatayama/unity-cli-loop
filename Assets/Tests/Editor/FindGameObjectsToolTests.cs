@@ -356,7 +356,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response, Is.Not.Null);
             Assert.That(response.TotalFound, Is.EqualTo(1)); // Should only find active object
             Assert.That(response.Results[0].Name, Is.EqualTo("TestObject1"));
-            Assert.That(response.Results[0].IsActive, Is.True);
+            Assert.That(response.Results[0].ActiveInHierarchy, Is.True);
         }
         
         [Test]

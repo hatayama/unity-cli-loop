@@ -5,7 +5,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.Presentation
 {
     /// <summary>
-    /// Provides CLI Uninstall Prompt behavior for Unity Loop Harness.
+    /// Provides CLI Uninstall Prompt behavior for uLoop.
     /// </summary>
     internal static class CliUninstallPrompt
     {

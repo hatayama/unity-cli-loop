@@ -25,6 +25,7 @@ A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-s
 - `TimelineSheetPath` / `TimelineSheetColumns` / `TimelineFrames`: The timeline sheet (`<stem>_timeline.png`, 5 columns), tiles half a second apart; past 40 tiles every other one is dropped and the spacing doubles, so it always covers the whole recording. Written whenever at least one frame was captured.
 - `MarkSeconds`: The seconds of every mark accepted.
 - `FrameChange`: The numbers below.
+- `Audio`: Only for a recording started with `--audio`. See [Audio](#audio).
 
 Each entry of `BurstFrames` and `TimelineFrames` is `{CapturedIndex, EncodedFrame, Seconds}`. `Seconds` is the capture clock, the same clock as `MarkSeconds`. `EncodedFrame` is the frame number in the video. The two clocks can drift by a frame or more, so match frames by `EncodedFrame`.
 
@@ -48,6 +49,41 @@ These are measurements, not verdicts:
 - When something else on screen keeps moving, whole frames never match two back, but the per-cell `Count` still shows the blinking cell.
 - An area smaller than one cell (1/64 of the width) does not register. Read the burst sheet for small elements.
 - Record the broken state first and check the symptom shows. If it does not, the numbers cannot confirm the fix; say so.
+
+## Audio
+
+`--audio` writes what the active AudioListener hears into the video as a stereo track (AAC in `.mp4`, Vorbis in `.webm`). The Editor's Mute Audio does not silence it. When the game switches to another listener, the recording follows it. Without `--audio` the file has no audio track. On a surround output only the front left and right channels are recorded.
+
+`Audio` holds:
+
+- `SampleRate` / `Channels`: The track's format.
+- `Silent`: `true` when nothing reached -60 dBFS.
+- `PeakDbfs`: The loudest sample. Omitted when `Silent` is `true`.
+- `SoundRanges`: When sound played, as `{StartSeconds, EndSeconds, PeakDbfs}` on the same clock as `MarkSeconds` and the sheets' `Seconds`. Measured in 50 ms steps; a pause shorter than 0.2 s does not split a range. At most 20 ranges; `SoundRangesTruncated` is `true` when there were more.
+- `SilenceInsertedSeconds`: Silence added because no audio arrived, for example while no listener was enabled.
+- `RejectedSeconds`: Audio the encoder refused. Above 0, that much sound is missing from the file although `SoundRanges` counts it.
+- `DiscardedSeconds`: Audio left out to keep the sound in step with the video, because more arrived than time had passed. Neither the file nor `SoundRanges` has it.
+
+To check that a sound plays at the right moment, compare its `StartSeconds` with `MarkSeconds` or with the tile that shows the event. `StartSeconds` is the start of the 50 ms step the sound began in, so it can read slightly earlier than the event; treat a difference under 0.1 s as simultaneous.
+
+CRI ADX, Wwise, and FMOD Studio play through their own output instead of Unity's mixer, so `--audio` does not hear them. `Silent: true` while you can hear the game usually means that.
+
+A start with `--audio` fails, and writes no file, when:
+
+- it is combined with `--window-name`;
+- Unity's Audio module (`com.unity.modules.audio`) is not enabled;
+- no AudioListener is enabled in the loaded scenes;
+- the AudioListener's GameObject also has an AudioSource → move the AudioSource to a child object;
+- Play Mode is paused → resume it first (a pause during the recording is fine and records silence);
+- Unity's audio clock stands still for another reason → turn off Disable Unity Audio in Project Settings > Audio;
+- Unity mixes faster than real time, which it does without a sound device, as in a Linux container → start a virtual one before the Editor, then restart the Editor:
+
+```bash
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$(mktemp -d)}"
+pulseaudio -D --exit-idle-time=-1
+pactl load-module module-null-sink sink_name=uloop_null
+pactl set-default-sink uloop_null
+```
 
 ## Cutting frames out of a finished recording
 

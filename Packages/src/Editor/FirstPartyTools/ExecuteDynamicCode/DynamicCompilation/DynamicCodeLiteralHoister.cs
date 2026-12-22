@@ -6,7 +6,7 @@ using System.Text;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Dynamic Code Literal Hoister behavior for Unity Loop Harness.
+    /// Provides Dynamic Code Literal Hoister behavior for uLoop.
     /// </summary>
     internal static class DynamicCodeLiteralHoister
     {

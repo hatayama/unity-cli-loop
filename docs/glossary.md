@@ -1,6 +1,6 @@
 # Glossary
 
-Ubiquitous language for Unity Loop Harness. Code identifiers, docs, commit messages, and reviews
+Ubiquitous language for uLoop. Code identifiers, docs, commit messages, and reviews
 should use these terms with the meanings defined here.
 
 ## Naming policy
@@ -212,6 +212,15 @@ Editor session state and are restored — recompiled and re-registered — after
 including the reload a `uloop compile` or a Play entry with Domain Reload enabled
 causes; they are lost when the Editor process exits. Value history does not cross a
 reload: a restored watch starts from a new baseline.
+
+### Track
+
+One `record-video --track` spec (`<path>:<Type>.<member>...`) and the values it reads from
+a scene object on every captured frame of a recording. Unlike a watch expression, a track is
+not C#: the type and member chain are resolved from metadata before the recording starts, and
+only fields and a fixed allowlist of engine properties are read, so no project code runs. Its
+values are drawn in a band below the game image in the video and reported per frame
+(`Values`, `ValueIssues`) and per recording (`Tracks`).
 
 ### Compile check
 

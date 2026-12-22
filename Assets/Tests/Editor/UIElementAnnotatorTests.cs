@@ -290,15 +290,58 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(displayLabel, Is.EqualTo("B / DRAG"));
         }
 
+        // A Game View larger than every bounds the probe tests use, so it keeps them whole.
+        private static readonly Vector2 LargeGameView = new Vector2(1000f, 1000f);
+
         /// <summary>
-        /// Verifies that reachability probes are the center followed by the four interior quarter points.
+        /// Verifies that bounds sticking out past the left and top edges of the Game View are probed only in the part
+        /// inside it, so the listed click point is one a real pointer can reach.
+        /// </summary>
+        [Test]
+        public void GenerateReachabilityProbePoints_WhenBoundsStickOutOfTheGameView_ShouldProbeOnlyTheVisiblePart()
+        {
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(-110f, 400f, 90f, 520f, new Vector2(640f, 480f));
+
+            Assert.That(points.Length, Is.EqualTo(9));
+            Assert.That(points[0], Is.EqualTo(new Vector2(45f, 440f)));
+            for (int i = 0; i < points.Length; i++)
+            {
+                Assert.That(points[i].x, Is.InRange(0f, 640f), $"probe {i} x");
+                Assert.That(points[i].y, Is.InRange(0f, 480f), $"probe {i} y");
+            }
+        }
+
+        /// <summary>
+        /// Verifies that bounds entirely outside the Game View, including bounds that only touch one of its edges
+        /// from outside, get no probe point, so the element is not listed.
+        /// </summary>
+        [TestCase(-90f, 10f, -10f, 50f)]
+        [TestCase(10f, 490f, 50f, 530f)]
+        [TestCase(-90f, 10f, 0f, 50f)]
+        [TestCase(640f, 10f, 720f, 50f)]
+        [TestCase(10f, -50f, 50f, 0f)]
+        [TestCase(10f, 480f, 50f, 530f)]
+        public void GenerateReachabilityProbePoints_WhenBoundsAreOutsideTheGameView_ShouldReturnNoPoint(
+            float minX,
+            float minY,
+            float maxX,
+            float maxY)
+        {
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(
+                minX, minY, maxX, maxY, new Vector2(640f, 480f));
+
+            Assert.That(points, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that reachability probes start with the center followed by the four interior quarter points.
         /// </summary>
         [Test]
         public void GenerateReachabilityProbePoints_WhenBoundsAreProvided_ShouldReturnCenterThenQuarterPoints()
         {
-            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(10f, 20f, 50f, 100f);
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(10f, 20f, 50f, 100f, LargeGameView);
 
-            Assert.That(points.Length, Is.EqualTo(5));
+            Assert.That(points.Length, Is.GreaterThanOrEqualTo(5));
             Assert.That(points[0], Is.EqualTo(new Vector2(30f, 60f)));
             Assert.That(points[1], Is.EqualTo(new Vector2(20f, 40f)));
             Assert.That(points[2], Is.EqualTo(new Vector2(40f, 40f)));
@@ -307,26 +350,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies that after the center and quarter points come one point an eighth inside each edge, halfway along
+        /// it (left, right, bottom, top), so a strip narrower than a quarter at any edge still gets a probe.
+        /// </summary>
+        [Test]
+        public void GenerateReachabilityProbePoints_WhenBoundsAreProvided_ShouldEndWithOnePointInsideEachEdge()
+        {
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(0f, 0f, 80f, 160f, LargeGameView);
+
+            Assert.That(points.Length, Is.EqualTo(9));
+            Assert.That(points[5], Is.EqualTo(new Vector2(10f, 80f)));
+            Assert.That(points[6], Is.EqualTo(new Vector2(70f, 80f)));
+            Assert.That(points[7], Is.EqualTo(new Vector2(40f, 20f)));
+            Assert.That(points[8], Is.EqualTo(new Vector2(40f, 140f)));
+        }
+
+        /// <summary>
         /// Verifies that the first reachability probe is the bounding-box center.
         /// </summary>
         [Test]
         public void GenerateReachabilityProbePoints_WhenBoundsAreProvided_ShouldPutCenterFirst()
         {
-            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(0f, 0f, 8f, 4f);
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(0f, 0f, 8f, 4f, LargeGameView);
 
             Assert.That(points.Length, Is.GreaterThan(0));
             Assert.That(points[0], Is.EqualTo(new Vector2(4f, 2f)));
         }
 
         /// <summary>
-        /// Verifies that a zero-size bounds still returns five points, all collapsed inside the bounds.
+        /// Verifies that a zero-size bounds still returns every probe point, all collapsed inside the bounds.
         /// </summary>
         [Test]
         public void GenerateReachabilityProbePoints_WhenBoundsHaveZeroSize_ShouldKeepAllPointsInsideBounds()
         {
-            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(7f, 9f, 7f, 9f);
+            Vector2[] points = UIElementAnnotator.GenerateReachabilityProbePoints(7f, 9f, 7f, 9f, LargeGameView);
 
-            Assert.That(points.Length, Is.EqualTo(5));
+            Assert.That(points.Length, Is.EqualTo(9));
             for (int i = 0; i < points.Length; i++)
             {
                 Assert.That(points[i], Is.EqualTo(new Vector2(7f, 9f)));

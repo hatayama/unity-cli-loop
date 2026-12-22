@@ -1,7 +1,7 @@
 {
   "name": "io.github.hatayama.uloopmcp",
-  "version": "3.39.14",
-  "displayName": "Unity Loop Harness",
+  "version": "3.43.0",
+  "displayName": "uLoop",
   "description": "The Unity side of your AI agent's harness: lets agents compile, test, and operate your Unity project through the uloop CLI.",
   "unity": "2022.3",
   "documentationUrl": "https://github.com/hatayama/unity-cli-loop/blob/main/README.md",
@@ -17,7 +17,6 @@
     "com.unity.nuget.mono-cecil": "1.11.6"
   },
   "keywords": [
-    "Unity Loop Harness",
     "Unity CLI Loop",
     "uloop",
     "Cursor",

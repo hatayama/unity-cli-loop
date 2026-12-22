@@ -396,12 +396,12 @@ func TestRunLaunchWritesReadyResponseAfterToolReadiness(t *testing.T) {
 	}
 	output := stdout.String()
 	for _, expected := range []string{
-		"Waiting for Unity Loop Harness server readiness...",
+		"Waiting for uLoop server readiness...",
 		`"Success":true`,
 		`"Ready":true`,
 		`"ServerReady":true`,
 		`"ProjectIpcReady":true`,
-		`"Message":"Unity Loop Harness is ready."`,
+		`"Message":"uLoop is ready."`,
 	} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("launch output missing %q:\n%s", expected, output)

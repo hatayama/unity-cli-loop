@@ -236,7 +236,7 @@
           },
           "MaxCount": {
             "type": "integer",
-            "description": "Maximum number of results",
+            "description": "Maximum number of results; must be at least 1",
             "default": 20
           },
           "IncludeInactive": {
@@ -771,7 +771,7 @@
           },
           "Reset": {
             "type": "boolean",
-            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a batch Editor it also closes the Game View that a size change opened. Cannot be combined with --width / --height."
+            "description": "Removes the uloop size entries this tool added from every platform group of the Game View size list, saves the list, and restores the size that was selected before this tool selected its entry. In a batch Editor it also puts the size used without a window back to 640x480. Cannot be combined with --width / --height."
           }
         }
       }
@@ -837,7 +837,7 @@
     },
     {
       "name": "record-video",
-      "description": "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. One shot: --seconds N --trigger '<uloop command>'.",
+      "description": "Record the Game View or any Editor window to .mp4/.webm and get back what you can read without watching it: a sheet of up to 32 consecutive frames around the trigger (or around the biggest change when there is no trigger), a timeline sheet, and per-frame change numbers. Use for flicker, stutter, one-frame glitches, fades, cut-ins, transitions, effect order, or anything one screenshot cannot show. --audio adds the Play Mode sound and reports when it played. One shot: --seconds N --trigger '<uloop command>'.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -895,6 +895,18 @@
             ],
             "description": "Encoder bitrate preset: low, medium, or high. Used by start only.",
             "default": "medium"
+          },
+          "Audio": {
+            "type": "boolean",
+            "description": "Also record the Play Mode audio, even while the Editor is muted; Audio then reports when sound played. Not with --window-name. Used by start only.",
+            "default": false
+          },
+          "Track": {
+            "type": "array",
+            "description": "Up to 8 <path>:<Type>.<member> values (e.g. Player:Rigidbody.velocity.y) read every frame, drawn below the image and returned per frame. Used by start only.",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

@@ -34,6 +34,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             PlayModeViewKind? target = ResolveTarget(parameters.To, device);
+            // Why before the Simulator checks: without a graphics device no view can be shown at all, and loading
+            // the Simulator's devices or opening a view would only add Unity errors to the Console.
+            if (target.HasValue && !_port.CanShowViews())
+            {
+                return Fail(current, NoGraphicsDeviceMessage);
+            }
+
             bool needsSimulator = target == PlayModeViewKind.Simulator || parameters.ListDevices;
             if (needsSimulator && !_port.IsSimulatorAvailable())
             {
@@ -63,6 +70,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             return response;
         }
+
+        private const string NoGraphicsDeviceMessage =
+            "This batch Editor has no graphics device, so it cannot show a Game view or the Simulator. Play Mode runs " +
+            "without a view at the windowless size, which set-game-view-size changes on Unity 6000.3 and later. To " +
+            "show a view, restart the Editor with graphics: on Linux set DISPLAY to an X display first (a virtual one " +
+            "such as Xvfb works), then run uloop launch --restart --batch.";
 
         private static GameViewModeResponse Reject(PlayModeViewKind current, GameViewModeTarget? to, string device)
         {

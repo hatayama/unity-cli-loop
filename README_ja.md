@@ -1,8 +1,8 @@
-# Unity Loop Harness
+# uLoop
 
 [English](README.md) | 日本語
 
-> 旧名は **Unity CLI Loop**、その前は **uLoopMCP** です。`uloop` コマンド、パッケージ ID、インストール手順はそのままです。Editor のメニューは `Window > Unity CLI Loop` から `Window > Unity Loop Harness` に移りました。
+> 旧名は **Unity CLI Loop**、その前は **uLoopMCP** です。`uloop` コマンド、パッケージ ID、インストール手順はそのままです。Editor のメニューは `Window > Unity CLI Loop` から `Window > uLoop` に移りました。
 
 [![Unity](https://img.shields.io/badge/Unity-2022.3+-red.svg)](https://unity3d.com/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)<br>
@@ -11,7 +11,7 @@
 ![Antigravity](https://img.shields.io/badge/Antigravity-111?logo=google)
 
 <p align="center">
-    <img width="800" alt="Unity Loop Harness logo" src="Packages/src/Documentation~/images/logo.png" />
+    <img width="800" alt="uLoop logo" src="Packages/src/Documentation~/images/logo.png" />
 </p>
   
 
@@ -24,10 +24,10 @@ AI駆動の開発ループを既存のUnityプロジェクト内で自律的に�
 > - **[カスタムツール／スキルのV3移行ガイド](Packages/src/Documentation~/migration-v2-to-v3_ja.md)** — C#カスタムツールや、`uloop` コマンドを呼び出すスキル／スクリプトを自作している方向け。それ以外の方は、パッケージとCLIを更新するだけで移行できます
 
 # コンセプト
-Unity Loop Harnessは、「AIがUnityプロジェクトの実装をできるだけ人手を介さずに進められる」ことを目指して作られた Unity連携ツールです。エージェントそのものを動かすのは LLM ツール（Claude Code、Codex、Cursor など）で、Unity Loop Harness はそのハーネスのうち Unity に届く部分です。Editor を操作する手と、結果を確かめる目をエージェントに与えます。
+uLoopは、「AIがUnityプロジェクトの実装をできるだけ人手を介さずに進められる」ことを目指して作られた Unity連携ツールです。エージェントそのものを動かすのは LLM ツール（Claude Code、Codex、Cursor など）で、uLoop はそのハーネスのうち Unity に届く部分です。Editor を操作する手と、結果を確かめる目をエージェントに与えます。
 人間が手で行っていたコンパイル、Test Runner の実行、ログ確認、シーン編集、画面キャプチャによるUIレイアウト確認、さらには実装した機能が本当に動くかどうかを実際に操作して確かめる動作確認までを、LLM ツールからまとめて行えるようにします。
 
-Unity Loop Harnessのコアとなるコンセプトは次の3つです。
+uLoopのコアとなるコンセプトは次の3つです。
 
 1. **AIが自律的にビルド・テスト・ログ解析・修正を回し続ける「自律開発ループ」** — コードを書き換えずに任意の行で実行を止め、その瞬間の変数を読み取って原因を特定することもできます。メソッド本体の修正は再コンパイルを待たずに実行中のゲームへ即時反映できます。`compile`, `run-tests`, `get-logs`, `clear-console`, `pause-point`, `hot-reload`
 2. **シーン構築、オブジェクト操作、メニュー実行、スクリーンショットからのUI改善など、Unity Editorの操作をAIに委任** — `execute-dynamic-code`, `screenshot`
@@ -41,7 +41,7 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 
 ## 両方でできる作業
 
-| やりたいこと | 公式 Unity CLI | Unity Loop Harness |
+| やりたいこと | 公式 Unity CLI | uLoop |
 |---|---|---|
 | 使える Unity のバージョン | Unity 6.0 以降（`com.unity.pipeline` パッケージが必要） | **Unity 2022.3 以降** |
 | パッケージの版が違う複数のプロジェクトを 1 台で使う | CLI はマシンに 1 つ。古い Pipeline パッケージにも合わせて動くが、パッケージが古すぎてコマンドを実行できないときは、必要な版を示して `unity pipeline upgrade` で上げるよう求める（公式 CLI のリリースノート） | V3 以降なら、**プロジェクトごとに、入っているパッケージに合う版の project runner を自動で取ってきて使う**。パッケージを上げなくてもそのまま動き、版の違うプロジェクトを同時に開いても切り替えは要らない |
@@ -55,7 +55,7 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 | Console を読む | `console get`：重要度の下限と新しいほうからの件数を指定でき、カーソルで新しいログだけを追える。ただしどのログにもスタックトレースが付き、外せない。そのため、ゲームのコードが出した直近 20 件のログは `--result-only` を付けても 9,796 バイトだった | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**できる。**スタックトレースは指定したときだけ付く**ので、同じ 20 件は 2,240 バイトだった（スタックトレース付きで 7,099 バイト） |
 | 画面をキャプチャする | `capture`：Game ビュー、Scene ビュー、開いている任意の Editor ウィンドウを撮れる。URP と HDRP ではカメラのキャプチャに Screen Space - Overlay の UI も入る。UI Toolkit の要素 1 つだけを撮るのは Unity 6000.7 以降のみ。ただし `--output-path` を渡さないと PNG を base64 で結果に入れて返すので、1280x720 の Game ビューで結果が 42,231 バイトになった | `screenshot`：Game ビューや任意の Editor ウィンドウ（Console、Inspector など）を撮れる。**クリックできる UI 要素や 3D コライダーに、クリックする座標付きのラベルを付けられる**。**Prefab だけを描画する**こともできる。PNG はファイルに保存してパスだけを返すので、結果は 827 バイトだった |
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
-| ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：ウィンドウを出さずに Editor を起動し、`unity close` で止めるまで動かし続ける。`--until-ready` を付けると、コマンドを受け付けられるようになるまで待つ。Linux でディスプレイがなければ、グラフィックスなしで起動する（公式 CLI 1.3.0 の help とリリースノート） | `launch --batch`：ウィンドウを出さずに起動し、コマンドを受け付けられるようになるまで待つ。ウィンドウがなくても Play Mode の Game カメラの映像を 640x480 で撮影・録画でき（Editor のウィンドウを撮るには、そのウィンドウが要る）、キーボードとマウスの操作も届く。スクリプトにコンパイルエラーがあっても起動する。撮影のためにグラフィックスを有効にしたまま起動するので、Linux では X のディスプレイ（Xvfb など）が要る |
+| ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：ウィンドウを出さずに Editor を起動し、`unity close` で止めるまで動かし続ける。`--until-ready` を付けると、コマンドを受け付けられるようになるまで待つ。Linux でディスプレイがなければ、グラフィックスなしで起動する（公式 CLI 1.3.0 の help とリリースノート） | `launch --batch`：ウィンドウを出さずに起動し、コマンドを受け付けられるようになるまで待つ。ウィンドウがなくても Play Mode の Game カメラの映像を撮影・録画でき（大きさは 640x480 で、`set-game-view-size` で変えられる。Editor のウィンドウを撮るには、そのウィンドウが要る）、キーボードとマウスの操作も届く。スクリプトにコンパイルエラーがあっても起動する。Linux でディスプレイがなければ、公式 CLI と同じくグラフィックスなしで起動する。撮影と録画以外のツールはすべて動く。撮影と録画には X のディスプレイ（Xvfb など）が要る |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まない文だけを実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
 | プレイヤーをビルドする | `unity build --target`：プロジェクトを開いている Editor があればその Editor でビルドし、なければ Editor を batch mode で起動してビルドする。`--execute-method` や `--profile` などを付けたときは、Editor を閉じておく必要がある（公式 CLI 1.3.0 の help とリリースノート） | `execute-dynamic-code` で `BuildPipeline.BuildPlayer` を呼ぶ。短い C# で済むので専用のコマンドは置かず、ターゲット、シーン、ビルドオプションを Unity の API でそのまま指定する |
@@ -64,7 +64,7 @@ Unity Loop Harnessのコアとなるコンセプトは次の3つです。
 
 ## uloop だけにあるもの
 
-| やりたいこと | Unity Loop Harness |
+| やりたいこと | uLoop |
 |---|---|
 | コードを書き換えずにソースの行で止めて、変数を読む | `pause-point` |
 | Game ビューや任意の Editor ウィンドウを録画し、見る代わりにフレームシートとして読む | `record-video` |
@@ -158,7 +158,7 @@ https://github.com/user-attachments/assets/118c8b4a-8254-4798-a63c-f6a213fc1031
 - Claude Code、Codex など、スキルを読み込める LLM ツールを使っている
 
 > [!NOTE]
-> **V2 からアップグレードする場合**: V2 API で作ったカスタムツールがあるプロジェクトでは、V3 パッケージを入れた直後にコンパイルエラーが出ます。これは想定内の挙動です。手で直さず、Unity 起動時の Safe Mode の問い合わせで `Ignore` を選び、自動で開く移行ウィンドウ（`Window > Unity Loop Harness > Custom Tool Migration`）で **Migrate** を押してください。手順は [カスタムツール／スキルの V3 移行ガイド](Packages/src/Documentation~/migration-v2-to-v3_ja.md) を参照してください。
+> **V2 からアップグレードする場合**: V2 API で作ったカスタムツールがあるプロジェクトでは、V3 パッケージを入れた直後にコンパイルエラーが出ます。これは想定内の挙動です。手で直さず、Unity 起動時の Safe Mode の問い合わせで `Ignore` を選び、自動で開く移行ウィンドウ（`Window > uLoop > Custom Tool Migration`）で **Migrate** を押してください。手順は [カスタムツール／スキルの V3 移行ガイド](Packages/src/Documentation~/migration-v2-to-v3_ja.md) を参照してください。
 
 > [!NOTE]
 > **macOS の許可**: Unity が応答しないとき、`uloop status` は Unity のウィンドウを見て、Unity を止めているダイアログを探します。`uloop get-dialogs` / `uloop press-dialog-button` は、そのダイアログを読んでボタンを押します。`uloop launch` も同じ方法で Unity の Safe Mode の確認に答えることがあります。uloop を実行するアプリ（ターミナルや LLM ツール）を、システム設定 > プライバシーとセキュリティ > アクセシビリティ で許可してください。macOS からの確認は出ません。許可が無くても uloop は動きますが、Unity のウィンドウからダイアログを探すことと押すことはできません。Unity 6000.7 以降は、Unity 自身が `uloop status` にダイアログを報告します。
@@ -264,13 +264,13 @@ Name: OpenUPM
 URL: https://package.openupm.com
 Scope(s): io.github.hatayama.uloopmcp
 ```
-2. `Window > Package Manager` で My Registries の OpenUPM を選び、Unity Loop Harness（以前の版では Unity CLI Loop と表示）をインストールします。
+2. `Window > Package Manager` で My Registries の OpenUPM を選び、uLoop（以前の版では Unity CLI Loop と表示）をインストールします。
 
 </details>
 
 ### ステップ 2：CLI をインストールする
 
-`Window > Unity Loop Harness > Settings` を開き、**Install CLI** を押します：
+`Window > uLoop > Settings` を開き、**Install CLI** を押します：
 
 <img width="350" alt="CLI未インストール状態のSettingsウィンドウ。Install CLIボタンが表示されている" src="Packages/src/Documentation~/images/settings-cli-not-installed.png" />
 
@@ -406,7 +406,7 @@ Claude Codeはシェルコマンドをサンドボックス内で実行し、サ
 
 # 設計思想
 
-Unity Loop Harness はツールの数を追い求めません。C#コードの動的実行（`execute-dynamic-code`）があれば、Unity Editor上のほとんどの操作はそれ一つで実現できます。
+uLoop はツールの数を追い求めません。C#コードの動的実行（`execute-dynamic-code`）があれば、Unity Editor上のほとんどの操作はそれ一つで実現できます。
 
 ツールを増やしすぎると、AIがどのツールを使うべきか適切に判断できなくなります。さらに、たとえSkill化したとしても各ツールのdescriptionはコンテキストウィンドウを消費します。必要最低限に絞ることがよい設計だと考えています。
 
@@ -443,7 +443,7 @@ Unity Loop Harness はツールの数を追い求めません。C#コードの�
 - `simulate-keyboard` - Input System経由のキーボード入力シミュレーション
 - `replay-input` - Recordingsウィンドウで記録した入力のPlayMode再生
 
-## Unity Loop Harness 拡張ツールの開発
+## uLoop 拡張ツールの開発
 
 コアパッケージに手を入れることなく、プロジェクト固有のカスタムツールを型安全に追加できます。`Skill/SKILL.md` を添えれば、AIエージェントがカスタムツールを自動認識します。
 
@@ -451,7 +451,7 @@ Unity Loop Harness はツールの数を追い求めません。C#コードの�
 
 ## その他
 
-### Unity Loop Harness 関連ファイル
+### uLoop 関連ファイル
 
 `UserSettings/UnityCliLoopSettings.json` はユーザー個別のエディタ設定を保持するため、常にローカル専用です。
 
@@ -483,4 +483,4 @@ Unity Loop Harness はツールの数を追い求めません。C#コードの�
 MIT License
 
 ## 商標
-Unity Loop Harness は、Unity Technologies およびその関連会社が後援・提携するものではありません。Unity は、米国およびその他の国における Unity Technologies またはその関連会社の商標または登録商標です。
+uLoop は、Unity Technologies およびその関連会社が後援・提携するものではありません。Unity は、米国およびその他の国における Unity Technologies またはその関連会社の商標または登録商標です。

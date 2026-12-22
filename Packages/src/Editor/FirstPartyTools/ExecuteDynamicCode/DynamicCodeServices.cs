@@ -211,7 +211,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Dynamic Code Services behavior for Unity Loop Harness.
+    /// Provides Dynamic Code Services behavior for uLoop.
     /// </summary>
     internal static class DynamicCodeServices
     {

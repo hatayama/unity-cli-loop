@@ -25,7 +25,7 @@ uloop find-game-objects [options]
 | `--required-components` | array | - | Required components |
 | `--tag` | string | - | Tag filter |
 | `--layer` | integer | - | Layer filter (layer number) |
-| `--max-count` | integer | `20` | Maximum number of results |
+| `--max-count` | integer | `20` | Maximum number of results; must be at least 1 |
 | `--include-inactive` | flag | - | Include inactive GameObjects |
 | `--include-inherited-properties` | flag | - | Include inherited properties in results |
 
@@ -34,7 +34,7 @@ uloop find-game-objects [options]
 | Mode | Description |
 |------|-------------|
 | `exact` | Exact name match (default). **Trap**: `--name-pattern "Camera"` will not match a GameObject named `"Main Camera"` — use `contains` or `regex` for partial matching. A zero-hit `exact` search returns a `Message` hint pointing this out. |
-| `path` | Hierarchy path search (e.g., `Canvas/Button`) |
+| `path` | Hierarchy path search (e.g., `Canvas/Button`; a leading `/` anchors the first name at a scene root). Resolves inactive objects too, then applies `--include-inactive`, `--required-components`, `--tag`, and `--layer`. An empty result always carries a `Message`: nothing exists at the path, every reason the filters held the object back, or that reading it failed (see `ProcessingErrors`), so a missing object and a switched-off one are not confused. |
 | `regex` | Regular expression pattern |
 | `contains` | Partial name match |
 | `selected` | Get currently selected GameObjects in Unity Editor |
@@ -46,13 +46,15 @@ Returns JSON with:
 - `Results` (array): Matching GameObjects, each containing:
   - `Name` (string): GameObject name
   - `Path` (string): Hierarchy path (e.g., `Canvas/Panel/Button`)
-  - `IsActive` (boolean): Active state in hierarchy
+  - `ActiveSelf` (boolean): The object's own active state (`GameObject.activeSelf`)
+  - `ActiveInHierarchy` (boolean): Whether it is active in the scene (`GameObject.activeInHierarchy`). `ActiveSelf: true` with `ActiveInHierarchy: false` means an inactive parent hides it
   - `Tag` (string): GameObject tag
   - `Layer` (number): Layer index
   - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (array of Inspector-visible `{Name, Type, Value}` pairs)
 - `TotalFound` (number): Results returned (after `--max-count` clipping). For multi-selection file export, this is the number exported.
+- `HasMore` (boolean): `true` when more GameObjects matched than `--max-count` returned; `Message` then says to raise `--max-count`. `false` only means the limit did not clip the search: objects that could not be read are in `ProcessingErrors`, and a multi-selection export is in `ResultsFilePath`.
 - `ErrorMessage` (string): Top-level failure summary (empty on success)
-- `ProcessingErrors` (array): Selected-mode per-GameObject serialization failures, each `{GameObjectName, GameObjectPath, Error}`. Omitted/null or empty on clean runs.
+- `ProcessingErrors` (array): GameObjects that matched but whose components could not be read, each `{GameObjectName, GameObjectPath, Error}`; they are left out of `Results`. Omitted/null on clean runs.
 
 ### Multi-selection file export
 

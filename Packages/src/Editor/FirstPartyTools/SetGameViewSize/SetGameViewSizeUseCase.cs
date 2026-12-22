@@ -6,7 +6,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Reads, applies, or resets the Unity Game View custom rendering resolution, refusing views
-    /// the custom resolution does not apply to.
+    /// the custom resolution does not apply to. In an Editor that renders without a window it does the
+    /// same for the windowless size, so a size change never opens a window there.
     /// </summary>
     internal sealed class SetGameViewSizeUseCase
     {
@@ -31,11 +32,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string ResetOtherMessage =
             "A Play Mode view of another kind is showing, so the previous Game View selection cannot be restored; nothing was changed. "
             + "Run `uloop game-view-mode --to GameView` first, then run `uloop set-game-view-size --reset`.";
+        private const string WindowlessSizeLastsSentence =
+            " The size lasts until `uloop set-game-view-size --reset` or until the Editor quits.";
         private const string RemovedNoneMessage = "No 'uloop' size entry was found in the Game View size list.";
         private const string ResetNoneTail = "No Play Mode view is open, so there was no selection to restore.";
-        private const string ClosesOnResetSentence = " `uloop set-game-view-size --reset` closes it again.";
-        private const string ClosedOpenedGameViewSentence =
-            " Closed the Game View that set-game-view-size opened, so this batch Editor renders without a window again.";
+
+        // Why 10: Unity never makes a Game View smaller. Below it, a capture with the smallest --resolution-scale would
+        // round down to no pixels at all.
+        private const int MinWindowlessEdgeLength = 10;
 
         private readonly ISetGameViewSizePort _port;
 
@@ -87,8 +91,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return Apply(kind, (uint)parameters.Width.Value, (uint)parameters.Height.Value);
         }
 
+        /// <summary>
+        /// True when the game renders at the windowless size right now: no view is open in an Editor that sizes
+        /// Play Mode without one.
+        /// </summary>
+        private bool IsWindowless(PlayModeViewKind kind)
+        {
+            return kind == PlayModeViewKind.None && _port.CanSizeWithoutWindow();
+        }
+
         private (uint Width, uint Height) CurrentSizes(PlayModeViewKind kind)
         {
+            if (IsWindowless(kind))
+            {
+                return _port.GetWindowlessSize();
+            }
+
             // Reading the resolution with no view open makes Unity open a Game View.
             if (kind == PlayModeViewKind.None)
             {
@@ -106,6 +124,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private SetGameViewSizeResponse Read(PlayModeViewKind kind)
         {
+            if (IsWindowless(kind))
+            {
+                (uint Width, uint Height) windowless = _port.GetWindowlessSize();
+                return CreateResponse(
+                    true,
+                    kind,
+                    windowless,
+                    windowless,
+                    $"No Play Mode view is open. {RendersWithoutWindowSentence(windowless)}");
+            }
+
             if (kind == PlayModeViewKind.None)
             {
                 return CreateResponse(true, kind, (0, 0), (0, 0), ReadNoneMessage);
@@ -155,6 +184,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Rejected(kind, SetOtherMessage);
             }
 
+            if (IsWindowless(kind))
+            {
+                return ApplyWithoutWindow(width, height);
+            }
+
             (uint Width, uint Height) previous = CurrentSizes(kind);
             // Remembered before applying, because afterwards the owned entry is selected. A second change
             // while the owned entry is selected must not overwrite the user's selection with our own.
@@ -164,24 +198,65 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _port.ApplyCustomResolution(width, height);
-            bool closesOnReset = kind == PlayModeViewKind.None && _port.CanCloseToWindowlessSize();
-            if (closesOnReset)
-            {
-                // Why remember which window: in a batch Editor it exists only because of this call, so --reset
-                // closes it to put the Editor back at its windowless size, and leaves any window opened otherwise.
-                _port.RememberOpenedGameView(_port.GetMainViewIdentity());
-            }
-
             (uint Width, uint Height) current = _port.GetRenderingResolution();
             string selected = _port.GetSelectedSizeDisplayText();
-            string message = ApplyMessage(kind, previous, current) + (closesOnReset ? ClosesOnResetSentence : string.Empty);
-            SetGameViewSizeResponse response = CreateResponse(true, PlayModeViewKind.GameView, previous, current, message);
+            SetGameViewSizeResponse response = CreateResponse(
+                true,
+                PlayModeViewKind.GameView,
+                previous,
+                current,
+                ApplyMessage(kind, previous, current));
             response.SelectedSize = selected;
             response.Warning =
                 $"The Game View size list now has the entry '{selected}' selected. Unity saves the list to the user-wide "
                 + "GameViewSizes.asset, so the entry stays after the Editor closes and appears in every project. "
                 + "Run `uloop set-game-view-size --reset` to remove it and restore the previous selection.";
             return response;
+        }
+
+        private SetGameViewSizeResponse ApplyWithoutWindow(uint width, uint height)
+        {
+            // Why before the size checks: no size can change here, so a size that fits the limits must not look like
+            // the thing to fix.
+            if (!_port.CanChangeWindowlessSize())
+            {
+                (uint Width, uint Height) kept = _port.GetWindowlessSize();
+                return Rejected(
+                    PlayModeViewKind.None,
+                    $"This batch Editor has no graphics device, and this Unity version keeps Play Mode at {FormatSize(kept)} "
+                    + "there, so the size cannot change (Unity 6000.3 and later can). To use another size, restart the "
+                    + "Editor with graphics: on Linux set DISPLAY to an X display first (a virtual one such as Xvfb works), "
+                    + "then run uloop launch --restart --batch.");
+            }
+
+            if (width < MinWindowlessEdgeLength || height < MinWindowlessEdgeLength)
+            {
+                return Rejected(
+                    PlayModeViewKind.None,
+                    $"Width and Height must be at least {MinWindowlessEdgeLength}, the smallest size Unity gives a Game View.");
+            }
+
+            int maxEdgeLength = _port.GetMaxWindowlessEdgeLength();
+            // Why reject here: the size would be kept, and every later capture would fail to get a texture that large.
+            if (width > maxEdgeLength || height > maxEdgeLength)
+            {
+                return Rejected(
+                    PlayModeViewKind.None,
+                    $"Width and Height must be at most {maxEdgeLength}, the largest texture this graphics device supports.");
+            }
+
+            (uint Width, uint Height) previous = _port.GetWindowlessSize();
+            _port.SetWindowlessSize(width, height);
+            (uint Width, uint Height) current = _port.GetWindowlessSize();
+            string change = previous == current
+                ? $"This batch Editor already renders without a window at {FormatSize(current)}."
+                : $"This batch Editor now renders without a window at {FormatSize(current)} (it was {FormatSize(previous)}).";
+            return CreateResponse(true, PlayModeViewKind.None, previous, current, change + WindowlessSizeLastsSentence);
+        }
+
+        private static string RendersWithoutWindowSentence((uint Width, uint Height) size)
+        {
+            return $"This batch Editor renders without a window at {FormatSize(size)}.";
         }
 
         private static string ApplyMessage(
@@ -216,19 +291,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (kind == PlayModeViewKind.None)
             {
-                int removedWithoutView = _port.RemoveOwnedSizes();
-                _port.ClearRememberedSelection();
-                SetGameViewSizeResponse noneResponse = CreateResponse(
-                    true,
-                    kind,
-                    (0, 0),
-                    (0, 0),
-                    RemovedPart(removedWithoutView) + ResetNoneTail);
-                noneResponse.Removed = removedWithoutView;
-                return noneResponse;
+                return ResetWithoutView();
             }
 
             return ResetOnGameView();
+        }
+
+        private SetGameViewSizeResponse ResetWithoutView()
+        {
+            (uint Width, uint Height) previous = CurrentSizes(PlayModeViewKind.None);
+            int removed = _port.RemoveOwnedSizes();
+            _port.ClearRememberedSelection();
+            string message = RemovedPart(removed) + ResetNoneTail;
+            if (_port.CanSizeWithoutWindow())
+            {
+                _port.ResetWindowlessSize();
+                // Why silent when no entry was there: a size set without a window adds none, so saying that none was
+                // found would read as a failed reset.
+                message = (removed > 0 ? RemovedPart(removed) : string.Empty)
+                    + RendersWithoutWindowSentence(_port.GetWindowlessSize());
+            }
+
+            SetGameViewSizeResponse response = CreateResponse(
+                true,
+                PlayModeViewKind.None,
+                previous,
+                CurrentSizes(PlayModeViewKind.None),
+                message);
+            response.Removed = removed;
+            return response;
         }
 
         private SetGameViewSizeResponse ResetOnGameView()
@@ -258,40 +349,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _port.ClearRememberedSelection();
-            // Closed last, because every read above needs the Game View and reading without one opens a new one.
-            if (CloseGameViewOpenedHere())
+            if (_port.CanSizeWithoutWindow())
             {
-                tail += ClosedOpenedGameViewSentence;
+                // Why also here: a size set before this view opened would otherwise come back once the view closes.
+                _port.ResetWindowlessSize();
             }
 
-            PlayModeViewKind viewAfter = _port.GetMainViewKind();
             SetGameViewSizeResponse response = CreateResponse(
                 true,
-                viewAfter,
+                PlayModeViewKind.GameView,
                 previous,
-                CurrentSizes(viewAfter),
+                _port.GetRenderingResolution(),
                 RemovedPart(removed) + tail);
             response.Removed = removed;
-            response.SelectedSize = viewAfter == PlayModeViewKind.GameView ? selected : null;
+            response.SelectedSize = selected;
             return response;
-        }
-
-        /// <summary>
-        /// Closes the main view when it is the Game View a size change opened with no view open, and forgets that
-        /// window either way. Returns whether it closed the view.
-        /// </summary>
-        private bool CloseGameViewOpenedHere()
-        {
-            string opened = _port.ReadOpenedGameView();
-            _port.ForgetOpenedGameView();
-            // Why compare identities: a window that replaced the one this tool opened was opened by other means.
-            if (opened == null || opened != _port.GetMainViewIdentity())
-            {
-                return false;
-            }
-
-            _port.CloseMainView();
-            return true;
         }
 
         private (string Selected, string Tail) RestoreRememberedSelection()

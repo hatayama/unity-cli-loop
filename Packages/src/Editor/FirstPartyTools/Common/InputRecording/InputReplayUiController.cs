@@ -1,7 +1,6 @@
 #if ULOOP_HAS_INPUT_SYSTEM
 #nullable enable
 using System.Collections.Generic;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -175,7 +174,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _prevLeftButtonHeld = leftHeld;
             SetUiInputModulesSuppressed(leftHeld || justReleased);
 
-            Vector2 gameViewSize = Handles.GetMainGameViewSize();
+            Vector2 gameViewSize = GameViewCoordinateUtility.GetMainGameViewSize();
             Vector2 inputPos = new(screenPos.x, gameViewSize.y - screenPos.y);
 
             return new UiReplayFrame(
