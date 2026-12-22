@@ -6,7 +6,9 @@ In V3, driving Unity from an AI agent no longer needs any port management, and t
 
 CLI version management is gone, too. V2 required manually reinstalling a CLI that matched the package on every update; in V3 you install the CLI once and it updates itself from then on. It also selects the right CLI version per project automatically, so working on projects with different package versions in parallel never requires switching CLIs by hand.
 
-The headline new capabilities are `hot-reload` and `pause-point`. `hot-reload` applies C# edits (method bodies, added members, and new types) to the running Editor instantly, without a recompile or a Domain Reload in between. `pause-point` stops PlayMode at any source line and reads the variables at that moment, without editing source or recompiling. It is also handy for taking a screenshot of a specific moment, or inspecting the Hierarchy at a specific moment. For what one screenshot cannot show, such as flicker or a one-frame glitch, `record-video` records the Game View or any Editor window and returns frames an agent can read.
+When a dialog such as a save prompt blocks Unity, an agent can now read it and press a button to move on (Unity 2022.3 or later, on macOS and Windows).
+
+For a faster development loop, the headliners are `hot-reload` and `pause-point`. `hot-reload` applies C# edits (method bodies, added members, and new types) to the running Editor instantly, without a recompile or a Domain Reload in between. `pause-point` stops PlayMode at any source line and reads the variables at that moment, without editing source or recompiling. It is also handy for taking a screenshot of a specific moment, or inspecting the Hierarchy at a specific moment. For what one screenshot cannot show, such as flicker or a one-frame glitch, `record-video` records the Game View or any Editor window and returns frames an agent can read.
 
 MCP support has been removed; the CLI plus Skills is now the only integration path. The sections below carry the details of each change.
 
@@ -20,9 +22,21 @@ You only need the migration guide if you wrote your own integrations: C# custom 
 
 ## New Tools
 
+### `uloop press-dialog-button` — get past the dialog that blocks Unity
+
+When a modal dialog such as a save prompt blocks Unity, `uloop status` reports `BlockedByDialog` with the dialog's title, message, and buttons, and other commands fail with `BLOCKED_BY_DIALOG` instead of waiting for it. `uloop press-dialog-button --label` presses one of the buttons, and `--close-window` closes a dialog whose buttons cannot be read. When compile errors make Unity ask "Enter Safe Mode?" at startup, `uloop launch` presses Ignore and keeps waiting for the Editor.
+
+Reading and pressing dialogs works on macOS and Windows. On macOS, allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility.
+
+```bash
+# List the dialogs that block Unity, then press a button
+uloop get-dialogs
+uloop press-dialog-button --label "Save"
+```
+
 ### `hot-reload` — apply C# edits instantly without recompiling
 
-`hot-reload` applies edited `.cs` files directly to the running Editor (EditMode / PlayMode) without a recompile or a Domain Reload in between. No attributes or source markers are required, and access to private / internal members, static methods, async methods, and iterators all work. You can fix game logic without leaving PlayMode and see the new behavior on the spot.
+`hot-reload` applies edited `.cs` files directly to the running Editor (EditMode / PlayMode) without a recompile or a Domain Reload in between. No attributes or source markers are required, and access to private / internal members, static methods, async methods, and iterators all work. You can fix game logic without leaving PlayMode and see the new behavior on the spot. It focuses on development inside the Editor and does not update a built Player on a device.
 
 Beyond method bodies, it applies added methods, fields, properties, and field-like events, and introduces new top-level classes, structs, enums, and interfaces. One reload can span several files of the same assembly: added members are visible to the other files edited in that reload, so pass the declaring file and its callers together. Unity messages you add, such as `Update` and `OnTriggerEnter`, are called while PlayMode runs. Using a new type from another assembly or from files outside the reload, reflection, and serialization still need `uloop compile`. So do an added `Awake`, `OnEnable`, `OnDisable`, or `OnDestroy`, Editor-only messages such as `OnDrawGizmos`, and messages with a return value or a `ref` or `out` parameter. Edits it cannot apply, such as constructors, operators, and struct methods, are reported as `Skipped` with the reason. A `Failed` method leaves its whole file unapplied, and a `Failed` type leaves every file of its assembly unapplied; files in other assemblies still apply.
 
@@ -81,18 +95,6 @@ uloop game-view-mode --to GameView
 ### `uloop status` and `uloop cancel` — know whether Unity can take a command
 
 `uloop status` reports, without side effects, whether the project's Editor can take a command now, or whether it is starting, compiling, importing assets, busy with another command, blocked by a modal dialog, or not running. When a running command does not finish, `uloop cancel` asks the tool the Editor is running to stop, and the command that was waiting on it fails with `TOOL_CANCELLED` (`execute-dynamic-code` returns its usual cancelled result instead). A few commands, such as a `compile` that waits for the Domain Reload (the default), cannot be cancelled and report `NotCancellable`.
-
-### `uloop press-dialog-button` — get past the dialog that blocks Unity
-
-When a modal dialog such as a save prompt blocks Unity, `uloop status` reports `BlockedByDialog` with the dialog's title, message, and buttons, and other commands fail with `BLOCKED_BY_DIALOG` instead of waiting for it. `uloop press-dialog-button --label` presses one of the buttons, and `--close-window` closes a dialog whose buttons cannot be read. When compile errors make Unity ask "Enter Safe Mode?" at startup, `uloop launch` presses Ignore and keeps waiting for the Editor.
-
-Reading and pressing dialogs works on macOS and Windows. On macOS, allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility.
-
-```bash
-# List the dialogs that block Unity, then press a button
-uloop get-dialogs
-uloop press-dialog-button --label "Save"
-```
 
 > `set-game-view-size` also arrives in V3: it reads and sets the Game View custom rendering resolution (`uloop set-game-view-size --width 1920 --height 1080`), which is useful for keeping the coordinate space of `screenshot --capture-mode rendering` stable across runs.
 >

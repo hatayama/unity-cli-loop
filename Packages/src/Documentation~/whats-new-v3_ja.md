@@ -6,7 +6,9 @@ V3では、AIエージェントからUnityを操作するときのポートの�
 
 CLIのバージョン管理も不要になりました。V2ではパッケージを更新するたびに同じバージョンのCLIを手で入れ直す必要がありましたが、V3では一度インストールすれば以後の更新は自動で行われます。さらに、プロジェクトごとに必要なCLIバージョンを自動で使い分けるため、パッケージバージョンの異なる複数のプロジェクトを並行して触っても、CLIを切り替える作業は一切ありません。
 
-機能面の目玉は `hot-reload` と `pause-point` です。`hot-reload` は、C#の編集（メソッド本体、追加したメンバー、新しい型）を、再コンパイルもDomain Reloadも挟まずに実行中のEditorへ即時反映します。`pause-point` は、ソースを編集することも再コンパイルすることもなく、任意の行でPlayModeを停止して、その瞬間の変数を読み取れます。特定の瞬間のスクリーンショットを撮ったり、特定の瞬間のHierarchyを調査したりするのにも便利です。ちらつきや1フレームだけの表示崩れのように、スクリーンショット1枚では分からないものは、`record-video` がGame Viewや任意のEditorウィンドウを録画し、エージェントが読めるフレーム画像で返します。
+保存の確認のようなダイアログでUnityが止まっても、エージェントがその内容を読み、ボタンを押して先へ進めます（Unity 2022.3以降、macOSとWindows）。
+
+開発のループを速くする目玉は `hot-reload` と `pause-point` です。`hot-reload` は、C#の編集（メソッド本体、追加したメンバー、新しい型）を、再コンパイルもDomain Reloadも挟まずに実行中のEditorへ即時反映します。`pause-point` は、ソースを編集することも再コンパイルすることもなく、任意の行でPlayModeを停止して、その瞬間の変数を読み取れます。特定の瞬間のスクリーンショットを撮ったり、特定の瞬間のHierarchyを調査したりするのにも便利です。ちらつきや1フレームだけの表示崩れのように、スクリーンショット1枚では分からないものは、`record-video` がGame Viewや任意のEditorウィンドウを録画し、エージェントが読めるフレーム画像で返します。
 
 MCP対応は削除され、CLIとSkillsが唯一の連携方法になりました。それぞれの詳細は、以下の各セクションを参照してください。
 
@@ -20,9 +22,21 @@ MCP対応は削除され、CLIとSkillsが唯一の連携方法になりまし�
 
 ## 新しいツール
 
+### `uloop press-dialog-button` — Unityを止めているダイアログに答える
+
+保存の確認のようなモーダルダイアログがUnityを止めていると、`uloop status` は `BlockedByDialog` と、ダイアログのタイトル・本文・ボタンを返します。ほかのコマンドは、ダイアログが閉じるのを待ち続けずに `BLOCKED_BY_DIALOG` で失敗します。`uloop press-dialog-button --label` でボタンを押せます。ボタンを読み取れないダイアログは、`--close-window` で閉じられます。コンパイルエラーがあるプロジェクトの起動時にUnityが出す「Enter Safe Mode?」には、`uloop launch` がIgnoreを押し、そのままEditorの起動を待ちます。
+
+ダイアログの読み取りとボタンの操作は、macOSとWindowsで使えます。macOSでは、uloopを実行するアプリ（ターミナルやLLMツール）を、システム設定 > プライバシーとセキュリティ > アクセシビリティで許可してください。
+
+```bash
+# Unityを止めているダイアログを確認し、ボタンを押す
+uloop get-dialogs
+uloop press-dialog-button --label "Save"
+```
+
 ### `hot-reload` — C#の編集を再コンパイルなしで即時反映
 
-`hot-reload` は、編集した `.cs` ファイルを、再コンパイルもDomain Reloadも挟まずに実行中のEditor（EditMode / PlayMode）へ直接反映します。属性やソースマーカーは不要で、private / internalメンバーへのアクセス、staticメソッド、asyncメソッド、イテレータも動作します。PlayModeを止めずにゲームロジックを修正して、その場で挙動を確かめられます。
+`hot-reload` は、編集した `.cs` ファイルを、再コンパイルもDomain Reloadも挟まずに実行中のEditor（EditMode / PlayMode）へ直接反映します。属性やソースマーカーは不要で、private / internalメンバーへのアクセス、staticメソッド、asyncメソッド、イテレータも動作します。PlayModeを止めずにゲームロジックを修正して、その場で挙動を確かめられます。Editorの中での開発に絞った機能で、ビルドしたプレイヤー（実機）には反映しません。
 
 メソッド本体だけでなく、追加したメソッド・フィールド・プロパティ・フィールド形式のイベントも適用でき、トップレベルの新しいクラス・構造体・enum・インターフェースも導入できます。1回のリロードで同じアセンブリの複数ファイルを扱え、追加したメンバーはそのリロードで編集した他のファイルから参照できます。宣言したファイルと呼び出し側のファイルをまとめて渡してください。追加した `Update` や `OnTriggerEnter` などのUnityメッセージも、PlayMode中に呼ばれます。新しい型を他のアセンブリやリロード対象外のファイルから使うこと、リフレクション、シリアライズには、従来どおり `uloop compile` が必要です。追加した `Awake`・`OnEnable`・`OnDisable`・`OnDestroy`、`OnDrawGizmos` などのEditor専用のメッセージ、戻り値や `ref`・`out` 引数のあるメッセージも、`uloop compile` を実行するまで呼ばれません。コンストラクタ・演算子・構造体のメソッドなど反映できない編集は、理由とともに `Skipped` として報告されます。`Failed` のメソッドがあるとそのファイル全体が、`Failed` の型があるとそのアセンブリの全ファイルが反映されません。他のアセンブリのファイルは反映されます。
 
@@ -81,18 +95,6 @@ uloop game-view-mode --to GameView
 ### `uloop status` と `uloop cancel` — Unityがコマンドを受け付けられるかを知る
 
 `uloop status` は、副作用なしで、プロジェクトのEditorが今コマンドを受け付けられるか、それとも起動中・コンパイル中・アセットのインポート中・別のコマンドを実行中・モーダルダイアログで停止中・起動していないのかを返します。実行中のコマンドが終わらないときは、`uloop cancel` でEditorが実行中のツールに停止を依頼できます。そのツールを待っていたコマンドは `TOOL_CANCELLED` で失敗します（`execute-dynamic-code` は代わりに通常のキャンセル結果を返します）。Domain Reloadを待つ `compile`（デフォルト）など一部のコマンドは止められず、`NotCancellable` が返ります。
-
-### `uloop press-dialog-button` — Unityを止めているダイアログに答える
-
-保存の確認のようなモーダルダイアログがUnityを止めていると、`uloop status` は `BlockedByDialog` と、ダイアログのタイトル・本文・ボタンを返します。ほかのコマンドは、ダイアログが閉じるのを待ち続けずに `BLOCKED_BY_DIALOG` で失敗します。`uloop press-dialog-button --label` でボタンを押せます。ボタンを読み取れないダイアログは、`--close-window` で閉じられます。コンパイルエラーがあるプロジェクトの起動時にUnityが出す「Enter Safe Mode?」には、`uloop launch` がIgnoreを押し、そのままEditorの起動を待ちます。
-
-ダイアログの読み取りとボタンの操作は、macOSとWindowsで使えます。macOSでは、uloopを実行するアプリ（ターミナルやLLMツール）を、システム設定 > プライバシーとセキュリティ > アクセシビリティで許可してください。
-
-```bash
-# Unityを止めているダイアログを確認し、ボタンを押す
-uloop get-dialogs
-uloop press-dialog-button --label "Save"
-```
 
 > `set-game-view-size` もV3で追加されました。Game Viewのカスタム解像度を取得・設定でき（`uloop set-game-view-size --width 1920 --height 1080`）、`screenshot --capture-mode rendering` の座標系を実行ごとに安定させたいときに使えます。
 >
