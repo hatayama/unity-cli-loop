@@ -34,7 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Scene Hierarchy Stats behavior for uLoop.
+    /// Provides Scene Hierarchy Stats behavior for uloop.
     /// </summary>
     [Serializable]
     public class SceneHierarchyStats

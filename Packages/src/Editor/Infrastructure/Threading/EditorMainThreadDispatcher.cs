@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     // Infrastructure dispatcher backed by Unity Editor's update loop.
     /// <summary>
-    /// Provides Editor Main Thread Dispatcher behavior for uLoop.
+    /// Provides Editor Main Thread Dispatcher behavior for uloop.
     /// </summary>
     public sealed class EditorMainThreadDispatcher : IMainThreadDispatcher
     {

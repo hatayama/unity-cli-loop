@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Dynamic Code Source Preparer behavior for uLoop.
+    /// Provides Dynamic Code Source Preparer behavior for uloop.
     /// </summary>
     internal static class DynamicCodeSourcePreparer
     {

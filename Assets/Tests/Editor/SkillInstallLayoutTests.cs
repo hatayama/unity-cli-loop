@@ -56,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 "---\nname: find-orphaned-meta\n---\n");
             SkillInstallationDetector detector = new();
             Assert.IsFalse(detector.AreSkillsInstalledInAnyLayout(temporaryRoot, ".claude"),
-                "Manual local skills should not be treated as installed uLoop skills");
+                "Manual local skills should not be treated as installed uloop skills");
 
             string legacyTargetRoot = Path.Combine(temporaryRoot, ".codex");
             WriteSkillFile(

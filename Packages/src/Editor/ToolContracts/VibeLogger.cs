@@ -11,7 +11,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.ToolContracts
 {
     /// <summary>
-    /// AI-friendly structured logger for uLoop.
+    /// AI-friendly structured logger for uloop.
     /// 
     /// Key features:
     /// - Structured JSON logging with operation, context, correlation_id
@@ -452,7 +452,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
     }
 
     /// <summary>
-    /// Provides Vibe Logger behavior for uLoop.
+    /// Provides Vibe Logger behavior for uloop.
     /// </summary>
     public static class VibeLogger
     {

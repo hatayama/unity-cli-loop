@@ -6,7 +6,7 @@ using io.github.hatayama.UnityCliLoop.Domain;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// JsonUtility storage DTO for uLoop editor settings.
+    /// JsonUtility storage DTO for uloop editor settings.
     /// </summary>
     [Serializable]
     internal sealed class UnityCliLoopEditorSettingsJsonData

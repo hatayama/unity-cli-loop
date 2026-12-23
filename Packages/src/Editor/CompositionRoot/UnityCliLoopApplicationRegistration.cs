@@ -10,7 +10,7 @@ using ToolContractsRegistrar = io.github.hatayama.UnityCliLoop.ToolContracts.Uni
 namespace io.github.hatayama.UnityCliLoop.CompositionRoot
 {
     /// <summary>
-    /// Provides uLoop Application Registration behavior for uLoop.
+    /// Provides uloop Application Registration behavior for uloop.
     /// </summary>
     internal sealed class UnityCliLoopApplicationRegistration
     {

@@ -4,5 +4,5 @@ Detected Unity version: 2022.3.62f3
 Editor Log: <OUTPUT_DIR>/unity-editor.log
 Unity Hub launch options: none
 Editor mode: batch (no window)
-Waiting for uLoop server readiness...
-{"Success":true,"Ready":true,"ServerReady":true,"ProjectIpcReady":true,"AlreadyRunning":false,"Launched":true,"Restarted":false,"Quit":false,"CurrentProcessId":29067,"ProjectRoot":"<PROJECT_ROOT>","Message":"uLoop is ready."}
+Waiting for uloop server readiness...
+{"Success":true,"Ready":true,"ServerReady":true,"ProjectIpcReady":true,"AlreadyRunning":false,"Launched":true,"Restarted":false,"Quit":false,"CurrentProcessId":29067,"ProjectRoot":"<PROJECT_ROOT>","Message":"uloop is ready."}

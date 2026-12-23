@@ -187,7 +187,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Input Replayer behavior for uLoop.
+    /// Provides Input Replayer behavior for uloop.
     /// </summary>
     internal static class InputReplayer
     {

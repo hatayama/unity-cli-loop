@@ -1,7 +1,7 @@
 namespace io.github.hatayama.UnityCliLoop.Domain
 {
     /// <summary>
-    /// Defines the persistence boundary for project-scoped (git-shared) uLoop settings,
+    /// Defines the persistence boundary for project-scoped (git-shared) uloop settings,
     /// owned by Infrastructure. Unlike <see cref="IUnityCliLoopEditorSettingsPort"/>, values behind
     /// this port apply to every team member working on the project.
     /// </summary>

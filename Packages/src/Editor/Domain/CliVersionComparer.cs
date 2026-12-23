@@ -4,7 +4,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
 {
     // Compares npm-style CLI versions for platform compatibility checks.
     /// <summary>
-    /// Provides CLI Version Comparer behavior for uLoop.
+    /// Provides CLI Version Comparer behavior for uloop.
     /// </summary>
     public static class CliVersionComparer
     {

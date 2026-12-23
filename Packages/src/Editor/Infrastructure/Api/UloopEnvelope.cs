@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// Reads the uLoop JSON-RPC envelope without changing the wire keys.
+    /// Reads the uloop JSON-RPC envelope without changing the wire keys.
     /// </summary>
     internal static class UloopEnvelope
     {

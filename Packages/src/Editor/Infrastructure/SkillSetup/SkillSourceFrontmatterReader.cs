@@ -7,7 +7,7 @@ using io.github.hatayama.UnityCliLoop.Domain;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// Reads uLoop skill metadata from SKILL.md frontmatter.
+    /// Reads uloop skill metadata from SKILL.md frontmatter.
     /// </summary>
     internal static class SkillSourceFrontmatterReader
     {

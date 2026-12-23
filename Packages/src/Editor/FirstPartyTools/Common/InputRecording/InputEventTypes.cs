@@ -2,7 +2,7 @@
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Input Event Types behavior for uLoop.
+    /// Provides Input Event Types behavior for uloop.
     /// </summary>
     internal static class InputEventTypes
     {

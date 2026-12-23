@@ -6,7 +6,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.Runtime
 {
     /// <summary>
-    /// Provides Key Symbol Map behavior for uLoop.
+    /// Provides Key Symbol Map behavior for uloop.
     /// </summary>
     public static class KeySymbolMap
     {

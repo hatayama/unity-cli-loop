@@ -12,7 +12,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// Management class for uLoop Editor settings.
+    /// Management class for uloop Editor settings.
     /// Saves as a JSON file in the UserSettings folder.
     /// </summary>
     public sealed class UnityCliLoopEditorSettingsRepository : IUnityCliLoopEditorSettingsPort

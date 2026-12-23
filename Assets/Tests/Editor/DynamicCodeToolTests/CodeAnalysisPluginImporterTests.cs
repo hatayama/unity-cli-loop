@@ -7,7 +7,7 @@ using UnityEditor;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 {
     /// <summary>
-    /// Verifies that bundled Roslyn support plugins stay private to uLoop.
+    /// Verifies that bundled Roslyn support plugins stay private to uloop.
     /// </summary>
     public sealed class CodeAnalysisPluginImporterTests
     {

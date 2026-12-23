@@ -27,7 +27,7 @@ type noDisplayStepOutput struct {
 func noDisplayStepOutputs() map[string]noDisplayStepOutput {
 	return map[string]noDisplayStepOutput{
 		"no-display-launch": {stdout: "Editor mode: batch (no window, no graphics: there is no X display)\n" +
-			`{"Success":true,"Ready":true,"Restarted":true,"NoGraphics":true,"Message":"uLoop is ready."}`},
+			`{"Success":true,"Ready":true,"Restarted":true,"NoGraphics":true,"Message":"uloop is ready."}`},
 		"no-display-compile":           {stdout: `{"ErrorCount":0,"Success":true}`},
 		"no-display-edit-mode-tests":   {stdout: `{"FailedCount":0,"PassedCount":11,"Status":"Passed","Success":true}`},
 		"no-display-simulate-keyboard": {stdout: `{"Action":"Press","KeyName":"Space","PressEdgeObserved":true,"Success":true}`},
@@ -121,7 +121,7 @@ func TestBatchEditorToolOutputsCheckFailsBrokenNoDisplayStep(t *testing.T) {
 			name: "launch that kept graphics",
 			step: "no-display-launch",
 			output: noDisplayStepOutput{
-				stdout: `{"Success":true,"Ready":true,"Restarted":true,"Message":"uLoop is ready."}`,
+				stdout: `{"Success":true,"Ready":true,"Restarted":true,"Message":"uloop is ready."}`,
 			},
 			detail: "without graphics",
 		},
@@ -129,7 +129,7 @@ func TestBatchEditorToolOutputsCheckFailsBrokenNoDisplayStep(t *testing.T) {
 			name: "launch that did not restart",
 			step: "no-display-launch",
 			output: noDisplayStepOutput{
-				stdout: `{"Success":true,"Ready":true,"AlreadyRunning":true,"NoGraphics":true,"Message":"uLoop is ready."}`,
+				stdout: `{"Success":true,"Ready":true,"AlreadyRunning":true,"NoGraphics":true,"Message":"uloop is ready."}`,
 			},
 			detail: "not restarted",
 		},

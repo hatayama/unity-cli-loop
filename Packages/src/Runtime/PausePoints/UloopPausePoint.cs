@@ -5,7 +5,7 @@ using System.Diagnostics;
 namespace io.github.hatayama.UnityCliLoop.Runtime
 {
     /// <summary>
-    /// Provides the Editor-only pause point marker API for uLoop workflows.
+    /// Provides the Editor-only pause point marker API for uloop workflows.
     /// </summary>
     public static class UloopPausePoint
     {

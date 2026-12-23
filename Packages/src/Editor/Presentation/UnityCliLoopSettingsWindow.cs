@@ -10,7 +10,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Presentation
 {
     /// <summary>
-    /// Defines the Unity Editor window for uLoop Settings workflows.
+    /// Defines the Unity Editor window for uloop Settings workflows.
     /// </summary>
     public class UnityCliLoopSettingsWindow : EditorWindow
     {

@@ -6,7 +6,7 @@
         "info": {
           "0409": {
             "CompanyName": "unity-cli-loop",
-            "FileDescription": "uLoop project runner",
+            "FileDescription": "uloop project runner",
             "FileVersion": "0.0.0.0",
             "InternalName": "uloop-project-runner",
             "LegalCopyright": "Copyright (c) 2025 Masamichi Hatayama",

@@ -5,7 +5,7 @@ using UnityEditor.Compilation;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Compiler Diagnostics behavior for uLoop.
+    /// Provides Compiler Diagnostics behavior for uloop.
     /// </summary>
     public sealed class CompilerDiagnostics
     {

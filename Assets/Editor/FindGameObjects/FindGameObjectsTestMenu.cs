@@ -9,7 +9,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Dev
 {
     /// <summary>
-    /// Provides Find Game Objects Test Menu behavior for uLoop.
+    /// Provides Find Game Objects Test Menu behavior for uloop.
     /// </summary>
     public static class FindGameObjectsTestMenu
     {
