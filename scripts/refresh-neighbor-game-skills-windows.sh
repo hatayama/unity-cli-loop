@@ -488,7 +488,7 @@ commit_generated_skill_changes() {
         commit_email=$(git -C "$uloop_root" config user.email 2>/dev/null || true)
     fi
     if [ -z "$commit_name" ]; then
-        commit_name="uLoop Automation"
+        commit_name="uloop Automation"
     fi
     if [ -z "$commit_email" ]; then
         commit_email="uloop@example.invalid"

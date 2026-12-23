@@ -1035,7 +1035,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             foreach (ToolSkillSynchronizer.SkillTargetInfo target in detectedTargets)
             {
                 Assert.IsFalse(target.HasExistingSkills,
-                    $"Target '{target.DirName}' should ignore grouped third-party skills outside uLoop management");
+                    $"Target '{target.DirName}' should ignore grouped third-party skills outside uloop management");
             }
         }
 
@@ -1064,7 +1064,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             foreach (ToolSkillSynchronizer.SkillTargetInfo target in detectedTargets)
             {
                 Assert.IsFalse(target.HasExistingSkills,
-                    $"Target '{target.DirName}' should ignore local manual skills outside uLoop management");
+                    $"Target '{target.DirName}' should ignore local manual skills outside uloop management");
             }
         }
 

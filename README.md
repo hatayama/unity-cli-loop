@@ -1,6 +1,8 @@
-# Unity CLI Loop
+# uloop
 
 English | [日本語](README_ja.md)
+
+> Formerly **Unity CLI Loop**, and **uLoopMCP** before that. The `uloop` command, the package ID, and the install steps stay the same; the Editor menu moved from `Window > Unity CLI Loop` to `Window > uloop`.
 
 [![Unity](https://img.shields.io/badge/Unity-2022.3+-red.svg)](https://unity3d.com/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)<br>
@@ -9,8 +11,7 @@ English | [日本語](README_ja.md)
 ![Antigravity](https://img.shields.io/badge/Antigravity-111?logo=google)
 
 <p align="center">
-    <img height="450" alt="logo-black-bg" src="Packages/src/Documentation~/images/logo.png" /><br>
-    <sub>(Logo inspired by Daft Punk's <i>Human After All</i> album art)</sub>  
+    <img width="800" alt="uloop logo" src="Packages/src/Documentation~/images/logo.png" />
 </p>
   
 
@@ -23,10 +24,10 @@ Designed to keep AI-driven development loops running autonomously inside your ex
 > - **[Migrating Custom Tools and Skills to V3](Packages/src/Documentation~/migration-v2-to-v3.md)** — for anyone who has written C# custom tools, or skills and scripts that call the `uloop` command. Everyone else migrates just by updating the package and the CLI
 
 # Concept
-Unity CLI Loop is a Unity integration tool designed so that **AI can drive your Unity project forward with minimal human intervention**.
+uloop is a Unity integration tool designed so that **AI can drive your Unity project forward with minimal human intervention**. Your LLM tool (Claude Code, Codex, Cursor, and others) runs the agent; uloop is the part of its harness that reaches into Unity, giving the agent hands to operate the Editor and eyes to check the result.
 Tasks that humans typically handle manually — compiling, running the Test Runner, checking logs, editing scenes, capturing windows to verify UI layouts, and even operating a freshly implemented feature to confirm it actually works — can all be carried out from LLM tools.
 
-Unity CLI Loop is built around three core ideas:
+uloop is built around three core ideas:
 
 1. **A self-hosted development loop where AI autonomously compiles, tests, inspects logs, and fixes issues** — it can even pause execution at any source line without editing code and read the variables at that moment to pin down a cause. Method-body fixes can be applied instantly to the running game without waiting for a recompile. Uses `compile`, `run-tests`, `get-logs`, `clear-console`, `pause-point`, `hot-reload`.
 2. **AI-driven Unity Editor operation — scene building, object manipulation, menu execution, and UI refinement from screenshots.** Uses `execute-dynamic-code`, `screenshot`.
@@ -40,12 +41,12 @@ The official Unity CLI also reaches into running development builds of the Playe
 
 ## Tasks both tools cover
 
-| What you want to do | Official Unity CLI | Unity CLI Loop |
+| What you want to do | Official Unity CLI | uloop |
 |---|---|---|
 | Use it on your Unity version | Unity 6.0+ (with the `com.unity.pipeline` package) | **Unity 2022.3+** |
 | Work on several projects that use different package versions on one machine | One CLI per machine. It keeps working with older Pipeline packages, but when a package is too old to run a command, it names the version you need and asks you to upgrade with `unity pipeline upgrade` (official CLI release notes) | From V3 on, **each project gets the project runner version that matches its installed package, downloaded automatically**. Projects keep working without a package upgrade, and projects on different versions need no switching, even when open at the same time |
 | Run tests | `test run`: filter by name (partial match), assembly, or category. But it does not compile first, so a test you just edited can run its old code unless you run `unity recompile` first. With unsaved changes in the open scene it refuses at once and names the scene, or saves them first with `--save`. PlayMode tests start with `--async-tests`, and you fetch the results with `test status` | `run-tests`: filter by exact name, **regex**, class, or assembly. **Compiles before the run**, so an edited test runs as edited. **PlayMode tests return their results in one command**. **Rerun only the tests that failed or were inconclusive last time**. Before the run, choose whether to save or **discard** unsaved scene changes, or stop the run |
-| Change code without leaving Play Mode | Methods marked `[MethodReload]` beforehand (returning `void`, a value, or `IEnumerator`; with the default reload, the body can only use public members of its type), which can call newly added methods. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP**, with limits on the C# syntax and APIs you can use there (per the official docs). But a method without the attribute is not updated when you edit it, and no error tells you so. Code that uses a newly added field fails to compile | `hot-reload`: **no attributes needed**. Applies method body changes, new members, and new classes, and **newly added fields work too**. Works in Edit Mode and Play Mode. Some members, such as constructors, still need a compile, and it works only in the Editor |
+| Change code without leaving Play Mode | Methods marked `[MethodReload]` beforehand (returning `void`, a value, or `IEnumerator`; with the default reload, the body can only use public members of its type), which can call newly added methods. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP**, with limits on the C# syntax and APIs you can use there (per the official docs). But a method without the attribute is not updated when you edit it, and no error tells you so. Code that uses a newly added field fails to compile | `hot-reload`: **no attributes needed**. Applies method body changes, new members, and new classes, and **newly added fields work too**. Works in Edit Mode and Play Mode. Some members, such as constructors, still need a compile. **It focuses on development inside the Editor and does not update a Player on a device** |
 | See and answer a modal dialog that blocks the Editor | Only Unity 7.0 and later Editors (official CLI 1.3.0 release notes). `unity command editor dialog` to see it and `unity command editor dialog answer <id> <button>` to answer it. On Unity 6000.5, while a dialog is open, a command that runs on the main thread waits 60 seconds and then only says that a dialog is open, so you cannot tell which dialog it is | **Unity 2022.3+** on macOS and Windows (from Unity 6000.7, `status` reports dialogs on every OS). `get-dialogs` lists dialogs and `press-dialog-button` presses a button. **`status` returns the dialog's title, message, and buttons in about a second**, and other commands stop with `BLOCKED_BY_DIALOG` in about a second, so you can see what is blocking the Editor |
 | Press keys in Play Mode | `runtime simulate_key`: down, up, or press. No option sets how long a key stays down (1.8 seconds when aiming for 1) | `simulate-keyboard`: **holds a key for a set time in one command** (1.006 seconds for 1 second), and releases every held key at once. When the moment of a press did not reach the game, the result says so in `Warning` |
 | Use the mouse in Play Mode | `runtime simulate_pointer`: move, down, up, or click at a point. A drag is `down`, `move`, and `up` sent one at a time. No option sets how long a press lasts (2.3 seconds when aiming for 1.5) | `simulate-mouse-input`: click, long-press, **scroll**, move by a delta, and **check which 3D object a point hits without clicking**. `simulate-mouse-ui`: click, **long-press for a set time** (1.503 seconds for 1.5), and **drag in one command** on uGUI and UI Toolkit elements. By default it hits what a real click would hit; **with `--bypass-raycast`, it also reaches a uGUI element behind an overlay that blocks raycasts**, picked by its hierarchy path |
@@ -62,7 +63,7 @@ The official Unity CLI also reaches into running development builds of the Playe
 
 ## Only in uloop
 
-| What you want to do | Unity CLI Loop |
+| What you want to do | uloop |
 |---|---|
 | Stop at a source line without editing code, and read the variables | `pause-point` |
 | Record the Game view or any Editor window as video, and read it as frame sheets instead of watching it | `record-video` |
@@ -156,7 +157,7 @@ Make sure you have:
 - An LLM tool that can load skills, such as Claude Code or Codex
 
 > [!NOTE]
-> **Upgrading from V2**: if the project has custom tools written against the V2 API, compile errors appear right after the V3 package is installed. This is expected. Do not fix them by hand: choose `Ignore` in Unity's Safe Mode prompt on startup, then press **Migrate** in the migration window that opens automatically (`Window > Unity CLI Loop > Custom Tool Migration`). See [Migrating Custom Tools and Skills to V3](Packages/src/Documentation~/migration-v2-to-v3.md) for the full procedure.
+> **Upgrading from V2**: if the project has custom tools written against the V2 API, compile errors appear right after the V3 package is installed. This is expected. Do not fix them by hand: choose `Ignore` in Unity's Safe Mode prompt on startup, then press **Migrate** in the migration window that opens automatically (`Window > uloop > Custom Tool Migration`). See [Migrating Custom Tools and Skills to V3](Packages/src/Documentation~/migration-v2-to-v3.md) for the full procedure.
 
 > [!NOTE]
 > **macOS permissions**: when Unity does not answer, `uloop status` looks at Unity's windows for a dialog that blocks it, and `uloop get-dialogs` / `uloop press-dialog-button` read and press that dialog; `uloop launch` can also answer Unity's Safe Mode prompt this way. Allow the app that runs uloop (your terminal or LLM tool) under System Settings > Privacy & Security > Accessibility; macOS does not ask for it. Without it uloop still works, but it cannot look in Unity's windows for dialogs or press them; Unity 6000.7 or later still reports its own dialogs to `uloop status`.
@@ -262,13 +263,13 @@ Name: OpenUPM
 URL: https://package.openupm.com
 Scope(s): io.github.hatayama.uloopmcp
 ```
-2. In `Window > Package Manager`, select OpenUPM under My Registries and install Unity CLI Loop.
+2. In `Window > Package Manager`, select OpenUPM under My Registries and install uloop (listed as Unity CLI Loop in earlier versions).
 
 </details>
 
 ### Step 2: Install the CLI
 
-Open `Window > Unity CLI Loop > Settings` and press **Install CLI**:
+Open `Window > uloop > Settings` and press **Install CLI**:
 
 <img width="350" alt="Settings window before the CLI is installed, showing the Install CLI button" src="Packages/src/Documentation~/images/settings-cli-not-installed.png" />
 
@@ -404,7 +405,7 @@ The connection uses **no TCP ports**. It goes over a Unix domain socket on macOS
 
 # Design Philosophy
 
-Unity CLI Loop does not chase tool count. With dynamic C# code execution (`execute-dynamic-code`), almost any Unity Editor operation can be accomplished through a single tool.
+uloop does not chase tool count. With dynamic C# code execution (`execute-dynamic-code`), almost any Unity Editor operation can be accomplished through a single tool.
 
 Too many tools make it harder for AI to choose the right one. And even when tools are packaged as Skills, each tool's description still consumes the context window. We believe keeping tools to the essential minimum is good design.
 
@@ -441,7 +442,7 @@ For detailed descriptions and usage examples of every tool, see the **[Tool Refe
 - `simulate-keyboard` - Simulate keyboard input via Input System
 - `replay-input` - Replay input recorded in the Recordings window during PlayMode
 
-## Unity CLI Loop Extension Development
+## uloop Extension Development
 
 Add project-specific custom tools in a type-safe way without touching the core package. Ship a `Skill/SKILL.md` alongside your tool and AI agents discover it automatically.
 
@@ -449,7 +450,7 @@ For implementation steps and how to write Skills, see the **[Custom Tool Develop
 
 ## Other
 
-### Unity CLI Loop Files
+### uloop Files
 
 `UserSettings/UnityCliLoopSettings.json` stores per-user editor settings and should always remain local-only.
 
@@ -479,3 +480,6 @@ The `.uloop/` directory at the project root stores CLI cache, tool registry, and
 
 ## License
 MIT License
+
+## Trademarks
+uloop is not sponsored by or affiliated with Unity Technologies or its affiliates. Unity is a trademark or registered trademark of Unity Technologies or its affiliates in the U.S. and elsewhere.

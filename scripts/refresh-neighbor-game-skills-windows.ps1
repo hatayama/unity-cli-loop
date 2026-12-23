@@ -494,7 +494,7 @@ function Commit-GeneratedSkillChanges {
     [string]$commitEmail = Get-CommitIdentityValue -ProjectRoot $ProjectRoot -ConfigName "user.email" -EnvironmentValue $env:GIT_AUTHOR_EMAIL
 
     if ([string]::IsNullOrWhiteSpace($commitName)) {
-        $commitName = "uLoop Automation"
+        $commitName = "uloop Automation"
     }
     if ([string]::IsNullOrWhiteSpace($commitEmail)) {
         $commitEmail = "uloop@example.invalid"

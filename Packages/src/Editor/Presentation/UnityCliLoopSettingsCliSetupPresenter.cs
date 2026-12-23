@@ -320,7 +320,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
                         : commandResult.ErrorOutput;
                     _dialogs.ShowMessage(
                         "Installation Failed",
-                        $"Failed to install uLoop CLI.\n\n{result.ErrorOutput}\n\n{manualInstallGuidance}");
+                        $"Failed to install uloop CLI.\n\n{result.ErrorOutput}\n\n{manualInstallGuidance}");
                     return;
                 }
 
