@@ -41,14 +41,14 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
                 if (string.IsNullOrWhiteSpace(result.Plan.ManualCommand))
                 {
                     EditorUtility.DisplayDialog(
-                        "Finish uLoop CLI PATH Setup",
+                        "Finish uloop CLI PATH Setup",
                         BuildManualSetupMessage(result.Plan),
                         "OK");
                     return;
                 }
 
                 bool copyCommand = EditorUtility.DisplayDialog(
-                    "Finish uLoop CLI PATH Setup",
+                    "Finish uloop CLI PATH Setup",
                     BuildManualSetupMessage(result.Plan),
                     "Copy Command",
                     "OK");
@@ -92,7 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             string shellName = string.IsNullOrWhiteSpace(plan.ShellName)
                 ? "your shell"
                 : plan.ShellName;
-            return "The uLoop CLI was installed, but your terminal cannot find the uloop command yet.\n\n"
+            return "The uloop CLI was installed, but your terminal cannot find the uloop command yet.\n\n"
                 + $"Detected shell: {shellName}\n"
                 + BuildInstallDirectoryLine(plan)
                 + "Add the install directory to PATH in your shell profile."
@@ -130,7 +130,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             string action = result.Status == CliPathSetupFlowStatus.AlreadyConfiguredAndVisible
                 ? "Your shell profile already contains the PATH setup."
                 : "PATH setup was updated.";
-            return "The uLoop CLI is now available from a fresh terminal.\n\n"
+            return "The uloop CLI is now available from a fresh terminal.\n\n"
                 + action + "\n\n"
                 + $"Profile: {result.Plan.ConfigurationFilePath}\n"
                 + $"Line: {result.Plan.ConfigurationLine}";

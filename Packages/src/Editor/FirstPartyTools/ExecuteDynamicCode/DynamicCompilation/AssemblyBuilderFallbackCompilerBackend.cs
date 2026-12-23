@@ -7,7 +7,7 @@ using UnityEditor.Compilation;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Assembly Builder Fallback Compiler Backend behavior for uLoop.
+    /// Provides Assembly Builder Fallback Compiler Backend behavior for uloop.
     /// </summary>
     internal static class AssemblyBuilderFallbackCompilerBackend
     {

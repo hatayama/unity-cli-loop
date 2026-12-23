@@ -6,7 +6,7 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Dev
 {
     /// <summary>
-    /// Provides Compile Log Display behavior for uLoop.
+    /// Provides Compile Log Display behavior for uloop.
     /// </summary>
     public class CompileLogDisplay : System.IDisposable
     {

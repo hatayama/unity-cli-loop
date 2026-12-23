@@ -7,7 +7,7 @@ using io.github.hatayama.UnityCliLoop.Presentation;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Test fixture that verifies uLoop Settings Window CLI Action behavior.
+    /// Test fixture that verifies uloop Settings Window CLI Action behavior.
     /// </summary>
     public class UnityCliLoopSettingsWindowCliActionTests
     {

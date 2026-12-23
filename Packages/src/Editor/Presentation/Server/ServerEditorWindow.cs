@@ -9,7 +9,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 {
     /// <summary>
     /// Standalone window for server status monitoring and lifecycle control.
-    /// Accessible from Window > uLoop > Server.
+    /// Accessible from Window > uloop > Server.
     /// </summary>
     public class ServerEditorWindow : EditorWindow
     {

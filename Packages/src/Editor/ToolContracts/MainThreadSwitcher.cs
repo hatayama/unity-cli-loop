@@ -7,7 +7,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
 {
     // Port for dispatching continuations onto Unity's main thread.
     /// <summary>
-    /// Defines the Main Thread Dispatcher contract used by uLoop.
+    /// Defines the Main Thread Dispatcher contract used by uloop.
     /// </summary>
     public interface IMainThreadDispatcher
     {

@@ -1,6 +1,6 @@
 # Glossary
 
-Ubiquitous language for uLoop. Code identifiers, docs, commit messages, and reviews
+Ubiquitous language for uloop. Code identifiers, docs, commit messages, and reviews
 should use these terms with the meanings defined here.
 
 ## Naming policy

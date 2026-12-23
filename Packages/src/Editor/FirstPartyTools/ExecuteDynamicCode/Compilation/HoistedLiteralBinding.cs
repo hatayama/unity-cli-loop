@@ -2,7 +2,7 @@
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Hoisted Literal Binding behavior for uLoop.
+    /// Provides Hoisted Literal Binding behavior for uloop.
     /// </summary>
     public sealed class HoistedLiteralBinding
     {

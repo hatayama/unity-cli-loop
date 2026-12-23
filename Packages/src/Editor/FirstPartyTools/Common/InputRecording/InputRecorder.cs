@@ -177,7 +177,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Input Recorder behavior for uLoop.
+    /// Provides Input Recorder behavior for uloop.
     /// </summary>
     internal static class InputRecorder
     {

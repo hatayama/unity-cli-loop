@@ -445,7 +445,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
                 SetupWizardWindow.PrepareForOpen(
                     window,
-                    "uLoop Setup",
+                    "uloop Setup",
                     position,
                     true);
 
@@ -453,7 +453,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 SerializedProperty recordVersionProperty =
                     serializedWindow.FindProperty("_shouldRecordLastSeenVersionAfterCreateGui");
 
-                Assert.That(window.titleContent.text, Is.EqualTo("uLoop Setup"));
+                Assert.That(window.titleContent.text, Is.EqualTo("uloop Setup"));
                 Assert.That(window.position, Is.EqualTo(position));
                 Assert.That(recordVersionProperty, Is.Not.Null);
                 Assert.That(recordVersionProperty.boolValue, Is.True);

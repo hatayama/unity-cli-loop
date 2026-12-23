@@ -19,7 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
     }
 
     /// <summary>
-    /// Defines how uLoop server instances are created without exposing concrete construction.
+    /// Defines how uloop server instances are created without exposing concrete construction.
     /// </summary>
     public interface IUnityCliLoopServerInstanceFactory
     {
@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
     }
 
     /// <summary>
-    /// Defines the event source used to observe uLoop server lifecycle behavior.
+    /// Defines the event source used to observe uloop server lifecycle behavior.
     /// Why only ServerLoopExited: it is the one lifecycle signal raised by the server itself
     /// (from the thread pool when the accept loop dies). ServerStarted/ServerStopping describe
     /// controller-level readiness and are published manually via the lifecycle registry.
@@ -46,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
     }
 
     /// <summary>
-    /// Defines the control operations needed for uLoop Server behavior.
+    /// Defines the control operations needed for uloop Server behavior.
     /// </summary>
     public interface IUnityCliLoopServerController
     {
@@ -64,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
     }
 
     /// <summary>
-    /// Provides uLoop Server Lifecycle Registry operations for its owning module.
+    /// Provides uloop Server Lifecycle Registry operations for its owning module.
     /// ServerStarted/ServerStopping are delivered only through the Publish* methods;
     /// ServerLoopExited is delivered only by the registered lifecycle source.
     /// </summary>
@@ -195,7 +195,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
     }
 
     /// <summary>
-    /// Provides uLoop Server Application operations for its owning module.
+    /// Provides uloop Server Application operations for its owning module.
     /// </summary>
     public sealed class UnityCliLoopServerApplicationService
     {

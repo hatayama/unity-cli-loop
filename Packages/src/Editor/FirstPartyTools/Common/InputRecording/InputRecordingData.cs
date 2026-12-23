@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Input Recording Metadata behavior for uLoop.
+    /// Provides Input Recording Metadata behavior for uloop.
     /// </summary>
     [Serializable]
     internal class InputRecordingMetadata
@@ -36,7 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Input Frame Events behavior for uLoop.
+    /// Provides Input Frame Events behavior for uloop.
     /// </summary>
     [Serializable]
     internal class InputFrameEvents
@@ -46,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// Provides Recorded Input Event behavior for uLoop.
+    /// Provides Recorded Input Event behavior for uloop.
     /// </summary>
     [Serializable]
     internal class RecordedInputEvent

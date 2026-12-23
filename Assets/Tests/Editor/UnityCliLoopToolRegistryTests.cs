@@ -31,7 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     }
 
     /// <summary>
-    /// Test fixture that verifies uLoop Tool Registry behavior.
+    /// Test fixture that verifies uloop Tool Registry behavior.
     /// </summary>
     [TestFixture]
     public sealed class UnityCliLoopToolRegistryTests

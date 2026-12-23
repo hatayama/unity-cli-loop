@@ -2,7 +2,7 @@
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Dynamic Compilation Plan behavior for uLoop.
+    /// Provides Dynamic Compilation Plan behavior for uloop.
     /// </summary>
     public sealed class DynamicCompilationPlan
     {

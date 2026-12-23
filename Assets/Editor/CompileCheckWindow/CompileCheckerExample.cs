@@ -10,7 +10,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Dev
 {
     /// <summary>
-    /// Provides Compile Checker Example behavior for uLoop.
+    /// Provides Compile Checker Example behavior for uloop.
     /// </summary>
     public class CompileCheckerExample
     {

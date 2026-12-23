@@ -3,7 +3,7 @@ using System;
 namespace io.github.hatayama.UnityCliLoop.Domain
 {
     /// <summary>
-    /// Defines the persistence boundary for uLoop editor settings, owned by Infrastructure.
+    /// Defines the persistence boundary for uloop editor settings, owned by Infrastructure.
     /// </summary>
     public interface IUnityCliLoopEditorSettingsPort
     {

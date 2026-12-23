@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
     }
 
     /// <summary>
-    /// Public facade used by custom tools to register with uLoop.
+    /// Public facade used by custom tools to register with uloop.
     /// </summary>
     public static class UnityCliLoopToolRegistrar
     {

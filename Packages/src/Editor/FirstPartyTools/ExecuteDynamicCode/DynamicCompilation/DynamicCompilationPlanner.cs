@@ -4,7 +4,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Dynamic Compilation Planner behavior for uLoop.
+    /// Provides Dynamic Compilation Planner behavior for uloop.
     /// </summary>
     internal sealed class DynamicCompilationPlanner : IDynamicCompilationPlanner
     {
