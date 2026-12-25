@@ -281,6 +281,11 @@
             "description": "Output directory path for saving screenshots. When empty, uses default path (.uloop/outputs/Screenshots/). Accepts absolute paths.",
             "default": ""
           },
+          "OutputFileName": {
+            "type": "string",
+            "description": "PNG name without a folder; .png is added, several windows get _1, _2, and an existing file is overwritten. Empty: <Window>_<timestamp>.png.",
+            "default": ""
+          },
           "CaptureMode": {
             "type": "string",
             "description": "auto - rendering in PlayMode and window otherwise, window - capture EditorWindow including toolbar, rendering - capture game rendering only (PlayMode required), GameView - alias for rendering. Before passing raw rendering pixels to simulate-mouse-input (including --dry-run) or simulate-mouse-ui, divide them by ResolutionScale and add ImageToInputOffsetY to y.",

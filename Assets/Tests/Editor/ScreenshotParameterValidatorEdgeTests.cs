@@ -74,6 +74,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             AssertRejected(request, "AnnotateRaycastGrid is only supported when CaptureMode=rendering");
         }
 
+        /// <summary>
+        /// Verifies an output file name with a folder in it is rejected before anything is captured.
+        /// </summary>
+        [Test]
+        public void Validate_WithAnOutputFileNameContainingAFolder_Throws()
+        {
+            ScreenshotSchema request = new ScreenshotSchema { OutputFileName = "sub/shot" };
+
+            AssertRejected(request, "OutputFileName must be a file name");
+        }
+
+        /// <summary>
+        /// Verifies an output file name is rejected with ElementsOnly, which writes no file to name.
+        /// </summary>
+        [Test]
+        public void Validate_WithAnOutputFileNameAndElementsOnly_Throws()
+        {
+            ScreenshotSchema request = new ScreenshotSchema
+            {
+                CaptureMode = CaptureMode.rendering,
+                AnnotateElements = true,
+                ElementsOnly = true,
+                OutputFileName = "shot",
+            };
+
+            AssertRejected(request, "OutputFileName cannot be combined with ElementsOnly");
+        }
+
+        /// <summary>
+        /// Verifies a plain output file name passes validation.
+        /// </summary>
+        [Test]
+        public void Validate_WithAPlainOutputFileName_Accepts()
+        {
+            ScreenshotSchema request = new ScreenshotSchema { OutputFileName = "before-fix" };
+
+            Assert.DoesNotThrow(() => ScreenshotParameterValidator.Validate(request));
+        }
+
         private static void AssertRejected(ScreenshotSchema request, string expectedMessage)
         {
             UnityCliLoopToolParameterValidationException exception =

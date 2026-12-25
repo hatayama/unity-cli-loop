@@ -56,6 +56,10 @@ var cliOnlyParameterTableOptions = map[string]map[string]bool{
 		tooldocs.RecordVideoSheetFromFlagName: true,
 		tooldocs.RecordVideoSheetToFlagName:   true,
 	},
+	tooldocs.ScreenshotCommandName: {
+		tooldocs.ScreenshotTriggerFlagName:      true,
+		tooldocs.ScreenshotDelaySecondsFlagName: true,
+	},
 }
 
 // descriptionKey identifies one description in the catalog. Property is empty for the tool's own

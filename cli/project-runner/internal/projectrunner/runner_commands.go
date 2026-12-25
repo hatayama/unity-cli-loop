@@ -48,8 +48,27 @@ func runResolvedProjectCommand(
 		return runPressDialogButtonCommand(ctx, connection, commandArgs, stdout, stderr)
 	case pausePointEnableCommandName:
 		return runEnablePausePointCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
+	default:
+		return runSchemaToolCommand(ctx, connection, command, commandArgs, startPath, stdout, stderr)
+	}
+}
+
+// runSchemaToolCommand runs a tool the Unity schema describes. record-video and screenshot first take
+// out their CLI-only flags, which drive what happens around the plain tool call.
+func runSchemaToolCommand(
+	ctx context.Context,
+	connection unityipc.Connection,
+	command string,
+	commandArgs []string,
+	startPath string,
+	stdout io.Writer,
+	stderr io.Writer,
+) int {
+	switch command {
 	case tooldocs.RecordVideoCommandName:
 		return runRecordVideoCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
+	case tooldocs.ScreenshotCommandName:
+		return runScreenshotCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
 	default:
 		return runDynamicProjectTool(ctx, connection, command, commandArgs, startPath, stdout, stderr)
 	}

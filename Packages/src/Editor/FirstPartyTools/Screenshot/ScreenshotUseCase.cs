@@ -193,7 +193,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 string outputDirectory = ScreenshotFileWriter.EnsureOutputDirectoryExists(request.OutputDirectory);
                 string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
-                string savedPath = Path.Combine(outputDirectory, $"Rendering_{timestamp}.png");
+                string savedPath = Path.Combine(outputDirectory, ScreenshotFileNames.Build(request.OutputFileName, "Rendering", timestamp, 0, 1));
 
                 ScreenshotFileWriter.SaveTextureAsPng(texture, savedPath);
                 // why: only prune the package default Screenshots folder; never delete files in a user-specified OutputDirectory
@@ -481,9 +481,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         continue;
                     }
 
-                    string fileName = windows.Length == 1
-                        ? $"{safeWindowName}_{timestamp}.png"
-                        : $"{safeWindowName}_{i + 1}_{timestamp}.png";
+                    string fileName = ScreenshotFileNames.Build(request.OutputFileName, safeWindowName, timestamp, i, windows.Length);
                     string savedPath = Path.Combine(outputDirectory, fileName);
 
                     int width = texture.width;
