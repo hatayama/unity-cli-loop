@@ -6,13 +6,13 @@
 # The frame right after Space is pressed
 uloop screenshot --capture-mode rendering --trigger "simulate-keyboard --action Press --key Space"
 
-# Half a second into an effect started from C#
+# Half a second into an animation started from C#
 uloop screenshot --capture-mode rendering --delay-seconds 0.5 \
-  --trigger "execute-dynamic-code --code 'GameObject.Find(\"Intro\").GetComponent<Animator>().Play(\"Open\"); return null;'"
+  --trigger "execute-dynamic-code --code 'GameObject.Find(\"<Object>\").GetComponent<Animator>().Play(\"<State>\"); return null;'"
 
 # The frame where a line runs (Play Mode stays paused there)
 uloop screenshot --capture-mode rendering \
-  --trigger "enable-pause-point --file Assets/Scripts/Intro.cs --line 42 --await"
+  --trigger "enable-pause-point --file Assets/Scripts/<Script>.cs --line <n> --await"
 ```
 
 - The trigger is a uloop command without the leading `uloop`, quoted as one value. `screenshot` itself is refused.
