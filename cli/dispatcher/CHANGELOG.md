@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.25.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.24.0...dispatcher-v3.25.0) (2026-12-25)
+
+
+### Features
+
+* launch says how long the main thread has been still while it waits ([#3844](https://github.com/hatayama/unity-cli-loop/issues/3844)) ([5b48556](https://github.com/hatayama/unity-cli-loop/commit/5b485565c127f89d218967fb81575451791da238))
+* screenshot runs a trigger, waits a delay, and takes a chosen file name ([#3845](https://github.com/hatayama/unity-cli-loop/issues/3845)) ([80932a0](https://github.com/hatayama/unity-cli-loop/commit/80932a0f63bd69aa8420be66636dc0b27244e144))
+
 ## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.23.0...dispatcher-v3.24.0) (2026-12-21)
 
 
