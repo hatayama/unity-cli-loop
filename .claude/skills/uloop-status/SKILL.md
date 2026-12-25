@@ -21,7 +21,7 @@ The states are checked in this order, and the first one that matches is reported
 | State | Meaning | Exit code |
 |-------|---------|-----------|
 | `BlockedByDialog` | A modal dialog is open and Unity's main thread waits for it; how it is found and how to answer it are in Notes | 1 |
-| `Busy` | Unity answered, and a uloop command is running and holds the command slot | 1 |
+| `Busy` | Unity answered, and a uloop command is running and holds the command slot; a command that has waited 5 seconds or more for a main thread that does not run is `MainThreadBlocked` instead | 1 |
 | `Starting` | Unity answered but has not recorded its Editor state or tool list yet | 1 |
 | `MainThreadBlocked` | Unity answered, but its main thread has not run for 5 seconds or more, even when asked again after being woken | 1 |
 | `Compiling` | Unity answered and is compiling scripts | 1 |
@@ -42,7 +42,7 @@ Returns JSON with:
 - `Ready`: `true` only for `Ready`
 - `Message`: what the state means for this Editor
 - `NextActions`: what to do next; an empty array for `Ready`
-- `RunningToolName`, `RunningToolElapsedSeconds`, `RunningToolPhase` (`Executing` or `WaitingForMainThread`): the running command; `Busy`, and `BlockedByDialog` while a command runs
+- `RunningToolName`, `RunningToolElapsedSeconds`, `RunningToolPhase` (`Executing` or `WaitingForMainThread`): the running command; `Busy`, and `BlockedByDialog` or `MainThreadBlocked` while a command runs
 - `IsPlaying`, `IsPaused`, `IsCompiling`, `IsUpdating`: Unity's play and compile state; only when Unity answered and has recorded that state
 - `IsCompileHeldUntilPlayModeEnds`: shown only as `true`, while Unity holds a script compile until Play Mode ends (Script Changes While Playing is Recompile After Finished Playing); `NextActions` then says to stop Play Mode
 - `SecondsSinceLastMainThreadTick`: seconds since Unity's main thread last ran; only when Unity answered

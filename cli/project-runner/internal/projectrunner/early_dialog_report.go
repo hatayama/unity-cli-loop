@@ -233,7 +233,9 @@ func probeEditorStatusWhileUnansweredWithDeps(
 	if response == nil {
 		return report, err
 	}
-	if classifyEditorState(*response) != statusStateBusy || !isWaitingForStillMainThread(*response) {
+	// Why not the classified state: a command waiting past the stall threshold reads as
+	// MainThreadBlocked, and this early look is for exactly that waiting command.
+	if !response.IsBusy || len(response.OpenDialogs) > 0 || !isWaitingForStillMainThread(*response) {
 		return probeEditorStatusFromResponse(ctx, connection, *response, deps)
 	}
 	// Why no second question to tell sleeping from blocked: the waiting request keeps waking the
