@@ -18,6 +18,9 @@ type launchStartupTimeoutError struct {
 	safeModePromptIgnored bool
 	// batch is whether the Editor launch waited for runs in batch mode, which launch never focuses.
 	batch bool
+	// mainThreadStallSeconds is how long the Editor's main thread had been still when the wait ended,
+	// 0 when the Editor could not be asked.
+	mainThreadStallSeconds float64
 }
 
 // launchReadiness is what a launch wait that ended saw on the way.
@@ -91,6 +94,20 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 	if err.safeModePromptIgnored {
 		details["SafeModePromptIgnored"] = true
 	}
+	nextActions := []string{
+		"Wait for Unity to finish importing assets, compiling scripts, or reloading the domain.",
+		"After the Editor becomes responsive, continue with the uloop command you wanted to run.",
+		launchStuckAction(err.batch),
+	}
+	// Why only past the notice threshold: a shorter stall is the compile or import the first action
+	// already names.
+	if err.mainThreadStallSeconds >= launchStallNoticeSeconds {
+		details["MainThreadStalledSeconds"] = int(err.mainThreadStallSeconds)
+		nextActions = append(nextActions, fmt.Sprintf(
+			"Unity's main thread had not run for %ds, so a dialog or code in the project or a package holds it; "+
+				"on macOS, sample <Unity process id> 5 shows where it is stuck.",
+			int(err.mainThreadStallSeconds)))
+	}
 	return clierrors.CLIError{
 		ErrorCode:   clierrors.ErrorCodeUnityStartupTimeout,
 		Phase:       clierrors.ErrorPhaseConnection,
@@ -99,12 +116,8 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 		SafeToRetry: true,
 		ProjectRoot: projectRoot,
 		Command:     context.Command,
-		NextActions: []string{
-			"Wait for Unity to finish importing assets, compiling scripts, or reloading the domain.",
-			"After the Editor becomes responsive, continue with the uloop command you wanted to run.",
-			launchStuckAction(err.batch),
-		},
-		Details: details,
+		NextActions: nextActions,
+		Details:     details,
 	}
 }
 
