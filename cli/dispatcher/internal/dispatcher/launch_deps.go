@@ -26,6 +26,9 @@ type launchDeps struct {
 	waitForFreshUnityLockfile           func(context.Context, string, time.Time, time.Duration, time.Duration) error
 	waitForV2ServerReady                func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
 	waitForToolReadiness                func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error
+	// readMainThreadStall asks the Editor how long its main thread has been still while launch waits.
+	readMainThreadStall      mainThreadStallReader
+	launchStallWatchInterval time.Duration
 	// lookForDialogs reads the modal dialogs of the Editor that lookupProcess finds, through the
 	// operating system.
 	lookForDialogs func(context.Context, string, unitydialog.ProcessLookup) ([]unitydialog.Dialog, error)
@@ -68,15 +71,17 @@ func defaultLaunchDeps() launchDeps {
 		) error {
 			return waitForV2ServerReady(ctx, projectRoot, previousServerSessionID, defaultV2ServerDial, lookout, poll, timeout)
 		},
-		lookForDialogs:          lookForLaunchDialogs,
-		answerDialog:            answerLaunchDialog,
-		canPressDialogs:         unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
-		waitForToolReadiness:    clicore.WaitForToolReadinessWithTimeout,
-		probeProjectIpcFallback: clicore.ProbeToolReadinessSequence,
-		removePath:              os.RemoveAll,
-		statPath:                os.Stat,
-		isUnityLockfileHeld:     isUnityLockfileHeld,
-		sleep:                   time.Sleep,
+		lookForDialogs:           lookForLaunchDialogs,
+		answerDialog:             answerLaunchDialog,
+		canPressDialogs:          unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
+		waitForToolReadiness:     clicore.WaitForToolReadinessWithTimeout,
+		readMainThreadStall:      readEditorMainThreadStall,
+		launchStallWatchInterval: launchStallWatchInterval,
+		probeProjectIpcFallback:  clicore.ProbeToolReadinessSequence,
+		removePath:               os.RemoveAll,
+		statPath:                 os.Stat,
+		isUnityLockfileHeld:      isUnityLockfileHeld,
+		sleep:                    time.Sleep,
 		lacksXDisplay: func() bool {
 			return launchLacksXDisplay(runtime.GOOS, os.Getenv("DISPLAY"))
 		},
