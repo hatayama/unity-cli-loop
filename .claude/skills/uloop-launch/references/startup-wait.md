@@ -12,7 +12,7 @@ Unity's main thread has not run for 272s. A dialog, a long import, or startup co
 
 - In a terminal the line replaces the waiting spinner; through a pipe it is printed at most once a minute.
 - Nothing is printed while the Editor's server is not up yet, because there is nothing to ask.
-- launch does not stop early on it: a first import of a large project also holds the main thread for minutes. Decide yourself whether to keep waiting.
+- launch does not stop early on it: a first asset import can also hold the main thread for minutes. Decide yourself whether to keep waiting.
 - `uloop status` reports `MainThreadBlocked` in the same situation, even though launch's own readiness probe holds the command slot.
 
 ## When the wait runs out

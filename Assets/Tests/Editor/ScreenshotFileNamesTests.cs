@@ -49,7 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// Verifies plain names, including dots, dashes, spaces inside, and non-ASCII letters, are accepted.
         /// </summary>
         [TestCase("before")]
-        [TestCase("1714x771 after.v2")]
+        [TestCase("1280x720 after.v2")]
         [TestCase("修正前")]
         public void FindProblem_WithAPlainName_ReturnsNull(string name)
         {
