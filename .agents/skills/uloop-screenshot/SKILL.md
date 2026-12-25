@@ -11,7 +11,7 @@ Take a screenshot of any Unity EditorWindow by name and save as PNG.
 ## Usage
 
 ```bash
-uloop screenshot [--window-name <name>] [--resolution-scale <scale>] [--match-mode <mode>] [--capture-mode <mode>] [--annotate-elements] [--annotate-raycast-grid] [--raycast-layer-mask <layers>] [--elements-only] [--output-directory <path>] [--prefab-path <path>] [--prefab-background-color <color>]
+uloop screenshot [--window-name <name>] [--resolution-scale <scale>] [--match-mode <mode>] [--capture-mode <mode>] [--annotate-elements] [--annotate-raycast-grid] [--raycast-layer-mask <layers>] [--elements-only] [--output-directory <path>] [--output-file-name <name>] [--trigger "<uloop command>"] [--delay-seconds <seconds>] [--prefab-path <path>] [--prefab-background-color <color>]
 ```
 
 ## Parameters
@@ -23,6 +23,9 @@ uloop screenshot [--window-name <name>] [--resolution-scale <scale>] [--match-mo
 | `--match-mode` | enum | `exact` | Window name matching mode: `exact`, `prefix`, or `contains`. Ignored when the resolved capture mode is rendering (auto during Play Mode resolves to rendering). |
 | `--capture-mode` | enum | `auto` | `auto` - rendering in PlayMode and window otherwise, `window` - capture EditorWindow including toolbar, `rendering` - capture game rendering only (PlayMode required), `GameView` - alias for `rendering`. Before passing raw rendering pixels to simulate-mouse-input (including `--dry-run`) or simulate-mouse-ui, divide them by `ResolutionScale` and add `ImageToInputOffsetY` to y. |
 | `--output-directory` | string | `""` | Output directory path for saving screenshots. When empty, uses default path (.uloop/outputs/Screenshots/). Accepts absolute paths. |
+| `--output-file-name` | string | `""` | PNG name without a folder; `.png` is added, several windows get `_1`, `_2`, and an existing file is overwritten. Empty: `<Window>_<timestamp>.png`. |
+| `--trigger` | string | - | CLI-only. uloop command (no leading `uloop`) to run first; the capture follows when it returns. A failed trigger takes no screenshot. |
+| `--delay-seconds` | number | - | CLI-only. Seconds (0-60) to wait after the trigger, or before the capture without one. |
 | `--annotate-elements` | flag | - | Annotate interactive uGUI elements and UI Toolkit controls on screen-space panels with index labels and interaction hints (A / CLICK, B / DRAG, ...). The response includes an `AnnotatedElements` array with element metadata sorted by `SortingOrder` then `SiblingIndex` (an approximation of z-order, not the guaranteed draw order). Only works when the resolved capture mode is rendering (auto during Play Mode resolves to rendering) in PlayMode. |
 | `--annotate-raycast-grid` | flag | - | Annotate clustered 3D physics collider candidates as `PhysicsCollider` entries in `AnnotatedElements`. Uses `Camera.main` visibility and the same top-left Game View coordinates as `simulate-mouse-input`. Only works when the resolved capture mode is rendering (auto during Play Mode resolves to rendering) in PlayMode. |
 | `--raycast-layer-mask` | string | `""` | Comma-separated physics layer names to narrow which layers `--annotate-raycast-grid` clusters. Hits are limited to layers also visible to `Camera.main.cullingMask`. When omitted, clusters against `Physics.DefaultRaycastLayers`. |
@@ -40,9 +43,11 @@ The window name is the text in the window's title bar (tab). Common names: Game,
 
 ## Device Simulator
 
-- Prefer `--capture-mode rendering` for the annotate → click flow. It works with both the normal Game view and Device Simulator, and coordinates match `simulate-mouse-ui` / `simulate-mouse-input` (including `--dry-run`).
-- `--capture-mode window` captures Editor chrome (toolbar/borders). With Device Simulator as the play view, default `--window-name Game` falls back to `Simulator` when no Game tab exists; you can also pass `--window-name Simulator`.
-- Simulator Fit to Screen / Scale / Safe Area overlays are chrome-only and do not change rendering-mode input coordinates. After device rotation, re-run annotate before clicking: rotation changes the Game View size, so every earlier `AnnotatedElements` entry (bounds, `SimX`/`SimY`, probe and occlusion results) is stale.
+Read [references/device-simulator.md](references/device-simulator.md) before capturing or clicking through the Simulator.
+
+## Capturing a moment
+
+To capture right after an action, read [references/trigger.md](references/trigger.md).
 
 ## Output
 
@@ -65,7 +70,7 @@ Returns JSON with:
 
 For `AnnotatedElements` / `RaycastLayerSummaries` fields and gameView coordinate conversion, read [references/annotated-elements.md](references/annotated-elements.md) before using screenshot coordinates with mouse simulation tools.
 
-When multiple windows match (e.g., several Inspectors, or `contains` mode), all matching windows are captured with numbered filenames (e.g., `Inspector_1_*.png`, `Inspector_2_*.png`).
+When several windows match (several Inspectors, or `contains` mode), each is captured with a number in its file name (`Inspector_1_*.png`).
 
 ## No Game view
 

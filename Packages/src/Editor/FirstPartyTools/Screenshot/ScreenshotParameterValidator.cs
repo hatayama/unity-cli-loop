@@ -25,6 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             ValidateResolutionScale(request);
+            ValidateOutputFileName(request);
 
             // AnnotateElements, ElementsOnly, and AnnotateRaycastGrid rely on PlayMode rendering pipeline
             if (request.CaptureMode != CaptureMode.rendering)
@@ -67,6 +68,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        // Why reject with ElementsOnly: that request writes no file, so a chosen name would silently name nothing.
+        private static void ValidateOutputFileName(ScreenshotSchema request)
+        {
+            string problem = ScreenshotFileNames.FindProblem(request.OutputFileName);
+            if (problem != null)
+            {
+                throw new UnityCliLoopToolParameterValidationException(problem);
+            }
+
+            if (request.ElementsOnly && !string.IsNullOrEmpty(request.OutputFileName))
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    "OutputFileName cannot be combined with ElementsOnly, which writes no image file");
+            }
+        }
+
         /// <summary>
         /// Validates a prefab capture request; callers route here only when PrefabPath is set.
         /// </summary>
@@ -104,6 +121,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             ValidateResolutionScale(request);
+            ValidateOutputFileName(request);
 
             if (!PrefabBackgroundColorParser.IsValid(request.PrefabBackgroundColor))
             {

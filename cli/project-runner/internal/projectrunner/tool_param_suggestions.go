@@ -156,7 +156,7 @@ func visibleToolOptions(tool clicore.ToolDefinition) []visibleToolOption {
 	options = appendRunTestsSkipCompileSuggestionOption(tool, options)
 	options = appendPausePointEnableSuggestionOptions(tool, options)
 	options = appendPausePointClearSuggestionOptions(tool, options)
-	return appendRecordVideoSuggestionOptions(tool, options)
+	return appendToolCLIOnlySuggestionOptions(tool, options)
 }
 
 func appendDynamicCodeFileSuggestionOption(tool clicore.ToolDefinition, options []visibleToolOption) []visibleToolOption {
@@ -193,11 +193,8 @@ func appendPausePointClearSuggestionOptions(tool clicore.ToolDefinition, options
 	return options
 }
 
-func appendRecordVideoSuggestionOptions(tool clicore.ToolDefinition, options []visibleToolOption) []visibleToolOption {
-	if tool.Name != tooldocs.RecordVideoCommandName {
-		return options
-	}
-	for _, option := range tooldocs.RecordVideoCLIOnlyOptions() {
+func appendToolCLIOnlySuggestionOptions(tool clicore.ToolDefinition, options []visibleToolOption) []visibleToolOption {
+	for _, option := range tooldocs.ToolCLIOnlyOptions(tool.Name) {
 		options = appendSuggestionOption(options, option.FlagName)
 	}
 	return options

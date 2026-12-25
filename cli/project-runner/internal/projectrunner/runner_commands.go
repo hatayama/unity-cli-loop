@@ -50,6 +50,8 @@ func runResolvedProjectCommand(
 		return runEnablePausePointCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
 	case tooldocs.RecordVideoCommandName:
 		return runRecordVideoCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
+	case tooldocs.ScreenshotCommandName:
+		return runScreenshotCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
 	default:
 		return runDynamicProjectTool(ctx, connection, command, commandArgs, startPath, stdout, stderr)
 	}

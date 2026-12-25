@@ -58,15 +58,13 @@ func RecordVideoCLIOnlyOptions() []PausePointCLIOnlyOption {
 	}
 }
 
-func appendRecordVideoCLIOnlyOptionHelpEntries(
+// appendToolCLIOnlyOptionHelpEntries adds the CLI-only flags of record-video and screenshot, which their
+// Unity-side schemas never describe.
+func appendToolCLIOnlyOptionHelpEntries(
 	toolName string,
 	entries []OptionHelpEntry,
 ) []OptionHelpEntry {
-	if toolName != RecordVideoCommandName {
-		return entries
-	}
-
-	for _, entry := range PausePointCLIOnlyHelpEntries(RecordVideoCLIOnlyOptions()) {
+	for _, entry := range PausePointCLIOnlyHelpEntries(ToolCLIOnlyOptions(toolName)) {
 		if hasOptionHelpEntry(entries, entry.Name) {
 			continue
 		}
