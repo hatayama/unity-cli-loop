@@ -57,13 +57,14 @@ Returns JSON with:
 - `ResolvedCaptureMode`: `"window"`, `"rendering"`, or `"prefab"` — the mode actually used after resolving `auto`
 - `Warning`: Appears for window captures taken while Play Mode is running with at least one image, and for any image captured while Play Mode is paused (UGUI/canvas content may show the frame rendered before the pause; run `uloop control-play-mode --action Step` once and capture again to refresh it).
 - `Screenshots`: Array of screenshot info, each containing:
-  - `ImagePath`: Absolute path to the saved PNG file. Empty (`""`) when `--elements-only` is used because no image file is written; `FileSizeBytes`, `Width`, and `Height` are then `0`, while `GameViewWidth`/`GameViewHeight` and `AnnotatedElements` still carry real values. When it is non-empty, always open the file named here — the output directory accumulates every past capture, so guessing the newest file with directory listing (`ls -t` or similar) can silently pick a stale screenshot from an earlier run.
+  - `ImagePath`: Absolute path to the saved PNG file. Empty (`""`) when `--elements-only` is used because no image file is written; `FileSizeBytes`, `Width`, and `Height` are then `0`, while `GameViewWidth`/`GameViewHeight` and `AnnotatedElements` still carry real values. When it is non-empty, always open the file named here — the output directory keeps past captures, so picking the newest file by listing (`ls -t`) can pick a stale one.
   - `FileSizeBytes`: Saved file size in bytes
   - `Width`, `Height`: Captured image size in pixels
   - `ImageCoordinateSystem`: `"top-left-game-view"`, `"top-left-window"`, or `"top-left-prefab-image"`
   - `ResolutionScale`: Resolution scale used for capture
   - `ImageToInputOffsetY`: Y offset used for top-left-game-view coordinate conversion
   - `GameViewWidth`, `GameViewHeight`: Game View size in input coordinates at capture time — the basis for `SimX`/`SimY` and for the Y flip inside `simulate-mouse-input`. Populated for rendering captures, including `--elements-only`
+  - `CapturedAtGameTime`, `CapturedAtFrame`: rendering only; `Time.time` / `Time.frameCount` when the image was read
   - `ScreenshotToInputFormula`: Window/prefab captures only: why their pixels are not input coordinates
   - `AnnotatedElements`: Annotated element metadata, only when `--annotate-elements` or `--annotate-raycast-grid` finds one.
   - `RaycastLayerSummaries` / `RaycastLayerNamesChecked`: Physics-layer diagnostics, only when `--annotate-raycast-grid` has values.
