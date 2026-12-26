@@ -56,4 +56,6 @@ Most commands fail with `ErrorCode` `TOOL_CANCELLED` (not retryable). `execute-d
 
 With `Stopped: true` send the next command right away. Otherwise run `uloop status` and wait for `Ready` first: `Cancelled` means the command was asked to stop, not that it already stopped, and a tool that ignores its cancellation token keeps the slot until it returns on its own.
 
-The exception is an `execute-dynamic-code` snippet that still cannot return, for example because a command blocks Unity's main thread. Polling `uloop status` never frees its slot, because status only reads the slot. Send a tool command other than `execute-dynamic-code` (such as `uloop get-logs`) instead: the slot is taken back 5 seconds after that command first finds it held, and the CLI keeps retrying the busy command through those 5 seconds, so the command then runs.
+Code that blocks Unity's main thread keeps every other command from running too: one sent meanwhile fails with `MAIN_THREAD_BLOCKED`. The Editor is `Ready` again as soon as that code returns. Code that never returns, such as an endless loop, needs a restart with `uloop launch -r`.
+
+If `uloop status` still names a cancelled `execute-dynamic-code` although the main thread runs, send any other tool command (such as `uloop get-logs`). Status only reads the slot, but a tool command takes it back 5 seconds after it first finds it held, and the CLI retries through those 5 seconds.
