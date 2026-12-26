@@ -9,7 +9,7 @@ A pause point captures locals at an exact frame without a source edit. Prefer it
 
 ## Quick Check
 
-1. In a batch or freshly started Editor, run `uloop set-code-optimization debug` before Play; switching in Play can stop Play or stall the Editor. Enter PlayMode. If the game progresses on its own, pause it with `control-play-mode --action Pause`, arrange the scenario while paused, and add `--resume-play` in step 2.
+1. In a batch or freshly started Editor, run `uloop set-code-optimization debug` before Play; in Play it is refused unless Unity recompiles while playing. Enter PlayMode. If the game progresses on its own, pause it with `control-play-mode --action Pause`, arrange the scenario while paused, and add `--resume-play` in step 2.
 2. Arm the marker, fire the input, and wait for the hit in one foreground command:
 
 ```bash
