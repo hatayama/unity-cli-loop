@@ -28,6 +28,13 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public List<RaycastLayerSummaryInfo> RaycastLayerSummaries { get; set; } = new List<RaycastLayerSummaryInfo>();
         public List<string> RaycastLayerNamesChecked { get; set; } = new List<string>();
 
+        // Time.time and Time.frameCount when a rendering capture read its image; null for other captures.
+        public float? CapturedAtGameTime { get; set; }
+        public int? CapturedAtFrame { get; set; }
+        // Time.time when the Editor started the rendering capture, so CapturedAtGameTime minus this is the
+        // time the capture itself took; null for other captures.
+        public float? RequestedAtGameTime { get; set; }
+
         // Why omit the rendering formula: it is a constant the skill documents, so repeating it in
         // every rendering response only costs tokens. Window and prefab captures carry a warning
         // that their pixels cannot be used as input, which is specific to them and stays.
@@ -49,6 +56,24 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public bool ShouldSerializeAnnotatedElements()
         {
             return AnnotatedElements != null && AnnotatedElements.Count > 0;
+        }
+
+        // Why omit when unknown: only a rendering capture reads a game frame.
+        public bool ShouldSerializeCapturedAtGameTime()
+        {
+            return CapturedAtGameTime.HasValue;
+        }
+
+        // Why omit when unknown: only a rendering capture reads a game frame.
+        public bool ShouldSerializeRequestedAtGameTime()
+        {
+            return RequestedAtGameTime.HasValue;
+        }
+
+        // Why omit when unknown: only a rendering capture reads a game frame.
+        public bool ShouldSerializeCapturedAtFrame()
+        {
+            return CapturedAtFrame.HasValue;
         }
 
         // Why omit when empty: summaries exist only for --annotate-raycast-grid captures.
