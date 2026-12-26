@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 
@@ -18,9 +19,11 @@ type launchStartupTimeoutError struct {
 	safeModePromptIgnored bool
 	// batch is whether the Editor launch waited for runs in batch mode, which launch never focuses.
 	batch bool
-	// mainThreadStallSeconds is how long the Editor's main thread had been still when the wait ended,
-	// 0 when the Editor could not be asked.
-	mainThreadStallSeconds float64
+	// lastLook is what the wait last saw of the Editor: its main thread, or its log while its server could
+	// not be asked.
+	lastLook launchStallReading
+	// unityPid is the Editor's process ID, 0 when launch does not know it.
+	unityPid int
 }
 
 // launchReadiness is what a launch wait that ended saw on the way.
@@ -99,15 +102,7 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 		"After the Editor becomes responsive, continue with the uloop command you wanted to run.",
 		launchStuckAction(err.batch),
 	}
-	// Why only past the notice threshold: a shorter stall is the compile or import the first action
-	// already names.
-	if err.mainThreadStallSeconds >= launchStallNoticeSeconds {
-		details["MainThreadStalledSeconds"] = int(err.mainThreadStallSeconds)
-		nextActions = append(nextActions, fmt.Sprintf(
-			"Unity's main thread had not run for %ds, so a dialog or code in the project or a package holds it; "+
-				"on macOS, sample <Unity process id> 5 shows where it is stuck.",
-			int(err.mainThreadStallSeconds)))
-	}
+	nextActions = append(nextActions, err.stuckNextActions(details)...)
 	return clierrors.CLIError{
 		ErrorCode:   clierrors.ErrorCodeUnityStartupTimeout,
 		Phase:       clierrors.ErrorPhaseConnection,
@@ -119,6 +114,39 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 		NextActions: nextActions,
 		Details:     details,
 	}
+}
+
+// stuckNextActions adds what the last look says about an Editor that seems stuck to details and returns
+// the next action for it. Why only past the notice thresholds: a shorter stall or silence is the compile
+// or import the first action already names.
+func (err launchStartupTimeoutError) stuckNextActions(details map[string]any) []string {
+	look := err.lastLook
+	if look.mainThreadStallSeconds >= launchStallNoticeSeconds {
+		details["MainThreadStalledSeconds"] = int(look.mainThreadStallSeconds)
+		return []string{fmt.Sprintf(
+			"Unity's main thread had not run for %ds, so a dialog or code in the project or a package holds it; %s",
+			int(look.mainThreadStallSeconds), launchSampleAdvice(err.unityPid))}
+	}
+	if look.editorLogKnown && look.editorLog.SecondsSinceWrite >= launchLogSilenceNoticeSeconds {
+		details["EditorLogSilentSeconds"] = int(look.editorLog.SecondsSinceWrite)
+		details["EditorLogLastLine"] = look.editorLog.LastLine
+		return []string{fmt.Sprintf(
+			"The uloop server never came up and Unity had not written to its Editor log for %ds, so Unity waits "+
+				"before it loads C#, for example on a package registry it cannot reach; read EditorLogLastLine. %s",
+			int(look.editorLog.SecondsSinceWrite), launchSampleAdvice(err.unityPid))}
+	}
+	return nil
+}
+
+// launchSampleAdvice says how to see where the Editor is stuck. Why the note on C#: sample prints native
+// frames only, so managed methods show as ??? and the reader should not expect package names there.
+func launchSampleAdvice(pid int) string {
+	processID := "<Unity process id>"
+	if pid > 0 {
+		processID = strconv.Itoa(pid)
+	}
+	return fmt.Sprintf("On macOS, sample %s 5 shows where it is stuck (native frames only; C# methods appear as ???).",
+		processID)
 }
 
 // launchStuckAction is the last-resort advice for an Editor that seems stuck. Why a batch Editor gets other
