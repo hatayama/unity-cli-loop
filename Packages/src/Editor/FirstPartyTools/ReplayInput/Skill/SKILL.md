@@ -8,7 +8,7 @@ description: "Replay recorded PlayMode keyboard and mouse input. Use for exact g
 
 Replay recorded keyboard and mouse input during PlayMode. Loads a JSON recording and injects input frame-by-frame via Input System with zero CLI overhead. Supports looping and progress monitoring.
 
-Create recording JSON files in the Unity Editor from **Window > Unity CLI Loop > Recordings** with **Start Recording** and **Stop Recording**. There is no CLI command for recording input.
+Create recording JSON files in the Unity Editor from **Window > Unity CLI Loop > Recordings** with **Start Recording** and **Stop Recording** (there is no CLI command for recording input), or write one by hand: read [references/recording-format.md](references/recording-format.md) for the event types, the bottom-left coordinate origin, and click, long-press, and drag examples. `start` rejects a recording with invalid events and lists them by frame.
 
 ## Usage
 
