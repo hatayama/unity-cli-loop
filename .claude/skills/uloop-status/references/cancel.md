@@ -15,7 +15,7 @@ uloop cancel
 uloop cancel --project-path <path>
 ```
 
-It takes no other options. It answers while Unity is busy and while a command blocks Unity's main thread.
+It takes no other options. It answers while Unity is busy and while a command blocks Unity's main thread, within about a second.
 
 ## Output
 
@@ -23,6 +23,7 @@ Returns JSON with:
 
 - `Outcome`: what the cancel found
 - `RunningToolName`, `RunningToolElapsedSeconds`: the command that held the slot; `null` for `NothingRunning`
+- `Stopped`: only for `Cancelled`. `true` when the command had ended within a second of the cancel, `false` when it still held the slot then; `Message` and `NextActions` then say whether something blocks Unity's main thread and how to wait. Left out when the Editor stopped answering, for example during a domain reload
 - `Success`: `false` only for `NotCancellable`
 
 | Outcome | Meaning | Exit code |
@@ -51,6 +52,6 @@ Most commands fail with `ErrorCode` `TOOL_CANCELLED` (not retryable). `execute-d
 
 ## After Cancelling
 
-Run `uloop status` and wait for `Ready` before the next command. `Cancelled` means the command was asked to stop, not that it already stopped: a tool that ignores its cancellation token keeps the slot until it returns on its own.
+With `Stopped: true` send the next command right away. Otherwise run `uloop status` and wait for `Ready` first: `Cancelled` means the command was asked to stop, not that it already stopped, and a tool that ignores its cancellation token keeps the slot until it returns on its own.
 
 The exception is an `execute-dynamic-code` snippet that still cannot return, for example because a command blocks Unity's main thread. Polling `uloop status` never frees its slot, because status only reads the slot. Send a tool command other than `execute-dynamic-code` (such as `uloop get-logs`) instead: the slot is taken back 5 seconds after that command first finds it held, and the CLI keeps retrying the busy command through those 5 seconds, so the command then runs.
