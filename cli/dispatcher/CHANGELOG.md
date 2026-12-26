@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.26.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.25.0...dispatcher-v3.26.0) (2026-12-26)
+
+
+### Features
+
+* game-view-mode closes the view with --to None and reports the render size and dpi ([#3856](https://github.com/hatayama/unity-cli-loop/issues/3856)) ([9c74c15](https://github.com/hatayama/unity-cli-loop/commit/9c74c154e39f27a8f2400ad79c7d89356645114a))
+* launch and status report a silent Editor log before the uloop server is up ([#3851](https://github.com/hatayama/unity-cli-loop/issues/3851)) ([5e09b95](https://github.com/hatayama/unity-cli-loop/commit/5e09b9517c856339059df20c8ddc129953a6bd71))
+* launch and status report the compile error count ([#3855](https://github.com/hatayama/unity-cli-loop/issues/3855)) ([5d3ba78](https://github.com/hatayama/unity-cli-loop/commit/5d3ba78e59fa7ff8f39dc9d795400b72ca866dfa))
+* pause points pick an object by name and can answer with counts only, and cancel says whether the command ended ([#3866](https://github.com/hatayama/unity-cli-loop/issues/3866)) ([a932305](https://github.com/hatayama/unity-cli-loop/commit/a9323059b7508cfa91bb8ff45c82a7efaa9e0e04))
+* record-video keeps odd sizes unscaled and records a lead before the trigger ([#3854](https://github.com/hatayama/unity-cli-loop/issues/3854)) ([f508885](https://github.com/hatayama/unity-cli-loop/commit/f5088855f6c1959fa2f7c4788429ec01a68d55ff))
+
+
+### Bug Fixes
+
+* launch stops the Editor itself, not a copy it forked, and does not wait for an exited one ([#3863](https://github.com/hatayama/unity-cli-loop/issues/3863)) ([52e0c55](https://github.com/hatayama/unity-cli-loop/commit/52e0c554c9cfcfcceed7d9f8e65a6f4a23517066))
+* launch waits for the Editor's process id to be gone when it stops the Editor ([#3857](https://github.com/hatayama/unity-cli-loop/issues/3857)) ([dc5827b](https://github.com/hatayama/unity-cli-loop/commit/dc5827b4c0ba121a15dad6b12e3ffe4b532492c2))
+* read the tool catalog only when it changes during a readiness wait ([#3853](https://github.com/hatayama/unity-cli-loop/issues/3853)) ([94fa8b5](https://github.com/hatayama/unity-cli-loop/commit/94fa8b52745d791e99f1ba0465e34b8a7ab3d38f))
+
 ## [3.25.0](https://github.com/hatayama/unity-cli-loop/compare/dispatcher-v3.24.0...dispatcher-v3.25.0) (2026-12-25)
 
 
