@@ -10,7 +10,7 @@ Record the Game View during Play Mode, or any Editor window with `--window-name`
 
 ## Workflow
 
-1. A Game View recording needs Play Mode (`uloop control-play-mode --action Play`); `--window-name` does not. Do not focus Unity first: step 2 brings it to the front only when it would miss frames, and gives the front back.
+1. A Game View recording needs Play Mode (`uloop control-play-mode --action Play`); `--window-name` does not. Do not focus Unity first; step 2 does it only when frames would be lost.
 2. `uloop record-video --seconds 3 --trigger "simulate-keyboard --action Press --key Space"` (the trigger is a uloop command without the leading `uloop`): starts, runs the trigger, marks the moment it returns, waits, stops, and prints one JSON.
 3. Read the PNG at `BurstSheetPath`: up to 32 consecutive frames, 4 columns, top-left first. `BurstFrames` gives each tile's `EncodedFrame` and `Seconds`; `BurstAnchor: "mark"` centers it on the trigger, `"largest-change"` on the biggest change.
 4. Read the PNG at `TimelineSheetPath`: the whole recording at even spacing, 5 columns.
@@ -53,7 +53,7 @@ uloop record-video --video <file> --frame-at <s> | --sheet-from <s> --sheet-to <
 | `--action` | enum | `start` | `start` - begin recording, `stop` - finalize the file, `status` - report progress, `mark` - tell the running recording that the moment you want to see is now; the burst sheet is built around it |
 | `--frame-rate` | integer | `30` | Output video fps. Valid range 1–60. Frames are paced by wall-clock time; when the Editor renders slower than this, the previous frame is repeated. Used by `start` only. |
 | `--max-duration-seconds` | integer | `60` | Auto-stop safety limit in seconds. Valid range 1–600. Used by `start` only. |
-| `--resolution-scale` | number | `1.0` | Resolution scale (0.1 to 1.0) applied to the Game View size before encoding. `0.5` cuts file size and encoding cost to about a quarter. Used by `start` only. |
+| `--resolution-scale` | number | `1.0` | Scale (0.1–1.0) applied to the Game View size before encoding; `0.5` cuts file size and cost to about a quarter. Used by `start` only. |
 | `--quality` | enum | `medium` | Encoder bitrate preset: `low`, `medium`, or `high`. Used by `start` only. |
 | `--window-name` | string | empty | Editor window title to record instead of the Game View (for example Scene, Inspector, Console). Empty records the Game View and requires Play Mode. A window recording does not require Play Mode, brings the tab to the front, repaints it every frame, and keeps running when Play Mode stops. Used by `start` only. |
 | `--match-mode` | enum | `exact` | Window title matching for `--window-name`: `exact`, `prefix`, or `contains` (case-insensitive). Used by `start` only. |
@@ -62,6 +62,7 @@ uloop record-video --video <file> --frame-at <s> | --sheet-from <s> --sheet-to <
 | `--track` | array | - | Up to 8 `<path>:<Type>.<member>` values (e.g. `Player:Rigidbody.velocity.y`) read every frame, drawn below the image and returned per frame. Used by `start` only. |
 | `--seconds` | integer | - | CLI-only. Record one clip in a single command: start, the trigger, a mark, wait this long, stop. 1–600, at most `--max-duration-seconds` (default 60); raise both for a longer clip. |
 | `--trigger` | string | - | CLI-only. uloop command run after start, then marked. Implies `--seconds 3`. |
+| `--lead-seconds` | number | `0.2` | CLI-only. Record this long before `--trigger` runs. 0–5. |
 | `--video` | string | - | CLI-only. Recorded video to cut frames from (`OutputPath`). Needs ffmpeg; does not contact Unity. |
 | `--frame-at` | number | - | CLI-only. Write the full-size frame at these seconds beside the video. |
 | `--sheet-from` | number | - | CLI-only. Start of a range to write as a sheet of up to 40 frames. Requires `--sheet-to`. |

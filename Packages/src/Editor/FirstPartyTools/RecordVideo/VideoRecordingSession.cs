@@ -73,6 +73,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // A texture created during Play Mode is destroyed when Play Mode ends, and a window
             // recording outlives Play Mode, so the frame texture must not be owned by the scene.
             _frameTexture.hideFlags = HideFlags.HideAndDontSave;
+            // Why black: an unscaled recording of an odd-sized source never writes its padding line, and a new
+            // texture's pixels are undefined.
+            Color32[] black = new Color32[_captureWidth * _captureHeight];
+            for (int i = 0; i < black.Length; i++)
+            {
+                black[i] = new Color32(0, 0, 0, 255);
+            }
+
+            _frameTexture.SetPixels32(black);
+            _frameTexture.Apply();
         }
 
         internal void Tick()

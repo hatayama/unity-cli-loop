@@ -35,7 +35,7 @@ func TestRunRecordVideoOneShotReportsTheRunningRecordingWhenADialogBlocksStop(t 
 		t.Run(testCase.name, func(t *testing.T) {
 			fake := newRecordVideoOneShotFake()
 			fake.install(t)
-			sendRecordVideoRequest = func(context.Context, unityipc.Connection, []string, string) (toolExecutionResult, error) {
+			sendRecordVideoRequest = func(context.Context, unityipc.Connection, recordVideoRequest) (toolExecutionResult, error) {
 				fake.calls = append(fake.calls, "stop")
 				return toolExecutionResult{exitCode: 1}, testCase.err
 			}

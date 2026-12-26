@@ -7,11 +7,11 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/tools"
 )
 
-// Verifies record-video's CLI-only table declares --seconds as an integer and --trigger as a string.
+// Verifies record-video's CLI-only table declares --seconds as an integer, --trigger as a string and --lead-seconds as a number.
 func TestRecordVideoCLIOnlyOptionsDeclareSecondsAndTrigger(t *testing.T) {
 	options := RecordVideoCLIOnlyOptions()
-	if len(options) != 6 {
-		t.Fatalf("got %d options, want 6", len(options))
+	if len(options) != 7 {
+		t.Fatalf("got %d options, want 7", len(options))
 	}
 	if options[0].FlagName != RecordVideoSecondsFlagName || options[0].Type != "integer" {
 		t.Errorf("first option = %+v, want --seconds integer", options[0])
@@ -19,9 +19,12 @@ func TestRecordVideoCLIOnlyOptionsDeclareSecondsAndTrigger(t *testing.T) {
 	if options[1].FlagName != RecordVideoTriggerFlagName || options[1].Type != "string" {
 		t.Errorf("second option = %+v, want --trigger string", options[1])
 	}
+	if options[2].FlagName != RecordVideoLeadFlagName || options[2].Type != "number" {
+		t.Errorf("third option = %+v, want --lead-seconds number", options[2])
+	}
 }
 
-// Verifies record-video's CLI-only table declares the extraction flags with their types.
+// Verifies record-video's CLI-only table declares the extraction flags, after the one-shot flags, with their types.
 func TestRecordVideoCLIOnlyOptionsDeclareExtractionFlags(t *testing.T) {
 	want := map[string]string{
 		RecordVideoVideoFlagName:     "string",
@@ -29,7 +32,7 @@ func TestRecordVideoCLIOnlyOptionsDeclareExtractionFlags(t *testing.T) {
 		RecordVideoSheetFromFlagName: "number",
 		RecordVideoSheetToFlagName:   "number",
 	}
-	for _, option := range RecordVideoCLIOnlyOptions()[2:] {
+	for _, option := range RecordVideoCLIOnlyOptions()[3:] {
 		if want[option.FlagName] != option.Type {
 			t.Errorf("option %s type = %q, want %q", option.FlagName, option.Type, want[option.FlagName])
 		}

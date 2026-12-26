@@ -9,7 +9,7 @@ Every action returns JSON containing:
 - `Action`: Echoes the executed action.
 - `IsRecording`: Whether a recording is active after this call.
 - `OutputPath`: Absolute path of the video file. Open this path; do not search the directory. A window recording uses the `window_` name prefix instead of `gameview_`.
-- `Width` / `Height`: Encoded resolution after `--resolution-scale` and even rounding (0 when none).
+- `Width` / `Height`: Encoded resolution after `--resolution-scale` and even rounding (0 when none). `SizeNote`: set when an odd side was padded (see Troubleshooting).
 - `FrameRate`: Output fps (0 when none).
 - `Quality`: Bitrate preset in use.
 - `EncodedFrameCount`: Frames written to the encoder.
@@ -21,7 +21,7 @@ Every action returns JSON containing:
 A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-stop) also returns:
 
 - `AnalysisPath`: `<stem>_frames.json` beside the video, with every captured frame's measurements (`Samples`) and the sheets' frame lists. Extraction reads it.
-- `BurstSheetPath` / `BurstSheetColumns` / `BurstAnchor` / `BurstFrames`: The burst sheet (`<stem>_burst.png`, 4 columns, top-left first), up to 32 consecutive frames around the anchor: 16 before it and 16 after (15 after a largest-change anchor, which is itself a tile). Fewer when the anchor is within 16 frames of the start or the recording stops before the frames after it are filled. `BurstAnchor` is `"mark"` when a mark was made (a later mark replaces an earlier one), otherwise `"largest-change"`. Omitted when fewer than two frames were captured, or nothing changed and there was no mark.
+- `BurstSheetPath` / `BurstSheetColumns` / `BurstAnchor` / `BurstFrames`: The burst sheet (`<stem>_burst.png`, 4 columns, top-left first), up to 32 consecutive frames around the anchor: 16 before it and 16 after (15 after a largest-change anchor, which is itself a tile). Fewer when the anchor is within 16 frames of the start or the recording stops before the frames after it are filled. `BurstAnchor` is `"mark"` when a mark was made (a later mark replaces an earlier one), otherwise `"largest-change"`. Omitted when fewer than two frames were captured, or nothing changed and there was no mark. A one-shot's `--lead-seconds` beyond 16 frames (about 0.5 s at 30 fps) adds frames only to the video, not to the sheet; read them with `--sheet-from`/`--sheet-to`.
 - `TimelineSheetPath` / `TimelineSheetColumns` / `TimelineFrames`: The timeline sheet (`<stem>_timeline.png`, 5 columns), tiles half a second apart; past 40 tiles every other one is dropped and the spacing doubles, so it always covers the whole recording. Written whenever at least one frame was captured.
 - `MarkSeconds`: The seconds of every mark accepted.
 - `FrameChange`: The numbers below.
@@ -29,7 +29,7 @@ A stopped recording (from `stop`, a one-shot, or `status`/`stop` after an auto-s
 
 Each entry of `BurstFrames` and `TimelineFrames` is `{CapturedIndex, EncodedFrame, Seconds}`. `Seconds` is the capture clock, the same clock as `MarkSeconds`. `EncodedFrame` is the frame number in the video. The two clocks can drift by a frame or more, so match frames by `EncodedFrame`.
 
-A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `FocusWindowNote` (only when Unity was too slow behind other windows: whether uloop could bring it to the front while recording), `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
+A one-shot (`--seconds`/`--trigger`) adds `OneShot`: `Seconds`, `SizeNote`, `FocusWindowNote` (only when Unity was too slow behind other windows: whether uloop could bring it to the front while recording), `TriggerCommand`, `TriggerResult` (`Command`, `Completed`, `Response` holding the trigger's own JSON, `Error`, `Explanation`), `MarkAccepted`, and `Warning` when the mark was refused or a pause point paused Play Mode. A failed trigger or a cancelled one-shot still stops the recording, but exits 1 with nothing on stdout: the error envelope on stderr (`RECORD_VIDEO_TRIGGER_FAILED` or `RECORD_VIDEO_CANCELLED`) carries the stop response, `OneShot` included, in `Error.Details.Recording`. `RECORD_VIDEO_STOP_FAILED` means the stop itself failed; its `Error.Details.Recording` holds what the stop returned; check `--action status`.
 
 ## Reading the numbers
 
@@ -114,7 +114,7 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 
 ## Notes
 
-- Odd Game View sizes are rounded down to even for H.264 (for example 1286×723 → 1286×722; the last pixel row/column is dropped).
+- H.264 needs even sizes. At `--resolution-scale 1` an odd side gets one black line (right column or bottom row) and the image is not scaled, so one-pixel lines stay sharp; `SizeNote` (start response, and `OneShot` in a one-shot) says so. A scaled recording rounds down to even.
 - The recording is wall-clock paced, so Play Mode pause records a still image, not a gap.
 - A window recording survives Play Mode stopping, but entering Play Mode with domain reload enabled (Unity's default) ends it with `StoppedBy: "assembly-reload"`.
 - Default output is H.264 `.mp4` on macOS/Windows and VP8 `.webm` on Linux. An explicit `.webm` path uses VP8 on every host.
