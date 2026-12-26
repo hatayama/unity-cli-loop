@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.45.0](https://github.com/hatayama/unity-cli-loop/compare/v3.44.0...v3.45.0) (2026-12-26)
+
+
+### Features
+
+* game-view-mode closes the view with --to None and reports the render size and dpi ([#3856](https://github.com/hatayama/unity-cli-loop/issues/3856)) ([9c74c15](https://github.com/hatayama/unity-cli-loop/commit/9c74c154e39f27a8f2400ad79c7d89356645114a))
+* launch and status report a silent Editor log before the uloop server is up ([#3851](https://github.com/hatayama/unity-cli-loop/issues/3851)) ([5e09b95](https://github.com/hatayama/unity-cli-loop/commit/5e09b9517c856339059df20c8ddc129953a6bd71))
+* launch and status report the compile error count ([#3855](https://github.com/hatayama/unity-cli-loop/issues/3855)) ([5d3ba78](https://github.com/hatayama/unity-cli-loop/commit/5d3ba78e59fa7ff8f39dc9d795400b72ca866dfa))
+* pause points pick an object by name and can answer with counts only, and cancel says whether the command ended ([#3866](https://github.com/hatayama/unity-cli-loop/issues/3866)) ([a932305](https://github.com/hatayama/unity-cli-loop/commit/a9323059b7508cfa91bb8ff45c82a7efaa9e0e04))
+* record-video keeps odd sizes unscaled and records a lead before the trigger ([#3854](https://github.com/hatayama/unity-cli-loop/issues/3854)) ([f508885](https://github.com/hatayama/unity-cli-loop/commit/f5088855f6c1959fa2f7c4788429ec01a68d55ff))
+* rendering screenshots report the game moment their image was read at ([#3852](https://github.com/hatayama/unity-cli-loop/issues/3852)) ([8373ea5](https://github.com/hatayama/unity-cli-loop/commit/8373ea581324095e96ed1f4ecd5c65aa8050a8e6))
+* replay-input rejects invalid recordings and documents the recording format ([#3859](https://github.com/hatayama/unity-cli-loop/issues/3859)) ([e6167f2](https://github.com/hatayama/unity-cli-loop/commit/e6167f2b3293d294c4110dbaf8f7bbb1c108c0ad))
+
+
+### Bug Fixes
+
+* a batch Editor with nothing to do no longer keeps the CPU busy ([#3865](https://github.com/hatayama/unity-cli-loop/issues/3865)) ([345d741](https://github.com/hatayama/unity-cli-loop/commit/345d7415d2a4afd8c04ef21d909c4e2423c53188))
+* refuse Debug switches in Play Mode that Unity would hold or stop for ([#3858](https://github.com/hatayama/unity-cli-loop/issues/3858)) ([a23cd05](https://github.com/hatayama/unity-cli-loop/commit/a23cd0598d70f7ff1ca881d8e1c9e4d3a82e4501))
+
 ## [3.44.0](https://github.com/hatayama/unity-cli-loop/compare/v3.43.0...v3.44.0) (2026-12-26)
 
 
