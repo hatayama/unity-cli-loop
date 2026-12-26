@@ -64,7 +64,7 @@ Returns JSON with:
   - `ResolutionScale`: Resolution scale used for capture
   - `ImageToInputOffsetY`: Y offset used for top-left-game-view coordinate conversion
   - `GameViewWidth`, `GameViewHeight`: Game View size in input coordinates at capture time — the basis for `SimX`/`SimY` and for the Y flip inside `simulate-mouse-input`. Populated for rendering captures, including `--elements-only`
-  - `CapturedAtGameTime`, `CapturedAtFrame`: rendering only; `Time.time` / `Time.frameCount` when the image was read
+  - `RequestedAtGameTime`, `CapturedAtGameTime`, `CapturedAtFrame`: rendering only; game time at start and read
   - `ScreenshotToInputFormula`: Window/prefab captures only: why their pixels are not input coordinates
   - `AnnotatedElements`: Annotated element metadata, only when `--annotate-elements` or `--annotate-raycast-grid` finds one.
   - `RaycastLayerSummaries` / `RaycastLayerNamesChecked`: Physics-layer diagnostics, only when `--annotate-raycast-grid` has values.
