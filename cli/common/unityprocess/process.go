@@ -33,6 +33,9 @@ type UnityProcess struct {
 	// NoGraphics is true for an Editor started with -nographics. It has no graphics device, so no camera renders in
 	// it, and launch must say so when it reuses one.
 	NoGraphics bool
+	// LogFile is the Editor log path its command line names with -logFile, empty when it names none or
+	// writes the log to stdout.
+	LogFile string
 	// projectPath is empty for an Editor whose command line does not name its project, and for a Unity
 	// process whose command line could not be read.
 	projectPath string
@@ -210,7 +213,7 @@ func matchMacUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if len(args) == 0 || !macUnityExecutablePattern.MatchString(args[0]) || hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
 }
 
 // parseMacProcArgs2 decodes the kern.procargs2 sysctl buffer layout: a leading int32
@@ -277,7 +280,7 @@ func matchLinuxUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if hasNonEditorArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
+	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
 }
 
 // isLinuxUnityEditorExecutable reports whether argv[0]'s basename is a Unity Editor
@@ -363,6 +366,28 @@ func projectPathFromArgs(args []string) string {
 	return ""
 }
 
+// logFileFromArgs returns the value of Unity's -logFile flag in either form, case-insensitively, or an
+// empty string when there is none or it is "-" (stdout), since then no file holds the log.
+func logFileFromArgs(args []string) string {
+	const flag = "-logfile"
+	value := ""
+	for index, arg := range args {
+		lowerArg := strings.ToLower(arg)
+		if lowerArg == flag && index+1 < len(args) {
+			value = args[index+1]
+			break
+		}
+		if strings.HasPrefix(lowerArg, flag+"=") {
+			value = arg[len(flag+"="):]
+			break
+		}
+	}
+	if value == "-" {
+		return ""
+	}
+	return value
+}
+
 func parseWindowsUnityProcesses(output string) []UnityProcess {
 	processes := []UnityProcess{}
 	for _, line := range strings.Split(output, "\n") {
@@ -399,7 +424,7 @@ func parseWindowsUnityProcesses(output string) []UnityProcess {
 		if isUnityHubCommandLineTool(args) || hasNonEditorArg(args) || !windowsUnityExecutablePattern.MatchString(command) {
 			continue
 		}
-		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)})
+		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)})
 	}
 	return processes
 }
