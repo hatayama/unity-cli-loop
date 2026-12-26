@@ -9,7 +9,7 @@ A pause point captures locals at an exact frame without a source edit. Prefer it
 
 ## Quick Check
 
-1. Enter PlayMode. If the game progresses on its own, pause it with `control-play-mode --action Pause`, arrange the scenario while paused, and add `--resume-play` in step 2.
+1. In a batch or freshly started Editor, run `uloop set-code-optimization debug` before Play; switching in Play can stop Play or stall the Editor. Enter PlayMode. If the game progresses on its own, pause it with `control-play-mode --action Pause`, arrange the scenario while paused, and add `--resume-play` in step 2.
 2. Arm the marker, fire the input, and wait for the hit in one foreground command:
 
 ```bash
@@ -17,7 +17,7 @@ uloop enable-pause-point --file Assets/Scripts/Enemy.cs --line 42 --timeout-seco
 # paused the game in step 1? add --resume-play, or the input never lands
 ```
 
-3. Read `CapturedVariables` in the hit response first, then gather extra evidence while still paused (`execute-dynamic-code`, one screenshot).
+3. Read `CapturedVariables` in the hit response first (`--captured-variable-names a,b` keeps only those), then gather extra evidence while still paused (`execute-dynamic-code`, one screenshot).
 4. A `single-shot` marker (the default) disarms after the hit; clear other modes with `uloop clear-pause-point`.
 
 Only `CapturedVariables` is evidence of the values at the patched line. Before deviating, read `references/quick-check-template.md`.
