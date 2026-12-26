@@ -319,7 +319,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public async Task ExecuteAsync_StartWithBadSpec_FailsWithoutFile()
         {
-            string outputPath = Path.Combine(_directory, "bad.mp4");
+            // .webm because Linux refuses .mp4 before the spec is read.
+            string outputPath = Path.Combine(_directory, "bad.webm");
             RecordVideoSchema parameters = new RecordVideoSchema
             {
                 Action = RecordVideoAction.start,
