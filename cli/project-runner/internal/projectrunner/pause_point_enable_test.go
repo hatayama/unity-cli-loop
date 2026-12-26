@@ -1264,7 +1264,7 @@ func TestExtractPausePointEnableAwaitFlagsRejectsInvalidValues(t *testing.T) {
 		"resume-play with non-true value": {args: []string{"--await", "--resume-play=yes"}, wantMessage: "Invalid boolean flag (pass with no value, or =true) value for --resume-play: yes"},
 		"trigger without value":           {args: []string{"--await", "--trigger"}, wantMessage: "--trigger requires a value"},
 		"trigger with blank command":      {args: []string{"--await", "--trigger", "   "}, wantMessage: "--trigger requires a value"},
-		"captured-variables unknown mode": {args: []string{"--await", "--captured-variables", "everything"}, wantMessage: "Invalid full or names value for --captured-variables: everything"},
+		"captured-variables unknown mode": {args: []string{"--await", "--captured-variables", "everything"}, wantMessage: "Invalid full, names, or none value for --captured-variables: everything"},
 		"expect without name":             {args: []string{"--await", "--expect", "=5"}, wantMessage: "Invalid --expect value: =5"},
 	}
 	for name, testCase := range cases {

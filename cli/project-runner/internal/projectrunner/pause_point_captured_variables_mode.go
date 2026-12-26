@@ -10,13 +10,15 @@ import (
 // emits. "full" (default) returns every field; "names" drops Value so agents with wide,
 // field-heavy classes can pull a lightweight list first and fetch specific values afterward
 // (via TryGetCapturedValue or pause-point-status) instead of paying for every value up front.
+// "none" leaves the variables and their history out, for a caller that only wants the counts.
 type pausePointCapturedVariablesMode string
 
-// Defined from the tooldocs values rather than repeating the literals: the same two strings are
+// Defined from the tooldocs values rather than repeating the literals: the same strings are
 // rendered as --captured-variables' accepted values in both option listings.
 const (
 	pausePointCapturedVariablesModeFull  pausePointCapturedVariablesMode = tooldocs.PausePointCapturedVariablesModeFull
 	pausePointCapturedVariablesModeNames pausePointCapturedVariablesMode = tooldocs.PausePointCapturedVariablesModeNames
+	pausePointCapturedVariablesModeNone  pausePointCapturedVariablesMode = tooldocs.PausePointCapturedVariablesModeNone
 )
 
 func parsePausePointCapturedVariablesMode(value string) (pausePointCapturedVariablesMode, error) {
@@ -25,22 +27,42 @@ func parsePausePointCapturedVariablesMode(value string) (pausePointCapturedVaria
 		return pausePointCapturedVariablesModeFull, nil
 	case string(pausePointCapturedVariablesModeNames):
 		return pausePointCapturedVariablesModeNames, nil
+	case string(pausePointCapturedVariablesModeNone):
+		return pausePointCapturedVariablesModeNone, nil
 	default:
 		return "", clierrors.InvalidValueArgumentError(
-			"--"+tooldocs.PausePointCapturedVariablesFlagName, value, "full or names")
+			"--"+tooldocs.PausePointCapturedVariablesFlagName, value, "full, names, or none")
 	}
 }
 
-// applyPausePointCapturedVariablesMode strips Value from every captured variable (including
-// history frames) when mode is "names", leaving Name/Scope/TypeName as the lightweight result.
+// applyPausePointCapturedVariablesMode cuts the captured variables, history frames included, down to
+// what mode asks for.
 func applyPausePointCapturedVariablesMode(
 	response pausePointStatusResponse,
 	mode pausePointCapturedVariablesMode,
 ) pausePointStatusResponse {
-	if mode != pausePointCapturedVariablesModeNames {
+	switch mode {
+	case pausePointCapturedVariablesModeNames:
+		return stripPausePointCapturedValues(response)
+	case pausePointCapturedVariablesModeNone:
+		return dropPausePointCapturedVariables(response)
+	default:
 		return response
 	}
+}
 
+// dropPausePointCapturedVariables leaves out every captured variable and every history frame.
+func dropPausePointCapturedVariables(response pausePointStatusResponse) pausePointStatusResponse {
+	response.CapturedVariables = []pausePointCapturedVariable{}
+	response.CapturedVariableHistory = []pausePointCapturedHistoryFrame{}
+	// The note sends the reader to the latest hit's variables, which were just left out.
+	response.CapturedVariableHistoryNote = ""
+	return response
+}
+
+// stripPausePointCapturedValues removes Value from every captured variable, leaving
+// Name/Scope/TypeName as the lightweight result.
+func stripPausePointCapturedValues(response pausePointStatusResponse) pausePointStatusResponse {
 	response.CapturedVariables = stripPausePointCapturedVariableValues(response.CapturedVariables)
 
 	history := make([]pausePointCapturedHistoryFrame, len(response.CapturedVariableHistory))

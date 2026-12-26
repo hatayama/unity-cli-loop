@@ -4,7 +4,7 @@ Choose the capture mode when enabling a pause point:
 
 - `single-shot` is the default. The first hit pauses Unity and disarms the marker.
 - `continuous` pauses Unity on every hit and remains armed.
-- `trace` remains armed and records each hit without pausing Unity.
+- `trace` remains armed and records each hit without pausing Unity. To read only how often the line ran, pass `--captured-variables none` to `pause-point-status`; a full answer repeats every variable for every history frame.
 - In every mode, `CapturedVariables` holds the latest hit and `CapturedVariableHistory` holds only strictly older frames, so with a single hit the history is empty (for `single-shot` it always is). When the latest-hit frame is excluded, `CapturedVariableHistoryNote` explains that the latest hit's variables are in `CapturedVariables`.
 - Prefer tracing a line that executes conditionally: a line that runs every frame fills the capped history within a fraction of a second and drops everything recorded before it. When only an every-frame line is available, gate it with `--hit-when` (see [Conditional capture](#conditional-capture-with---hit-when)).
 - On every Hit, the response carries a StatusNote. In trace mode it says Play Mode was not paused (the marker fired while the game kept running). An await response also says that the wait returned on the first hit and directs you to query `pause-point-status` after the trigger when counting hits over a period. In single-shot and continuous it says Unity pauses at the next frame boundary, so live reads after the hit reflect post-frame state; use CapturedVariables for at-line values.
