@@ -128,7 +128,7 @@ func (err launchStartupTimeoutError) stuckNextActions(details map[string]any) []
 	if look.mainThreadStallSeconds >= launchStallNoticeSeconds {
 		details["MainThreadStalledSeconds"] = int(look.mainThreadStallSeconds)
 		return []string{fmt.Sprintf(
-			"Unity's main thread had not run for %ds, so a dialog or code in the project or a package holds it; %s",
+			"Unity's main thread had not run for %ds, so a dialog or code in the project or a package holds it. %s",
 			int(look.mainThreadStallSeconds), launchSampleAdvice(err.unityPid))}
 	}
 	if look.editorLogKnown && look.editorLog.SecondsSinceWrite >= launchLogSilenceNoticeSeconds {
