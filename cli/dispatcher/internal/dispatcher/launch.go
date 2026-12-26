@@ -433,7 +433,9 @@ func waitForUnityProcessExitWithDeps(ctx context.Context, projectRoot string, pi
 			}
 			return err
 		}
-		if runningProcess == nil || runningProcess.Pid != pid {
+		// Why the pid check too: on macOS the scan skips a process whose arguments it cannot read, which an
+		// exiting Editor turns into before it is gone, and a launch right after would then meet the old Editor.
+		if (runningProcess == nil || runningProcess.Pid != pid) && !deps.isProcessAlive(pid) {
 			return nil
 		}
 
