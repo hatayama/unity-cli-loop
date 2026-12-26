@@ -21,14 +21,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Copies the source render, scaled to the destination's size, into the destination,
-        /// flipped vertically when flipVertically is true. Leaves RenderTexture.active unchanged.
+        /// Copies the source render into the destination, flipped vertically when flipVertically is true:
+        /// scaled down to a smaller destination, or unscaled into the top-left of a destination at least as large.
+        /// Leaves RenderTexture.active unchanged.
         /// </summary>
         internal static void Read(RenderTexture source, Texture2D destination, bool flipVertically)
         {
+            // Why copy unscaled into a larger destination: a recording rounds an odd side up to the even size its
+            // encoder needs, and the extra line must stay padding rather than stretch the image by one line.
+            bool unscaled = destination.width >= source.width && destination.height >= source.height;
+            int readWidth = unscaled ? source.width : destination.width;
+            int readHeight = unscaled ? source.height : destination.height;
             RenderTextureDescriptor readDescriptor = new RenderTextureDescriptor(
-                destination.width,
-                destination.height,
+                readWidth,
+                readHeight,
                 source.format,
                 0);
             // Why sRGB: Blit samples the source through sRGB decode in Linear color space, so the
@@ -54,7 +60,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 RenderTexture.active = readTarget;
-                destination.ReadPixels(new Rect(0, 0, destination.width, destination.height), 0, 0);
+                // Row 0 is the bottom, so the image sits on top and any padding line is the bottom one.
+                destination.ReadPixels(new Rect(0, 0, readWidth, readHeight), 0, destination.height - readHeight);
                 destination.Apply();
             }
             finally

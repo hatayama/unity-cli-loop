@@ -113,8 +113,8 @@ func TestRunRecordVideoOneShot_Throttled_RestoresOnEveryFailure(t *testing.T) {
 			name:      "StopFails",
 			wantCalls: []string{"start", "focus", "trigger:simulate-keyboard", "mark", "wait", "stop", "restore"},
 			arm: func(fake *recordVideoOneShotFake, _ context.CancelFunc) {
-				sendRecordVideoRequest = func(_ context.Context, _ unityipc.Connection, args []string, _ string) (toolExecutionResult, error) {
-					fake.calls = append(fake.calls, args[len(args)-1])
+				sendRecordVideoRequest = func(_ context.Context, _ unityipc.Connection, request recordVideoRequest) (toolExecutionResult, error) {
+					fake.calls = append(fake.calls, request.action)
 					return toolExecutionResult{exitCode: 1}, errRecordVideoRequestRejected
 				}
 			},

@@ -888,7 +888,7 @@
           },
           "ResolutionScale": {
             "type": "number",
-            "description": "Resolution scale (0.1 to 1.0) applied to the Game View size before encoding. 0.5 cuts file size and encoding cost to about a quarter. Used by start only.",
+            "description": "Scale (0.1–1.0) applied to the Game View size before encoding; 0.5 cuts file size and cost to about a quarter. Used by start only.",
             "default": 1
           },
           "Quality": {

@@ -43,15 +43,55 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: scale 1.0 even-rounds the Game View size with no shrink.
+        /// What: scale 1.0 rounds an odd side up, so the encoder holds every source pixel unscaled plus one padding line.
         /// </summary>
         [Test]
-        public void Resolve_WhenScaleIsOne_EvenRoundsSourceSize()
+        public void Resolve_WhenScaleIsOne_RoundsOddSidesUpToKeepEveryPixel()
         {
-            (int width, int height) size = VideoFrameSizePolicy.Resolve(1286, 723, 1.0f);
+            (int width, int height) size = VideoFrameSizePolicy.Resolve(1285, 723, 1.0f);
 
             Assert.That(size.width, Is.EqualTo(1286));
-            Assert.That(size.height, Is.EqualTo(722));
+            Assert.That(size.height, Is.EqualTo(724));
+        }
+
+        /// <summary>
+        /// What: scale 1.0 leaves an even source size as it is.
+        /// </summary>
+        [Test]
+        public void Resolve_WhenScaleIsOneAndSidesAreEven_KeepsTheSourceSize()
+        {
+            (int width, int height) size = VideoFrameSizePolicy.Resolve(1280, 720, 1.0f);
+
+            Assert.That(size.width, Is.EqualTo(1280));
+            Assert.That(size.height, Is.EqualTo(720));
+        }
+
+        /// <summary>
+        /// What: a padded recording names the source size and where the black line went; an unpadded or scaled
+        /// one has no note.
+        /// </summary>
+        [Test]
+        public void DescribePadding_NamesTheSourceSizeOnlyWhenPadded()
+        {
+            Assert.That(
+                VideoFrameSizePolicy.DescribePadding(1285, 723, 1286, 724),
+                Is.EqualTo("The source is 1285x723, so one black column on the right and one black row at the bottom were added; the image itself is not scaled."));
+            Assert.That(
+                VideoFrameSizePolicy.DescribePadding(1280, 723, 1280, 724),
+                Is.EqualTo("The source is 1280x723, so one black row at the bottom was added; the image itself is not scaled."));
+            Assert.That(VideoFrameSizePolicy.DescribePadding(1280, 720, 1280, 720), Is.Null);
+            Assert.That(VideoFrameSizePolicy.DescribePadding(1286, 723, 642, 360), Is.Null);
+        }
+
+        /// <summary>
+        /// What: a capture size at least the source size is read unscaled and padded; a smaller one is scaled.
+        /// </summary>
+        [Test]
+        public void IsUnscaledCopy_TellsPaddedFromScaledCaptures()
+        {
+            Assert.That(VideoFrameSizePolicy.IsUnscaledCopy(1285, 723, 1286, 724), Is.True);
+            Assert.That(VideoFrameSizePolicy.IsUnscaledCopy(1280, 720, 1280, 720), Is.True);
+            Assert.That(VideoFrameSizePolicy.IsUnscaledCopy(1286, 723, 642, 360), Is.False);
         }
 
         /// <summary>
