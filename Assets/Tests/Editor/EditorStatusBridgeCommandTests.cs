@@ -49,6 +49,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: the compile error count cached from the Editor is reported, and is 0 when none was recorded.
+        /// </summary>
+        [Test]
+        public void Execute_ReportsTheCachedCompileErrorCount()
+        {
+            UnityCliLoopToolRegistrarService registrar = CreateRegistrar(new ToolExecutionSession());
+
+            GetEditorStatusResponse before = EditorStatusBridgeCommand.Execute(registrar, 0, Array.Empty<EditorDialogInfo>(), TestEditorProcessId, toolCatalogCachePublished: true);
+            UnityCliLoopEditorStateSnapshot.SetCompileErrorCount(3);
+            GetEditorStatusResponse after = EditorStatusBridgeCommand.Execute(registrar, 0, Array.Empty<EditorDialogInfo>(), TestEditorProcessId, toolCatalogCachePublished: true);
+
+            Assert.That(before.CompileErrorCount, Is.EqualTo(0));
+            Assert.That(after.CompileErrorCount, Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// What: a compile Unity holds until Play Mode ends is reported from the cached compile state.
         /// </summary>
         [Test]

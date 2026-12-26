@@ -66,5 +66,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(actual, Is.EqualTo(LogType.Error));
         }
+
+        /// <summary>
+        /// What: only entries carrying the script compile error flag count as compile errors; a compile warning,
+        /// a script error, and a graph compile error do not.
+        /// </summary>
+        [TestCase(1 << 11, true)]
+        [TestCase((1 << 11) | (1 << 8), true)]
+        [TestCase(1 << 12, false)]
+        [TestCase(1 << 8, false)]
+        [TestCase(1 << 20, false)]
+        public void IsScriptCompileError_MatchesTheCompileErrorFlagOnly(int mode, bool expected)
+        {
+            ConsoleLogModeClassifier classifier = new ConsoleLogModeClassifier();
+
+            Assert.That(classifier.IsScriptCompileError(mode), Is.EqualTo(expected));
+        }
     }
 }

@@ -269,6 +269,43 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Counts the C# compile errors the Console shows, whatever its current filters.
+        /// </summary>
+        public int CountScriptCompileErrors()
+        {
+            int originalMask = GetCurrentMask();
+            using (CreateFilteringTextScope())
+            {
+                try
+                {
+                    SetMask(7);
+                    int count = 0;
+                    int logCount = GetLogCount();
+                    object logEntryInstance = Activator.CreateInstance(_logEntryType);
+                    for (int i = 0; i < logCount; i++)
+                    {
+                        object[] parameters = new object[] { i, logEntryInstance };
+                        if (!(bool)_getEntryInternalMethod.Invoke(null, parameters))
+                        {
+                            continue;
+                        }
+
+                        if (_logModeClassifier.IsScriptCompileError((int)_modeField.GetValue(logEntryInstance)))
+                        {
+                            count++;
+                        }
+                    }
+
+                    return count;
+                }
+                finally
+                {
+                    RestoreOriginalMask(originalMask);
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets the total count of console entries using reflection
         /// </summary>
         public int GetLogCount()

@@ -1,6 +1,7 @@
 using UnityEditor;
 
 using io.github.hatayama.UnityCliLoop.Application;
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
@@ -12,8 +13,16 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     /// </summary>
     internal static class EditorRuntimeStateSnapshotSubscriber
     {
+        private static bool _wasCompiling;
+        private static bool _wasCompilationFailed;
+
         internal static void InitializeForEditorStartup()
         {
+            // Why read at startup: a compile that failed before this domain loaded raised no compile event here,
+            // and its errors are only in the Console.
+            _wasCompiling = EditorApplication.isCompiling;
+            _wasCompilationFailed = EditorUtility.scriptCompilationFailed;
+            RecountCompileErrors(_wasCompilationFailed);
             EditorApplication.update -= RefreshFromEditor;
             EditorApplication.update += RefreshFromEditor;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
@@ -31,10 +40,26 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             UnityCliLoopEditorStateSnapshot.SetPlayState(
                 EditorApplication.isPlaying,
                 EditorApplication.isPaused);
+            bool isCompiling = EditorApplication.isCompiling;
             UnityCliLoopEditorStateSnapshot.SetCompileState(
-                EditorApplication.isCompiling,
+                isCompiling,
                 PlayModeHeldCompile.IsHeld(),
                 EditorApplication.isUpdating);
+
+            bool isCompilationFailed = EditorUtility.scriptCompilationFailed;
+            if (CompileErrorRecountPolicy.ShouldRecount(_wasCompiling, isCompiling, _wasCompilationFailed, isCompilationFailed))
+            {
+                RecountCompileErrors(isCompilationFailed);
+            }
+
+            _wasCompiling = isCompiling;
+            _wasCompilationFailed = isCompilationFailed;
+        }
+
+        private static void RecountCompileErrors(bool isCompilationFailed)
+        {
+            int count = isCompilationFailed ? new ConsoleLogRetriever().CountScriptCompileErrors() : 0;
+            UnityCliLoopEditorStateSnapshot.SetCompileErrorCount(count);
         }
     }
 }

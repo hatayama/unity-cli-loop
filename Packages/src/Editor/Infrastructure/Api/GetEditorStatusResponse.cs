@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         // IsCompiling is true then too.
         public bool IsCompileHeldUntilPlayModeEnds { get; set; }
         public bool IsUpdating { get; set; }
+        // The C# compile errors the Console showed after the last compile; 0 when it compiled.
+        public int CompileErrorCount { get; set; }
         public double SecondsSinceLastMainThreadTick { get; set; }
         public EditorDialogInfo[] OpenDialogs { get; set; }
         public int ProcessId { get; set; }
