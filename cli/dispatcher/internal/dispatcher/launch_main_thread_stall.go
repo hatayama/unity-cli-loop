@@ -116,3 +116,26 @@ func readEditorMainThreadStall(ctx context.Context, projectRoot string) (float64
 	}
 	return *response.SecondsSinceLastMainThreadTick, true
 }
+
+// readEditorCompileErrorCount asks the Editor's get-editor-status how many C# compile errors it has. An older
+// package without the field, or an Editor that does not answer, reads as 0.
+func readEditorCompileErrorCount(ctx context.Context, projectRoot string) int {
+	connection, err := project.ResolveConnection(projectRoot, projectRoot)
+	if err != nil {
+		return 0
+	}
+	readContext, cancel := context.WithTimeout(ctx, launchStallReadTimeout)
+	defer cancel()
+	raw, err := unityipc.NewClient(connection, clicontract.ProjectRunnerVersion()).Send(
+		readContext, editorStatusCommandName, map[string]any{})
+	if err != nil {
+		return 0
+	}
+	var response struct {
+		CompileErrorCount int `json:"CompileErrorCount"`
+	}
+	if json.Unmarshal(raw, &response) != nil || response.CompileErrorCount < 0 {
+		return 0
+	}
+	return response.CompileErrorCount
+}

@@ -46,6 +46,7 @@ Returns JSON with:
 - `IsPlaying`, `IsPaused`, `IsCompiling`, `IsUpdating`: Unity's play and compile state; only when Unity answered and has recorded that state
 - `IsCompileHeldUntilPlayModeEnds`: shown only as `true`, while Unity holds a script compile until Play Mode ends (Script Changes While Playing is Recompile After Finished Playing); `NextActions` then says to stop Play Mode
 - `SecondsSinceLastMainThreadTick`: seconds since Unity's main thread last ran; only when Unity answered
+- `CompileErrorCount`: C# compile errors Unity has; only when there are some. Unity is still `Ready` then, but runs the code from before the broken edit; `NextActions` says to run `uloop compile` to list them
 - `UnityProcessRunning`: whether Unity is running for this project; `ServerUnavailable` and `NotRunning` only, and `BlockedByDialog` found while the server did not answer
 - `ConnectionError`: the connection error as reported; `NotResponding`, `ServerUnavailable`, `NotRunning`, and `Unreachable` only, and `BlockedByDialog` found while the server did not answer
 - `Dialogs`: each open dialog's `Title`, `Message`, and `Buttons` (button labels; empty when uloop cannot read them); `BlockedByDialog` only

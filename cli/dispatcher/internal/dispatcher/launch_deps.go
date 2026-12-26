@@ -27,7 +27,9 @@ type launchDeps struct {
 	waitForV2ServerReady                func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
 	waitForToolReadiness                func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error
 	// readMainThreadStall asks the Editor how long its main thread has been still while launch waits.
-	readMainThreadStall      mainThreadStallReader
+	readMainThreadStall mainThreadStallReader
+	// readCompileErrorCount asks the ready Editor how many C# compile errors it has; 0 when it cannot say.
+	readCompileErrorCount    func(context.Context, string) int
 	launchStallWatchInterval time.Duration
 	// lookForDialogs reads the modal dialogs of the Editor that lookupProcess finds, through the
 	// operating system.
@@ -76,6 +78,7 @@ func defaultLaunchDeps() launchDeps {
 		canPressDialogs:          unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
 		waitForToolReadiness:     clicore.WaitForToolReadinessWithTimeout,
 		readMainThreadStall:      readEditorMainThreadStall,
+		readCompileErrorCount:    readEditorCompileErrorCount,
 		launchStallWatchInterval: launchStallWatchInterval,
 		probeProjectIpcFallback:  clicore.ProbeToolReadinessSequence,
 		removePath:               os.RemoveAll,

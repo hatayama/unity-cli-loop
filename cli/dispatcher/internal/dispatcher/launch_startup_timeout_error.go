@@ -30,6 +30,9 @@ type launchReadiness struct {
 	// olderPackageProtocol is whether the package refused this dispatcher's newer IPC protocol, so
 	// launch confirmed only that the Editor answers.
 	olderPackageProtocol bool
+	// compileErrorCount is how many C# compile errors the ready Editor reported; 0 when it compiled or could
+	// not say.
+	compileErrorCount int
 }
 
 func (err launchStartupTimeoutError) Error() string {
@@ -55,6 +58,8 @@ func waitForLaunchReadinessWithDeps(
 	err := deps.waitForToolReadiness(ctx, projectRoot, launchReadinessTimeout, answerer.findDialogs, launchDialogLookSchedule())
 	readiness := launchReadiness{safeModePromptIgnored: answerer.ignored}
 	if err == nil {
+		// Why after readiness: an Editor with compile errors still becomes ready, and only it knows the count.
+		readiness.compileErrorCount = deps.readCompileErrorCount(ctx, projectRoot)
 		return readiness, nil
 	}
 	// Why only while ctx is live: a refusal that arrives after cancellation must not turn a canceled

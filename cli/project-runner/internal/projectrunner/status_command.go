@@ -95,6 +95,8 @@ type editorStatusResponse struct {
 	IsCompileHeldUntilPlayModeEnds bool    `json:"IsCompileHeldUntilPlayModeEnds"`
 	IsUpdating                     bool    `json:"IsUpdating"`
 	SecondsSinceLastMainThreadTick float64 `json:"SecondsSinceLastMainThreadTick"`
+	// A package that predates the field leaves it zero.
+	CompileErrorCount int `json:"CompileErrorCount"`
 	// Only Unity 6000.7 and later report dialogs; a package that predates the field leaves it nil.
 	OpenDialogs []statusDialog `json:"OpenDialogs"`
 	// The Editor's own process ID; a package that predates the field leaves it zero.
@@ -116,6 +118,7 @@ type statusReport struct {
 	IsCompiling                    *bool          `json:"IsCompiling,omitempty"`
 	IsCompileHeldUntilPlayModeEnds *bool          `json:"IsCompileHeldUntilPlayModeEnds,omitempty"`
 	IsUpdating                     *bool          `json:"IsUpdating,omitempty"`
+	CompileErrorCount              *int           `json:"CompileErrorCount,omitempty"`
 	SecondsSinceLastMainThreadTick *float64       `json:"SecondsSinceLastMainThreadTick,omitempty"`
 	Dialogs                        []statusDialog `json:"Dialogs,omitempty"`
 	DialogCheckError               string         `json:"DialogCheckError,omitempty"`
@@ -370,6 +373,7 @@ func reportFromEditorResponse(response editorStatusResponse) statusReport {
 	report := newStatusReport(state, editorStateMessage(state, response))
 	addEditorStateFields(&report, response)
 	applyHeldCompileGuidance(&report, state, response)
+	applyCompileErrorGuidance(&report, response)
 	if state == statusStateBusy {
 		addRunningToolFields(&report, response)
 		report.NextActions = append(report.NextActions, busyCancelNextActions(response)...)
@@ -390,6 +394,17 @@ func busyCancelNextActions(response editorStatusResponse) []string {
 		return nil
 	}
 	return []string{"If it does not finish, run `uloop cancel` to stop it."}
+}
+
+// applyCompileErrorGuidance reports the C# compile errors the Editor has, which leave it ready but running the
+// code from before the broken edit.
+func applyCompileErrorGuidance(report *statusReport, response editorStatusResponse) {
+	if !response.HasEditorState || response.CompileErrorCount <= 0 {
+		return
+	}
+	count := response.CompileErrorCount
+	report.CompileErrorCount = &count
+	report.NextActions = append(report.NextActions, clicore.CompileErrorsNote(count))
 }
 
 // addEditorStateFields copies the Editor's readings that every answered state prints.
