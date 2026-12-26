@@ -45,9 +45,12 @@ func listUnityProcessesLinux(ctx context.Context) ([]UnityProcess, error) {
 			continue
 		}
 		process, matched := matchLinuxUnityProcess(pid, parseLinuxProcCmdline(buf))
-		if matched {
-			processes = append(processes, process)
+		if !matched {
+			continue
 		}
+		stat, err := readLinuxProcStat(pid)
+		process.isForkedCopy = err == nil && stat.isForkedCopy()
+		processes = append(processes, process)
 	}
 	return processes, nil
 }
@@ -65,4 +68,18 @@ func isOwnedByCurrentUser(pidEntry string) bool {
 		return false
 	}
 	return stat.Uid == uint32(os.Geteuid())
+}
+
+// IsZombieProcess reports whether pid has exited while its parent has not collected it yet.
+func IsZombieProcess(pid int) bool {
+	stat, err := readLinuxProcStat(pid)
+	return err == nil && stat.hasExited()
+}
+
+func readLinuxProcStat(pid int) (linuxProcStat, error) {
+	buf, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return linuxProcStat{}, err
+	}
+	return parseLinuxProcStat(buf)
 }

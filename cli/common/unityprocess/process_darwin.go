@@ -9,6 +9,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// From <sys/proc.h>, which golang.org/x/sys does not carry.
+const (
+	// macProcessCalledExecFlag is P_EXEC: the process has become a program of its own since it was forked.
+	macProcessCalledExecFlag = 0x4000
+	// macZombieProcessState is SZOMB: the process has exited and its parent has not collected it.
+	macZombieProcessState = 5
+)
+
 // listUnityProcessesMac enumerates Unity Editor processes via the kern.proc.all and
 // kern.procargs2 sysctl nodes instead of exec'ing /bin/ps, so Unity process discovery
 // keeps working inside sandboxes that deny exec of external binaries (ps included) but
@@ -39,9 +47,11 @@ func listUnityProcessesMac(ctx context.Context) ([]UnityProcess, error) {
 		}
 
 		process, matched := matchMacUnityProcess(pid, args)
-		if matched {
-			processes = append(processes, process)
+		if !matched {
+			continue
 		}
+		process.isForkedCopy = kinfoProc.Proc.P_flag&macProcessCalledExecFlag == 0
+		processes = append(processes, process)
 	}
 	return processes, nil
 }
@@ -53,4 +63,10 @@ func macProcessArgs(pid int) ([]string, error) {
 		return nil, err
 	}
 	return parseMacProcArgs2(buf)
+}
+
+// IsZombieProcess reports whether pid has exited while its parent has not collected it yet.
+func IsZombieProcess(pid int) bool {
+	kinfoProc, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	return err == nil && kinfoProc.Proc.P_stat == macZombieProcessState
 }

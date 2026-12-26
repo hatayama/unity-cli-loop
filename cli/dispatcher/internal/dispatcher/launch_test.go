@@ -1804,6 +1804,7 @@ func isolatedLaunchTestDeps(t *testing.T) launchDeps {
 	deps := defaultLaunchDeps()
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) { return nil, nil }
 	deps.isProcessAlive = func(int) bool { return false }
+	deps.findForkedEditorCopies = func(context.Context, string) ([]int, error) { return nil, nil }
 	deps.focusUnityProcess = func(context.Context, int) error { return nil }
 	deps.killUnityProcess = func(pid int) error {
 		t.Fatalf("unexpected kill of pid %d", pid)

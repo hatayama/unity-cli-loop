@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestConfigureDetachedUnityLaunchCommandStartsNewSession(t *testing.T) {
@@ -55,5 +56,23 @@ func TestIsProcessAlive(t *testing.T) {
 	}
 	if isProcessAlive(0x7ffffff0) {
 		t.Fatal("an unused pid must not be alive")
+	}
+}
+
+// Verifies a process that has exited is not alive while its parent has not collected it, so the exit wait ends even
+// where nothing collects an Editor that exited.
+func TestIsProcessAliveDoesNotCountAnExitedProcess(t *testing.T) {
+	command := exec.Command("/bin/sh", "-c", "exit 0")
+	if err := command.Start(); err != nil {
+		t.Fatalf("failed to start child: %v", err)
+	}
+	t.Cleanup(func() { _ = command.Wait() })
+
+	deadline := time.Now().Add(10 * time.Second)
+	for isProcessAlive(command.Process.Pid) {
+		if time.Now().After(deadline) {
+			t.Fatal("an exited child nobody collected must not count as alive")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
