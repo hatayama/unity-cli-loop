@@ -126,17 +126,25 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		}
 	}
 
+	var previousPid *int
 	var previousStop launchStopMethod
 	if runningProcess != nil {
 		stopMethod, handled, code := handleExistingLaunchProcess(ctx, options, projectRoot, runningProcess, v2Project.IsV2, stdout, stderr, deps)
 		if handled {
 			return code
 		}
+		previousPid = &runningProcess.Pid
 		previousStop = stopMethod
 	}
 
+	// From here on no Editor of this project runs, so a copy one forked is a leftover.
+	if err := stopForkedEditorCopies(ctx, projectRoot, deps); err != nil {
+		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+		return 1
+	}
+
 	if options.quit {
-		return writeLaunchQuitResponse(stdout, stderr, projectRoot, nil, "")
+		return writeLaunchQuitResponse(stdout, stderr, projectRoot, previousPid, previousStop)
 	}
 
 	return startUnityAndWaitForReadiness(ctx, options, projectRoot, runningProcess, previousStop, v2Project.IsV2, previousV2ServerSessionID, stdout, stderr, deps)
@@ -239,9 +247,6 @@ func handleExistingLaunchProcess(
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return "", true, 1
-	}
-	if options.quit {
-		return stopMethod, true, writeLaunchQuitResponse(stdout, stderr, projectRoot, &runningProcess.Pid, stopMethod)
 	}
 	return stopMethod, false, 0
 }

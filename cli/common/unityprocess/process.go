@@ -39,6 +39,9 @@ type UnityProcess struct {
 	// projectPath is empty for an Editor whose command line does not name its project, and for a Unity
 	// process whose command line could not be read.
 	projectPath string
+	// isForkedCopy is true for a copy an Editor forked that has not become another program. It carries the
+	// Editor's command line without being one.
+	isForkedCopy bool
 }
 
 // ErrUnidentifiedUnityEditor reports that no Editor is listed for the project while an Editor whose
@@ -129,7 +132,7 @@ func isSameDirectory(first string, second string) bool {
 	return os.SameFile(firstInfo, secondInfo)
 }
 
-func listUnityProcesses(ctx context.Context) ([]UnityProcess, error) {
+func listUnityProcessesAndForkedCopies(ctx context.Context) ([]UnityProcess, error) {
 	switch runtime.GOOS {
 	case "darwin":
 		return listUnityProcessesMac(ctx)

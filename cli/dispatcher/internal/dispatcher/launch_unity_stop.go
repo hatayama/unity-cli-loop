@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -52,6 +53,26 @@ func stopUnityProcess(ctx context.Context, projectRoot string, pid int, isV2 boo
 		return "", err
 	}
 	return launchStopMethodForceKill, nil
+}
+
+// stopForkedEditorCopies kills the copies an Editor of the project left behind and waits until they are gone. Call it
+// only while no Editor of the project runs. Such a copy never serves the project, but it keeps the Editor's lock on it,
+// so the next Editor would find the project in use.
+func stopForkedEditorCopies(ctx context.Context, projectRoot string, deps launchDeps) error {
+	copyPids, err := deps.findForkedEditorCopies(ctx, projectRoot)
+	if err != nil {
+		return err
+	}
+	for _, copyPid := range copyPids {
+		// Why a finished one is fine: a copy that was only slow to become another program can end on its own.
+		if err := deps.killUnityProcess(copyPid); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			return err
+		}
+		if err := deps.waitForUnityProcessExit(ctx, projectRoot, copyPid, launchProcessExitPoll, launchProcessExitTimeout); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // requestUnityQuit asks the project's Editor to quit and reports whether it took the request.
