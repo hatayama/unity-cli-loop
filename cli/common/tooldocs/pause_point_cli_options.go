@@ -27,6 +27,7 @@ const (
 const (
 	PausePointCapturedVariablesModeFull  = "full"
 	PausePointCapturedVariablesModeNames = "names"
+	PausePointCapturedVariablesModeNone  = "none"
 )
 
 // pausePointEnableCommandName is private to this package: importing the clicore package that owns
@@ -61,10 +62,7 @@ func PausePointEnableCLIOnlyOptions() []PausePointCLIOnlyOption {
 			FlagName:    PausePointCapturedVariablesFlagName,
 			Type:        "string",
 			Description: "Requires --await. Same as await-pause-point's --captured-variables",
-			Values: []string{
-				PausePointCapturedVariablesModeFull,
-				PausePointCapturedVariablesModeNames,
-			},
+			Values:      pausePointCapturedVariablesModes(),
 		},
 		{
 			FlagName:    PausePointCapturedVariableNamesFlagName,
@@ -97,7 +95,7 @@ const (
 	pausePointClearLineDescription             = "1-based source line of a file:line pause point. Requires --file; mutually exclusive with --id and --all"
 	pausePointTimeoutSecondsDescription        = "Seconds to wait for a hit before timing out"
 	pausePointMatchingLogsMaxCountDescription  = "Maximum Console logs matching the marker id to include on a hit"
-	pausePointCapturedVariablesDescription     = "How much of each captured variable to include in the response"
+	pausePointCapturedVariablesDescription     = "How much of the captured variables and their history to include in the response"
 	pausePointCapturedVariableNamesDescription = "Restrict CapturedVariables to these comma-separated names"
 	pausePointExpectDescription                = "Compare a captured variable against an expected value (repeatable; name=value)"
 	pausePointTriggerDescription               = "Runs a single uloop subcommand in-process right after arming/registration. Pass the subcommand without the leading 'uloop', e.g. \"simulate-keyboard --action Press --key Space\""
@@ -110,10 +108,15 @@ func pausePointCapturedVariablesOption() PausePointCLIOnlyOption {
 		FlagName:    PausePointCapturedVariablesFlagName,
 		Type:        "string",
 		Description: pausePointCapturedVariablesDescription,
-		Values: []string{
-			PausePointCapturedVariablesModeFull,
-			PausePointCapturedVariablesModeNames,
-		},
+		Values:      pausePointCapturedVariablesModes(),
+	}
+}
+
+func pausePointCapturedVariablesModes() []string {
+	return []string{
+		PausePointCapturedVariablesModeFull,
+		PausePointCapturedVariablesModeNames,
+		PausePointCapturedVariablesModeNone,
 	}
 }
 

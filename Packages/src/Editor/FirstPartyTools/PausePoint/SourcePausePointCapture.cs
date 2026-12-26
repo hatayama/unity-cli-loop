@@ -35,7 +35,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             UloopPausePointHitWhenCondition condition = UloopPausePointRegistry.GetHitWhenCondition(id);
             if (condition != null)
             {
-                UloopPausePointHitWhenEvaluation evaluation = condition.Evaluate(frame.Entries);
+                UloopPausePointHitWhenEvaluation evaluation = condition.Evaluate(
+                    frame.Entries, MainThreadSwitcher.IsMainThread);
                 if (string.IsNullOrEmpty(evaluation.ErrorMessage) && !evaluation.Matched)
                 {
                     UloopPausePointRegistry.RecordHitWhenSkip(id);

@@ -123,16 +123,7 @@ func addCliDiagnosticsToNotStartedResult(
 	details["CliFocusSucceeded"] = focusOutcome.succeeded
 	details["HeldMouseButtons"] = heldMouseButtonsDetail(readHeldMouseButtons)
 
-	encodedDetails, err := json.Marshal(details)
-	if err != nil {
-		return result
-	}
-	fields["Details"] = encodedDetails
-	encoded, ok := encodeCompileResultFields(fields)
-	if !ok {
-		return result
-	}
-	return encoded
+	return addResultFields(result, map[string]any{"Details": details})
 }
 
 func heldMouseButtonsDetail(readHeldMouseButtons func() ([]string, bool)) any {

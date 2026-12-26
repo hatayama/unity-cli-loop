@@ -116,6 +116,7 @@ uloop record-video --video <OutputPath> --sheet-from <seconds> --sheet-to <secon
 
 - H.264 needs even sizes. At `--resolution-scale 1` an odd side gets one black line (right column or bottom row) and the image is not scaled, so one-pixel lines stay sharp; `SizeNote` (start response, and `OneShot` in a one-shot) says so. A scaled recording rounds down to even.
 - The recording is wall-clock paced, so Play Mode pause records a still image, not a gap.
+- To count or time single frames, keep `--frame-rate` at or below the game's own frame rate (often `Application.targetFrameRate`). Above it, some pictures are captured twice, so the spacing between `BurstFrames` no longer follows the game's frames.
 - A window recording survives Play Mode stopping, but entering Play Mode with domain reload enabled (Unity's default) ends it with `StoppedBy: "assembly-reload"`.
 - Default output is H.264 `.mp4` on macOS/Windows and VP8 `.webm` on Linux. An explicit `.webm` path uses VP8 on every host.
 - Default recordings under `.uloop/outputs/Videos/` keep only the newest 20 files per extension; a custom `--output-path` is never pruned. The sheets and `frames.json` of a pruned video are removed with it.

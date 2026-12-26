@@ -45,6 +45,7 @@ The hit and status responses are push-first and kept lean by default: no field i
 Pull only what you need instead of paying for it all up front:
 
 - `--captured-variables names` on `await-pause-point`/`pause-point-status` drops `Value` from every captured variable (including every history frame) and keeps `Name`/`Scope`/`TypeName`. Use it first on a field-heavy class, then fetch specific values afterward.
+- `--captured-variables none` leaves out the variables and the whole history, so the answer to "how often did this line run?" stays short: `HitCount`, `MethodEntryCount`, `HitWhenSkippedCount`, and `HistoryDroppedCount` remain, and `--expect` is still judged. Unity keeps what it captured, so ask again without it for the values.
 - `uloop pause-point-status --id <id>` returns the full response again, including every `Value`, whenever you need it — call it plain (no `--captured-variables`) for the complete picture after a lightweight `names` scan.
 
 ## Step Sessions
@@ -114,7 +115,7 @@ Capturing the frames costs on the order of 0.1 ms per hit, which also bounds the
 
 ## Name Filters and Expectations (`--expect`, `--captured-variable-names`)
 
-- `--captured-variables` defaults to `full`, which keeps each captured entry's `Value` (capture caps still apply — watch `CapturedVariablesTruncated`). When that dump is noisy, trim it with `--captured-variable-names` or `--captured-variables names`.
+- `--captured-variables` defaults to `full`, which keeps each captured entry's `Value` (capture caps still apply — watch `CapturedVariablesTruncated`). When that dump is noisy, trim it with `--captured-variable-names` or `--captured-variables names|none`.
 - When the response would be dominated by variables you do not need, pass `--captured-variable-names velocity,this` (comma-separated, exact match on `Name`) to keep only those entries; it composes with `--captured-variables full|names`. `CapturedVariablesTruncated` reports truncation at Unity-side capture time and is independent of this name filter — it can stay `true` even when every listed variable is complete, if a truncated variable was excluded by the filter. In that case the CLI sets `CapturedVariablesTruncatedNote`. Requested names that matched nothing are listed in `CapturedVariableNamesNotFound`, so a partial match is visible without comparing the response against the request by hand.
 - Pass `--expect 'name=value'` (repeatable; on `await-pause-point`, `enable-pause-point --await`, and `pause-point-status`) to have the CLI compare captured variables against expected values; the response includes an `Expectations` array and `AllExpectationsPassed`, so you do not need to eyeball the JSON. Matching is string equality against the serialized value. On `pause-point-status` a marker that has not been hit yet reports each expectation as not found, and the verdict never changes the exit code — a polling loop reads `AllExpectationsPassed`, not the exit status.
   Serialized `value` forms that match in practice (string equality against `CapturedVariables[].Value`):

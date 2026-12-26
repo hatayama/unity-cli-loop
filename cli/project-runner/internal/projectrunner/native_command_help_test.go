@@ -36,7 +36,7 @@ func TestRunProjectLocalAwaitPausePointHelpListsExpectedFlags(t *testing.T) {
 func TestRunProjectLocalAwaitPausePointHelpOptionsSection(t *testing.T) {
 	const expectedOptions = `Options:
   --captured-variable-names <value>  Restrict CapturedVariables to these comma-separated names
-  --captured-variables <value>       How much of each captured variable to include in the response; values: full|names
+  --captured-variables <value>       How much of the captured variables and their history to include in the response; values: full|names|none
   --expect <value>                   Compare a captured variable against an expected value (repeatable; name=value)
   --file <value>                     Project-relative source file of a file:line pause point. Requires --line; mutually exclusive with --id
   --id <value>                       Pause-point marker id matching UloopPausePoint.Pause or the id returned by enable-pause-point
@@ -75,7 +75,7 @@ func TestRunProjectLocalPausePointStatusHelpListsExpectedFlags(t *testing.T) {
 func TestRunProjectLocalPausePointStatusHelpOptionsSection(t *testing.T) {
 	const expectedOptions = `Options:
   --captured-variable-names <value>  Restrict CapturedVariables to these comma-separated names
-  --captured-variables <value>       How much of each captured variable to include in the response; values: full|names
+  --captured-variables <value>       How much of the captured variables and their history to include in the response; values: full|names|none
   --expect <value>                   Compare a captured variable against an expected value (repeatable; name=value)
   --file <value>                     Project-relative source file of a file:line pause point. Requires --line; mutually exclusive with --id
   --id <value>                       Pause-point marker id matching UloopPausePoint.Pause or the id returned by enable-pause-point
