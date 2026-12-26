@@ -47,7 +47,7 @@ The final JSON payload includes:
 - `StopMethod`: how restart or quit stopped it, omitted when none — `Quit` (exited on request) or `ForceKill`
 - `CurrentProcessId`: current Unity process ID, when available
 - `SafeModePromptIgnored`: `true` when launch pressed Ignore on Unity's "Enter Safe Mode?" prompt; omitted otherwise
-- `CompileErrorCount`: C# compile errors (`uloop compile` lists them); omitted when none
+- `CompileErrorCount`: C# compile errors as of the last compile (`uloop compile` lists them); omitted when none
 - `OlderPackageProtocol`: `true` when the dispatcher speaks a newer IPC protocol than the project's package, so launch confirmed only that the Editor answers; omitted otherwise
 - `ProjectRoot`: resolved project root
 - `Message`: readiness summary
