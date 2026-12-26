@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.Infrastructure;
@@ -134,7 +135,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Success, Is.False);
             Assert.That(
                 response.Message,
-                Is.EqualTo("--hit-when must use '<name> <op> <literal>' where name is an identifier or this and op is ==, !=, >, >=, <, or <=."));
+                Is.EqualTo("--hit-when must use '<name> <op> <literal>' where name is an identifier or this, or '<name>.name <op> <quoted string>' for the name of a Unity object. op is ==, !=, >, >=, <, or <=."));
         }
 
         /// <summary>
@@ -324,6 +325,47 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(snapshot.HitWhenErrorNote, Is.EqualTo(string.Empty));
             Assert.That(snapshot.CapturedVariableHistory, Is.Empty);
             Assert.That(_pauseController.PauseCount, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// What: a condition on this.name captures the line for the named object and skips it for another
+        /// object that runs the same line.
+        /// </summary>
+        [Test]
+        public void Capture_WhenHitWhenNamesAnObject_CapturesOnlyThatObject()
+        {
+            const string Expression = "this.name == 'Player'";
+            UloopPausePointHitWhenParseResult parseResult = UloopPausePointHitWhenCondition.Parse(Expression);
+            UloopPausePointRegistry.Enable(
+                "jump",
+                30,
+                UloopPausePointCaptureMode.Trace,
+                20,
+                UloopPausePointRegistry.DefaultMaxPreviewElements,
+                UloopPausePointRegistry.DefaultMaxCallerFrames,
+                Expression,
+                parseResult.Condition);
+            GameObject player = new GameObject("Player");
+            GameObject enemy = new GameObject("Enemy");
+            try
+            {
+                foreach (GameObject runner in new[] { enemy, player, enemy })
+                {
+                    SourcePausePointCapture.Capture(
+                        "jump", runner.transform, Array.Empty<object>(), Array.Empty<object>(), Array.Empty<object>());
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(player);
+                UnityEngine.Object.DestroyImmediate(enemy);
+            }
+
+            UloopPausePointSnapshot snapshot = UloopPausePointRegistry.GetStatus("jump");
+
+            Assert.That(snapshot.HitCount, Is.EqualTo(1), snapshot.HitWhenErrorNote);
+            Assert.That(snapshot.HitWhenSkippedCount, Is.EqualTo(2));
+            Assert.That(snapshot.HitWhenErrorNote, Is.EqualTo(string.Empty));
         }
 
         /// <summary>

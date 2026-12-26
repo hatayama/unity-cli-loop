@@ -20,6 +20,8 @@ uloop enable-pause-point --file Assets/Scripts/Enemy.cs --line 42 --timeout-seco
 3. Read `CapturedVariables` in the hit response first (`--captured-variable-names a,b` keeps only those), then gather extra evidence while still paused (`execute-dynamic-code`, one screenshot).
 4. A `single-shot` marker (the default) disarms after the hit; clear other modes with `uloop clear-pause-point`.
 
+To count how often a line runs, arm it with `--mode trace`, then read `HitCount` from `pause-point-status --captured-variables none`.
+
 Only `CapturedVariables` is evidence of the values at the patched line. Before deviating, read `references/quick-check-template.md`.
 
 ## Parameters
@@ -37,7 +39,7 @@ Enable a pause point so Unity pauses when that code path is reached, either by a
 | `--line` | integer | - | 1-based source line to resolve within File. Requires File; mutually exclusive with Id |
 | `--timeout-seconds` | integer | `30` | Seconds before the enable request expires and stops pausing late hits |
 | `--mode` | enum | `single-shot` | Capture mode: single-shot pauses once, continuous pauses on every hit, trace records hits without pausing |
-| `--hit-when` | string | - | Conditional capture expression (`<name> <op> <literal>`). Only matching hits are captured; requires File and Line |
+| `--hit-when` | string | - | Conditional capture expression: `<name> <op> <literal>`, or `this.name == 'Player'` for one of several objects that run the line. Only matching hits are captured; requires File and Line |
 | `--max-history` | integer | `20` | Maximum number of captured hit frames to retain (1-100) |
 | `--max-preview-elements` | integer | `10` | Maximum elements in a captured collection's preview (1-1000). Also caps previews in later pause-point-status responses; status cannot change it. |
 | `--max-caller-frames` | integer | `2` | Maximum caller stack frames recorded per hit (0-8). 0 disables capture. Also caps later pause-point-status responses; status cannot change it. |
@@ -83,10 +85,6 @@ Clear one or all registered C# watch expressions
 | `--id` | string | - | Watch expression identifier to clear |
 | `--all` | flag | - | Clear every registered watch expression |
 
-## Status, Timeouts, Hot Reload
-
-Target forms for `pause-point-status` / `await-pause-point` / `clear-pause-point`, what to read on a timeout or enable failure, and line numbers after hot reload: `references/troubleshooting.md`.
-
 ## Requirements & Safety
 
 - On the automatic Debug-switch warning: the pause point is already armed - do not interrupt or ask mid-flow.
@@ -107,4 +105,4 @@ Read the one whose trigger matches:
 - `references/condition-triggered-pause.md` — runtime-condition pauses.
 - `references/fast-progressing-games.md` — freezing self-progressing games, `--resume-play`.
 - `references/persist.md` — what `--persist` restores, timeout restart, first-frame gap, the re-arm report.
-- `references/troubleshooting.md` — timeouts, missed hits, hot reload, Debug switch, failure codes, path forms.
+- `references/troubleshooting.md` — target forms, timeouts, missed hits, line numbers after hot reload, Debug switch, failure codes, path forms.

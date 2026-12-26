@@ -41,14 +41,16 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
     /// </summary>
     internal sealed class UloopPausePointHitWhenCondition
     {
-        private const string GrammarError = "--hit-when must use '<name> <op> <literal>' where name is an identifier or this and op is ==, !=, >, >=, <, or <=.";
+        private const string GrammarError = "--hit-when must use '<name> <op> <literal>' where name is an identifier or this, or '<name>.name <op> <quoted string>' for the name of a Unity object. op is ==, !=, >, >=, <, or <=.";
         private const string LiteralError = "--hit-when literal must be null, true, false, an invariant number, or a quoted string.";
         private const string OrderingOperatorError = "--hit-when ordering operators require a numeric literal.";
+        private const string ObjectNameLiteralError = "--hit-when must compare '<name>.name' with a quoted string.";
         private static readonly Regex ExpressionPattern = new Regex(
-            "^\\s*(this|[A-Za-z_][A-Za-z0-9_]*)\\s*(==|!=|>=|<=|>|<)\\s*(.+?)\\s*$",
+            "^\\s*(this|[A-Za-z_][A-Za-z0-9_]*)(\\.name)?\\s*(==|!=|>=|<=|>|<)\\s*(.+?)\\s*$",
             RegexOptions.CultureInvariant);
 
         private readonly string _variableName;
+        private readonly bool _readsObjectName;
         private readonly UloopPausePointHitWhenOperator _operator;
         private readonly UloopPausePointHitWhenLiteralKind _literalKind;
         private readonly bool _booleanLiteral;
@@ -58,6 +60,7 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
         private UloopPausePointHitWhenCondition(
             string expression,
             string variableName,
+            bool readsObjectName,
             UloopPausePointHitWhenOperator comparisonOperator,
             UloopPausePointHitWhenLiteralKind literalKind,
             bool booleanLiteral,
@@ -66,6 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
         {
             Expression = expression;
             _variableName = variableName;
+            _readsObjectName = readsObjectName;
             _operator = comparisonOperator;
             _literalKind = literalKind;
             _booleanLiteral = booleanLiteral;
@@ -92,8 +96,9 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
             }
 
             string variableName = match.Groups[1].Value;
-            string operatorText = match.Groups[2].Value;
-            string literalText = match.Groups[3].Value;
+            bool readsObjectName = match.Groups[2].Success;
+            string operatorText = match.Groups[3].Value;
+            string literalText = match.Groups[4].Value;
             UloopPausePointHitWhenOperator comparisonOperator = ParseOperator(operatorText);
             UloopPausePointHitWhenLiteralKind literalKind = UloopPausePointHitWhenLiteralKind.None;
             bool booleanLiteral = false;
@@ -132,6 +137,11 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
                 return new UloopPausePointHitWhenParseResult(null, LiteralError);
             }
 
+            if (readsObjectName && literalKind != UloopPausePointHitWhenLiteralKind.String)
+            {
+                return new UloopPausePointHitWhenParseResult(null, ObjectNameLiteralError);
+            }
+
             if (literalKind != UloopPausePointHitWhenLiteralKind.Number
                 && IsOrderingOperator(comparisonOperator))
             {
@@ -141,6 +151,7 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
             UloopPausePointHitWhenCondition condition = new UloopPausePointHitWhenCondition(
                 expression,
                 variableName,
+                readsObjectName,
                 comparisonOperator,
                 literalKind,
                 booleanLiteral,
@@ -151,8 +162,11 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
 
         /// <summary>
         /// Evaluates this condition against captured variables in their collector-defined precedence order.
+        /// isMainThread tells whether the captured line runs on Unity's main thread: a condition on an
+        /// object's name can only be judged there, and reports an evaluation error elsewhere.
         /// </summary>
-        public UloopPausePointHitWhenEvaluation Evaluate(IReadOnlyList<UloopPausePointCapturedVariableEntry> entries)
+        public UloopPausePointHitWhenEvaluation Evaluate(
+            IReadOnlyList<UloopPausePointCapturedVariableEntry> entries, bool isMainThread)
         {
             UloopPausePointCapturedVariableEntry entry = FindEntry(entries);
             if (entry == null)
@@ -160,6 +174,11 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
                 return new UloopPausePointHitWhenEvaluation(
                     false,
                     $"--hit-when could not find variable '{_variableName}' in the captured frame.");
+            }
+
+            if (_readsObjectName)
+            {
+                return EvaluateObjectName(entry.Value, isMainThread);
             }
 
             if (_literalKind == UloopPausePointHitWhenLiteralKind.Null)
@@ -202,6 +221,36 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
 
             double capturedNumber = Convert.ToDouble(entry.Value, CultureInfo.InvariantCulture);
             return EvaluateNumber(capturedNumber);
+        }
+
+        // A missing or destroyed object equals no name. Why not an error: errors let the hit through, and a
+        // line that often runs before its object is set would then be captured each time.
+        private UloopPausePointHitWhenEvaluation EvaluateObjectName(object value, bool isMainThread)
+        {
+            if (value == null)
+            {
+                return EvaluateEquality(false);
+            }
+
+            if (!(value is UnityEngine.Object unityObject))
+            {
+                return new UloopPausePointHitWhenEvaluation(
+                    false,
+                    $"--hit-when expected variable '{_variableName}' to be a Unity object, because it reads '{_variableName}.name'.");
+            }
+
+            // Unity throws when an object's name is read off the main thread, and the exception would
+            // surface in the game's own code.
+            if (!isMainThread)
+            {
+                return new UloopPausePointHitWhenEvaluation(
+                    false,
+                    $"--hit-when cannot read '{_variableName}.name' here: the line ran off Unity's main thread.");
+            }
+
+            bool hasThatName = unityObject != null
+                && string.Equals(unityObject.name, _stringLiteral, StringComparison.Ordinal);
+            return EvaluateEquality(hasThatName);
         }
 
         // Keeps operator parsing explicit because the grammar accepts a closed set and should not
