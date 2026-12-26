@@ -16,6 +16,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
         private static bool _isCompiling;
         private static bool _isCompileHeldUntilPlayModeEnds;
         private static bool _isUpdating;
+        private static int _compileErrorCount;
 
         internal static (bool HasValue, bool IsPlaying, bool IsPaused) GetPlayState()
         {
@@ -74,6 +75,28 @@ namespace io.github.hatayama.UnityCliLoop.Application
             SetCompileState(isCompiling, isCompileHeldUntilPlayModeEnds, isUpdating);
         }
 
+        internal static int GetCompileErrorCount()
+        {
+            lock (StateLock)
+            {
+                return _compileErrorCount;
+            }
+        }
+
+        // The C# compile errors the Console showed when the last compile result was read; 0 when it compiled.
+        internal static void SetCompileErrorCount(int count)
+        {
+            if (count < 0)
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(count), count, "count must not be negative");
+            }
+
+            lock (StateLock)
+            {
+                _compileErrorCount = count;
+            }
+        }
+
         internal static void ClearForTesting()
         {
             lock (StateLock)
@@ -85,6 +108,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 _isCompiling = false;
                 _isCompileHeldUntilPlayModeEnds = false;
                 _isUpdating = false;
+                _compileErrorCount = 0;
             }
         }
     }

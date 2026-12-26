@@ -51,9 +51,11 @@ type launchReadyResponse struct {
 	OlderPackageProtocol bool `json:"OlderPackageProtocol,omitempty"`
 	// NoGraphics is left out unless launch started a batch Editor with -nographics because there is no X display,
 	// so rendering screenshots and recordings cannot work in it.
-	NoGraphics  bool   `json:"NoGraphics,omitempty"`
-	ProjectRoot string `json:"ProjectRoot"`
-	Message     string `json:"Message"`
+	NoGraphics bool `json:"NoGraphics,omitempty"`
+	// CompileErrorCount is left out unless the ready Editor reported C# compile errors.
+	CompileErrorCount *int   `json:"CompileErrorCount,omitempty"`
+	ProjectRoot       string `json:"ProjectRoot"`
+	Message           string `json:"Message"`
 }
 
 func writeLaunchReadinessWait(stdout io.Writer, spinner *ui.TerminalSpinner) {
@@ -75,6 +77,7 @@ func writeDetectionFallbackLaunchReadyResponse(
 		ProjectIpcReady:      true,
 		AlreadyRunning:       true,
 		OlderPackageProtocol: readiness.olderPackageProtocol,
+		CompileErrorCount:    readiness.compileErrorCountField(),
 		ProjectRoot:          projectRoot,
 		Message: launchReadyMessageAfter(fmt.Sprintf(
 			"Unity is already running and ready. The process scan failed (%v), so the existing window was not focused.",
@@ -95,6 +98,7 @@ func writeExistingLaunchReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		CompileErrorCount:     readiness.compileErrorCountField(),
 		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
 		Message:               withReusedNoGraphicsNote(message, noGraphics),
@@ -126,7 +130,10 @@ func existingLaunchReadyMessage(reusedBatch bool, batchRequested bool, readiness
 // caller must fix them before the project behaves. Why the protocol note: launch could confirm only
 // that the Editor answers, not that it finished starting up.
 func launchReadyMessageAfter(message string, readiness launchReadiness) string {
-	if readiness.safeModePromptIgnored {
+	if readiness.compileErrorCount > 0 {
+		// This note also covers a pressed Safe Mode prompt, whose note names the same next step.
+		message += " " + clicore.CompileErrorsNote(readiness.compileErrorCount)
+	} else if readiness.safeModePromptIgnored {
 		message += " " + launchSafeModePromptIgnoredNote
 	}
 	if readiness.olderPackageProtocol {
@@ -186,6 +193,7 @@ func writeLaunchedReadyResponse(
 		CurrentProcessId:      &currentPid,
 		SafeModePromptIgnored: readiness.safeModePromptIgnored,
 		OlderPackageProtocol:  readiness.olderPackageProtocol,
+		CompileErrorCount:     readiness.compileErrorCountField(),
 		NoGraphics:            noGraphics,
 		ProjectRoot:           projectRoot,
 		Message:               message,
@@ -258,4 +266,13 @@ func writeLaunchResponse(stdout io.Writer, stderr io.Writer, response launchRead
 	}
 	clicore.WriteJSON(stdout, payload)
 	return 0
+}
+
+// compileErrorCountField is the CompileErrorCount the ready response prints: nil when the project compiled.
+func (readiness launchReadiness) compileErrorCountField() *int {
+	if readiness.compileErrorCount <= 0 {
+		return nil
+	}
+	count := readiness.compileErrorCount
+	return &count
 }
