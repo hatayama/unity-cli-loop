@@ -19,6 +19,7 @@ uloop screenshot --capture-mode rendering \
 - A trigger that fails, or that answers `Success: false`, takes no screenshot: the error is `SCREENSHOT_TRIGGER_FAILED`, with the trigger's answer in `Details.Trigger.Result`.
 - On success the response gets `Trigger`: `Command`, `DelaySeconds`, and `Result` (the trigger's own answer).
 - To check which moment the image shows, compare `CapturedAtGameTime` / `CapturedAtFrame` with the game time the trigger saw (for example an `execute-dynamic-code` trigger that returns `Time.time`). `RequestedAtGameTime` is the game time the Editor started the capture: the gap to `CapturedAtGameTime` is the capture itself, and the gap from the trigger's time minus the delay is the request reaching the Editor.
+- The first capture after something loads for the first time (an Editor start, a first spawn of a prefab) can land later, because the loading holds the frame. When comparing captures, take one throwaway capture first.
 - The delay counts wall-clock seconds in the CLI, not frames. For the exact frame of an event, use a pause point trigger as above, or `record-video --trigger` to see every frame around it.
 - A capture taken while Play Mode is paused can show UGUI from the frame before the pause; the response's `Warning` says so.
 - Name the files with `--output-file-name` to compare runs, for example `before` and `after`, or one name per resolution after `uloop set-game-view-size`.
