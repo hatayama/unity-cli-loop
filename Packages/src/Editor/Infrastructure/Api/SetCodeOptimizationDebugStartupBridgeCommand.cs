@@ -39,6 +39,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public bool StartupCurrent { get; set; }
 
         public bool StartupVerified { get; set; }
+
+        // True when the switch was refused in Play Mode; neither the session nor the startup
+        // preference changed.
+        public bool RefusedInPlayMode { get; set; }
     }
 
     /// <summary>
@@ -51,6 +55,18 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public static SetCodeOptimizationDebugStartupResponse Execute()
         {
             CodeOptimization previous = CompilationPipeline.codeOptimization;
+            if (PlayModeDebugSwitchGate.RefusesSwitchNow())
+            {
+                bool startupDebug = EditorPrefs.GetBool(ScriptDebugInfoEnabledEditorPrefsKey, false);
+                return new SetCodeOptimizationDebugStartupResponse
+                {
+                    Previous = previous.ToString(),
+                    Current = previous.ToString(),
+                    StartupPrevious = startupDebug,
+                    StartupCurrent = startupDebug,
+                    RefusedInPlayMode = true
+                };
+            }
 
             CompilationPipeline.codeOptimization = CodeOptimization.Debug;
             Debug.Assert(

@@ -41,3 +41,11 @@ After the resume, the game runs freely for the single in-process round-trip unti
 ## Injecting State While Paused
 
 Writing fields or transforms directly while the Editor is paused can silently fail to stick: `transform.position` and `Rigidbody2D.position` do not synchronize until the next simulation step, and any production `Update()` that recomputes the value will overwrite the injection on the next frame. Prefer arranging state through the game's own methods. After a direct write, verify in two stages: re-read immediately while still paused to confirm the write landed, then advance one frame with `control-play-mode --action Step` and re-read again to confirm it survives the frame — a post-Step revert means an `Update()` recompute or a deferred physics sync overwrote it, which the immediate read alone cannot reveal.
+
+## Tweens That Ignore Time.timeScale Finish on Resume
+
+A tween driven by unscaled time (in DOTween, `SetUpdate(true)` or `DOTween.defaultTimeScaleIndependent`) keeps counting real time while the Editor is paused, by a pause point or by `control-play-mode --action Pause`. On the first frame after a resume or `Step`, it advances by the whole pause, so a short effect jumps to its end and never shows. This is how unscaled time works, not a bug in the game or in the pause point. To keep the effect visible frame by frame, cap the per-frame step before pausing:
+
+```bash
+uloop execute-dynamic-code --code 'DG.Tweening.DOTween.useSmoothDeltaTime = true; DG.Tweening.DOTween.maxSmoothUnscaledTime = 1f / 30f; return "capped";'
+```

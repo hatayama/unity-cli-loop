@@ -237,6 +237,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // vocabulary used by the CLI error envelope.
         public const string ErrorCodeInvalidArgument = "INVALID_ARGUMENT";
         public const string ErrorCodeReleaseCodeOptimization = "PAUSE_POINT_RELEASE_CODE_OPTIMIZATION";
+        // Release in Play Mode under a setting that would hold or stop for the Debug recompile; the
+        // CLI does not switch on this code, so Play Mode is left as it is.
+        public const string ErrorCodeReleaseCodeOptimizationInPlayMode = "PAUSE_POINT_RELEASE_IN_PLAY_MODE";
         public const string ErrorCodeResolveFailed = "PAUSE_POINT_RESOLVE_FAILED";
         public const string ErrorCodePatchFailed = "PAUSE_POINT_PATCH_FAILED";
         public const string ErrorCodePausePointPatchedByHotReload = "PAUSE_POINT_PATCHED_BY_HOT_RELOAD";
@@ -245,6 +248,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // of the file) has its own code because the fix is to compile or pick a compiled line,
         // not to correct the path or the line syntax as RESOLVE_FAILED asks.
         public const string ErrorCodePausePointLineNotCompiled = "PAUSE_POINT_LINE_NOT_COMPILED";
+
+        public const string ReleaseCodeOptimizationInPlayModeRejectionMessage =
+            "Enabling a pause point by file and line requires Debug code optimization, and this Editor is in "
+            + "Release. Switching to Debug needs a script recompile, which Unity's 'Script Changes While Playing' "
+            + "setting holds until Play Mode ends or stops Play Mode for, so nothing was switched and Play Mode "
+            + "is unchanged.";
+
+        public const string ReleaseCodeOptimizationInPlayModeRecommendedNextAction =
+            "Stop Play Mode, run uloop set-code-optimization debug, enter Play Mode again, then rerun "
+            + "enable-pause-point. A batch or restarted Editor starts in Release again; with the user's approval, "
+            + "uloop set-code-optimization debug --startup makes Debug the startup default (machine-wide: applies "
+            + "to every Unity project on this machine).";
 
         // Why: Debug mode goes back to the 'Code Optimization On Startup' preference on every
         // Editor restart (including uloop launch -r), so the recovery steps must remind callers

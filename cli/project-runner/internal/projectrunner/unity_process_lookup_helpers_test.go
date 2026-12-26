@@ -51,7 +51,7 @@ func TestDefaultUnityProcessLookupDoesNotTakeAnUnidentifiedEditorAsNone(t *testi
 		return nil, unityprocess.ErrUnidentifiedUnityEditor
 	})
 
-	_, err := defaultStatusCommandDeps().isUnityProcessRunning(context.Background(), t.TempDir())
+	_, err := defaultStatusCommandDeps().findUnityProcess(context.Background(), t.TempDir())
 
 	if !errors.Is(err, unityprocess.ErrUnidentifiedUnityEditor) {
 		t.Fatalf("status lookup err = %v, want the default lookup's answer", err)

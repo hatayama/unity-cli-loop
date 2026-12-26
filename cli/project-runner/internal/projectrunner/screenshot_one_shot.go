@@ -24,8 +24,9 @@ const (
 
 // Injection points so tests can drive the one-shot without a Unity connection.
 var (
-	sendScreenshotCapture  = sendScreenshotCaptureDefault
-	waitForScreenshotDelay = waitContextDuration
+	resolveScreenshotParams = resolveScreenshotParamsDefault
+	sendScreenshotCapture   = sendScreenshotCaptureDefault
+	waitForScreenshotDelay  = waitContextDuration
 )
 
 // screenshotOneShotOptions are the CLI-only flags of screenshot.
@@ -63,7 +64,17 @@ func runScreenshotCommand(
 		return 1
 	}
 	if !options.requested {
-		return writeScreenshotCapture(sendScreenshotCapture(ctx, connection, commandArgs, startPath, stderr), stdout)
+		params, ok := resolveScreenshotParams(connection, commandArgs, startPath, stderr)
+		if !ok {
+			return 1
+		}
+		return writeScreenshotCapture(sendScreenshotCapture(ctx, connection, params, stderr), stdout)
+	}
+	// Why before the trigger: resolving reads the tool catalog, which can take a noticeable share of a
+	// second, and after the delay it would push the capture past the moment asked for.
+	params, ok := resolveScreenshotParams(connection, rest, startPath, stderr)
+	if !ok {
+		return 1
 	}
 
 	report := screenshotTriggerReport{DelaySeconds: options.delaySeconds}
@@ -83,7 +94,7 @@ func runScreenshotCommand(
 		return 1
 	}
 
-	capture := sendScreenshotCapture(ctx, connection, rest, startPath, stderr)
+	capture := sendScreenshotCapture(ctx, connection, params, stderr)
 	if capture.exitCode == 0 && len(capture.result) > 0 {
 		payload, err := attachScreenshotTriggerReport(capture.result, report)
 		if err != nil {
@@ -136,19 +147,18 @@ func screenshotOneShotError(
 	}
 }
 
-// sendScreenshotCaptureDefault sends the plain screenshot request and returns its response unwritten,
-// writing argument errors to stderr the way the plain call does.
+// resolveScreenshotParams turns the screenshot arguments into request parameters, writing argument errors
+// to stderr the way the plain call does.
+func resolveScreenshotParamsDefault(
+	connection unityipc.Connection, commandArgs []string, startPath string, stderr io.Writer,
+) (map[string]any, bool) {
+	return resolveDynamicToolParams(connection, tooldocs.ScreenshotCommandName, commandArgs, startPath, stderr)
+}
+
+// sendScreenshotCaptureDefault sends the screenshot request and returns its response unwritten.
 func sendScreenshotCaptureDefault(
-	ctx context.Context,
-	connection unityipc.Connection,
-	commandArgs []string,
-	startPath string,
-	stderr io.Writer,
+	ctx context.Context, connection unityipc.Connection, params map[string]any, stderr io.Writer,
 ) toolExecutionResult {
-	params, ok := resolveDynamicToolParams(connection, tooldocs.ScreenshotCommandName, commandArgs, startPath, stderr)
-	if !ok {
-		return toolExecutionResult{exitCode: 1}
-	}
 	return runPlainTool(ctx, connection, tooldocs.ScreenshotCommandName, params, stderr)
 }
 
