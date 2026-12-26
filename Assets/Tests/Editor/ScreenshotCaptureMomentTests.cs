@@ -28,16 +28,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a moment applied to a screenshot serializes its game time and frame count.
+        /// Verifies known start and read moments serialize the start time, the read time, and the read frame.
         /// </summary>
         [Test]
-        public void ApplyCaptureMoment_WithAKnownMoment_SerializesGameTimeAndFrame()
+        public void ApplyCaptureMoment_WithKnownMoments_SerializesStartAndReadMoments()
         {
             ScreenshotInfo info = new ScreenshotInfo();
 
-            ScreenshotCaptureResults.ApplyCaptureMoment(info, new GameCaptureMoment(1.25f, 812));
+            ScreenshotCaptureResults.ApplyCaptureMoment(info, new GameCaptureMoment(1.0f, 800), new GameCaptureMoment(1.25f, 812));
 
             JObject parsed = Serialize(info);
+            Assert.That(parsed.Value<float>("RequestedAtGameTime"), Is.EqualTo(1.0f));
             Assert.That(parsed.Value<float>("CapturedAtGameTime"), Is.EqualTo(1.25f));
             Assert.That(parsed.Value<int>("CapturedAtFrame"), Is.EqualTo(812));
         }
@@ -50,9 +51,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             ScreenshotInfo info = new ScreenshotInfo();
 
-            ScreenshotCaptureResults.ApplyCaptureMoment(info, default);
+            ScreenshotCaptureResults.ApplyCaptureMoment(info, new GameCaptureMoment(1.0f, 800), default);
 
-            Assert.That(Serialize(info).Property("CapturedAtFrame"), Is.Null);
+            JObject parsed = Serialize(info);
+            Assert.That(parsed.Property("CapturedAtFrame"), Is.Null);
+            Assert.That(parsed.Property("RequestedAtGameTime"), Is.Null);
         }
 
         /// <summary>

@@ -31,6 +31,9 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         // Time.time and Time.frameCount when a rendering capture read its image; null for other captures.
         public float? CapturedAtGameTime { get; set; }
         public int? CapturedAtFrame { get; set; }
+        // Time.time when the Editor started the rendering capture, so CapturedAtGameTime minus this is the
+        // time the capture itself took; null for other captures.
+        public float? RequestedAtGameTime { get; set; }
 
         // Why omit the rendering formula: it is a constant the skill documents, so repeating it in
         // every rendering response only costs tokens. Window and prefab captures carry a warning
@@ -59,6 +62,12 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public bool ShouldSerializeCapturedAtGameTime()
         {
             return CapturedAtGameTime.HasValue;
+        }
+
+        // Why omit when unknown: only a rendering capture reads a game frame.
+        public bool ShouldSerializeRequestedAtGameTime()
+        {
+            return RequestedAtGameTime.HasValue;
         }
 
         // Why omit when unknown: only a rendering capture reads a game frame.

@@ -83,6 +83,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             SynchronizationContext editorContext =
                 CapturedEditorSynchronizationContext.RequireCurrent("rendering screenshot use case");
+            GameCaptureMoment requestedMoment = GameCaptureMoment.Now();
 
             if (!EditorApplication.isPlaying)
             {
@@ -212,7 +213,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ResolutionScale = request.ResolutionScale,
                 };
                 ScreenshotCaptureResults.ApplyRenderingCoordinateMetadata(info, captureRenderingInfo.GameViewSize, captureRenderingInfo.ImageToInputOffsetY);
-                ScreenshotCaptureResults.ApplyCaptureMoment(info, captureRenderingInfo.CaptureMoment);
+                ScreenshotCaptureResults.ApplyCaptureMoment(info, requestedMoment, captureRenderingInfo.CaptureMoment);
                 info.AnnotatedElements = responseAnnotatedElements;
                 info.RaycastLayerSummaries = annotationCapture.RaycastLayerSummaries;
                 info.RaycastLayerNamesChecked = annotationCapture.RaycastLayerNamesChecked;

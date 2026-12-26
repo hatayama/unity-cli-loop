@@ -35,16 +35,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             };
         }
 
-        // Copies the moment a rendering capture read its image onto info; an unknown moment adds nothing.
-        internal static void ApplyCaptureMoment(ScreenshotInfo info, GameCaptureMoment moment)
+        // Copies when a rendering capture started and when it read its image onto info; an unknown read moment
+        // adds nothing, since a start without an image says nothing about the image.
+        internal static void ApplyCaptureMoment(ScreenshotInfo info, GameCaptureMoment requested, GameCaptureMoment captured)
         {
-            if (!moment.IsKnown)
+            if (!captured.IsKnown)
             {
                 return;
             }
 
-            info.CapturedAtGameTime = moment.GameTime;
-            info.CapturedAtFrame = moment.FrameCount;
+            info.CapturedAtGameTime = captured.GameTime;
+            info.CapturedAtFrame = captured.FrameCount;
+            if (requested.IsKnown)
+            {
+                info.RequestedAtGameTime = requested.GameTime;
+            }
         }
 
         internal static void ApplyRenderingCoordinateMetadata(
