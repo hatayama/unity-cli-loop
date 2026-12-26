@@ -36,7 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PlayModeViewKind? target = ResolveTarget(parameters.To, device);
             // Why before the Simulator checks: without a graphics device no view can be shown at all, and loading
             // the Simulator's devices or opening a view would only add Unity errors to the Console.
-            if (target.HasValue && !_port.CanShowViews())
+            if (target.HasValue && target.Value != PlayModeViewKind.None && !_port.CanShowViews())
             {
                 return Fail(current, NoGraphicsDeviceMessage);
             }
@@ -68,6 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 response.AvailableDevices = names.ToArray();
             }
 
+            AddRenderInfo(response);
             return response;
         }
 
@@ -89,7 +90,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Fail(current, "Pass a device name with --device, for example --device \"iPhone 12\".");
             }
 
-            if (to == GameViewModeTarget.GameView)
+            if (to == GameViewModeTarget.GameView || to == GameViewModeTarget.None)
             {
                 return Fail(current, "--device selects a Device Simulator device; drop it or pass --to Simulator.");
             }
@@ -122,6 +123,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (current == target.Value && selected == null)
             {
                 return AlreadyThere(current);
+            }
+
+            if (target.Value == PlayModeViewKind.None)
+            {
+                return Close(current);
             }
 
             if (current == PlayModeViewKind.None)
@@ -190,6 +196,56 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ReadSimulator(target),
                 $"No Play Mode view was open; opened {Label(target)}." + ShowsSuffix(selected),
                 string.Empty);
+        }
+
+        private GameViewModeResponse Close(PlayModeViewKind current)
+        {
+            _port.CloseMainView();
+            return Build(
+                current,
+                PlayModeViewKind.None,
+                true,
+                SimulatorState.None,
+                $"Closed {Label(current)}; Play Mode now renders without a view (in a batch Editor, at the windowless size).",
+                string.Empty);
+        }
+
+        private const string RenderSizeLaterNote =
+            "Run game-view-mode again for RenderWidth and RenderHeight; Unity lays out the new size after this request.";
+
+        // Adds the size and dpi the caller now gets to a successful response.
+        private void AddRenderInfo(GameViewModeResponse response)
+        {
+            if (!response.Success)
+            {
+                return;
+            }
+
+            PlayModeViewKind view = _port.GetMainViewKind();
+            if (view != PlayModeViewKind.GameView && view != PlayModeViewKind.Simulator)
+            {
+                return;
+            }
+
+            if (view == PlayModeViewKind.Simulator)
+            {
+                response.SimulatorDpi = _port.GetSimulatorDpi();
+            }
+
+            // Why not after a change: Unity lays out a new view, device, or rotation only after this request, so
+            // the size read now is zero or the previous one.
+            if (response.Changed)
+            {
+                response.Message = Join(response.Message, RenderSizeLaterNote);
+                return;
+            }
+
+            Vector2 size = _port.GetMainViewTargetSize();
+            if (size.x >= 1f && size.y >= 1f)
+            {
+                response.RenderWidth = Mathf.RoundToInt(size.x);
+                response.RenderHeight = Mathf.RoundToInt(size.y);
+            }
         }
 
         private GameViewModeResponse SwapToGameView(PlayModeViewKind current)
@@ -294,7 +350,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static PlayModeViewKind ToKind(GameViewModeTarget target)
         {
-            return target == GameViewModeTarget.Simulator ? PlayModeViewKind.Simulator : PlayModeViewKind.GameView;
+            switch (target)
+            {
+                case GameViewModeTarget.Simulator:
+                    return PlayModeViewKind.Simulator;
+                case GameViewModeTarget.None:
+                    return PlayModeViewKind.None;
+                default:
+                    return PlayModeViewKind.GameView;
+            }
         }
 
         private static string Label(PlayModeViewKind kind)

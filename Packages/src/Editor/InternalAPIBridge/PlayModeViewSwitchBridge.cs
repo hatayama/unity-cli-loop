@@ -245,6 +245,31 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         }
 
         /// <summary>
+        /// Closes the main Play Mode view and forgets it, so Play Mode renders without a view. Precondition: a
+        /// main view is open.
+        /// </summary>
+        public static void CloseMainView()
+        {
+            EditorWindow window = GetMainViewWindow();
+            Debug.Assert(window != null, "a main view must be open");
+            window.Close();
+            ForgetClosedMainView();
+        }
+
+        /// <summary>
+        /// Dots per inch of the screen the Simulator shows, or null when this Unity version does not expose it.
+        /// </summary>
+        public static float? GetSimulatorScreenDpi(EditorWindow simulatorWindow)
+        {
+            Debug.Assert(simulatorWindow != null, "simulatorWindow must not be null");
+
+            object main = GetPropertyValue(simulatorWindow, "main", PublicInstance);
+            object screen = GetPropertyValue(main, "currentScreen", PublicInstance);
+            object dpi = screen?.GetType().GetField("dpi", PublicInstance)?.GetValue(screen);
+            return dpi is float value ? value : (float?)null;
+        }
+
+        /// <summary>
         /// Shows the named device. Precondition: friendlyName is one of
         /// <see cref="LoadSimulatorDeviceNames"/>. Nothing happens when it is already shown. Throws
         /// when the window's own device list does not contain the name.
