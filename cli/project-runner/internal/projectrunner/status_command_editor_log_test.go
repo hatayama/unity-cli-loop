@@ -62,7 +62,8 @@ func TestRunStatusCommandServerUnavailableKeepsTheUsualReportWhileTheLogGrows(t 
 }
 
 // Verifies that when the Editor's log cannot be found, ServerUnavailable says uloop cannot tell whether
-// Unity is stuck, instead of leaving the usual candidates as if they were checked.
+// Unity is stuck, instead of leaving the usual candidates as if they were checked, and still offers the
+// sample action with the process ID.
 func TestRunStatusCommandServerUnavailableSaysWhenTheLogIsNotFound(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusDepsWithEditorLog(t, projectRoot, unityprocess.EditorLogActivity{}, false)
@@ -73,6 +74,9 @@ func TestRunStatusCommandServerUnavailableSaysWhenTheLogIsNotFound(t *testing.T)
 	assertStatusFields(t, report, "ConnectionError", "UnityProcessRunning")
 	if message, _ := report["Message"].(string); !strings.Contains(message, "could not find this Editor's log") {
 		t.Fatalf("Message = %q", message)
+	}
+	if !strings.Contains(run.stdout, "sample "+strconv.Itoa(fakeUnityProcessID)+" 5") {
+		t.Fatalf("the sample action should be offered when the log is not found:\n%s", run.stdout)
 	}
 }
 

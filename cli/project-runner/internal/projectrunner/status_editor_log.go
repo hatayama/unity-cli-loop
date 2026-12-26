@@ -36,6 +36,7 @@ func withEditorLogSilence(
 	if !ok {
 		report.Message += " uloop could not find this Editor's log, so it cannot tell whether Unity is stuck " +
 			"before it loads C#."
+		report.NextActions = append(report.NextActions, sampleNextAction(process.Pid))
 		return report
 	}
 	if activity.SecondsSinceWrite < editorLogSilenceSeconds {
@@ -50,8 +51,13 @@ func withEditorLogSilence(
 	report.NextActions = []string{
 		"Read EditorLogLastLine for what Unity was doing when the log stopped.",
 		"Fix what it waits for (for example the network or the registry), then restart the Editor with uloop launch -r.",
-		fmt.Sprintf("On macOS, sample %d 5 shows where it is stuck (native frames only; C# methods appear as ???).",
-			process.Pid),
+		sampleNextAction(process.Pid),
 	}
 	return report
+}
+
+// sampleNextAction says how to see where the Editor with pid is stuck.
+func sampleNextAction(pid int) string {
+	return fmt.Sprintf("If it stays like this, on macOS sample %d 5 shows where it is stuck (native frames only; "+
+		"C# methods appear as ???).", pid)
 }
