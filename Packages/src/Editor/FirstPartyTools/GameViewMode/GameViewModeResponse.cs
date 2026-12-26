@@ -57,8 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Size the Play Mode view renders at after the request, in pixels. Present only when a Game view or
-        /// Simulator is open after a successful request and Unity has laid it out; a view this request opened
-        /// reports it on the next call.
+        /// Simulator is open after a successful request that changed nothing; after a change Unity lays out the
+        /// new size later, so the next call reports it.
         /// </summary>
         public int? RenderWidth { get; set; }
 

@@ -330,15 +330,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Execute_GameViewFromSimulator_SwapsBackWithoutOrientation()
         {
-            // Verifies switching back reads the size only after the swap, for the response, and reports no Simulator
-            // orientation.
+            // Verifies switching back needs no size read and reports no Simulator orientation.
             FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.Simulator };
 
             GameViewModeResponse response =
                 new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.GameView));
 
             Assert.That(port.CountCalls("SwapMainViewTo:GameView"), Is.EqualTo(1));
-            Assert.That(port.IndexOfCall("GetMainViewTargetSize"), Is.GreaterThan(port.IndexOfCall("SwapMainViewTo:GameView")));
+            Assert.That(port.CountCalls("GetMainViewTargetSize"), Is.Zero);
             Assert.That(response.Changed, Is.True);
             Assert.That(response.View, Is.EqualTo("GameView"));
             Assert.That(JObject.FromObject(response)["SimulatorOrientation"], Is.Null);
@@ -716,25 +715,46 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void Execute_SwapToSimulator_ReportsTheSizeAfterTheSwap()
+        public void Execute_SwapToSimulator_LeavesOutTheSizeAndSaysToAskAgain()
         {
-            // Verifies the render size is read after the swap and rotation, not the Game view size read before it.
+            // Verifies a request that changed the view reports no render size, since Unity lays out the new size
+            // only after the request, and that the message says to ask again; the dpi is already the new device's.
             FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.GameView, TargetSize = LandscapeSize, Dpi = 326f };
-            port.SizeAfterSwap = new Vector2(2532f, 1170f);
 
             GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.Simulator));
 
-            Assert.That(response.RenderWidth, Is.EqualTo(2532));
+            Assert.That(JObject.FromObject(response)["RenderWidth"], Is.Null);
+            Assert.That(JObject.FromObject(response)["RenderHeight"], Is.Null);
             Assert.That(response.SimulatorDpi, Is.EqualTo(326f));
+            Assert.That(response.Message, Does.Contain("Run game-view-mode again for RenderWidth and RenderHeight"));
         }
 
         [Test]
-        public void Execute_OpenedViewWithoutLayout_LeavesOutTheSize()
+        public void Execute_DeviceChangeOnOpenSimulator_LeavesOutTheStaleSize()
         {
-            // Verifies a view that has no size yet, as right after it opens, reports no render size instead of 0x0.
-            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, TargetSize = Vector2.zero };
+            // Verifies switching the device in an open Simulator does not report the previous device's size.
+            FakeGameViewSwitchPort port = new()
+            {
+                Kind = PlayModeViewKind.Simulator,
+                TargetSize = new Vector2(1170f, 2532f),
+                CurrentDevice = "Apple iPhone 12",
+                Dpi = 440f,
+            };
 
-            JObject response = JObject.FromObject(new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.GameView)));
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(DeviceRequest(null, "Google Pixel 5"));
+
+            Assert.That(response.Changed, Is.True);
+            Assert.That(JObject.FromObject(response)["RenderWidth"], Is.Null);
+            Assert.That(response.SimulatorDpi, Is.EqualTo(440f));
+        }
+
+        [Test]
+        public void Execute_ReportWithoutLayout_LeavesOutTheSize()
+        {
+            // Verifies a view that has no size yet reports no render size instead of 0x0.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.GameView, TargetSize = Vector2.zero };
+
+            JObject response = JObject.FromObject(new GameViewModeUseCase(port).Execute(Request(null)));
 
             Assert.That(response["RenderWidth"], Is.Null);
             Assert.That(response["RenderHeight"], Is.Null);

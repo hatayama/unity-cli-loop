@@ -32,7 +32,7 @@ Returns JSON containing:
 - `Changed`: Whether the tab was swapped, a view was opened, or the shown device changed.
 - `SimulatorOrientation`: Orientation the Simulator renders (`Portrait`, `PortraitUpsideDown`, `LandscapeLeft`, `LandscapeRight`). Present only when the current view is the Simulator.
 - `Device`: Name of the device the Simulator shows. Present when the request succeeded and the current view is the Simulator.
-- `RenderWidth` / `RenderHeight`: Pixels the Game view or Simulator renders at after the request. Absent with no view, and right after a view opens (ask again).
+- `RenderWidth` / `RenderHeight`: Pixels the Game view or Simulator renders at. Absent with no view, and when the request changed something (`Changed: true`), because Unity lays out the new size afterwards; run `uloop game-view-mode` again to read it.
 - `SimulatorDpi`: The simulated screen's dpi. UI scaled to a constant physical size renders differently when it differs from the real device's.
 - `AvailableDevices`: Device names. Present with `--list-devices`, and when `--device` matched several devices (the candidates) or none (every device).
 - `Message`: Human-readable status.

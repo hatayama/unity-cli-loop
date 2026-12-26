@@ -210,7 +210,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 string.Empty);
         }
 
-        // Why after the request: swapping or rotating changes the size, and the caller needs the size it now gets.
+        private const string RenderSizeLaterNote =
+            "Run game-view-mode again for RenderWidth and RenderHeight; Unity lays out the new size after this request.";
+
+        // Adds the size and dpi the caller now gets to a successful response.
         private void AddRenderInfo(GameViewModeResponse response)
         {
             if (!response.Success)
@@ -224,17 +227,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            // A view opened by this request has no size until Unity lays it out, which is not a size to report.
+            if (view == PlayModeViewKind.Simulator)
+            {
+                response.SimulatorDpi = _port.GetSimulatorDpi();
+            }
+
+            // Why not after a change: Unity lays out a new view, device, or rotation only after this request, so
+            // the size read now is zero or the previous one.
+            if (response.Changed)
+            {
+                response.Message = Join(response.Message, RenderSizeLaterNote);
+                return;
+            }
+
             Vector2 size = _port.GetMainViewTargetSize();
             if (size.x >= 1f && size.y >= 1f)
             {
                 response.RenderWidth = Mathf.RoundToInt(size.x);
                 response.RenderHeight = Mathf.RoundToInt(size.y);
-            }
-
-            if (view == PlayModeViewKind.Simulator)
-            {
-                response.SimulatorDpi = _port.GetSimulatorDpi();
             }
         }
 
