@@ -47,6 +47,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _switchedWindow = PlayModeViewSwitchBridge.OpenView(target);
         }
 
+        public void CloseMainView()
+        {
+            PlayModeViewSwitchBridge.CloseMainView();
+            _switchedWindow = null;
+        }
+
+        public float? GetSimulatorDpi()
+        {
+            return PlayModeViewSwitchBridge.GetSimulatorScreenDpi(CurrentSimulatorWindow());
+        }
+
         public OrientationPolicy ReadOrientationPolicy()
         {
             return new OrientationPolicy(

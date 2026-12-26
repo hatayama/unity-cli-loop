@@ -10,6 +10,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         GameView = 0,
         Simulator = 1,
+        // Closes the open view, so Play Mode renders without one (a batch Editor then uses its windowless size).
+        None = 2,
     }
 
     /// <summary>

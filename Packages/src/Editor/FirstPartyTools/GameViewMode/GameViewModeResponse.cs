@@ -55,6 +55,36 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return AvailableDevices != null;
         }
 
+        /// <summary>
+        /// Size the Play Mode view renders at after the request, in pixels. Present only when a Game view or
+        /// Simulator is open after a successful request and Unity has laid it out; a view this request opened
+        /// reports it on the next call.
+        /// </summary>
+        public int? RenderWidth { get; set; }
+
+        public bool ShouldSerializeRenderWidth()
+        {
+            return RenderWidth.HasValue;
+        }
+
+        public int? RenderHeight { get; set; }
+
+        public bool ShouldSerializeRenderHeight()
+        {
+            return RenderHeight.HasValue;
+        }
+
+        /// <summary>
+        /// Dots per inch of the simulated screen, which scales UI set to a constant physical size. Present only
+        /// when the Simulator is open after a successful request and its device could be read.
+        /// </summary>
+        public float? SimulatorDpi { get; set; }
+
+        public bool ShouldSerializeSimulatorDpi()
+        {
+            return SimulatorDpi.HasValue;
+        }
+
         public string Message { get; set; } = "";
 
         public string Warning { get; set; } = "";

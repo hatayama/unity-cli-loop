@@ -330,14 +330,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Execute_GameViewFromSimulator_SwapsBackWithoutOrientation()
         {
-            // Verifies switching back needs no size read and reports no Simulator orientation.
+            // Verifies switching back reads the size only after the swap, for the response, and reports no Simulator
+            // orientation.
             FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.Simulator };
 
             GameViewModeResponse response =
                 new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.GameView));
 
             Assert.That(port.CountCalls("SwapMainViewTo:GameView"), Is.EqualTo(1));
-            Assert.That(port.CountCalls("GetMainViewTargetSize"), Is.Zero);
+            Assert.That(port.IndexOfCall("GetMainViewTargetSize"), Is.GreaterThan(port.IndexOfCall("SwapMainViewTo:GameView")));
             Assert.That(response.Changed, Is.True);
             Assert.That(response.View, Is.EqualTo("GameView"));
             Assert.That(JObject.FromObject(response)["SimulatorOrientation"], Is.Null);
@@ -659,6 +660,102 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(port.CountCalls("LoadSimulatorDeviceNames"), Is.EqualTo(1));
         }
 
+        [Test]
+        public void Execute_NoneFromGameView_ClosesTheViewEvenWithoutAGraphicsDevice()
+        {
+            // Verifies --to None closes the open view, which needs no graphics device, and reports no view after it.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.GameView, ViewsShowable = false };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.None));
+
+            Assert.That(port.CountCalls("CloseMainView"), Is.EqualTo(1));
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Changed, Is.True);
+            Assert.That(response.PreviousView, Is.EqualTo("GameView"));
+            Assert.That(response.View, Is.EqualTo("None"));
+            Assert.That(JObject.FromObject(response)["RenderWidth"], Is.Null);
+        }
+
+        [Test]
+        public void Execute_NoneWhenNoViewIsOpen_ChangesNothing()
+        {
+            // Verifies --to None with no view open closes nothing.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.None));
+
+            Assert.That(port.CountCalls("CloseMainView"), Is.Zero);
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Changed, Is.False);
+        }
+
+        [Test]
+        public void Execute_DeviceWithNoneTarget_IsRejectedBeforeTouchingTheView()
+        {
+            // Verifies --device cannot be combined with --to None, since there is no Simulator to show it in.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.Simulator };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(DeviceRequest(GameViewModeTarget.None, "iPhone 12"));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(port.CountCalls("CloseMainView"), Is.Zero);
+            Assert.That(port.CountCalls("LoadSimulatorDeviceNames"), Is.Zero);
+        }
+
+        [Test]
+        public void Execute_ReportOnSimulator_IncludesTheRenderSizeAndDpi()
+        {
+            // Verifies the Simulator report carries the size it renders at and the device dpi, which decide scaling.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.Simulator, TargetSize = new Vector2(2532f, 1170f), Dpi = 460f };
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(null));
+
+            Assert.That(response.RenderWidth, Is.EqualTo(2532));
+            Assert.That(response.RenderHeight, Is.EqualTo(1170));
+            Assert.That(response.SimulatorDpi, Is.EqualTo(460f));
+        }
+
+        [Test]
+        public void Execute_SwapToSimulator_ReportsTheSizeAfterTheSwap()
+        {
+            // Verifies the render size is read after the swap and rotation, not the Game view size read before it.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.GameView, TargetSize = LandscapeSize, Dpi = 326f };
+            port.SizeAfterSwap = new Vector2(2532f, 1170f);
+
+            GameViewModeResponse response = new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.Simulator));
+
+            Assert.That(response.RenderWidth, Is.EqualTo(2532));
+            Assert.That(response.SimulatorDpi, Is.EqualTo(326f));
+        }
+
+        [Test]
+        public void Execute_OpenedViewWithoutLayout_LeavesOutTheSize()
+        {
+            // Verifies a view that has no size yet, as right after it opens, reports no render size instead of 0x0.
+            FakeGameViewSwitchPort port = new() { Kind = PlayModeViewKind.None, TargetSize = Vector2.zero };
+
+            JObject response = JObject.FromObject(new GameViewModeUseCase(port).Execute(Request(GameViewModeTarget.GameView)));
+
+            Assert.That(response["RenderWidth"], Is.Null);
+            Assert.That(response["RenderHeight"], Is.Null);
+        }
+
+        [Test]
+        public void Execute_ReportOnGameViewAndNone_LeavesOutDpiAndSizeWithoutAView()
+        {
+            // Verifies the Game view report has its size but no dpi, and a report without a view has neither.
+            FakeGameViewSwitchPort gameView = new() { Kind = PlayModeViewKind.GameView, TargetSize = new Vector2(1280f, 720f), Dpi = 460f };
+            FakeGameViewSwitchPort none = new() { Kind = PlayModeViewKind.None };
+
+            JObject onGameView = JObject.FromObject(new GameViewModeUseCase(gameView).Execute(Request(null)));
+            JObject onNone = JObject.FromObject(new GameViewModeUseCase(none).Execute(Request(null)));
+
+            Assert.That((int)onGameView["RenderWidth"], Is.EqualTo(1280));
+            Assert.That(onGameView["SimulatorDpi"], Is.Null);
+            Assert.That(onNone["RenderWidth"], Is.Null);
+            Assert.That(onNone["SimulatorDpi"], Is.Null);
+        }
+
         private sealed class FakeGameViewSwitchPort : IGameViewSwitchPort
         {
             public PlayModeViewKind Kind { get; set; } = PlayModeViewKind.GameView;
@@ -672,6 +769,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public Exception SwapException { get; set; }
             public List<string> DeviceNames { get; } = new() { "Apple iPhone 12", "Apple iPhone 12 Pro", "Google Pixel 5" };
             public string CurrentDevice { get; set; } = "Google Pixel 5";
+            public float? Dpi { get; set; }
+            public Vector2? SizeAfterSwap { get; set; }
             public List<string> Calls { get; } = new();
 
             public int CountCalls(string prefix)
@@ -717,6 +816,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 }
 
                 Kind = target;
+                if (SizeAfterSwap.HasValue)
+                {
+                    TargetSize = SizeAfterSwap.Value;
+                }
+            }
+
+            public void CloseMainView()
+            {
+                Calls.Add("CloseMainView");
+                Kind = PlayModeViewKind.None;
+            }
+
+            public float? GetSimulatorDpi()
+            {
+                Calls.Add("GetSimulatorDpi");
+                return Dpi;
             }
 
             public void OpenView(PlayModeViewKind target)

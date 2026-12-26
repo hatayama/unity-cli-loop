@@ -789,10 +789,11 @@
         "properties": {
           "To": {
             "type": "string",
-            "description": "Simulator switches the current Game view tab to the Device Simulator in place and rotates the device to match the Game view (landscape or portrait) when Player Settings allow that orientation; GameView switches back. Omit to report the current view without changing it.",
+            "description": "Simulator switches the current Game view tab to the Device Simulator in place and rotates the device to match the Game view (landscape or portrait) when Player Settings allow that orientation; GameView switches back; None closes the view, so a batch Editor renders at its windowless size again. Omit to report the current view without changing it.",
             "enum": [
               "GameView",
-              "Simulator"
+              "Simulator",
+              "None"
             ]
           },
           "Device": {

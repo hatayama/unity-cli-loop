@@ -34,6 +34,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Opens a view of the target kind. Precondition: no main view exists.</summary>
         void OpenView(PlayModeViewKind target);
 
+        /// <summary>Closes the main view. Precondition: a main view exists. Afterwards no main view exists.</summary>
+        void CloseMainView();
+
+        /// <summary>
+        /// Dots per inch of the simulated device's screen, or null when it cannot be read. Precondition: the current
+        /// view is the Simulator.
+        /// </summary>
+        float? GetSimulatorDpi();
+
         OrientationPolicy ReadOrientationPolicy();
 
         /// <summary>
