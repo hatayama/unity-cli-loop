@@ -17,7 +17,7 @@ Unity's main thread has not run for 272s. A dialog, a long import, or startup co
 
 ## Before the uloop server is up
 
-Until the package's C# loads, there is no server to ask. In that stretch launch reads the Editor log instead (the `--log-file` it passed, or the default log). When the log has not grown for 60 seconds, it says so with the last line:
+Until the package's C# loads, there is no server to ask. In that stretch launch reads the Editor log instead (the `-logFile` the Editor was started with, or the default log). When the log has not grown for 60 seconds, it says so with the last line:
 
 ```
 The uloop server is not up yet, and Unity has not written to its Editor log for 95s (last line: "..."). Unity may be waiting before it loads C#, for example on a package registry it cannot reach; uloop launch keeps waiting until its 10-minute timeout.
@@ -27,6 +27,6 @@ The uloop server is not up yet, and Unity has not written to its Editor log for 
 
 ## When the wait runs out
 
-The error is `UNITY_STARTUP_TIMEOUT`. When the main thread was still for 30 seconds or more at that point, `Details.MainThreadStalledSeconds` gives the seconds; when the server never came up and the log was silent for 60 seconds or more, `Details.EditorLogSilentSeconds` and `Details.EditorLogLastLine` do. Either way the last next action names the `sample` command with the Editor's process ID. On macOS, `sample <pid> 5` prints every thread's native stack; C# methods appear as `???` in it, so it shows where Unity waits but not which package's code.
+The error is `UNITY_STARTUP_TIMEOUT`. When the main thread was still for 30 seconds or more at that point, `Details.MainThreadStalledSeconds` gives the seconds; when the server never came up and the log was silent for 60 seconds or more, `Details.EditorLogSilentSeconds` and `Details.EditorLogLastLine` do. Either way the first next action names the `sample` command with the Editor's process ID. On macOS, `sample <pid> 5` prints every thread's native stack; C# methods appear as `???` in it, so it shows where Unity waits but not which package's code.
 
 If Unity started with plain `-batchmode`, without uloop, stalls the same way, the cause is in the project or a package.

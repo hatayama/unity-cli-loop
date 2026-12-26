@@ -50,7 +50,7 @@ Returns JSON with:
 - `ConnectionError`: the connection error as reported; `NotResponding`, `ServerUnavailable`, `NotRunning`, and `Unreachable` only, and `BlockedByDialog` found while the server did not answer
 - `Dialogs`: each open dialog's `Title`, `Message`, and `Buttons` (button labels; empty when uloop cannot read them); `BlockedByDialog` only
 - `DialogCheckError`: why uloop could not look in Unity's windows for a dialog; macOS and Windows only, with `Busy`, `MainThreadBlocked`, or `ServerUnavailable`
-- `EditorLogSilentSeconds`, `EditorLogLastLine`: `ServerUnavailable` only, when the project's Editor log at the default location has not grown for 60 seconds or more: Unity is waiting before it loads C#, and the last line says on what
+- `EditorLogSilentSeconds`, `EditorLogLastLine`: `ServerUnavailable` only, when the Editor's log (its `-logFile`, else the default log) has not grown for 60 seconds or more: Unity is waiting before it loads C#, and the last line says on what. When the log cannot be found, `Message` says so
 
 Play Mode does not change the state: a paused Play Mode session is `Ready`, with `IsPlaying` and `IsPaused` set.
 
