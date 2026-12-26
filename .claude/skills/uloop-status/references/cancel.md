@@ -23,7 +23,9 @@ Returns JSON with:
 
 - `Outcome`: what the cancel found
 - `RunningToolName`, `RunningToolElapsedSeconds`: the command that held the slot; `null` for `NothingRunning`
-- `Stopped`: only for `Cancelled`. `true` when the command had ended within a second of the cancel, `false` when it still held the slot then; `Message` and `NextActions` then say whether something blocks Unity's main thread and how to wait. Left out when the Editor stopped answering, for example during a domain reload
+- `Stopped`: only for `Cancelled`; whether the command ended within a second of the cancel. Left out when the Editor stopped answering, for example during a domain reload
+  - `true`: the command ended. Snippet code that ignores `ct` can still go on in the background
+  - `false`: the command still holds the slot. `Message` says whether something blocks Unity's main thread, and `NextActions` how to wait
 - `Success`: `false` only for `NotCancellable`
 
 | Outcome | Meaning | Exit code |
