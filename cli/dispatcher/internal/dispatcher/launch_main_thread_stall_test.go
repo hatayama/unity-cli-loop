@@ -142,7 +142,7 @@ func TestLaunchStartupTimeoutReportsTheMainThreadStall(t *testing.T) {
 	if cliError.Details["MainThreadStalledSeconds"] != 272 {
 		t.Fatalf("MainThreadStalledSeconds = %#v, want 272", cliError.Details["MainThreadStalledSeconds"])
 	}
-	if len(cliError.NextActions) != 4 || !strings.Contains(cliError.NextActions[3], "sample <Unity process id> 5") {
+	if len(cliError.NextActions) != 4 || !strings.Contains(cliError.NextActions[0], "sample <Unity process id> 5") {
 		t.Fatalf("NextActions = %#v, want a fourth action naming the stack sample", cliError.NextActions)
 	}
 
@@ -239,8 +239,8 @@ func TestLaunchStartupTimeoutReportsASilentLogWithTheProcessID(t *testing.T) {
 	if cliError.Details["EditorLogSilentSeconds"] != 571 || cliError.Details["EditorLogLastLine"] != "last words" {
 		t.Fatalf("details = %#v", cliError.Details)
 	}
-	if len(cliError.NextActions) != 4 || !strings.Contains(cliError.NextActions[3], "sample 4321 5") ||
-		!strings.Contains(cliError.NextActions[3], "C# methods appear as ???") {
+	if len(cliError.NextActions) != 4 || !strings.Contains(cliError.NextActions[0], "sample 4321 5") ||
+		!strings.Contains(cliError.NextActions[0], "C# methods appear as ???") {
 		t.Fatalf("NextActions = %#v", cliError.NextActions)
 	}
 }

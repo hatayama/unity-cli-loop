@@ -97,12 +97,13 @@ func (err launchStartupTimeoutError) ToCLIError(context clierrors.ErrorContext) 
 	if err.safeModePromptIgnored {
 		details["SafeModePromptIgnored"] = true
 	}
-	nextActions := []string{
+	// Why the stuck action first: when the wait saw the Editor stuck, waiting for an import is the wrong
+	// first move, and readers act on the first action.
+	nextActions := append(err.stuckNextActions(details),
 		"Wait for Unity to finish importing assets, compiling scripts, or reloading the domain.",
 		"After the Editor becomes responsive, continue with the uloop command you wanted to run.",
 		launchStuckAction(err.batch),
-	}
-	nextActions = append(nextActions, err.stuckNextActions(details)...)
+	)
 	return clierrors.CLIError{
 		ErrorCode:   clierrors.ErrorCodeUnityStartupTimeout,
 		Phase:       clierrors.ErrorPhaseConnection,

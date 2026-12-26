@@ -260,7 +260,7 @@ func waitForExistingLaunchReadiness(
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
 	readiness, err := waitForLaunchReadinessWatchingStall(ctx, projectRoot, false, runningProcess.Batch,
-		launchWatchedEditor{pid: runningProcess.Pid}, spinner.Notice, deps)
+		launchWatchedEditor{pid: runningProcess.Pid, logFile: runningProcess.LogFile}, spinner.Notice, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
