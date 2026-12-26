@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.44.0](https://github.com/hatayama/unity-cli-loop/compare/v3.43.0...v3.44.0) (2026-12-26)
+
+
+### Features
+
+* launch says how long the main thread has been still while it waits ([#3844](https://github.com/hatayama/unity-cli-loop/issues/3844)) ([5b48556](https://github.com/hatayama/unity-cli-loop/commit/5b485565c127f89d218967fb81575451791da238))
+* screenshot runs a trigger, waits a delay, and takes a chosen file name ([#3845](https://github.com/hatayama/unity-cli-loop/issues/3845)) ([80932a0](https://github.com/hatayama/unity-cli-loop/commit/80932a0f63bd69aa8420be66636dc0b27244e144))
+
+
+### Bug Fixes
+
+* status reports MainThreadBlocked when the running command only waits for a stalled main thread ([#3843](https://github.com/hatayama/unity-cli-loop/issues/3843)) ([18b8809](https://github.com/hatayama/unity-cli-loop/commit/18b8809a149070386b3e241f2c1a35cdd62415be))
+
 ## [3.43.0](https://github.com/hatayama/unity-cli-loop/compare/v3.42.1...v3.43.0) (2026-12-21)
 
 
