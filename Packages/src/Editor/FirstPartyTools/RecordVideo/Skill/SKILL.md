@@ -51,7 +51,7 @@ uloop record-video --video <file> --frame-at <s> | --sheet-from <s> --sheet-to <
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `--action` | enum | `start` | `start` - begin recording, `stop` - finalize the file, `status` - report progress, `mark` - tell the running recording that the moment you want to see is now; the burst sheet is built around it |
-| `--frame-rate` | integer | `30` | Output video fps. Valid range 1–60. Frames are paced by wall-clock time; when the Editor renders slower than this, the previous frame is repeated. Used by `start` only. |
+| `--frame-rate` | integer | `30` | Output video fps. Valid range 1–60. Slower rendering repeats the previous frame, so to count frames stay at or below the game's own frame rate. Used by `start` only. |
 | `--max-duration-seconds` | integer | `60` | Auto-stop safety limit in seconds. Valid range 1–600. Used by `start` only. |
 | `--resolution-scale` | number | `1.0` | Scale (0.1–1.0) applied to the Game View size before encoding; `0.5` cuts file size and cost to about a quarter. Used by `start` only. |
 | `--quality` | enum | `medium` | Encoder bitrate preset: `low`, `medium`, or `high`. Used by `start` only. |

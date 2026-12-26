@@ -860,7 +860,7 @@
           },
           "FrameRate": {
             "type": "integer",
-            "description": "Output video fps. Valid range 1–60. Frames are paced by wall-clock time; when the Editor renders slower than this, the previous frame is repeated. Used by start only.",
+            "description": "Output video fps. Valid range 1–60. Slower rendering repeats the previous frame, so to count frames stay at or below the game's own frame rate. Used by start only.",
             "default": 30
           },
           "MaxDurationSeconds": {
