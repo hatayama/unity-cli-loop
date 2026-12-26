@@ -47,8 +47,9 @@ type statusCommandDeps struct {
 	goos         string
 	probeTimeout time.Duration
 	// How long to wait before asking again when the first answer reads as a blocked main thread.
-	reprobeDelay          time.Duration
-	isUnityProcessRunning func(ctx context.Context, projectRoot string) (bool, error)
+	reprobeDelay time.Duration
+	// findUnityProcess returns this project's running Editor, nil when none runs.
+	findUnityProcess func(ctx context.Context, projectRoot string) (*unityprocess.UnityProcess, error)
 	// Looks for modal dialogs in Unity's windows. editorProcessID is the process ID the Editor
 	// reported, or zero when it did not, in which case the look finds the process itself.
 	inspectDialogs func(ctx context.Context, projectRoot string, editorProcessID int) ([]statusDialog, error)
@@ -62,6 +63,9 @@ type statusCommandDeps struct {
 	// How long the main thread must be still while a command runs before status looks at Unity's
 	// windows for a dialog behind it.
 	busyDialogLookStallSeconds float64
+	// readEditorLogActivity reads the project's Editor log while its server refuses connections; nil reads
+	// nothing.
+	readEditorLogActivity func(projectRoot string, process unityprocess.UnityProcess) (unityprocess.EditorLogActivity, bool)
 }
 
 func defaultStatusCommandDeps() statusCommandDeps {
@@ -70,14 +74,14 @@ func defaultStatusCommandDeps() statusCommandDeps {
 		goos:         runtime.GOOS,
 		probeTimeout: 5 * time.Second,
 		reprobeDelay: 1 * time.Second,
-		isUnityProcessRunning: func(ctx context.Context, projectRoot string) (bool, error) {
-			process, err := unityProcessLookup(ctx, projectRoot)
-			return process != nil, err
+		findUnityProcess: func(ctx context.Context, projectRoot string) (*unityprocess.UnityProcess, error) {
+			return unityProcessLookup(ctx, projectRoot)
 		},
 		inspectDialogs:             inspector.InspectEditor,
 		dialogCheckNextAction:      dialogCheckFailedNextActionFor(runtime.GOOS),
 		canAnswerDialogs:           inspector.CanPress(),
 		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
+		readEditorLogActivity:      readRunningEditorLogActivity,
 	}
 }
 
@@ -119,6 +123,8 @@ type statusReport struct {
 	SecondsSinceLastMainThreadTick *float64       `json:"SecondsSinceLastMainThreadTick,omitempty"`
 	Dialogs                        []statusDialog `json:"Dialogs,omitempty"`
 	DialogCheckError               string         `json:"DialogCheckError,omitempty"`
+	EditorLogSilentSeconds         *int           `json:"EditorLogSilentSeconds,omitempty"`
+	EditorLogLastLine              string         `json:"EditorLogLastLine,omitempty"`
 	NextActions                    []string       `json:"NextActions"`
 }
 
@@ -315,7 +321,8 @@ func reportFromUnreachableServer(
 	deps statusCommandDeps,
 ) statusReport {
 	var report statusReport
-	running, lookupErr := deps.isUnityProcessRunning(ctx, projectRoot)
+	process, lookupErr := deps.findUnityProcess(ctx, projectRoot)
+	running := process != nil
 	switch {
 	case errors.Is(lookupErr, unityprocess.ErrUnidentifiedUnityEditor):
 		report = newStatusReport(statusStateUnreachable,
@@ -331,6 +338,7 @@ func reportFromUnreachableServer(
 				"Unity is starting, reloading scripts, or was started in Safe Mode because of compile errors "+
 				"(uloop cannot run in Safe Mode).")
 		report.UnityProcessRunning = &running
+		report = withEditorLogSilence(report, projectRoot, *process, deps)
 		report = withDialogInspectionBeforeServer(ctx, projectRoot, report, deps)
 	default:
 		report = notRunningStatusReport(projectRoot, probeErr)
