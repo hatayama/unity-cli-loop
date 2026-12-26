@@ -1803,6 +1803,7 @@ func isolatedLaunchTestDeps(t *testing.T) launchDeps {
 	t.Helper()
 	deps := defaultLaunchDeps()
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) { return nil, nil }
+	deps.isProcessAlive = func(int) bool { return false }
 	deps.focusUnityProcess = func(context.Context, int) error { return nil }
 	deps.killUnityProcess = func(pid int) error {
 		t.Fatalf("unexpected kill of pid %d", pid)
@@ -2038,5 +2039,31 @@ func TestResolveExistingUnityExecutablePathFindsCandidateOrRejectsPlatform(t *te
 	}
 	if _, err := resolveExistingUnityExecutablePath("2022.3.0f1", nil); err == nil || err.Error() != "unity launch is not supported on "+runtime.GOOS {
 		t.Fatalf("expected the unsupported platform error, got %v", err)
+	}
+}
+
+// Verifies the exit wait keeps waiting while the process id is still alive after the scan stops listing it,
+// as an exiting Editor whose arguments can no longer be read looks, and returns once the id is gone.
+func TestWaitForUnityProcessExitWaitsForThePidItself(t *testing.T) {
+	deps := isolatedLaunchTestDeps(t)
+	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) { return nil, nil }
+	checks := 0
+	deps.isProcessAlive = func(pid int) bool {
+		checks++
+		return pid == 8 && checks < 3
+	}
+
+	if err := waitForUnityProcessExitWithDeps(context.Background(), t.TempDir(), 8, time.Millisecond, time.Second, deps); err != nil {
+		t.Fatalf("wait failed: %v", err)
+	}
+	if checks != 3 {
+		t.Fatalf("liveness checks = %d, want 3", checks)
+	}
+
+	deps.isProcessAlive = func(int) bool { return true }
+	err := waitForUnityProcessExitWithDeps(context.Background(), t.TempDir(), 8, time.Millisecond, 20*time.Millisecond, deps)
+	var timeout launchProcessExitTimeoutError
+	if !errors.As(err, &timeout) {
+		t.Fatalf("a pid that stays alive must time out, got %v", err)
 	}
 }

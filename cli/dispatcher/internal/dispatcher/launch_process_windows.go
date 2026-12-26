@@ -27,3 +27,9 @@ func killUnityProcessTree(pid int) error {
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return command.Run()
 }
+
+// isProcessAlive always reports false on Windows: the process scan there lists an exiting Editor until it is
+// gone, so the exit wait needs no second check.
+func isProcessAlive(int) bool {
+	return false
+}

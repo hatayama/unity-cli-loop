@@ -4,6 +4,7 @@ package dispatcher
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"syscall"
 	"testing"
@@ -44,5 +45,15 @@ func TestKillUnityProcessStopsTheProcess(t *testing.T) {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 		t.Fatalf("expected the child to be killed, got %v", err)
+	}
+}
+
+// Verifies the liveness check sees this process and does not see a pid that cannot exist.
+func TestIsProcessAlive(t *testing.T) {
+	if !isProcessAlive(os.Getpid()) {
+		t.Fatal("this process must be alive")
+	}
+	if isProcessAlive(0x7ffffff0) {
+		t.Fatal("an unused pid must not be alive")
 	}
 }

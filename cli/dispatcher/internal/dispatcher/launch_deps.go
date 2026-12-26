@@ -14,6 +14,8 @@ import (
 type launchDeps struct {
 	now                     func() time.Time
 	findRunningUnityProcess func(context.Context, string) (*unityprocess.UnityProcess, error)
+	// isProcessAlive reports whether a process id still names a process, whatever the scan can read of it.
+	isProcessAlive func(int) bool
 	// findRunningUnityProcessDefinitively is the lookup for quit, which must not read "no Editor" while an
 	// Editor whose command line does not name its project may be this project's.
 	findRunningUnityProcessDefinitively func(context.Context, string) (*unityprocess.UnityProcess, error)
@@ -53,6 +55,7 @@ func defaultLaunchDeps() launchDeps {
 	return launchDeps{
 		now:                                 time.Now,
 		findRunningUnityProcess:             unityprocess.FindRunningUnityProcess,
+		isProcessAlive:                      isProcessAlive,
 		findRunningUnityProcessDefinitively: unityprocess.FindRunningUnityProcessDefinitively,
 		focusUnityProcess:                   unityprocess.FocusUnityProcess,
 		killUnityProcess:                    killUnityProcess,
