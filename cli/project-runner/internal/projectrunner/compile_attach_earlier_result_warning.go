@@ -24,15 +24,5 @@ func addEarlierCompileResultWarning(result json.RawMessage) json.RawMessage {
 	if existing != "" {
 		text = text + " " + existing
 	}
-	encodedText, err := json.Marshal(text)
-	if err != nil {
-		return result
-	}
-	fields["Warning"] = encodedText
-
-	encoded, ok := encodeCompileResultFields(fields)
-	if !ok {
-		return result
-	}
-	return encoded
+	return addResultFields(result, map[string]any{"Warning": text})
 }
