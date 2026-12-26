@@ -2,8 +2,12 @@ package projectrunner
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
@@ -12,13 +16,16 @@ import (
 // whose log reads as activity.
 func statusDepsWithEditorLog(t *testing.T, projectRoot string, activity unityprocess.EditorLogActivity, found bool) statusCommandDeps {
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
-	deps.readEditorLogActivity = func(string) (unityprocess.EditorLogActivity, bool) { return activity, found }
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.readEditorLogActivity = func(string, unityprocess.UnityProcess) (unityprocess.EditorLogActivity, bool) {
+		return activity, found
+	}
 	return deps
 }
 
 // Verifies ServerUnavailable with an Editor log silent past the threshold says Unity waits before it loads
-// C#, reports the silence and the last line, and points at that line instead of Safe Mode.
+// C#, reports the silence and the last line, points at that line instead of Safe Mode, and names the
+// Editor's process ID in the sample action.
 func TestRunStatusCommandServerUnavailableReportsASilentEditorLog(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusDepsWithEditorLog(t, projectRoot,
@@ -35,25 +42,55 @@ func TestRunStatusCommandServerUnavailableReportsASilentEditorLog(t *testing.T) 
 	if !strings.Contains(run.stdout, "EditorLogLastLine") || strings.Contains(run.stdout, "Safe Mode window") {
 		t.Fatalf("next actions should point at the log line, not Safe Mode:\n%s", run.stdout)
 	}
+	if !strings.Contains(run.stdout, "sample "+strconv.Itoa(fakeUnityProcessID)+" 5") {
+		t.Fatalf("the sample action should name the process ID:\n%s", run.stdout)
+	}
 }
 
-// Verifies a log that is still being written, or no log at all, keeps the usual ServerUnavailable report.
-func TestRunStatusCommandServerUnavailableKeepsTheUsualReportWithoutALogSilence(t *testing.T) {
-	for name, testCase := range map[string]struct {
-		activity unityprocess.EditorLogActivity
-		found    bool
-	}{
-		"log still growing": {unityprocess.EditorLogActivity{SecondsSinceWrite: 3, LastLine: "Importing"}, true},
-		"no log":            {unityprocess.EditorLogActivity{}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			projectRoot := writeFakeUnityProject(t)
-			deps := statusDepsWithEditorLog(t, projectRoot, testCase.activity, testCase.found)
+// Verifies a log that is still being written keeps the usual ServerUnavailable report.
+func TestRunStatusCommandServerUnavailableKeepsTheUsualReportWhileTheLogGrows(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	deps := statusDepsWithEditorLog(t, projectRoot, unityprocess.EditorLogActivity{SecondsSinceWrite: 3, LastLine: "Importing"}, true)
 
-			run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
+	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
-			report := assertStatusReport(t, run, "ServerUnavailable")
-			assertStatusFields(t, report, "ConnectionError", "UnityProcessRunning")
-		})
+	report := assertStatusReport(t, run, "ServerUnavailable")
+	assertStatusFields(t, report, "ConnectionError", "UnityProcessRunning")
+	if message, _ := report["Message"].(string); strings.Contains(message, "could not find this Editor's log") {
+		t.Fatalf("Message = %q", message)
+	}
+}
+
+// Verifies that when the Editor's log cannot be found, ServerUnavailable says uloop cannot tell whether
+// Unity is stuck, instead of leaving the usual candidates as if they were checked.
+func TestRunStatusCommandServerUnavailableSaysWhenTheLogIsNotFound(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	deps := statusDepsWithEditorLog(t, projectRoot, unityprocess.EditorLogActivity{}, false)
+
+	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
+
+	report := assertStatusReport(t, run, "ServerUnavailable")
+	assertStatusFields(t, report, "ConnectionError", "UnityProcessRunning")
+	if message, _ := report["Message"].(string); !strings.Contains(message, "could not find this Editor's log") {
+		t.Fatalf("Message = %q", message)
+	}
+}
+
+// Verifies the running Editor's -logFile is the log read, even when the default log is missing.
+func TestReadRunningEditorLogActivityReadsTheLogFileTheEditorNames(t *testing.T) {
+	projectRoot := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "editor.log")
+	if err := os.WriteFile(logPath, []byte("Done registering packages\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	written := time.Now().Add(-2 * time.Minute)
+	if err := os.Chtimes(logPath, written, written); err != nil {
+		t.Fatal(err)
+	}
+
+	activity, ok := readRunningEditorLogActivity(projectRoot, unityprocess.UnityProcess{Pid: 1, LogFile: logPath})
+
+	if !ok || activity.LastLine != "Done registering packages" || activity.SecondsSinceWrite < 119 {
+		t.Fatalf("activity = %#v, ok = %v", activity, ok)
 	}
 }

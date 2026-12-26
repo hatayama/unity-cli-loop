@@ -140,7 +140,7 @@ func TestRunStatusCommandReportsTheSecondProbeFailureAfterAShortStall(t *testing
 	server := startEarlyStallStatusServer(t, projectRoot, 2.0, "")
 	inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
 	deps := withDialogInspector(statusTestDeps(t), inspector)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, nil)
 
 	run := runStatusForTest(context.Background(), server.connection, nil, deps)
 

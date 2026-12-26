@@ -365,7 +365,7 @@ func TestRunStatusCommandReportsInspectedDialogWhenServerIsUnavailable(t *testin
 	projectRoot := writeFakeUnityProject(t)
 	inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
 	deps := withDialogInspector(statusTestDeps(t), inspector)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -383,7 +383,7 @@ func TestRunStatusCommandKeepsServerUnavailableWhenNoDialogIsFound(t *testing.T)
 	projectRoot := writeFakeUnityProject(t)
 	inspector := &fakeDialogInspector{dialogs: []statusDialog{}}
 	deps := withDialogInspector(statusTestDeps(t), inspector)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -398,7 +398,7 @@ func TestRunStatusCommandReportsDialogCheckErrorWhenServerIsUnavailable(t *testi
 	projectRoot := writeFakeUnityProject(t)
 	inspector := &fakeDialogInspector{err: errors.New("osascript is not allowed assistive access")}
 	deps := withDialogInspector(statusTestDeps(t), inspector)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -413,7 +413,7 @@ func TestRunStatusCommandDoesNotInspectWhenUnityIsNotRunning(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	inspector := &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}}
 	deps := withDialogInspector(statusTestDeps(t), inspector)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -495,7 +495,7 @@ func TestRunStatusCommandAsksTheUserForAnInspectedDialogWhereUloopCannotPress(t 
 func TestRunStatusCommandAsksTheUserForADialogBeforeTheServerWhereUloopCannotPress(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := withDialogInspector(statusTestDeps(t), &fakeDialogInspector{dialogs: []statusDialog{statusTestSaveSceneDialog}})
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 	deps.canAnswerDialogs = false
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
