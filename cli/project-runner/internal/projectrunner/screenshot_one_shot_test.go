@@ -18,6 +18,7 @@ const screenshotTestCaptureResponse = `{"Success":true,"ScreenshotCount":1,"Scre
 type screenshotOneShotFake struct {
 	calls           []string
 	captureArgs     []string
+	resolveFails    bool
 	captureResponse string
 	triggerStdout   string
 	triggerStderr   string
@@ -32,18 +33,24 @@ func newScreenshotOneShotFake() *screenshotOneShotFake {
 
 func (fake *screenshotOneShotFake) install(t *testing.T) {
 	t.Helper()
+	originalResolve := resolveScreenshotParams
 	originalCapture := sendScreenshotCapture
 	originalWait := waitForScreenshotDelay
 	originalDispatch := dispatchPausePointTriggerCommand
 	t.Cleanup(func() {
+		resolveScreenshotParams = originalResolve
 		sendScreenshotCapture = originalCapture
 		waitForScreenshotDelay = originalWait
 		dispatchPausePointTriggerCommand = originalDispatch
 	})
 
-	sendScreenshotCapture = func(_ context.Context, _ unityipc.Connection, args []string, _ string, _ io.Writer) toolExecutionResult {
-		fake.calls = append(fake.calls, "capture")
+	resolveScreenshotParams = func(_ unityipc.Connection, args []string, _ string, _ io.Writer) (map[string]any, bool) {
+		fake.calls = append(fake.calls, "resolve")
 		fake.captureArgs = args
+		return map[string]any{}, !fake.resolveFails
+	}
+	sendScreenshotCapture = func(_ context.Context, _ unityipc.Connection, _ map[string]any, _ io.Writer) toolExecutionResult {
+		fake.calls = append(fake.calls, "capture")
 		return fakeToolResult(fake.captureResponse)
 	}
 	waitForScreenshotDelay = func(_ context.Context, duration time.Duration) error {
@@ -115,7 +122,7 @@ func TestScreenshotOneShotRunsTriggerThenDelayThenCapture(t *testing.T) {
 	if run.code != 0 {
 		t.Fatalf("exit code = %d, stderr = %s", run.code, run.stderr)
 	}
-	requireScreenshotCalls(t, fake, "trigger:simulate-keyboard", "wait", "capture")
+	requireScreenshotCalls(t, fake, "resolve", "trigger:simulate-keyboard", "wait", "capture")
 	if fake.waitDuration != 250*time.Millisecond {
 		t.Fatalf("wait = %v, want 250ms", fake.waitDuration)
 	}
@@ -139,7 +146,7 @@ func TestScreenshotOneShotWithOnlyADelayWaitsThenCaptures(t *testing.T) {
 	if run.code != 0 {
 		t.Fatalf("exit code = %d, stderr = %s", run.code, run.stderr)
 	}
-	requireScreenshotCalls(t, fake, "wait", "capture")
+	requireScreenshotCalls(t, fake, "resolve", "wait", "capture")
 	payload := decodeScreenshotOneShotPayload(t, run.stdout)
 	if payload.Trigger == nil || payload.Trigger.Command != "" || payload.Trigger.DelaySeconds != 2 {
 		t.Fatalf("payload = %s", run.stdout)
@@ -159,7 +166,7 @@ func TestScreenshotOneShotTakesNoScreenshotWhenTheTriggerFails(t *testing.T) {
 	if run.code == 0 {
 		t.Fatal("a failed trigger returned exit code 0")
 	}
-	requireScreenshotCalls(t, fake, "trigger:simulate-keyboard")
+	requireScreenshotCalls(t, fake, "resolve", "trigger:simulate-keyboard")
 	if !strings.Contains(run.stderr, "SCREENSHOT_TRIGGER_FAILED") || !strings.Contains(run.stderr, "unknown key") {
 		t.Fatalf("stderr = %s", run.stderr)
 	}
@@ -176,7 +183,7 @@ func TestScreenshotOneShotTakesNoScreenshotWhenTheTriggerReportsFailure(t *testi
 	if run.code == 0 {
 		t.Fatal("a trigger that reported failure returned exit code 0")
 	}
-	requireScreenshotCalls(t, fake, "trigger:simulate-keyboard")
+	requireScreenshotCalls(t, fake, "resolve", "trigger:simulate-keyboard")
 }
 
 // Verifies a cancelled delay takes no screenshot.
@@ -190,7 +197,7 @@ func TestScreenshotOneShotTakesNoScreenshotWhenTheDelayIsCancelled(t *testing.T)
 	if run.code == 0 {
 		t.Fatal("a cancelled delay returned exit code 0")
 	}
-	requireScreenshotCalls(t, fake, "wait")
+	requireScreenshotCalls(t, fake, "resolve", "wait")
 }
 
 // Verifies a plain screenshot without the CLI-only flags is sent unchanged, without a wait or a Trigger report.
@@ -203,7 +210,7 @@ func TestScreenshotWithoutCLIOnlyFlagsIsThePlainCapture(t *testing.T) {
 	if run.code != 0 {
 		t.Fatalf("exit code = %d, stderr = %s", run.code, run.stderr)
 	}
-	requireScreenshotCalls(t, fake, "capture")
+	requireScreenshotCalls(t, fake, "resolve", "capture")
 	if strings.Join(fake.captureArgs, " ") != "--window-name Scene" {
 		t.Fatalf("capture args = %v", fake.captureArgs)
 	}
@@ -235,4 +242,19 @@ func TestScreenshotOneShotRejectsBadValuesBeforeRunningAnything(t *testing.T) {
 			requireScreenshotCalls(t, fake)
 		})
 	}
+}
+
+// Verifies the capture arguments are resolved before the trigger runs, so the time after the delay is only
+// the capture request, and arguments that cannot be resolved stop the run before the trigger.
+func TestScreenshotOneShotResolvesArgumentsBeforeTheTrigger(t *testing.T) {
+	fake := newScreenshotOneShotFake()
+	fake.resolveFails = true
+	fake.install(t)
+
+	run := runScreenshotForTest(context.Background(), []string{"--trigger", "simulate-keyboard --key Space", "--capture-mode", "rendering"})
+
+	if run.code != 1 {
+		t.Fatalf("exit code = %d, want 1", run.code)
+	}
+	requireScreenshotCalls(t, fake, "resolve")
 }
