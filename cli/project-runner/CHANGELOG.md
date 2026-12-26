@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.21.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.20.0...uloop-project-runner-v3.21.0) (2026-12-25)
+
+
+### Features
+
+* screenshot runs a trigger, waits a delay, and takes a chosen file name ([#3845](https://github.com/hatayama/unity-cli-loop/issues/3845)) ([80932a0](https://github.com/hatayama/unity-cli-loop/commit/80932a0f63bd69aa8420be66636dc0b27244e144))
+
+
+### Bug Fixes
+
+* status reports MainThreadBlocked when the running command only waits for a stalled main thread ([#3843](https://github.com/hatayama/unity-cli-loop/issues/3843)) ([18b8809](https://github.com/hatayama/unity-cli-loop/commit/18b8809a149070386b3e241f2c1a35cdd62415be))
+
 ## [3.20.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.19.0...uloop-project-runner-v3.20.0) (2026-12-21)
 
 
