@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -92,6 +93,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
 #if ULOOP_HAS_INPUT_SYSTEM
+        // Only the first few problems are listed, because one systematic mistake repeats on every frame.
+        private const int MaxListedRecordingProblems = 5;
+
+        private static string DescribeRecordingProblems(string inputPath, List<string> problems)
+        {
+            int listed = problems.Count < MaxListedRecordingProblems ? problems.Count : MaxListedRecordingProblems;
+            string message = $"The recording has {problems.Count} event problem(s), so nothing was replayed: {inputPath}. "
+                + string.Join("; ", problems.GetRange(0, listed));
+            return problems.Count > listed ? message + $"; and {problems.Count - listed} more." : message + ".";
+        }
+
         private static ReplayInputResponse ExecuteStart(ReplayInputSchema request)
         {
             PlayModeToolPreflightResult preflight = PlayModeToolPreflightService.RequireActiveAndNotPaused(PausedActionDescription);
@@ -149,6 +161,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Success = false,
                     Message = $"Failed to parse recording file: {inputPath}",
+                    Action = ReplayInputAction.start.ToString()
+                };
+            }
+
+            List<string> problems = InputRecordingValidator.FindProblems(data);
+            if (problems.Count > 0)
+            {
+                return new ReplayInputResponse
+                {
+                    Success = false,
+                    Message = DescribeRecordingProblems(inputPath, problems),
                     Action = ReplayInputAction.start.ToString()
                 };
             }

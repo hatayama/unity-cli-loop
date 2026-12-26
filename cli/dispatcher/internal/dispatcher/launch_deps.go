@@ -14,6 +14,8 @@ import (
 type launchDeps struct {
 	now                     func() time.Time
 	findRunningUnityProcess func(context.Context, string) (*unityprocess.UnityProcess, error)
+	// isProcessAlive reports whether a process id still names a process, whatever the scan can read of it.
+	isProcessAlive func(int) bool
 	// findRunningUnityProcessDefinitively is the lookup for quit, which must not read "no Editor" while an
 	// Editor whose command line does not name its project may be this project's.
 	findRunningUnityProcessDefinitively func(context.Context, string) (*unityprocess.UnityProcess, error)
@@ -27,7 +29,9 @@ type launchDeps struct {
 	waitForV2ServerReady                func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
 	waitForToolReadiness                func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error
 	// readMainThreadStall asks the Editor how long its main thread has been still while launch waits.
-	readMainThreadStall      mainThreadStallReader
+	readMainThreadStall mainThreadStallReader
+	// readCompileErrorCount asks the ready Editor how many C# compile errors it has; 0 when it cannot say.
+	readCompileErrorCount    func(context.Context, string) int
 	launchStallWatchInterval time.Duration
 	// lookForDialogs reads the modal dialogs of the Editor that lookupProcess finds, through the
 	// operating system.
@@ -53,6 +57,7 @@ func defaultLaunchDeps() launchDeps {
 	return launchDeps{
 		now:                                 time.Now,
 		findRunningUnityProcess:             unityprocess.FindRunningUnityProcess,
+		isProcessAlive:                      isProcessAlive,
 		findRunningUnityProcessDefinitively: unityprocess.FindRunningUnityProcessDefinitively,
 		focusUnityProcess:                   unityprocess.FocusUnityProcess,
 		killUnityProcess:                    killUnityProcess,
@@ -76,6 +81,7 @@ func defaultLaunchDeps() launchDeps {
 		canPressDialogs:          unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
 		waitForToolReadiness:     clicore.WaitForToolReadinessWithTimeout,
 		readMainThreadStall:      readEditorMainThreadStall,
+		readCompileErrorCount:    readEditorCompileErrorCount,
 		launchStallWatchInterval: launchStallWatchInterval,
 		probeProjectIpcFallback:  clicore.ProbeToolReadinessSequence,
 		removePath:               os.RemoveAll,

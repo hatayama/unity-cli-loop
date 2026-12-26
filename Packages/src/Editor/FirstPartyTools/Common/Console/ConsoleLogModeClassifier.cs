@@ -53,5 +53,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             return LogType.Log;
         }
+
+        /// <summary>
+        /// Whether the entry is a C# compile error, which the Console keeps until the next successful compile.
+        /// </summary>
+        internal bool IsScriptCompileError(int mode)
+        {
+            return (mode & ScriptCompileErrorFlag) != 0;
+        }
     }
 }

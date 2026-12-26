@@ -56,6 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 IsCompiling = compileState.IsCompiling,
                 IsCompileHeldUntilPlayModeEnds = compileState.IsCompileHeldUntilPlayModeEnds,
                 IsUpdating = compileState.IsUpdating,
+                CompileErrorCount = UnityCliLoopEditorStateSnapshot.GetCompileErrorCount(),
                 SecondsSinceLastMainThreadTick = secondsSinceLastMainThreadTick,
                 OpenDialogs = openDialogs,
                 ProcessId = editorProcessId

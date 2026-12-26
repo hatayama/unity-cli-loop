@@ -46,10 +46,12 @@ Returns JSON with:
 - `IsPlaying`, `IsPaused`, `IsCompiling`, `IsUpdating`: Unity's play and compile state; only when Unity answered and has recorded that state
 - `IsCompileHeldUntilPlayModeEnds`: shown only as `true`, while Unity holds a script compile until Play Mode ends (Script Changes While Playing is Recompile After Finished Playing); `NextActions` then says to stop Play Mode
 - `SecondsSinceLastMainThreadTick`: seconds since Unity's main thread last ran; only when Unity answered
+- `CompileErrorCount`: C# compile errors as of the last compile; only when there are some. An edit counts once it is compiled. Unity is still `Ready` then, but runs the code from before the broken edit; `NextActions` says to run `uloop compile` to list them
 - `UnityProcessRunning`: whether Unity is running for this project; `ServerUnavailable` and `NotRunning` only, and `BlockedByDialog` found while the server did not answer
 - `ConnectionError`: the connection error as reported; `NotResponding`, `ServerUnavailable`, `NotRunning`, and `Unreachable` only, and `BlockedByDialog` found while the server did not answer
 - `Dialogs`: each open dialog's `Title`, `Message`, and `Buttons` (button labels; empty when uloop cannot read them); `BlockedByDialog` only
 - `DialogCheckError`: why uloop could not look in Unity's windows for a dialog; macOS and Windows only, with `Busy`, `MainThreadBlocked`, or `ServerUnavailable`
+- `EditorLogSilentSeconds`, `EditorLogLastLine`: `ServerUnavailable` only, when the Editor's log (its `-logFile`, else the default log) has not grown for 60 seconds or more: Unity is waiting before it loads C#, and the last line says on what. When the log cannot be found, `Message` says so
 
 Play Mode does not change the state: a paused Play Mode session is `Ready`, with `IsPlaying` and `IsPaused` set.
 

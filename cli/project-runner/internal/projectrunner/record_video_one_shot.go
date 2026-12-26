@@ -33,9 +33,11 @@ const (
 
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
-	sendRecordVideoStart   = sendRecordVideoStartDefault
-	sendRecordVideoRequest = sendRecordVideoRequestDefault
-	waitForRecordVideo     = waitContextDuration
+	sendRecordVideoStart      = sendRecordVideoStartDefault
+	resolveRecordVideoRequest = resolveRecordVideoRequestDefault
+	sendRecordVideoRequest    = sendRecordVideoRequestDefault
+	waitForRecordVideo        = waitContextDuration
+	waitForRecordVideoLead    = waitContextDuration
 )
 
 // errRecordVideoRequestRejected reports that a one-shot's own mark or stop request did not get past
@@ -46,6 +48,8 @@ var errRecordVideoRequestRejected = errors.New("the record-video request was rej
 // one-shot did around the recording.
 type recordVideoOneShotReport struct {
 	Seconds int `json:"Seconds"`
+	// SizeNote is the start response's note on an odd-sized source padded to an even size.
+	SizeNote string `json:"SizeNote,omitempty"`
 	// FocusWindowNote is set only when Unity was too slow behind other windows, and says what was done about it.
 	FocusWindowNote string                   `json:"FocusWindowNote,omitempty"`
 	TriggerCommand  string                   `json:"TriggerCommand,omitempty"`
@@ -103,6 +107,13 @@ func runRecordVideoOneShot(
 	stderr io.Writer,
 ) int {
 	report := recordVideoOneShotReport{Seconds: options.seconds}
+	// Why before start: resolving reads the tool catalog, which takes long enough to put the mark well
+	// after the trigger returned, and a stop that cannot be resolved must fail before anything records.
+	requests, ok := resolveRecordVideoOneShotRequests(connection, options.hasTrigger, startPath)
+	if !ok {
+		clierrors.WriteClassifiedError(stderr, errRecordVideoRequestRejected, recordVideoErrorContext(connection))
+		return 1
+	}
 	startResult := sendRecordVideoStart(ctx, connection, recordVideoStartArgs(rest), startPath, stderr)
 	if startResult.exitCode != 0 {
 		// Nothing is recording, so neither the trigger nor a stop is sent.
@@ -112,14 +123,15 @@ func runRecordVideoOneShot(
 		return startResult.exitCode
 	}
 
+	report.SizeNote = recordVideoStartSizeNote(startResult.result)
 	giveFrontBack := focusThrottledRecording(ctx, connection, startResult.result, &report)
 	defer giveFrontBack()
 
 	spinner := clicore.NewToolSpinner(stderr, recordVideoOneShotSpinnerName)
-	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, startPath, &report)
+	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, requests, startPath, &report)
 	stopCtx, cancel := context.WithTimeout(context.Background(), recordVideoOneShotStopTimeout)
 	defer cancel()
-	stopResult, stopErr := sendRecordVideoRequest(stopCtx, connection, recordVideoActionArgs("stop"), startPath)
+	stopResult, stopErr := sendRecordVideoRequest(stopCtx, connection, requests.stop)
 	stopErr = recordingStopBlockedByDialog(stopErr)
 	spinner.Stop()
 
@@ -130,12 +142,16 @@ func runRecordVideoOneShotBetweenStartAndStop(
 	ctx context.Context,
 	connection unityipc.Connection,
 	options recordVideoOneShotOptions,
+	requests recordVideoOneShotRequests,
 	startPath string,
 	report *recordVideoOneShotReport,
 ) recordVideoOneShotOutcome {
 	triggerFailed := false
 	if options.hasTrigger {
-		triggerFailed = runRecordVideoOneShotTrigger(ctx, connection, options, startPath, report)
+		if waitForRecordVideoLead(ctx, time.Duration(options.leadSeconds*float64(time.Second))) != nil {
+			return recordVideoOneShotOutcome{cancelled: true}
+		}
+		triggerFailed = runRecordVideoOneShotTrigger(ctx, connection, options, requests.mark, startPath, report)
 	}
 
 	var waitErr error
@@ -156,6 +172,7 @@ func runRecordVideoOneShotTrigger(
 	ctx context.Context,
 	connection unityipc.Connection,
 	options recordVideoOneShotOptions,
+	markRequest recordVideoRequest,
 	startPath string,
 	report *recordVideoOneShotReport,
 ) bool {
@@ -171,8 +188,11 @@ func runRecordVideoOneShotTrigger(
 	}
 
 	// A mark that is not accepted only loses the anchor; the recording itself is still worth returning.
-	markResult, markErr := sendRecordVideoRequest(ctx, connection, recordVideoActionArgs("mark"), startPath)
-	accepted := markErr == nil && markResult.exitCode == 0
+	accepted := false
+	if markRequest.action != "" {
+		markResult, markErr := sendRecordVideoRequest(ctx, connection, markRequest)
+		accepted = markErr == nil && markResult.exitCode == 0
+	}
 	report.MarkAccepted = &accepted
 	report.Warning = recordVideoOneShotWarning(accepted, options.triggerCommand, result)
 	return false
@@ -331,18 +351,65 @@ func sendRecordVideoStartDefault(
 	return runPlainTool(ctx, connection, tooldocs.RecordVideoCommandName, params, stderr)
 }
 
-// sendRecordVideoRequestDefault sends mark or stop and writes nothing: the one-shot decides what the
-// caller sees. An older catalog that does not know mark is rejected here, before Unity.
+func recordVideoStartSizeNote(startResponse json.RawMessage) string {
+	view := struct {
+		SizeNote string `json:"SizeNote"`
+	}{}
+	if json.Unmarshal(startResponse, &view) != nil {
+		return ""
+	}
+	return view.SizeNote
+}
+
+// recordVideoRequest is a mark or stop whose parameters were resolved ahead of time. A zero value is a
+// request the catalog could not resolve.
+type recordVideoRequest struct {
+	action string
+	params map[string]any
+}
+
+// recordVideoOneShotRequests are the requests a one-shot sends after start.
+type recordVideoOneShotRequests struct {
+	mark recordVideoRequest
+	stop recordVideoRequest
+}
+
+// resolveRecordVideoOneShotRequests resolves stop, and mark when there is a trigger. It fails only when stop
+// cannot be resolved: a mark an older catalog does not know only loses the burst anchor.
+func resolveRecordVideoOneShotRequests(
+	connection unityipc.Connection, hasTrigger bool, startPath string,
+) (recordVideoOneShotRequests, bool) {
+	requests := recordVideoOneShotRequests{}
+	if hasTrigger {
+		if mark, ok := resolveRecordVideoRequest(connection, "mark", startPath); ok {
+			requests.mark = mark
+		}
+	}
+	stop, ok := resolveRecordVideoRequest(connection, "stop", startPath)
+	if !ok {
+		return recordVideoOneShotRequests{}, false
+	}
+	requests.stop = stop
+	return requests, true
+}
+
+// resolveRecordVideoRequestDefault resolves a mark or stop the way a plain call would, writing nothing. An
+// older catalog that does not know the action is rejected here, before Unity.
+func resolveRecordVideoRequestDefault(connection unityipc.Connection, action string, startPath string) (recordVideoRequest, bool) {
+	params, ok := resolveDynamicToolParams(connection, tooldocs.RecordVideoCommandName, recordVideoActionArgs(action), startPath, io.Discard)
+	if !ok {
+		return recordVideoRequest{}, false
+	}
+	return recordVideoRequest{action: action, params: params}, true
+}
+
+// sendRecordVideoRequestDefault sends a resolved mark or stop and writes nothing: the one-shot decides what
+// the caller sees.
 func sendRecordVideoRequestDefault(
 	ctx context.Context,
 	connection unityipc.Connection,
-	commandArgs []string,
-	startPath string,
+	request recordVideoRequest,
 ) (toolExecutionResult, error) {
-	params, ok := resolveDynamicToolParams(connection, tooldocs.RecordVideoCommandName, commandArgs, startPath, io.Discard)
-	if !ok {
-		return toolExecutionResult{exitCode: 1}, errRecordVideoRequestRejected
-	}
-	result, _, err := sendPlainTool(ctx, connection, tooldocs.RecordVideoCommandName, params, io.Discard, defaultConnectionRetryDeps())
+	result, _, err := sendPlainTool(ctx, connection, tooldocs.RecordVideoCommandName, request.params, io.Discard, defaultConnectionRetryDeps())
 	return result, err
 }

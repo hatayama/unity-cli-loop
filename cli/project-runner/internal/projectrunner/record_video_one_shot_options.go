@@ -2,6 +2,7 @@ package projectrunner
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -12,9 +13,13 @@ import (
 )
 
 const (
-	recordVideoOneShotMinSeconds         = 1
-	recordVideoOneShotMaxSeconds         = 600
-	recordVideoTriggerDefaultSeconds     = 3
+	recordVideoOneShotMinSeconds     = 1
+	recordVideoOneShotMaxSeconds     = 600
+	recordVideoTriggerDefaultSeconds = 3
+	// recordVideoDefaultLeadSeconds is a few frames at 30 fps: enough for the video to hold the frames before
+	// a trigger whose change shows on the very next frame.
+	recordVideoDefaultLeadSeconds        = 0.2
+	recordVideoMaxLeadSeconds            = 5
 	recordVideoDefaultMaxDurationSeconds = 60
 	recordVideoActionFlagName            = "action"
 	recordVideoMaxDurationFlagName       = "max-duration-seconds"
@@ -32,16 +37,20 @@ type recordVideoOneShotOptions struct {
 	hasTrigger     bool
 	triggerCommand string
 	triggerArgs    []string
+	// leadSeconds is how long to record before the trigger runs; zero without a trigger.
+	leadSeconds float64
 }
 
 // parseRecordVideoOneShotOptions pulls --seconds and --trigger out of record-video's arguments and
 // returns the rest for Unity. Without either flag it checks nothing, so a plain record-video call
 // keeps reporting its own argument errors exactly as before.
 func parseRecordVideoOneShotOptions(args []string) (recordVideoOneShotOptions, []string, error) {
-	rest, secondsValue, triggerValue, err := extractRecordVideoOneShotFlags(args)
+	rest, values, err := extractRecordVideoOneShotFlags(args)
 	if err != nil {
 		return recordVideoOneShotOptions{}, nil, err
 	}
+	secondsValue := values[tooldocs.RecordVideoSecondsFlagName]
+	triggerValue := values[tooldocs.RecordVideoTriggerFlagName]
 	if secondsValue == "" && triggerValue == "" {
 		return recordVideoOneShotOptions{}, args, nil
 	}
@@ -63,42 +72,68 @@ func parseRecordVideoOneShotOptions(args []string) (recordVideoOneShotOptions, [
 		options.triggerCommand = triggerCommand
 		options.triggerArgs = triggerArgs
 	}
+	leadSeconds, err := parseRecordVideoLeadSeconds(values[tooldocs.RecordVideoLeadFlagName], options.hasTrigger)
+	if err != nil {
+		return recordVideoOneShotOptions{}, nil, err
+	}
+	options.leadSeconds = leadSeconds
 	if err := validateRecordVideoOneShotAgainstRest(options.seconds, rest); err != nil {
 		return recordVideoOneShotOptions{}, nil, err
 	}
 	return options, rest, nil
 }
 
-func extractRecordVideoOneShotFlags(args []string) ([]string, string, string, error) {
+// extractRecordVideoOneShotFlags takes the one-shot flags out of args and returns the rest for Unity with
+// the value of each flag found, keyed by flag name.
+func extractRecordVideoOneShotFlags(args []string) ([]string, map[string]string, error) {
 	rest := make([]string, 0, len(args))
-	secondsValue := ""
-	triggerValue := ""
+	values := map[string]string{}
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		if !isPausePointFlag(arg, tooldocs.RecordVideoSecondsFlagName) &&
-			!isPausePointFlag(arg, tooldocs.RecordVideoTriggerFlagName) {
+			!isPausePointFlag(arg, tooldocs.RecordVideoTriggerFlagName) &&
+			!isPausePointFlag(arg, tooldocs.RecordVideoLeadFlagName) {
 			rest = append(rest, arg)
 			continue
 		}
 		name, value, consumedNext, err := clicore.ParseFlagValue(arg, args, index)
 		if err != nil {
-			return nil, "", "", err
+			return nil, nil, err
 		}
 		// An empty value usually comes from an unset shell variable. Reading it as an absent flag
 		// would silently drop the trigger or pass the flag on to Unity as an unknown option.
 		if value == "" {
-			return nil, "", "", clierrors.MissingValueArgumentError("--" + name)
+			return nil, nil, clierrors.MissingValueArgumentError("--" + name)
 		}
-		if name == tooldocs.RecordVideoSecondsFlagName {
-			secondsValue = value
-		} else {
-			triggerValue = value
-		}
+		values[name] = value
 		if consumedNext {
 			index++
 		}
 	}
-	return rest, secondsValue, triggerValue, nil
+	return rest, values, nil
+}
+
+// parseRecordVideoLeadSeconds reads --lead-seconds, which only a triggered one-shot uses, and returns the
+// default lead for a trigger without it.
+func parseRecordVideoLeadSeconds(value string, hasTrigger bool) (float64, error) {
+	flag := "--" + tooldocs.RecordVideoLeadFlagName
+	if !hasTrigger {
+		if value != "" {
+			return 0, recordVideoArgumentError(flag, "--lead-seconds applies only with --trigger.",
+				"Add --trigger, or drop --lead-seconds.")
+		}
+		return 0, nil
+	}
+	if value == "" {
+		return recordVideoDefaultLeadSeconds, nil
+	}
+	seconds, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(seconds) || seconds < 0 || seconds > recordVideoMaxLeadSeconds {
+		return 0, recordVideoArgumentError(flag,
+			fmt.Sprintf("--lead-seconds must be a number from 0 to %g, got %q.", float64(recordVideoMaxLeadSeconds), value),
+			"Pass seconds, for example --lead-seconds 0.5.")
+	}
+	return seconds, nil
 }
 
 func parseRecordVideoOneShotSeconds(value string) (int, error) {

@@ -144,6 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             VideoRecordingSnapshot snapshot;
             bool handedOver = false;
+            string sizeNote = null;
             try
             {
                 // The source was resolved with ConfigureAwait(false), which leaves the continuation off Unity's context,
@@ -178,6 +179,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     parameters.ResolutionScale);
                 int width = size.width;
                 int height = size.height;
+                sizeNote = VideoFrameSizePolicy.DescribePadding(source.SourceWidth, source.SourceHeight, width, height);
                 if (width == 0 || height == 0)
                 {
                     return CreateFailure(RecordVideoAction.start, RecordVideoConstants.FrameSizeTooSmallMessage);
@@ -235,6 +237,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 true, GetStartedMessage(isRecording, isThrottled), RecordVideoAction.start, snapshot);
             response.IsRecording = isRecording;
             response.ThrottledInBackground = isThrottled;
+            response.SizeNote = sizeNote;
             return response;
         }
 

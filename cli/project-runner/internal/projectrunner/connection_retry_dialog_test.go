@@ -10,6 +10,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
 )
 
@@ -218,8 +219,10 @@ func TestServerWaitLookDoesNotInspectWindowsOnLinux(t *testing.T) {
 		return &clicore.UnityProcess{Pid: 123}, nil
 	})
 	statusDeps := statusCommandDeps{
-		probeTimeout:               time.Second,
-		isUnityProcessRunning:      func(context.Context, string) (bool, error) { return true, nil },
+		probeTimeout: time.Second,
+		findUnityProcess: func(context.Context, string) (*unityprocess.UnityProcess, error) {
+			return &unityprocess.UnityProcess{Pid: 1}, nil
+		},
 		inspectDialogs:             inspector.InspectEditor,
 		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
 	}

@@ -22,6 +22,14 @@ const (
 	setCodeOptimizationRevertedMessage        = "Unity went back to Release twice. The last recompile has finished, but this command did not check whether it stayed in Debug."
 )
 
+// Unity refuses the switch in Play Mode when its 'Script Changes While Playing' setting would hold the
+// recompile until Play ends or stop Play for it, so nothing changes and Play Mode keeps running.
+const (
+	setCodeOptimizationRefusedInPlayModeErrorCode  = "CODE_OPTIMIZATION_SWITCH_BLOCKED_BY_PLAY_MODE"
+	setCodeOptimizationRefusedInPlayModeMessage    = "Code Optimization is still Release: switching to Debug needs a recompile that Unity's 'Script Changes While Playing' setting holds until Play Mode ends or stops Play Mode for, so nothing was switched and Play Mode is unchanged."
+	setCodeOptimizationRefusedInPlayModeNextAction = "Run `uloop control-play-mode --action Stop`, run `uloop set-code-optimization debug` again, then enter Play Mode again."
+)
+
 const (
 	setCodeOptimizationHeldNextAction   = "Run `uloop control-play-mode --action Stop` to leave Play Mode; Unity then recompiles the scripts in Debug and reloads the domain."
 	setCodeOptimizationFailedNextAction = "Once `uloop compile` succeeds, run `uloop set-code-optimization debug` again."
@@ -35,9 +43,10 @@ const setCodeOptimizationMaxChecks = 2
 // debugSwitchAnswer is Unity's answer to one Debug switch. Previous and Current differ exactly when the
 // switch changed the mode, and then Unity owes a recompile.
 type debugSwitchAnswer struct {
-	fields   map[string]json.RawMessage
-	previous string
-	current  string
+	fields            map[string]json.RawMessage
+	previous          string
+	current           string
+	refusedInPlayMode bool
 }
 
 func (answer debugSwitchAnswer) changedMode() bool {
@@ -50,8 +59,9 @@ func decodeDebugSwitchAnswer(raw json.RawMessage) (debugSwitchAnswer, error) {
 		return debugSwitchAnswer{}, fmt.Errorf("read the Debug switch answer: %w", err)
 	}
 	modes := struct {
-		Previous string `json:"Previous"`
-		Current  string `json:"Current"`
+		Previous          string `json:"Previous"`
+		Current           string `json:"Current"`
+		RefusedInPlayMode bool   `json:"RefusedInPlayMode"`
 	}{}
 	if err := json.Unmarshal(raw, &modes); err != nil {
 		return debugSwitchAnswer{}, fmt.Errorf("read the Debug switch answer: %w", err)
@@ -61,6 +71,8 @@ func decodeDebugSwitchAnswer(raw json.RawMessage) (debugSwitchAnswer, error) {
 	}
 	answer.previous = modes.Previous
 	answer.current = modes.Current
+	answer.refusedInPlayMode = modes.RefusedInPlayMode
+	delete(answer.fields, "RefusedInPlayMode")
 	return answer, nil
 }
 
@@ -87,6 +99,9 @@ func finishDebugSwitch(
 	stderr io.Writer,
 	dependencies setCodeOptimizationCommandDependencies,
 ) (int, error) {
+	if first.refusedInPlayMode {
+		return writeRefusedDebugSwitch(stdout, first)
+	}
 	if !first.changedMode() && !isRecompilePending(ctx, connection, dependencies) {
 		return writeDebugSwitchAnswer(stdout, first.fields, setCodeOptimizationAlreadyDebugMessage)
 	}
@@ -182,6 +197,18 @@ func writeFailedDebugSwitch(
 		return 1, err
 	}
 	return code, nil
+}
+
+// writeRefusedDebugSwitch reports a switch Unity refused in Play Mode as a failure that changed nothing.
+func writeRefusedDebugSwitch(stdout io.Writer, first debugSwitchAnswer) (int, error) {
+	fields := make(map[string]json.RawMessage, len(first.fields)+2)
+	for name, value := range first.fields {
+		fields[name] = value
+	}
+	fields["Success"] = json.RawMessage("false")
+	fields["ErrorCode"] = json.RawMessage(`"` + setCodeOptimizationRefusedInPlayModeErrorCode + `"`)
+	return writeDebugSwitchAnswer(
+		stdout, fields, setCodeOptimizationRefusedInPlayModeMessage, setCodeOptimizationRefusedInPlayModeNextAction)
 }
 
 // writeDebugSwitchAnswer writes the fields with a message, and next actions when there are any, and
