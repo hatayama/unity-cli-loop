@@ -205,6 +205,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return response;
         }
 
+        // Unity stores the 'Script Changes While Playing' preference under this EditorPrefs key.
+        private const string ScriptChangesWhilePlayingPrefsKey = "ScriptCompilationDuringPlay";
+
+        // The stored value of its 'Recompile And Continue Playing' choice, also Unity's default.
+        private const int RecompileAndContinuePlayingValue = 0;
+
         // Resolves File:Line to a patch location via the Resolver, patches it via Harmony, then
         // arms the same registry state machine the Id path uses, keyed by the derived source id.
         private static PausePointResponse EnableBySourceLocation(
@@ -214,10 +220,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (CompilationPipeline.codeOptimization == CodeOptimization.Release)
             {
-                return PausePointFailureResponse.Create(
-                    SourcePausePointConstants.ReleaseCodeOptimizationRejectionMessage,
-                    SourcePausePointConstants.ErrorCodeReleaseCodeOptimization,
-                    SourcePausePointConstants.ReleaseCodeOptimizationRecommendedNextAction);
+                return PausePointReleaseRefusal.Create(
+                    EditorApplication.isPlaying,
+                    EditorPrefs.GetInt(ScriptChangesWhilePlayingPrefsKey, 0) == RecompileAndContinuePlayingValue);
             }
 
             // Normalized once, to the asset path every later step looks the file up by: the compiled

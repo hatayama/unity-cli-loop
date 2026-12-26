@@ -350,3 +350,36 @@ func toJSON(t *testing.T, value any) string {
 	}
 	return string(encoded)
 }
+
+// Verifies a switch Unity refused in Play Mode fails without waiting for any recompile.
+func TestSetCodeOptimizationFailsWhenUnityRefusedTheSwitchInPlayMode(t *testing.T) {
+	fake := &fakeDebugSwitch{switchAnswers: []string{
+		`{"Success":true,"Previous":"Release","Current":"Release","RefusedInPlayMode":true}`,
+	}}
+
+	code, response, _ := fake.run(t, "debug")
+
+	assertDebugSwitchCalls(t, fake, setCodeOptimizationDebugCommandName)
+	if code != 1 || response["Success"] != false || response["ErrorCode"] != setCodeOptimizationRefusedInPlayModeErrorCode {
+		t.Fatalf("code=%d response=%v", code, response)
+	}
+	if _, present := response["RefusedInPlayMode"]; present {
+		t.Fatalf("the internal refusal flag must not be printed: %v", response)
+	}
+	assertResponseMessage(t, response, setCodeOptimizationRefusedInPlayModeMessage)
+	assertResponseText(t, response, "NextActions", "uloop control-play-mode --action Stop")
+}
+
+// Verifies a --startup switch Unity refused in Play Mode fails the same way.
+func TestSetCodeOptimizationStartupFailsWhenUnityRefusedTheSwitchInPlayMode(t *testing.T) {
+	fake := &fakeDebugSwitch{switchAnswers: []string{
+		`{"Success":true,"Previous":"Release","Current":"Release","StartupPrevious":false,"StartupCurrent":false,"StartupVerified":false,"RefusedInPlayMode":true}`,
+	}}
+
+	code, response, _ := fake.run(t, "debug", "--startup")
+
+	assertDebugSwitchCalls(t, fake, setCodeOptimizationDebugStartupCommandName)
+	if code != 1 || response["ErrorCode"] != setCodeOptimizationRefusedInPlayModeErrorCode {
+		t.Fatalf("code=%d response=%v", code, response)
+	}
+}

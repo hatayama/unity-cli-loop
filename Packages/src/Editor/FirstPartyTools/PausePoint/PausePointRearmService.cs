@@ -99,7 +99,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Optimization, so repeating that message here would describe a step that did not run.
         private static string DescribeFailureReason(PausePointResponse response)
         {
-            if (response.ErrorCode == SourcePausePointConstants.ErrorCodeReleaseCodeOptimization)
+            if (response.ErrorCode == SourcePausePointConstants.ErrorCodeReleaseCodeOptimization
+                || response.ErrorCode == SourcePausePointConstants.ErrorCodeReleaseCodeOptimizationInPlayMode)
             {
                 return "Code Optimization is Release and the re-arm does not switch it. Run "
                     + "uloop set-code-optimization debug, then enable-pause-point again "
