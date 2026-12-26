@@ -62,6 +62,9 @@ type statusCommandDeps struct {
 	// How long the main thread must be still while a command runs before status looks at Unity's
 	// windows for a dialog behind it.
 	busyDialogLookStallSeconds float64
+	// readEditorLogActivity reads the project's Editor log while its server refuses connections; nil reads
+	// nothing.
+	readEditorLogActivity func(projectRoot string) (unityprocess.EditorLogActivity, bool)
 }
 
 func defaultStatusCommandDeps() statusCommandDeps {
@@ -78,6 +81,9 @@ func defaultStatusCommandDeps() statusCommandDeps {
 		dialogCheckNextAction:      dialogCheckFailedNextActionFor(runtime.GOOS),
 		canAnswerDialogs:           inspector.CanPress(),
 		busyDialogLookStallSeconds: editorStatusMainThreadStallThresholdSeconds,
+		readEditorLogActivity: func(projectRoot string) (unityprocess.EditorLogActivity, bool) {
+			return unityprocess.ReadEditorLogActivity(projectRoot, unityprocess.EditorLogPathFor(projectRoot), time.Now())
+		},
 	}
 }
 
@@ -119,6 +125,8 @@ type statusReport struct {
 	SecondsSinceLastMainThreadTick *float64       `json:"SecondsSinceLastMainThreadTick,omitempty"`
 	Dialogs                        []statusDialog `json:"Dialogs,omitempty"`
 	DialogCheckError               string         `json:"DialogCheckError,omitempty"`
+	EditorLogSilentSeconds         *int           `json:"EditorLogSilentSeconds,omitempty"`
+	EditorLogLastLine              string         `json:"EditorLogLastLine,omitempty"`
 	NextActions                    []string       `json:"NextActions"`
 }
 
@@ -331,6 +339,7 @@ func reportFromUnreachableServer(
 				"Unity is starting, reloading scripts, or was started in Safe Mode because of compile errors "+
 				"(uloop cannot run in Safe Mode).")
 		report.UnityProcessRunning = &running
+		report = withEditorLogSilence(report, projectRoot, deps)
 		report = withDialogInspectionBeforeServer(ctx, projectRoot, report, deps)
 	default:
 		report = notRunningStatusReport(projectRoot, probeErr)
