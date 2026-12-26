@@ -247,6 +247,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
 
                 texture = ReadPlayModeViewTexture(rt, resolutionScale);
+                captureInfo = captureInfo.WithCaptureMoment(GameCaptureMoment.Now());
                 uniformColor = UniformColorDetector.DetectUniformColor(texture.GetPixels32());
                 if (!uniformColor.HasValue)
                 {
@@ -306,7 +307,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 GameRenderingImageInfo captureInfo = renderingImageInfo ??
                     CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
                 Texture2D texture = ReadPlayModeViewTexture(rt, resolutionScale);
-                return (texture, captureInfo, false);
+                return (texture, captureInfo.WithCaptureMoment(GameCaptureMoment.Now()), false);
             }
             finally
             {
@@ -465,15 +466,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public readonly Vector2 GameViewSize;
         public readonly Vector2 RenderingImageSize;
         public readonly int ImageToInputOffsetY;
+        // When the image was read; unknown until a capture reads one.
+        public readonly GameCaptureMoment CaptureMoment;
 
         public GameRenderingImageInfo(
             Vector2 gameViewSize,
             Vector2 renderingImageSize,
-            int imageToInputOffsetY)
+            int imageToInputOffsetY,
+            GameCaptureMoment captureMoment = default)
         {
             GameViewSize = gameViewSize;
             RenderingImageSize = renderingImageSize;
             ImageToInputOffsetY = imageToInputOffsetY;
+            CaptureMoment = captureMoment;
+        }
+
+        // Returns this geometry with the moment its image was read.
+        public GameRenderingImageInfo WithCaptureMoment(GameCaptureMoment captureMoment)
+        {
+            return new GameRenderingImageInfo(GameViewSize, RenderingImageSize, ImageToInputOffsetY, captureMoment);
+        }
+    }
+
+    /// <summary>
+    /// The game moment a rendering capture read its image at, so a caller can tell which point of an animation
+    /// or effect the image shows.
+    /// </summary>
+    internal readonly struct GameCaptureMoment
+    {
+        public readonly float GameTime;
+        public readonly int FrameCount;
+        public readonly bool IsKnown;
+
+        public GameCaptureMoment(float gameTime, int frameCount)
+        {
+            GameTime = gameTime;
+            FrameCount = frameCount;
+            IsKnown = true;
+        }
+
+        // Reads the moment now. Must run on the main thread, right after the image was read.
+        public static GameCaptureMoment Now()
+        {
+            return new GameCaptureMoment(Time.time, Time.frameCount);
         }
     }
 }

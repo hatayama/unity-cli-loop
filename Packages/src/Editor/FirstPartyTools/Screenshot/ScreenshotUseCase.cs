@@ -212,6 +212,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ResolutionScale = request.ResolutionScale,
                 };
                 ScreenshotCaptureResults.ApplyRenderingCoordinateMetadata(info, captureRenderingInfo.GameViewSize, captureRenderingInfo.ImageToInputOffsetY);
+                ScreenshotCaptureResults.ApplyCaptureMoment(info, captureRenderingInfo.CaptureMoment);
                 info.AnnotatedElements = responseAnnotatedElements;
                 info.RaycastLayerSummaries = annotationCapture.RaycastLayerSummaries;
                 info.RaycastLayerNamesChecked = annotationCapture.RaycastLayerNamesChecked;
