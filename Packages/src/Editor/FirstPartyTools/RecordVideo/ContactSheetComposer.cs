@@ -71,9 +71,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             Debug.Assert(tile.Length == tileWidth * tileHeight, "every tile must have the same size.");
 
+            // Why force alpha: the Game view render keeps whatever alpha the cameras and UI wrote, so copying it
+            // as is gives a sheet that viewers show over white, unlike the opaque video it summarizes.
             for (int y = 0; y < tileHeight; y++)
             {
-                System.Array.Copy(tile, y * tileWidth, sheet, (originY + y) * sheetWidth + originX, tileWidth);
+                int tileRow = y * tileWidth;
+                int sheetRow = (originY + y) * sheetWidth + originX;
+                for (int x = 0; x < tileWidth; x++)
+                {
+                    Color32 pixel = tile[tileRow + x];
+                    pixel.a = 255;
+                    sheet[sheetRow + x] = pixel;
+                }
             }
         }
     }

@@ -38,6 +38,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public bool? ThrottledInBackground { get; set; }
 
+        /// <summary>
+        /// Set by a successful start only, when an odd-sized source was padded to the even size H.264 needs.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string SizeNote { get; set; }
+
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string StoppedBy { get; set; }
 

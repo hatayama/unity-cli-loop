@@ -8,6 +8,7 @@ const (
 	RecordVideoCommandName       = "record-video"
 	RecordVideoSecondsFlagName   = "seconds"
 	RecordVideoTriggerFlagName   = "trigger"
+	RecordVideoLeadFlagName      = "lead-seconds"
 	RecordVideoVideoFlagName     = "video"
 	RecordVideoFrameAtFlagName   = "frame-at"
 	RecordVideoSheetFromFlagName = "sheet-from"
@@ -33,6 +34,12 @@ func RecordVideoCLIOnlyOptions() []PausePointCLIOnlyOption {
 				"\"enable-pause-point --file <path> --line <n> --mode trace --await\". " +
 				"The burst sheet is built around the moment it returns. " +
 				"Implies --seconds 3 when --seconds is absent.",
+		},
+		{
+			FlagName: RecordVideoLeadFlagName,
+			Type:     "number",
+			Description: "One-shot: seconds to record before running --trigger, so the frames before the change are in the " +
+				"video. 0-5, default 0.2. Only with --trigger.",
 		},
 		{
 			FlagName: RecordVideoVideoFlagName,

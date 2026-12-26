@@ -52,6 +52,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a tile with transparent pixels lands opaque, since a viewer shows a transparent sheet on white
+        /// and the video itself carries no alpha.
+        /// </summary>
+        [Test]
+        public void Compose_WhenTileHasTransparentPixels_MakesThemOpaque()
+        {
+            List<Color32[]> tiles = new List<Color32[]> { new[] { new Color32(10, 20, 30, 0) } };
+
+            Color32[] sheet = ContactSheetComposer.Compose(tiles, 1, 1, 1, Gutter);
+
+            Assert.That(sheet[0], Is.EqualTo(new Color32(10, 20, 30, 255)));
+        }
+
+        /// <summary>
         /// What: the first tile lands at the top-left of the image, which is the last row block of the array.
         /// </summary>
         [Test]

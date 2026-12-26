@@ -20,13 +20,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private readonly Dictionary<string, Key> _keyLookup = BuildKeyLookup();
         private readonly Key[] _allKeys = BuildAllKeys();
-        private readonly Dictionary<string, RuntimeMouseButton> _buttonLookup =
-            new Dictionary<string, RuntimeMouseButton>(StringComparer.OrdinalIgnoreCase)
-        {
-            { "Left", RuntimeMouseButton.Left },
-            { "Right", RuntimeMouseButton.Right },
-            { "Middle", RuntimeMouseButton.Middle }
-        };
+        private readonly Dictionary<string, RuntimeMouseButton> _buttonLookup = BuildButtonLookup();
         private readonly Key[] _emptyKeys = Array.Empty<Key>();
         private readonly RuntimeMouseButton[] _emptyButtons = Array.Empty<RuntimeMouseButton>();
 
@@ -292,7 +286,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return keys.ToArray();
         }
 
-        private static Dictionary<string, Key> BuildKeyLookup()
+        internal static Dictionary<string, RuntimeMouseButton> BuildButtonLookup()
+        {
+            return new Dictionary<string, RuntimeMouseButton>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Left", RuntimeMouseButton.Left },
+                { "Right", RuntimeMouseButton.Right },
+                { "Middle", RuntimeMouseButton.Middle }
+            };
+        }
+
+        internal static Dictionary<string, Key> BuildKeyLookup()
         {
             Dictionary<string, Key> lookup = new(StringComparer.OrdinalIgnoreCase);
             foreach (Key key in Enum.GetValues(typeof(Key)))

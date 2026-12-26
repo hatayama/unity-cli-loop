@@ -263,7 +263,7 @@ func TestRunStatusCommandClassifiesSecondProbeFailureLikeFirst(t *testing.T) {
 		"",
 	)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), server.connection, nil, deps)
 
@@ -500,7 +500,7 @@ func TestRunStatusCommandFailsOnRPCErrorMentioningEOF(t *testing.T) {
 func TestRunStatusCommandReportsServerUnavailableWhenProcessRuns(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -516,7 +516,7 @@ func TestRunStatusCommandReportsServerUnavailableWhenProcessRuns(t *testing.T) {
 func TestRunStatusCommandReportsNotRunning(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -551,7 +551,7 @@ func TestRunStatusCommandReportsAnAbnormalExitWhenTheLockfileWasLeftBehind(t *te
 		t.Fatalf("writing the Editor log failed: %v", err)
 	}
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, nil)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -577,7 +577,7 @@ func TestRunStatusCommandReportsAnAbnormalExitWhenTheLockfileWasLeftBehind(t *te
 func TestRunStatusCommandReportsUnreachableWhileAnUnidentifiedEditorRuns(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, unityprocess.ErrUnidentifiedUnityEditor)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, unityprocess.ErrUnidentifiedUnityEditor)
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -591,7 +591,7 @@ func TestRunStatusCommandReportsUnreachableWhileAnUnidentifiedEditorRuns(t *test
 func TestRunStatusCommandReportsUnreachableWhenProcessLookupFails(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, false, errors.New("ps failed"))
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, false, errors.New("ps failed"))
 
 	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
 
@@ -652,7 +652,7 @@ func TestRunStatusCommandTreatsDisconnectAsServerUnavailable(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)
 	server := startHeldEditorStatusServer(t, projectRoot, nil, false)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), server.connection, nil, deps)
 
@@ -667,7 +667,7 @@ func TestRunStatusCommandTreatsDisconnectAfterAcceptedAsServerUnavailable(t *tes
 	projectRoot := writeFakeUnityProject(t)
 	server := startHeldEditorStatusServer(t, projectRoot, ipcFrame(t, statusTestAcceptedResponse), false)
 	deps := statusTestDeps(t)
-	deps.isUnityProcessRunning = fakeUnityProcessLookup(t, projectRoot, true, nil)
+	deps.findUnityProcess = fakeUnityProcessLookup(t, projectRoot, true, nil)
 
 	run := runStatusForTest(context.Background(), server.connection, nil, deps)
 
@@ -699,9 +699,9 @@ func statusTestDeps(t *testing.T) statusCommandDeps {
 		goos:         "darwin",
 		probeTimeout: 2 * time.Second,
 		reprobeDelay: 0,
-		isUnityProcessRunning: func(context.Context, string) (bool, error) {
+		findUnityProcess: func(context.Context, string) (*unityprocess.UnityProcess, error) {
 			t.Error("status must not look up the Unity process for this outcome")
-			return false, errors.New("unexpected Unity process lookup")
+			return nil, errors.New("unexpected Unity process lookup")
 		},
 		inspectDialogs: func(context.Context, string, int) ([]statusDialog, error) {
 			return nil, unitydialog.ErrInspectionUnsupported
@@ -715,17 +715,23 @@ func statusTestDeps(t *testing.T) statusCommandDeps {
 // The hint status appends when the look for dialogs fails; the real one differs by operating system.
 const statusTestDialogCheckNextAction = "hint about the failed look for dialogs"
 
+// fakeUnityProcessID is the process ID fakeUnityProcessLookup gives a running Editor.
+const fakeUnityProcessID = 4321
+
 func fakeUnityProcessLookup(
 	t *testing.T,
 	wantProjectRoot string,
 	running bool,
 	err error,
-) func(context.Context, string) (bool, error) {
-	return func(_ context.Context, projectRoot string) (bool, error) {
+) func(context.Context, string) (*unityprocess.UnityProcess, error) {
+	return func(_ context.Context, projectRoot string) (*unityprocess.UnityProcess, error) {
 		if projectRoot != wantProjectRoot {
 			t.Errorf("process lookup project root = %q, want %q", projectRoot, wantProjectRoot)
 		}
-		return running, err
+		if !running {
+			return nil, err
+		}
+		return &unityprocess.UnityProcess{Pid: fakeUnityProcessID}, err
 	}
 }
 

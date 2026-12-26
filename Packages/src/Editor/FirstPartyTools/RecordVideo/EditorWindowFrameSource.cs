@@ -82,7 +82,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RenderTexture readSource = full;
                 // ReadPixels cannot read beyond the active target, so a scaled recording needs
                 // the full grab downscaled into a destination-sized target first.
-                if (destination.width != sourceWidth || destination.height != sourceHeight)
+                bool unscaled = VideoFrameSizePolicy.IsUnscaledCopy(sourceWidth, sourceHeight, destination.width, destination.height);
+                if (!unscaled)
                 {
                     RenderTextureDescriptor scaledDescriptor = fullDescriptor;
                     scaledDescriptor.width = destination.width;
@@ -93,7 +94,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 RenderTexture.active = readSource;
-                destination.ReadPixels(new Rect(0, 0, destination.width, destination.height), 0, 0);
+                int readWidth = unscaled ? sourceWidth : destination.width;
+                int readHeight = unscaled ? sourceHeight : destination.height;
+                // Row 0 is the bottom, so the image sits on top and any padding line is the bottom one.
+                destination.ReadPixels(new Rect(0, 0, readWidth, readHeight), 0, destination.height - readHeight);
                 destination.Apply();
             }
             finally

@@ -19,20 +19,24 @@ const (
 
 // recordVideoOneShotFake replaces every request the one-shot makes and records them in order.
 type recordVideoOneShotFake struct {
-	calls         []string
-	startResponse string
-	markResponse  string
-	markErr       error
-	stopResponse  string
-	triggerStdout string
-	triggerStderr string
-	triggerExit   int
-	onTrigger     func()
-	onMark        func()
-	onWait        func(ctx context.Context) error
-	waitDuration  time.Duration
-	startArgs     []string
-	stopCtxErr    error
+	calls               []string
+	resolvedActions     []string
+	resolvedBeforeStart int
+	leadDuration        time.Duration
+	leadCalled          bool
+	startResponse       string
+	markResponse        string
+	markErr             error
+	stopResponse        string
+	triggerStdout       string
+	triggerStderr       string
+	triggerExit         int
+	onTrigger           func()
+	onMark              func()
+	onWait              func(ctx context.Context) error
+	waitDuration        time.Duration
+	startArgs           []string
+	stopCtxErr          error
 }
 
 func newRecordVideoOneShotFake() *recordVideoOneShotFake {
@@ -52,22 +56,31 @@ func (fake *recordVideoOneShotFake) install(t *testing.T) {
 	t.Helper()
 	originalStart := sendRecordVideoStart
 	originalRequest := sendRecordVideoRequest
+	originalResolve := resolveRecordVideoRequest
 	originalWait := waitForRecordVideo
+	originalLead := waitForRecordVideoLead
 	originalDispatch := dispatchPausePointTriggerCommand
 	t.Cleanup(func() {
 		sendRecordVideoStart = originalStart
 		sendRecordVideoRequest = originalRequest
+		resolveRecordVideoRequest = originalResolve
 		waitForRecordVideo = originalWait
+		waitForRecordVideoLead = originalLead
 		dispatchPausePointTriggerCommand = originalDispatch
 	})
 
+	resolveRecordVideoRequest = func(_ unityipc.Connection, action string, _ string) (recordVideoRequest, bool) {
+		fake.resolvedActions = append(fake.resolvedActions, action)
+		return recordVideoRequest{action: action}, true
+	}
 	sendRecordVideoStart = func(_ context.Context, _ unityipc.Connection, args []string, _ string, _ io.Writer) toolExecutionResult {
 		fake.calls = append(fake.calls, "start")
+		fake.resolvedBeforeStart = len(fake.resolvedActions)
 		fake.startArgs = args
 		return fakeToolResult(fake.startResponse)
 	}
-	sendRecordVideoRequest = func(ctx context.Context, _ unityipc.Connection, args []string, _ string) (toolExecutionResult, error) {
-		action := args[len(args)-1]
+	sendRecordVideoRequest = func(ctx context.Context, _ unityipc.Connection, request recordVideoRequest) (toolExecutionResult, error) {
+		action := request.action
 		fake.calls = append(fake.calls, action)
 		if action == "stop" {
 			fake.stopCtxErr = ctx.Err()
@@ -80,6 +93,11 @@ func (fake *recordVideoOneShotFake) install(t *testing.T) {
 			return toolExecutionResult{exitCode: 1}, fake.markErr
 		}
 		return fakeToolResult(fake.markResponse), nil
+	}
+	waitForRecordVideoLead = func(_ context.Context, duration time.Duration) error {
+		fake.leadCalled = true
+		fake.leadDuration = duration
+		return nil
 	}
 	waitForRecordVideo = func(ctx context.Context, duration time.Duration) error {
 		fake.calls = append(fake.calls, "wait")
@@ -407,8 +425,8 @@ func TestRunRecordVideoOneShot_StartFails_DoesNotTriggerOrStop(t *testing.T) {
 		return 1
 	}
 	originalRequest := sendRecordVideoRequest
-	sendRecordVideoRequest = func(_ context.Context, _ unityipc.Connection, args []string, _ string) (toolExecutionResult, error) {
-		t.Fatalf("nothing may be sent after a failed start, got %q", args)
+	sendRecordVideoRequest = func(_ context.Context, _ unityipc.Connection, request recordVideoRequest) (toolExecutionResult, error) {
+		t.Fatalf("nothing may be sent after a failed start, got %q", request.action)
 		return toolExecutionResult{}, nil
 	}
 	t.Cleanup(func() {
@@ -618,32 +636,70 @@ func TestRunRecordVideoCommand_PassesThroughInvalidValuesUntouched(t *testing.T)
 	}
 }
 
-// Verifies the default mark/stop sender sends the action to Unity and returns the response without
-// writing anything, and rejects arguments the catalog does not accept before Unity.
+// Verifies the default mark/stop resolver and sender send the action to Unity and return the response
+// without writing anything, and that the resolver rejects arguments the catalog does not accept before Unity.
 func TestSendRecordVideoRequestDefault_SendsActionAndRejectsUnknownValues(t *testing.T) {
 	root := t.TempDir()
 	server := startFakeUnityResultServer(t, root, "record-video", `{"Success":true,"MarkSeconds":[0.5]}`)
 
-	result, err := sendRecordVideoRequestDefault(context.Background(), server.connection, recordVideoActionArgs("mark"), root)
+	request, ok := resolveRecordVideoRequestDefault(server.connection, "mark", root)
+	if !ok {
+		t.Fatal("mark must resolve")
+	}
+	result, err := sendRecordVideoRequestDefault(context.Background(), server.connection, request)
 
 	if err != nil || result.exitCode != 0 || !strings.Contains(string(result.result), "MarkSeconds") {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
-	if request := server.receivedRequest(t); request["Action"] != "mark" {
-		t.Fatalf("sent %#v, want Action mark", request)
+	if sent := server.receivedRequest(t); sent["Action"] != "mark" {
+		t.Fatalf("sent %#v, want Action mark", sent)
 	}
 
-	_, err = sendRecordVideoRequestDefault(context.Background(), unreachableConnection(root), recordVideoActionArgs("bogus"), root)
-	if err != errRecordVideoRequestRejected {
-		t.Fatalf("err = %v, want errRecordVideoRequestRejected", err)
+	if _, ok := resolveRecordVideoRequestDefault(unreachableConnection(root), "bogus", root); ok {
+		t.Fatal("an action the catalog does not accept must not resolve")
 	}
+}
+
+// Verifies a stop the catalog cannot resolve fails before anything starts recording.
+func TestRunRecordVideoOneShot_StopCannotResolve_FailsBeforeStart(t *testing.T) {
+	fake := newRecordVideoOneShotFake()
+	fake.install(t)
+	resolveRecordVideoRequest = func(_ unityipc.Connection, action string, _ string) (recordVideoRequest, bool) {
+		return recordVideoRequest{}, action != "stop"
+	}
+
+	run := runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"})
+
+	if run.code != 1 || len(fake.calls) != 0 || !strings.Contains(run.stderr, errRecordVideoRequestRejected.Error()) {
+		t.Fatalf("run = %+v, calls = %v", run, fake.calls)
+	}
+}
+
+// Verifies a mark an older catalog cannot resolve only loses the anchor: the trigger still runs, no mark is
+// sent, and the response warns about it.
+func TestRunRecordVideoOneShot_MarkCannotResolve_StillRecords(t *testing.T) {
+	fake := newRecordVideoOneShotFake()
+	fake.install(t)
+	resolveRecordVideoRequest = func(_ unityipc.Connection, action string, _ string) (recordVideoRequest, bool) {
+		if action == "mark" {
+			return recordVideoRequest{}, false
+		}
+		return recordVideoRequest{action: action}, true
+	}
+
+	run := runRecordVideoOneShotForTest(context.Background(), []string{"--trigger", "simulate-keyboard --action Press --key C"})
+
+	if run.code != 0 || !strings.Contains(run.stdout, recordVideoMarkWarning) {
+		t.Fatalf("run = %+v", run)
+	}
+	requireRecordVideoCalls(t, fake, "start", "trigger:simulate-keyboard", "wait", "stop")
 }
 
 // Verifies a stop that cannot reach Unity fails with the classified error instead of a recording.
 func TestRunRecordVideoOneShot_StopRequestFails_ReportsError(t *testing.T) {
 	fake := newRecordVideoOneShotFake()
 	fake.install(t)
-	sendRecordVideoRequest = func(context.Context, unityipc.Connection, []string, string) (toolExecutionResult, error) {
+	sendRecordVideoRequest = func(context.Context, unityipc.Connection, recordVideoRequest) (toolExecutionResult, error) {
 		fake.calls = append(fake.calls, "stop")
 		return toolExecutionResult{exitCode: 1}, errRecordVideoRequestRejected
 	}
@@ -654,4 +710,78 @@ func TestRunRecordVideoOneShot_StopRequestFails_ReportsError(t *testing.T) {
 		t.Fatalf("run = %+v", run)
 	}
 	requireRecordVideoCalls(t, fake, "start", "wait", "stop")
+}
+
+// Verifies a triggered one-shot records for the default lead before the trigger, so the frames before the
+// change are in the video, and that --lead-seconds replaces the default.
+func TestRunRecordVideoOneShot_WaitsTheLeadBeforeTheTrigger(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		args []string
+		want time.Duration
+	}{
+		"default": {[]string{"--trigger", "simulate-keyboard --action Press --key C"}, 200 * time.Millisecond},
+		"chosen":  {[]string{"--trigger", "simulate-keyboard --action Press --key C", "--lead-seconds", "1.5"}, 1500 * time.Millisecond},
+		"none":    {[]string{"--trigger", "simulate-keyboard --action Press --key C", "--lead-seconds", "0"}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newRecordVideoOneShotFake()
+			fake.install(t)
+
+			run := runRecordVideoOneShotForTest(context.Background(), testCase.args)
+
+			if run.code != 0 || !fake.leadCalled || fake.leadDuration != testCase.want {
+				t.Fatalf("code = %d, lead called = %v, lead = %v, want %v\n%s", run.code, fake.leadCalled, fake.leadDuration, testCase.want, run.stderr)
+			}
+		})
+	}
+}
+
+// Verifies a one-shot without a trigger has no lead, and --lead-seconds without --trigger or out of range is
+// rejected before anything starts.
+func TestRunRecordVideoOneShot_LeadNeedsATriggerAndARange(t *testing.T) {
+	fake := newRecordVideoOneShotFake()
+	fake.install(t)
+	runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "2"})
+	if fake.leadCalled {
+		t.Fatal("a one-shot without a trigger must not wait a lead")
+	}
+
+	for _, args := range [][]string{
+		{"--seconds", "2", "--lead-seconds", "1"},
+		{"--trigger", "simulate-keyboard --action Press --key C", "--lead-seconds", "6"},
+		{"--trigger", "simulate-keyboard --action Press --key C", "--lead-seconds", "-1"},
+	} {
+		rejected := newRecordVideoOneShotFake()
+		rejected.install(t)
+		run := runRecordVideoOneShotForTest(context.Background(), args)
+		if run.code == 0 || len(rejected.calls) != 0 {
+			t.Fatalf("args %v: code = %d, calls = %v", args, run.code, rejected.calls)
+		}
+	}
+}
+
+// Verifies mark and stop are resolved before the recording starts, so the mark is sent the moment the
+// trigger returns instead of after a catalog read.
+func TestRunRecordVideoOneShot_ResolvesMarkAndStopBeforeStart(t *testing.T) {
+	fake := newRecordVideoOneShotFake()
+	fake.install(t)
+
+	run := runRecordVideoOneShotForTest(context.Background(), []string{"--trigger", "simulate-keyboard --action Press --key C"})
+
+	if run.code != 0 || fake.resolvedBeforeStart != 2 || strings.Join(fake.resolvedActions, ",") != "mark,stop" {
+		t.Fatalf("code = %d, resolved before start = %d, resolved = %v", run.code, fake.resolvedBeforeStart, fake.resolvedActions)
+	}
+}
+
+// Verifies the one-shot carries the start response's SizeNote into OneShot, since it prints the stop response.
+func TestRunRecordVideoOneShot_CarriesTheStartSizeNote(t *testing.T) {
+	fake := newRecordVideoOneShotFake()
+	fake.startResponse = `{"Success":true,"SizeNote":"padded"}`
+	fake.install(t)
+
+	run := runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "2"})
+
+	if run.code != 0 || !strings.Contains(run.stdout, `"SizeNote":"padded"`) {
+		t.Fatalf("run = %+v", run)
+	}
 }

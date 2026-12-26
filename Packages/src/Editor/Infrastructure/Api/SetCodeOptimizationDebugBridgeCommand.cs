@@ -13,6 +13,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public string Previous { get; set; } = string.Empty;
 
         public string Current { get; set; } = string.Empty;
+
+        // True when the switch was refused in Play Mode and nothing changed.
+        public bool RefusedInPlayMode { get; set; }
     }
 
     /// <summary>
@@ -23,6 +26,16 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public static SetCodeOptimizationDebugResponse Execute()
         {
             CodeOptimization previous = CompilationPipeline.codeOptimization;
+            if (PlayModeDebugSwitchGate.RefusesSwitchNow())
+            {
+                return new SetCodeOptimizationDebugResponse
+                {
+                    Previous = previous.ToString(),
+                    Current = previous.ToString(),
+                    RefusedInPlayMode = true
+                };
+            }
+
             CompilationPipeline.codeOptimization = CodeOptimization.Debug;
             Debug.Assert(
                 CompilationPipeline.codeOptimization == CodeOptimization.Debug,

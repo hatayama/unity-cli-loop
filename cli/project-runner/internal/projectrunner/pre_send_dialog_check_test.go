@@ -15,6 +15,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
 const preSendGetLogsResult = `{"Success":true,"TotalCount":0}`
@@ -320,9 +321,9 @@ type statusLookCounter struct {
 func (counter *statusLookCounter) deps() statusCommandDeps {
 	return statusCommandDeps{
 		probeTimeout: fastEditorReadyWaitOptions().probeTimeout,
-		isUnityProcessRunning: func(context.Context, string) (bool, error) {
+		findUnityProcess: func(context.Context, string) (*unityprocess.UnityProcess, error) {
 			counter.processLookups++
-			return true, nil
+			return &unityprocess.UnityProcess{Pid: 1}, nil
 		},
 		inspectDialogs: func(context.Context, string, int) ([]statusDialog, error) {
 			counter.windowLooks++

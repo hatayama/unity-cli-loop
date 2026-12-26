@@ -56,6 +56,7 @@ func WaitForToolReadinessWithTimeout(
 	lookSchedule DialogLookSchedule,
 ) error {
 	deps := defaultToolReadinessDeps()
+	deps.probeToolReadinessSequence = newCatalogCachingReadinessProbe(projectRoot)
 	deps.findDialogs = findDialogs
 	deps.lookSchedule = lookSchedule
 	return waitForToolReadinessWithDeps(ctx, projectRoot, timeout, deps)
@@ -153,7 +154,11 @@ func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 	// The tool catalog is read from disk; it can change between poll ticks (Unity writes
 	// it during server startup) but not within one probe sequence, so read it once here
 	// instead of once per probe.
-	executeDynamicCodeAvailable := isExecuteDynamicCodeAvailable(projectRoot)
+	return probeToolReadinessSequenceWith(ctx, projectRoot, isExecuteDynamicCodeAvailable(projectRoot))
+}
+
+// probeToolReadinessSequenceWith is ProbeToolReadinessSequence with the catalog answer already read.
+func probeToolReadinessSequenceWith(ctx context.Context, projectRoot string, executeDynamicCodeAvailable bool) error {
 	for probeIndex := 0; probeIndex < toolReadinessProbeCount; probeIndex++ {
 		if err := probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable); err != nil {
 			return err
