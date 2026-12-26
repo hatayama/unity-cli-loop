@@ -75,6 +75,7 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
                 new NativeCliInstallerService(),
                 cliPinReaderService);
             EditorExecutionActivity executionActivity = EditorExecutionActivity.CreateForEditor();
+            IdleBatchEditorRest.RegisterForEditorStartup(executionActivity);
             EditorDialogTracker dialogTracker = new();
             new EditorDialogEventsSubscriber(dialogTracker).Subscribe();
             ToolCatalogCachePublisher toolCatalogCachePublisher = ToolCatalogCachePublisher.CreateForEditor();

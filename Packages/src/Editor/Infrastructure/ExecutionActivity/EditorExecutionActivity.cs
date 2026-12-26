@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using UnityEditor;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -7,7 +8,7 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// Keeps the operating system from throttling the Editor while it runs a command.
+    /// Keeps the operating system from throttling the Editor while it runs a command, and knows whether one runs.
     /// Each hold starts one activity, and that activity ends exactly once: when the hold is disposed,
     /// or when the registry closes before a domain reload, whichever comes first.
     /// </summary>
@@ -24,6 +25,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private readonly HashSet<IntPtr> _liveTokens = new HashSet<IntPtr>();
         private bool _closed;
         private bool _unavailable;
+
+        // Why counted apart from the live tokens: a platform without an activity gives out no token, and a command
+        // runs there all the same.
+        private int _openHoldCount;
 
         internal EditorExecutionActivity(IProcessActivityApi api)
         {
@@ -49,11 +54,24 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         }
 
         /// <summary>
+        /// Whether a command is running, on every platform. Any thread may read it.
+        /// </summary>
+        internal bool IsHeld => Volatile.Read(ref _openHoldCount) > 0;
+
+        /// <summary>
         /// Starts holding an activity for one command and returns the handle that ends it.
-        /// Any thread may call it. The handle holds nothing when the registry is closed or the platform
-        /// starts no activity; disposing it is still required and still safe.
+        /// Any thread may call it. The handle holds no activity when the registry is closed or the platform
+        /// starts none; disposing it is still required and still safe.
         /// </summary>
         internal IDisposable Hold()
+        {
+            IntPtr token = BeginActivity();
+            Interlocked.Increment(ref _openHoldCount);
+            return new CommandHold(this, token);
+        }
+
+        // Returns IntPtr.Zero when no activity was started.
+        private IntPtr BeginActivity()
         {
             // Why Begin runs inside the lock: a close that races with this call must either see the new
             // token in the set and end it, or have closed before Begin, so no token escapes the set.
@@ -61,7 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             {
                 if (_closed || _unavailable)
                 {
-                    return new InertHold();
+                    return IntPtr.Zero;
                 }
 
                 IntPtr token;
@@ -77,16 +95,15 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     _unavailable = true;
                     UnityEngine.Debug.LogWarning(
                         $"[{UnityCliLoopConstants.PROJECT_NAME}] Commands may run slower while the Editor is in the background until the next domain reload: the activity that stops the operating system from throttling the Editor is unavailable ({exception.Message}).");
-                    return new InertHold();
+                    return IntPtr.Zero;
                 }
 
-                if (token == IntPtr.Zero)
+                if (token != IntPtr.Zero)
                 {
-                    return new InertHold();
+                    _liveTokens.Add(token);
                 }
 
-                _liveTokens.Add(token);
-                return new LiveHold(this, token);
+                return token;
             }
         }
 
@@ -127,6 +144,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private void Release(IntPtr token)
         {
+            // Why before End: the command is over even when End throws.
+            Interlocked.Decrement(ref _openHoldCount);
             lock (_gate)
             {
                 // Why remove before End: the token must leave the set even when End throws, so neither a
@@ -142,14 +161,15 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         }
 
         /// <summary>
-        /// Handle for an activity this registry started; disposing it ends the activity once.
+        /// Handle for one running command; disposing it ends the command's activity, if it has one, once.
         /// </summary>
-        private sealed class LiveHold : IDisposable
+        private sealed class CommandHold : IDisposable
         {
             private readonly EditorExecutionActivity _owner;
             private readonly IntPtr _token;
+            private int _disposed;
 
-            internal LiveHold(EditorExecutionActivity owner, IntPtr token)
+            internal CommandHold(EditorExecutionActivity owner, IntPtr token)
             {
                 _owner = owner;
                 _token = token;
@@ -157,17 +177,12 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
             public void Dispose()
             {
-                _owner.Release(_token);
-            }
-        }
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                {
+                    return;
+                }
 
-        /// <summary>
-        /// Handle returned when no activity was started; disposing it does nothing.
-        /// </summary>
-        private sealed class InertHold : IDisposable
-        {
-            public void Dispose()
-            {
+                _owner.Release(_token);
             }
         }
     }

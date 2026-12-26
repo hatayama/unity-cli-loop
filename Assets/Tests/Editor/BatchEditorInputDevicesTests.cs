@@ -14,8 +14,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public sealed class BatchEditorInputDevicesTests : InputTestFixture
     {
-        private static readonly string[] UloopBatchArguments = { "Unity", "-batchmode", "-launchedByUloop" };
-
         /// <summary>
         /// Verifies a batch Editor without devices gets exactly one virtual keyboard and mouse, both current.
         /// </summary>
@@ -83,10 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void ShouldProvisionAtStartupForUloopWindowsBatchEditor()
         {
-            Assert.That(
-                BatchEditorInputDevices.ShouldProvisionAtStartup(
-                    true, RuntimePlatform.WindowsEditor, UloopBatchArguments, false),
-                Is.True);
+            Assert.That(BatchEditorInputDevices.ShouldProvisionAtStartup(RuntimePlatform.WindowsEditor, true), Is.True);
         }
 
         /// <summary>
@@ -96,48 +91,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(RuntimePlatform.LinuxEditor)]
         public void ShouldProvisionAtStartupSkipsMacAndLinux(RuntimePlatform platform)
         {
-            Assert.That(
-                BatchEditorInputDevices.ShouldProvisionAtStartup(true, platform, UloopBatchArguments, false),
-                Is.False);
+            Assert.That(BatchEditorInputDevices.ShouldProvisionAtStartup(platform, true), Is.False);
         }
 
         /// <summary>
-        /// Verifies a Windows GUI Editor is left alone at startup.
+        /// Verifies a Windows Editor that is not a batch Editor uloop launched is left alone at startup.
         /// </summary>
         [Test]
-        public void ShouldProvisionAtStartupNeedsBatchMode()
+        public void ShouldProvisionAtStartupSkipsOtherEditors()
         {
-            Assert.That(
-                BatchEditorInputDevices.ShouldProvisionAtStartup(
-                    false, RuntimePlatform.WindowsEditor, UloopBatchArguments, false),
-                Is.False);
-        }
-
-        /// <summary>
-        /// Verifies a batch Editor without uloop's exact launch flag is left alone at startup.
-        /// </summary>
-        [TestCase("-nographics")]
-        [TestCase("-launchedByUloopX")]
-        public void ShouldProvisionAtStartupNeedsLaunchFlag(string otherArgument)
-        {
-            string[] commandLineArgs = { "Unity", "-batchmode", otherArgument };
-
-            Assert.That(
-                BatchEditorInputDevices.ShouldProvisionAtStartup(
-                    true, RuntimePlatform.WindowsEditor, commandLineArgs, false),
-                Is.False);
-        }
-
-        /// <summary>
-        /// Verifies an asset import worker, which inherits the launch arguments, gets no devices at startup.
-        /// </summary>
-        [Test]
-        public void ShouldProvisionAtStartupSkipsImportWorker()
-        {
-            Assert.That(
-                BatchEditorInputDevices.ShouldProvisionAtStartup(
-                    true, RuntimePlatform.WindowsEditor, UloopBatchArguments, true),
-                Is.False);
+            Assert.That(BatchEditorInputDevices.ShouldProvisionAtStartup(RuntimePlatform.WindowsEditor, false), Is.False);
         }
     }
 }

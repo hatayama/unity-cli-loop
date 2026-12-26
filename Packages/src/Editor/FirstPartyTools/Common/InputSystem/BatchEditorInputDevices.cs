@@ -1,9 +1,9 @@
 #if ULOOP_HAS_INPUT_SYSTEM
 #nullable enable
-using System;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -13,8 +13,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class BatchEditorInputDevices
     {
-        private const string LaunchedByUloopArgument = "-launchedByUloop";
-
         /// <summary>
         /// Adds the missing devices while the Editor starts, before a game's Awake or Start can cache
         /// Keyboard.current or Mouse.current.
@@ -26,11 +24,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // restores them before the scene's Awake.
         internal static void InitializeForEditorStartup()
         {
-            if (!ShouldProvisionAtStartup(
-                    UnityEngine.Application.isBatchMode,
-                    UnityEngine.Application.platform,
-                    Environment.GetCommandLineArgs(),
-                    AssetDatabase.IsAssetImportWorkerProcess()))
+            if (!ShouldProvisionAtStartup(UnityEngine.Application.platform, UloopBatchEditor.IsThisProcess()))
             {
                 return;
             }
@@ -41,28 +35,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Returns whether an Editor with these properties gets its devices at startup.
         /// </summary>
-        internal static bool ShouldProvisionAtStartup(
-            bool isBatchMode,
-            RuntimePlatform platform,
-            string[] commandLineArgs,
-            bool isAssetImportWorker)
+        // Why only an Editor uloop launched: any other batch Editor is usually a CI test or build run, and it should
+        // keep the device list Unity gave it.
+        // Why Windows only: macOS and Linux batch Editors have native devices, so they are not touched at all.
+        internal static bool ShouldProvisionAtStartup(RuntimePlatform platform, bool isUloopBatchEditor)
         {
-            // Why Windows only: macOS and Linux batch Editors have native devices, so they are not touched at all.
-            if (!isBatchMode || platform != RuntimePlatform.WindowsEditor)
-            {
-                return false;
-            }
-
-            // Why not in an import worker: it inherits the batch and launch arguments of the main Editor, but it
-            // never runs games or tools.
-            if (isAssetImportWorker)
-            {
-                return false;
-            }
-
-            // Why the launch flag: a batch Editor uloop did not start is usually a CI test or build run, and it
-            // should keep the device list Unity gave it.
-            return Array.IndexOf(commandLineArgs, LaunchedByUloopArgument) >= 0;
+            return isUloopBatchEditor && platform == RuntimePlatform.WindowsEditor;
         }
 
         /// <summary>

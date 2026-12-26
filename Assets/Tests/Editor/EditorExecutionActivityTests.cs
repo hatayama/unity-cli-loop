@@ -76,6 +76,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a command counts as running until its hold is disposed, whether or not the platform starts an
+        /// activity for it, and that disposing one hold twice does not hide another command that still runs.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void IsHeld_IsTrueUntilEveryHoldIsDisposed(bool platformReturnsNoToken)
+        {
+            RecordingProcessActivityApi api = new RecordingProcessActivityApi();
+            api.ReturnsNoToken = platformReturnsNoToken;
+            EditorExecutionActivity activity = new EditorExecutionActivity(api);
+
+            Assert.That(activity.IsHeld, Is.False);
+
+            IDisposable first = activity.Hold();
+            IDisposable second = activity.Hold();
+            first.Dispose();
+            first.Dispose();
+
+            Assert.That(activity.IsHeld, Is.True);
+
+            second.Dispose();
+
+            Assert.That(activity.IsHeld, Is.False);
+        }
+
+        /// <summary>
         /// Verifies closing ends every live activity, and disposing those holds afterwards ends nothing more.
         /// </summary>
         [Test]
@@ -147,8 +173,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a failing End reaches the caller and is never repeated for the same token, neither by
-        /// a second dispose nor by closing the registry.
+        /// Verifies a failing End reaches the caller, ends the hold all the same, and is never repeated for the same
+        /// token, neither by a second dispose nor by closing the registry.
         /// </summary>
         [Test]
         public void Dispose_WhenEndThrows_DoesNotEndTheSameTokenAgain()
@@ -159,6 +185,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             api.ThrowOnNextEnd = true;
 
             Assert.Throws<InvalidOperationException>(() => hold.Dispose());
+            Assert.That(activity.IsHeld, Is.False);
 
             hold.Dispose();
             activity.ReleaseAllAndClose();
