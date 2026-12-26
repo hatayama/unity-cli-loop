@@ -41,7 +41,7 @@ Prefer terminal commands for file operations.
 
 A type an active hot reload introduced is nameable here; write its full name. Members hot reload *added* to a type are not; see the hot-reload skill's `added-field-wiring.md`.
 
-Snippets run in the Editor context: `Screen.width` and `Screen.height` are Editor pixels, not the Game View resolution. For a ray through the Game View center, use `cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))`.
+Snippets run in the Editor context: `Screen.width` and `Screen.height` are Editor pixels, not the Game View or Simulator size; game code running in Play Mode sees that. For a ray through the Game View center, use `cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))`.
 
 ## Known transpiler constraints
 
