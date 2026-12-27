@@ -1,7 +1,7 @@
 ---
 name: uloop-find-game-objects
 toolName: find-game-objects
-description: "Find or inspect Unity GameObjects, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches."
+description: "Find or inspect Unity GameObjects in the scene or inside a prefab asset without opening it, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches."
 ---
 
 # uloop find-game-objects
@@ -27,6 +27,7 @@ uloop find-game-objects [options]
 | `--layer` | integer | - | Layer filter (layer number) |
 | `--max-count` | integer | `20` | Maximum number of results; must be at least 1 |
 | `--include-inactive` | flag | - | Include inactive GameObjects |
+| `--prefab-path` | string | `""` | Prefab or model asset path to search instead of the open scene, in Edit or Play Mode. Open scenes, Prefab Mode, and the asset stay untouched. Cannot be combined with `--search-mode selected` |
 | `--include-inherited-properties` | flag | - | Include inherited properties in results |
 
 Pass at least one of `--name-pattern`, `--required-components`, `--tag`, or `--layer`, unless `--search-mode` is `selected`.
@@ -41,10 +42,21 @@ Pass at least one of `--name-pattern`, `--required-components`, `--tag`, or `--l
 | `contains` | Partial name match |
 | `selected` | Get currently selected GameObjects in Unity Editor |
 
+## Searching a prefab asset
+
+```bash
+uloop find-game-objects --prefab-path Assets/UI/Panel.prefab --required-components Button
+```
+
+- Paths start with the prefab's root object. All options except `--search-mode selected` work as in a scene, and a search criterion is needed here too.
+- The answer shows the saved file, with edits a script made to the loaded asset without saving. If the file or a prefab nested in it changed since Unity imported it, it is imported first; while that prefab is open in Prefab Mode the command fails instead and asks to close it. Unsaved edits in Prefab Mode are not in the answer; search them without `--prefab-path` while the prefab is open.
+- An object counts as active when it and all its parents in the prefab are switched on; `ActiveInHierarchy` reports that.
+
 ## Output
 
 Returns JSON with:
 
+- `PrefabPath` (string): The searched asset, only with `--prefab-path`
 - `Results` (array): Matching GameObjects, each containing:
   - `Name` (string): GameObject name
   - `Path` (string): Hierarchy path (e.g., `Canvas/Panel/Button`)
@@ -55,7 +67,7 @@ Returns JSON with:
   - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (array of Inspector-visible `{Name, Type, Value}` pairs)
 - `TotalFound` (number): Results returned (after `--max-count` clipping). For multi-selection file export, this is the number exported.
 - `HasMore` (boolean): `true` when more GameObjects matched than `--max-count` returned; `Message` then says to raise `--max-count`. `false` only means the limit did not clip the search: objects that could not be read are in `ProcessingErrors`, and a multi-selection export is in `ResultsFilePath`.
-- `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, or a search that broke off. A search that ran and matched nothing is a success
+- `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, a `--prefab-path` that cannot be read, or a search that broke off. A search that ran and matched nothing is a success
 - `ProcessingErrors` (array): GameObjects that matched but whose components could not be read, each `{GameObjectName, GameObjectPath, Error}`; they are left out of `Results`. Omitted/null on clean runs.
 
 ### Multi-selection file export

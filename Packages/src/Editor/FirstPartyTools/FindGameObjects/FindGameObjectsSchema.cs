@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string Tag { get; set; } = "";
         public int? Layer { get; set; } = null;
         public bool IncludeInactive { get; set; } = false;
+        public string PrefabPath { get; set; } = "";
         
         // Result control
         public int MaxCount { get; set; } = 20;  // Reduced from 100 to prevent performance issues

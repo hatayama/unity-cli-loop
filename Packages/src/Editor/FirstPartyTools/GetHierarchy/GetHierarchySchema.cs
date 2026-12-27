@@ -12,6 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int MaxDepth { get; set; } = -1;
         public string RootPath { get; set; }
         public bool IncludeComponents { get; set; } = true;
+        public string PrefabPath { get; set; } = "";
 
         // Advanced output options
         public bool IncludePaths { get; set; } = false;
