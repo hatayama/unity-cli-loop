@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Threading;
 
@@ -43,22 +44,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 string.IsNullOrEmpty(parameters.Tag) &&
                 !parameters.Layer.HasValue)
             {
-                return Task.FromResult(new FindGameObjectsResponse
-                {
-                    Results = new FindGameObjectResult[0],
-                    TotalFound = 0,
-                    ErrorMessage = "At least one search criterion must be provided"
-                });
+                return Task.FromResult(CreateErrorResponse(
+                    "At least one search criterion must be provided: --name-pattern, --required-components, --tag, or --layer. "
+                    + "To read the current selection, pass --search-mode selected."));
             }
 
             if (parameters.MaxCount < 1)
             {
-                return Task.FromResult(new FindGameObjectsResponse
-                {
-                    Results = new FindGameObjectResult[0],
-                    TotalFound = 0,
-                    ErrorMessage = $"--max-count must be at least 1 (got {parameters.MaxCount})."
-                });
+                return Task.FromResult(CreateErrorResponse(
+                    $"--max-count must be at least 1 (got {parameters.MaxCount})."));
+            }
+
+            string patternError = FindRegexPatternError(parameters);
+            if (patternError != null)
+            {
+                return Task.FromResult(CreateErrorResponse(patternError));
             }
 
             // 2. GameObject search execution
@@ -104,12 +104,43 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     new { searchParameters = parameters, error = ex.Message }
                 );
                 
-                return Task.FromResult(new FindGameObjectsResponse
-                {
-                    Results = new FindGameObjectResult[0],
-                    TotalFound = 0,
-                    ErrorMessage = "Search execution failed. Please check the logs for details."
-                });
+                return Task.FromResult(CreateErrorResponse(
+                    "Search execution failed. Please check the logs for details."));
+            }
+        }
+
+        // The only place that sets ErrorMessage, so a search that did not run can never be answered as a success.
+        private static FindGameObjectsResponse CreateErrorResponse(string errorMessage)
+        {
+            return new FindGameObjectsResponse
+            {
+                Success = false,
+                Results = new FindGameObjectResult[0],
+                TotalFound = 0,
+                ErrorMessage = errorMessage
+            };
+        }
+
+        /// <summary>
+        /// Returns why the name pattern is not a usable regular expression, or null when there is nothing to report.
+        /// </summary>
+        private static string FindRegexPatternError(FindGameObjectsSchema parameters)
+        {
+            if (parameters.SearchMode != SearchMode.regex || string.IsNullOrEmpty(parameters.NamePattern))
+            {
+                return null;
+            }
+
+            try
+            {
+                _ = new Regex(parameters.NamePattern);
+                return null;
+            }
+            catch (System.ArgumentException ex)
+            {
+                // .NET offers no check that does not throw, and only the exception carries the parser's reason.
+                return $"--name-pattern '{parameters.NamePattern}' is not a valid regular expression: {ex.Message} " +
+                       "Fix the pattern, or pass --search-mode contains to search for it as plain text.";
             }
         }
 

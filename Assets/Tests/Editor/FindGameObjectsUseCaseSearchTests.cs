@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 
 using NUnit.Framework;
@@ -85,14 +84,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies an invalid regular expression is logged and answered with an empty failed search instead of
-        /// escaping the tool.
+        /// Verifies a pattern that is not a regular expression is refused with the parser's reason and writes
+        /// nothing to the Console.
         /// </summary>
         [Test]
-        public void ExecuteAsync_WithAnInvalidRegex_ReturnsTheSearchFailure()
+        public void ExecuteAsync_WithAnInvalidRegex_RefusesThePatternWithTheReason()
         {
-            LogAssert.Expect(LogType.Error, new Regex("^GameObject search failed: "));
-
             FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
             {
                 NamePattern = "(",
@@ -101,7 +98,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(response.Results, Is.Empty);
             Assert.That(response.TotalFound, Is.EqualTo(0));
-            Assert.That(response.ErrorMessage, Is.EqualTo("Search execution failed. Please check the logs for details."));
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.ErrorMessage, Does.StartWith("--name-pattern '(' is not a valid regular expression: "));
+            Assert.That(response.ErrorMessage, Does.Contain("Not enough )"));
+            Assert.That(response.ErrorMessage, Does.Contain("--search-mode contains"));
+            LogAssert.NoUnexpectedReceived();
         }
 
         private FindGameObjectsResponse Execute(FindGameObjectsSchema parameters)

@@ -29,13 +29,15 @@ uloop find-game-objects [options]
 | `--include-inactive` | flag | - | Include inactive GameObjects |
 | `--include-inherited-properties` | flag | - | Include inherited properties in results |
 
+Pass at least one of `--name-pattern`, `--required-components`, `--tag`, or `--layer`, unless `--search-mode` is `selected`.
+
 ## Search Modes
 
 | Mode | Description |
 |------|-------------|
 | `exact` | Exact name match (default). **Trap**: `--name-pattern "Camera"` will not match a GameObject named `"Main Camera"` — use `contains` or `regex` for partial matching. A zero-hit `exact` search returns a `Message` hint pointing this out. |
 | `path` | Hierarchy path search (e.g., `Canvas/Button`; a leading `/` anchors the first name at a scene root). Resolves inactive objects too, then applies `--include-inactive`, `--required-components`, `--tag`, and `--layer`. An empty result always carries a `Message`: nothing exists at the path, every reason the filters held the object back, or that reading it failed (see `ProcessingErrors`), so a missing object and a switched-off one are not confused. |
-| `regex` | Regular expression pattern |
+| `regex` | Regular expression pattern (.NET syntax). A pattern that cannot be parsed fails with the parser's reason. |
 | `contains` | Partial name match |
 | `selected` | Get currently selected GameObjects in Unity Editor |
 
@@ -53,7 +55,7 @@ Returns JSON with:
   - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (array of Inspector-visible `{Name, Type, Value}` pairs)
 - `TotalFound` (number): Results returned (after `--max-count` clipping). For multi-selection file export, this is the number exported.
 - `HasMore` (boolean): `true` when more GameObjects matched than `--max-count` returned; `Message` then says to raise `--max-count`. `false` only means the limit did not clip the search: objects that could not be read are in `ProcessingErrors`, and a multi-selection export is in `ResultsFilePath`.
-- `ErrorMessage` (string): Top-level failure summary (empty on success)
+- `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, or a search that broke off. A search that ran and matched nothing is a success
 - `ProcessingErrors` (array): GameObjects that matched but whose components could not be read, each `{GameObjectName, GameObjectPath, Error}`; they are left out of `Results`. Omitted/null on clean runs.
 
 ### Multi-selection file export
