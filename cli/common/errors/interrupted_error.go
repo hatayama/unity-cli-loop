@@ -27,3 +27,12 @@ func interruptedError(errorContext ErrorContext) CLIError {
 		},
 	}
 }
+
+// InterruptedWhileWaitingError reports a command that the user stopped while it waited for the running
+// one. Unity had refused it every time, so it never ran.
+func InterruptedWhileWaitingError(errorContext ErrorContext) CLIError {
+	interrupted := interruptedError(errorContext)
+	interrupted.Message = "The command was interrupted while it waited for another command to finish. It did not run."
+	interrupted.NextActions = []string{"Run the command again when you need it; it changed nothing in Unity."}
+	return interrupted
+}

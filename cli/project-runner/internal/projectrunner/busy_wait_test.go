@@ -273,7 +273,8 @@ func TestCommandSendsAgainAtTheResendIntervalWhileASnippetHoldsTheEditor(t *test
 	}
 }
 
-// Verifies an interrupt during the wait ends the command as interrupted and nothing is sent afterwards.
+// Verifies an interrupt during the wait ends the command as interrupted, says that it never ran, and
+// nothing is sent afterwards.
 func TestInterruptEndsAWaitingCommandWithoutSendingIt(t *testing.T) {
 	useBusyWait(t, fastBusyWaitOptions())
 	ctx, cancel := context.WithCancel(context.Background())
@@ -289,6 +290,9 @@ func TestInterruptEndsAWaitingCommandWithoutSendingIt(t *testing.T) {
 	run := runScriptedBusyWait(t, ctx, steps)
 
 	run.assertFailed(t, "INTERRUPTED", 1)
+	if !strings.Contains(run.stderr, "It did not run.") || strings.Contains(run.stderr, "may still be working") {
+		t.Fatalf("stderr = %q, want an interrupt that says the command never ran", run.stderr)
+	}
 }
 
 // Verifies a modal dialog ends the wait with BLOCKED_BY_DIALOG, without sending the request again.

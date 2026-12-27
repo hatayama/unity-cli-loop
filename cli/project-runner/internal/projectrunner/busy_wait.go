@@ -101,7 +101,7 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 	for {
 		status, probeErr := probeEditorStatusOnce(ctx, wait.connection, options.probeTimeout)
 		if ctx.Err() != nil {
-			return wait.outcome, ctx.Err()
+			return wait.outcome, endedBeforeItRan(ctx.Err())
 		}
 		if exitErr := exitWatch.Observe(ctx, probeErr); exitErr != nil {
 			return wait.outcome, asNeverSent(exitErr)
@@ -129,7 +129,7 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 			return wait.outcome, wait.gaveUp()
 		}
 		if waitContextDuration(ctx, options.pollInterval) != nil {
-			return wait.outcome, ctx.Err()
+			return wait.outcome, endedBeforeItRan(ctx.Err())
 		}
 	}
 }
@@ -203,6 +203,32 @@ func (err busyWaitEndedError) Unwrap() error {
 
 func (err busyWaitEndedError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 	return clierrors.BusyAfterWaitError(clierrors.ClassifyError(err.refusal, context), wholeSeconds(err.waited))
+}
+
+// interruptedWaitError is the interrupt of a command that Unity had not taken yet.
+type interruptedWaitError struct {
+	cause error
+}
+
+func (err interruptedWaitError) Error() string {
+	return err.cause.Error()
+}
+
+func (err interruptedWaitError) Unwrap() error {
+	return err.cause
+}
+
+func (err interruptedWaitError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
+	return clierrors.InterruptedWhileWaitingError(context)
+}
+
+// endedBeforeItRan makes the interrupt of a waiting command say that the command never ran. A deadline of
+// the caller stays as it is, because the caller words that failure itself.
+func endedBeforeItRan(contextErr error) error {
+	if errors.Is(contextErr, context.Canceled) {
+		return interruptedWaitError{cause: contextErr}
+	}
+	return contextErr
 }
 
 // preferCancellation hands a caller that cancelled its cancellation instead of the transport failure the
