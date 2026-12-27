@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // capturedVariableNamesFilterResponse is the fixture both --captured-variable-names test functions
@@ -108,8 +109,8 @@ func assertFilterSkipsWarningOnEmptyPreFilterSnapshot(t *testing.T) {
 
 func assertFilterComposesWithCapturedVariablesNamesMode(t *testing.T) {
 	t.Helper()
-	filtered := filterPausePointCapturedVariablesByName(capturedVariableNamesFilterResponse(), []string{"velocity"})
-	result := applyPausePointCapturedVariablesMode(filtered, pausePointCapturedVariablesModeNames)
+	result := shapePausePointCapturedVariables(
+		t.TempDir(), capturedVariableNamesFilterResponse(), pausePointCapturedVariablesModeNames, []string{"velocity"}, time.Now())
 	if len(result.CapturedVariables) != 1 || result.CapturedVariables[0].Name != "velocity" {
 		t.Fatalf("expected only velocity to survive the filter: %#v", result.CapturedVariables)
 	}

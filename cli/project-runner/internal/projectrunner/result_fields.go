@@ -40,6 +40,16 @@ func addResultFields(result json.RawMessage, added map[string]any) json.RawMessa
 	return writeResultFields(fields)
 }
 
+// removeResultField takes a field out of the top level of a result. A result that is not a JSON object,
+// or has no such field, is returned as it came.
+func removeResultField(result json.RawMessage, name string) json.RawMessage {
+	fields, isObject := readResultFields(result)
+	if !isObject {
+		return result
+	}
+	return writeResultFields(slices.DeleteFunc(fields, func(field resultField) bool { return field.name == name }))
+}
+
 // readResultFields lists the top-level fields of a JSON object in the order they were written. It
 // reports false for anything else.
 func readResultFields(result json.RawMessage) ([]resultField, bool) {

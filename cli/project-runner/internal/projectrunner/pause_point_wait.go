@@ -2,7 +2,6 @@ package projectrunner
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -27,10 +26,6 @@ const (
 	pausePointStatusExpired               = "Expired"
 	pausePointStatusCleared               = "Cleared"
 	pausePointAwaitTimeoutAutoClearReason = "AwaitTimeoutAutoClear"
-
-	// pausePointCapturedVariableHistoryNote explains why the latest hit is absent from
-	// CapturedVariableHistory: repeating it would duplicate CapturedVariables.
-	pausePointCapturedVariableHistoryNote = "CapturedVariableHistory lists hits before the latest one; the latest hit's variables are in CapturedVariables. HitSequence numbers come from a sequence shared by all pause points in the current Editor domain (it resets on domain reload); they order hits across markers and are not 1..HitCount for this marker."
 
 	// pausePointTraceStatusNote explains that a trace-mode Hit did not pause Play Mode.
 	pausePointTraceStatusNote = "Trace mode does not pause Play Mode; Status 'Hit' records that the marker fired while the game kept running."
@@ -133,26 +128,6 @@ func normalizePausePointStatusResponse(response pausePointStatusResponse) pauseP
 	}
 
 	response.RemainingMilliseconds = remainingMilliseconds
-	return response
-}
-
-// filterPausePointCapturedVariableHistory keeps only frames strictly older than the latest
-// hit: CapturedVariables already carries the latest hit's variables, so single-shot mode
-// (one hit) always yields an empty history and continuous mode never repeats it.
-func filterPausePointCapturedVariableHistory(response pausePointStatusResponse) pausePointStatusResponse {
-	filtered := make([]pausePointCapturedHistoryFrame, 0, len(response.CapturedVariableHistory))
-	excludedCount := 0
-	for _, frame := range response.CapturedVariableHistory {
-		if frame.HitSequence == response.LastHitSequence {
-			excludedCount++
-			continue
-		}
-		filtered = append(filtered, frame)
-	}
-	response.CapturedVariableHistory = filtered
-	if excludedCount > 0 {
-		response.CapturedVariableHistoryNote = pausePointCapturedVariableHistoryNote
-	}
 	return response
 }
 
@@ -266,7 +241,6 @@ func runPausePointStatusCommand(
 		return 1
 	}
 	response = normalizePausePointStatusResponse(response)
-	response = filterPausePointCapturedVariableHistory(response)
 	response = applyPausePointHitStatusNote(response)
 	response = applyPausePointHitWhenNote(response)
 	// Evaluated against the raw CapturedVariables, before the filters below can narrow or strip
@@ -274,9 +248,8 @@ func runPausePointStatusCommand(
 	// target not also requested via --captured-variable-names, or whose value names mode stripped,
 	// would be reported as missing or failing.
 	expectations := evaluatePausePointExpectations(response.CapturedVariables, options.expectations)
-	response = filterPausePointCapturedVariablesByName(response, options.capturedVariableNames)
-	response = applyPausePointCapturedVariablesMode(response, options.capturedVariablesMode)
-	response = applyPausePointCapturedVariablePreviewNote(response)
+	response = shapePausePointCapturedVariables(
+		connection.ProjectRoot, response, options.capturedVariablesMode, options.capturedVariableNames, time.Now())
 	// Why here and not on the Unity side: pause-point-status returns Unity's status envelope as
 	// it stands, and StatusNote does not exist until the notes above are applied. The enable and
 	// clear tool responses get the same suffix from Unity instead, so neither path double-appends.
@@ -285,11 +258,11 @@ func runPausePointStatusCommand(
 
 	// Expectation verdicts never change the exit code: whether the query succeeded and whether the
 	// captured state matched are separate questions, as on await-pause-point.
-	result, err := json.Marshal(pausePointStatusResult{
+	result, err := encodePausePointAnswer(pausePointStatusResult{
 		pausePointStatusResponse: response,
 		Expectations:             expectations,
 		AllExpectationsPassed:    pausePointAllExpectationsPassedPointer(expectations),
-	})
+	}, options.capturedVariablesMode)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
 			ProjectRoot: connection.ProjectRoot,
@@ -329,12 +302,10 @@ func runWaitForPausePoint(
 
 		response.TriggerResult = triggerResult
 		response.ResumePlayResult = resumeResult
-		response = filterPausePointCapturedVariableHistory(response)
 		response = applyPausePointHitStatusNote(response)
 		response = applyPausePointTraceAwaitReturnedNote(response)
-		response = filterPausePointCapturedVariablesByName(response, options.capturedVariableNames)
-		response = applyPausePointCapturedVariablesMode(response, options.capturedVariablesMode)
-		response = applyPausePointCapturedVariablePreviewNote(response)
+		response = shapePausePointCapturedVariables(
+			connection.ProjectRoot, response, options.capturedVariablesMode, options.capturedVariableNames, time.Now())
 		// Best-effort: a hit must stay a success even if Unity is busy while paused.
 		logs, logsErr := fetchMatchingLogs(ctx, connection, options.id, options.matchingLogsMaxCount)
 		payload := buildPausePointHitPayload(pausePointHitPayloadInputs{
@@ -345,7 +316,7 @@ func runWaitForPausePoint(
 			awaitedPausePointID: options.id,
 			expectations:        expectations,
 		})
-		result, marshalErr := json.Marshal(payload)
+		result, marshalErr := encodePausePointAnswer(payload, options.capturedVariablesMode)
 		if marshalErr != nil {
 			clierrors.WriteClassifiedError(stderr, marshalErr, clierrors.ErrorContext{
 				ProjectRoot: connection.ProjectRoot,

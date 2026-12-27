@@ -1,6 +1,10 @@
 package projectrunner
 
 import (
+	"encoding/json"
+	"slices"
+	"time"
+
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
@@ -35,29 +39,68 @@ func parsePausePointCapturedVariablesMode(value string) (pausePointCapturedVaria
 	}
 }
 
-// applyPausePointCapturedVariablesMode cuts the captured variables, history frames included, down to
-// what mode asks for.
-func applyPausePointCapturedVariablesMode(
+// shapePausePointCapturedVariables cuts what the hits captured down to what the caller asked for: only
+// the requested names, the history in a file, and as much of each variable as mode says.
+func shapePausePointCapturedVariables(
+	projectRoot string,
 	response pausePointStatusResponse,
 	mode pausePointCapturedVariablesMode,
+	names []string,
+	now time.Time,
 ) pausePointStatusResponse {
-	switch mode {
-	case pausePointCapturedVariablesModeNames:
-		return stripPausePointCapturedValues(response)
-	case pausePointCapturedVariablesModeNone:
-		return dropPausePointCapturedVariables(response)
-	default:
+	response = filterPausePointCapturedVariablesByName(response, names)
+	if mode == pausePointCapturedVariablesModeNone {
+		// encodePausePointAnswer leaves the variables and the history out.
 		return response
 	}
+
+	// The note also covers values that were clipped at an earlier hit, so it is set while the answer
+	// still has the history.
+	response = applyPausePointCapturedVariablePreviewNote(response)
+	response = movePausePointHistoryToFile(projectRoot, response, now)
+	if mode == pausePointCapturedVariablesModeNames {
+		return stripPausePointCapturedValues(response)
+	}
+	return response
 }
 
-// dropPausePointCapturedVariables leaves out every captured variable and every history frame.
-func dropPausePointCapturedVariables(response pausePointStatusResponse) pausePointStatusResponse {
-	response.CapturedVariables = []pausePointCapturedVariable{}
-	response.CapturedVariableHistory = []pausePointCapturedHistoryFrame{}
-	// The note sends the reader to the latest hit's variables, which were just left out.
-	response.CapturedVariableHistoryNote = ""
-	return response
+var (
+	// The fields a counts-only answer leaves out whatever they hold: the variables, the history, and
+	// what describes them.
+	pausePointFieldsOnCapturedVariables = []string{
+		"CapturedVariables", "CapturedVariableHistory", "HistoryDroppedCount",
+		"MaxHistory", "MaxPreviewElements", "MaxCallerFrames",
+		"CapturedVariablesTruncated", "CapturedVariablesTruncatedNote",
+		"TruncatedVariableNames", "TruncatedVariableCount", "NotCapturableVariables",
+	}
+	// The fields whose zero or false is an answer in itself, not a lack of one.
+	pausePointFieldsThatSayZero = []string{
+		"Success", "IsEnabled", "HitCount", "MethodEntryCount", "HitWhenSkippedCount",
+		"AllExpectationsPassed", "TriggerFailed",
+	}
+	pausePointEmptyFieldValues = []string{`""`, `[]`, `null`, `false`, `0`}
+)
+
+// encodePausePointAnswer turns an answer into JSON. The none mode is for a caller that wants the counts
+// in a short answer, so there it also leaves out the fields that are empty.
+func encodePausePointAnswer(answer any, mode pausePointCapturedVariablesMode) (json.RawMessage, error) {
+	encoded, err := json.Marshal(answer)
+	if err != nil || mode != pausePointCapturedVariablesModeNone {
+		return encoded, err
+	}
+	fields, isObject := readResultFields(encoded)
+	if !isObject {
+		return encoded, nil
+	}
+	return writeResultFields(slices.DeleteFunc(fields, isLeftOutOfCountsOnlyAnswer)), nil
+}
+
+func isLeftOutOfCountsOnlyAnswer(field resultField) bool {
+	if slices.Contains(pausePointFieldsOnCapturedVariables, field.name) {
+		return true
+	}
+	return !slices.Contains(pausePointFieldsThatSayZero, field.name) &&
+		slices.Contains(pausePointEmptyFieldValues, string(field.value))
 }
 
 // stripPausePointCapturedValues removes Value from every captured variable, leaving

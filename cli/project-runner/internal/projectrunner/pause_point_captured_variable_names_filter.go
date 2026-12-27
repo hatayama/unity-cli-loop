@@ -32,9 +32,9 @@ func parsePausePointCapturedVariableNames(value string) []string {
 }
 
 // filterPausePointCapturedVariablesByName keeps only captured variables (including history
-// frames) whose Name exactly matches one of names (case-sensitive). It runs before
-// applyPausePointCapturedVariablesMode so the two flags compose: name filter narrows which
-// variables appear, then --captured-variables controls how much of each survivor is emitted.
+// frames) whose Name exactly matches one of names (case-sensitive). It runs before the
+// --captured-variables mode so the two flags compose: name filter narrows which variables
+// appear, then --captured-variables controls how much of each survivor is emitted.
 // When names is empty the response is returned unchanged.
 func filterPausePointCapturedVariablesByName(
 	response pausePointStatusResponse,
