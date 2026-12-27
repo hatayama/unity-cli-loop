@@ -298,8 +298,8 @@ function Invoke-Uloop {
 # CSV stays the unfiltered record, the log and the summary stay signal.
 [hashtable]$ToleratedCounts = @{}
 
-# uloop is single-flight: while Unity runs one tool, every other command is
-# refused at dispatch with UNITY_SERVER_BUSY. That is back-pressure from work
+# uloop is single-flight: while Unity runs one tool, every other command waits
+# for it, and is refused with UNITY_SERVER_BUSY after 10 minutes. That is back-pressure from work
 # the harness itself started - a compile that outlived the runner's own wait
 # keeps the editor busy for minutes - not a defect, and counting it would fail
 # a whole iteration's worth of commands over one slow compile. Such attempts

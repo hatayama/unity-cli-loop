@@ -54,8 +54,8 @@ The final JSON payload includes:
 
 ## When not to use
 
-A single failed, cancelled, or busy command (e.g. right after a domain reload) is not a reason
-to launch — retry the command instead. Running launch while the Editor is up brings the Unity
+A single failed or cancelled command (e.g. right after a domain reload), or one that waits for
+another command, is not a reason to launch — retry it or let it wait instead. Running launch while the Editor is up brings the Unity
 window to the foreground, which disrupts the user. Reach for launch only when Unity is not
 running, still does not respond after retries, or a `uloop compile` result's `Warning` recommends
 `uloop launch -r` because domain reloads have slowed down. That restart discards unsaved scene

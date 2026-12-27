@@ -1,6 +1,6 @@
 ---
 name: uloop-status
-description: "Check whether the Unity Editor for this project can take a uloop command now, without side effects; also covers `uloop cancel` for stopping the command it is running and `uloop get-dialogs` / `uloop press-dialog-button` for listing the dialogs that block it and pressing one of their buttons. Use before sending commands when Unity may be starting, compiling, busy, or closed, and when BUSY does not clear or a command does not finish."
+description: "Check whether the Unity Editor for this project can take a uloop command now, without side effects; also covers `uloop cancel` for stopping the command it is running and `uloop get-dialogs` / `uloop press-dialog-button` for listing the dialogs that block it and pressing one of their buttons. Use before sending commands when Unity may be starting, compiling, busy, or closed, and when a command does not finish."
 ---
 
 # uloop status
@@ -21,7 +21,7 @@ The states are checked in this order, and the first one that matches is reported
 | State | Meaning | Exit code |
 |-------|---------|-----------|
 | `BlockedByDialog` | A modal dialog is open and Unity's main thread waits for it; how it is found and how to answer it are in Notes | 1 |
-| `Busy` | Unity answered, and a uloop command is running and holds the command slot; a command that has waited 5 seconds or more for a main thread that does not run is `MainThreadBlocked` instead | 1 |
+| `Busy` | Unity answered, and a uloop command is running and holds the command slot; others wait for it. A command that has waited 5 seconds or more for a main thread that does not run is `MainThreadBlocked` instead | 1 |
 | `Starting` | Unity answered but has not recorded its Editor state or tool list yet | 1 |
 | `MainThreadBlocked` | Unity answered, but its main thread has not run for 5 seconds or more, even when asked again after being woken | 1 |
 | `Compiling` | Unity answered and is compiling scripts | 1 |

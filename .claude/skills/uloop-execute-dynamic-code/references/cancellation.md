@@ -21,9 +21,9 @@ So a `CancellationToken` named `ct` is always in scope; use it without declaring
 
 ## Long awaits block other tool commands
 
-uloop runs one tool command at a time per Editor. While a snippet is awaiting, other tool commands against that Editor (such as `compile`, `get-logs`, or `run-tests`) are rejected as BUSY. An await that may never finish — waiting for an animation or a scripted sequence to complete, or for an external event — keeps the Editor BUSY for as long as it waits. `uloop status` still answers while a tool runs, so use it to check what is running. To stop a running snippet from another terminal, run `uloop cancel`; the `uloop-status` skill's `references/cancel.md` lists its outcomes.
+uloop runs one tool command at a time per Editor. While a snippet is awaiting, other tool commands against that Editor (such as `compile`, `get-logs`, `run-tests`, or another `execute-dynamic-code`) wait for it and then run; stderr says what they wait for. After 10 minutes they fail with `UNITY_SERVER_BUSY`. An await that may never finish — waiting for an animation or a scripted sequence to complete, or for an external event — holds them all up for as long as it waits. `uloop status` still answers while a tool runs, so use it to check what is running. To stop a running snippet from another terminal, run `uloop cancel`; the `uloop-status` skill's `references/cancel.md` lists its outcomes.
 
-Another `execute-dynamic-code` is not rejected as BUSY: it returns `Success: false` with `ErrorMessage` "Another execution is already in progress". Since the next command an agent sends is often another snippet, treat that message as the sign that an earlier snippet is still awaiting.
+A snippet sent with `--yield-to-foreground-requests` does not hold up the next snippet: that one cancels it and runs. After a cancel, snippet code that ignores `ct` can go on in the background; a snippet sent then can return `Success: false` with an `ErrorMessage` that starts with "An earlier snippet is still running inside Unity", and did not run.
 
 ## Recommended patterns
 

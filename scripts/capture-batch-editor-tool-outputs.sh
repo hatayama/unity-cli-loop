@@ -121,7 +121,7 @@ run_step launch-again launch --batch
 # in Play Mode, as the harnesses do, and Unity leaves Release only in Edit Mode.
 run_step debug-optimization set-code-optimization debug
 # Why right after the switch: leaving Release makes Unity compile every script and reload the domain, and the switch must
-# not answer before that is done, because every command sent until then is rejected as busy.
+# not answer before that is done, because every command sent until then only waits for it.
 run_step status status
 run_step compile compile
 run_step list list --names
