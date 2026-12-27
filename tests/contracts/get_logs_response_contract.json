@@ -1,15 +1,16 @@
 {
   "Success": true,
-  "TotalCount": 2,
-  "DisplayedCount": 1,
+  "TotalCount": 3,
+  "DisplayedCount": 2,
   "LogType": "Error",
-  "MaxCount": 1,
+  "MaxCount": 2,
   "SearchText": "pause-point-id",
   "IncludeStackTrace": true,
   "Logs": [
     {
       "Type": "Error",
       "Message": "pause-point-id failed",
+      "Count": 2,
       "StackTrace": "Example.StackTrace:42"
     }
   ]

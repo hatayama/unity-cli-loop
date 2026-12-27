@@ -445,6 +445,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
+        /// <summary>
+        /// Verifies DisplayedCount counts the logs behind joined entries, so it can be compared with TotalCount
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithRepeatedLogs_CountsEachOfThem()
+        {
+            UnityCliLoopConsoleLogEntry repeated = new(UnityCliLoopLogType.Log, "repeated", "stack");
+            GetLogsUseCase useCase = new(
+                new FixedConsoleLogService(repeated, repeated, repeated), new LogFilteringService());
+
+            GetLogsResponse result = await useCase.ExecuteAsync(new GetLogsSchema(), _cancellationTokenSource.Token);
+
+            Assert.That(result.Logs.Length, Is.EqualTo(1));
+            Assert.That(result.DisplayedCount, Is.EqualTo(3));
+        }
+
         #endregion
 
         #region Boundary Value Tests
@@ -728,5 +744,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         #endregion
+
+        /// <summary>
+        /// Console that always holds the given logs, so a test does not depend on what else was logged.
+        /// </summary>
+        private sealed class FixedConsoleLogService : IUnityCliLoopConsoleLogService
+        {
+            private readonly UnityCliLoopConsoleLogEntry[] _entries;
+
+            public FixedConsoleLogService(params UnityCliLoopConsoleLogEntry[] entries)
+            {
+                _entries = entries;
+            }
+
+            public UnityCliLoopConsoleLogResult GetLogs(string logType)
+            {
+                return new UnityCliLoopConsoleLogResult(_entries, _entries.Length);
+            }
+
+            public UnityCliLoopConsoleLogResult GetLogsWithSearch(
+                string logType,
+                string searchText,
+                bool useRegex,
+                bool searchInStackTrace)
+            {
+                return GetLogs(logType);
+            }
+        }
     }
 }

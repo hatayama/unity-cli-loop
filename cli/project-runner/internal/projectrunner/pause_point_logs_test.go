@@ -8,10 +8,10 @@ import (
 )
 
 // Verifies the matching-log query asks Unity for the marker text and fills counts Unity left at
-// zero from the logs it actually returned.
+// zero from the logs it actually returned, repeats included.
 func TestFetchMatchingLogsFromUnityFillsMissingCounts(t *testing.T) {
 	server := startFakeUnityResultServer(t, t.TempDir(), pausePointGetLogsCommandName,
-		`{"Success":true,"Logs":[{"Type":"Log","Message":"hit a"},{"Type":"Log","Message":"hit b"}]}`)
+		`{"Success":true,"Logs":[{"Type":"Log","Message":"hit a"},{"Type":"Log","Message":"hit b","Count":3}]}`)
 
 	result, err := fetchMatchingLogsFromUnity(context.Background(), server.connection, "marker-1", 20)
 	if err != nil {
@@ -23,12 +23,12 @@ func TestFetchMatchingLogsFromUnityFillsMissingCounts(t *testing.T) {
 	}
 	want := pausePointMatchingLogsResult{
 		SearchText:     "marker-1",
-		TotalCount:     2,
-		DisplayedCount: 2,
+		TotalCount:     4,
+		DisplayedCount: 4,
 		MaxCount:       20,
 		Logs: []pausePointMatchingLog{
 			{Type: "Log", Message: "hit a"},
-			{Type: "Log", Message: "hit b"},
+			{Type: "Log", Message: "hit b", Count: 3},
 		},
 	}
 	if !reflect.DeepEqual(result, want) {
@@ -84,6 +84,20 @@ func TestBuildPausePointLogWarningsListsEachDoubt(t *testing.T) {
 	want := []string{
 		"Multiple matching logs were observed for this pause point id; inspect MatchingLogs before treating the scenario as single-fire evidence.",
 		"The pause point reports multiple hits; inspect the paused state before treating the scenario as single-fire evidence.",
+	}
+	if !reflect.DeepEqual(warnings, want) {
+		t.Fatalf("warnings mismatch:\nwant: %#v\ngot:  %#v", want, warnings)
+	}
+}
+
+// Verifies logs joined into one entry still count as several matching logs, and not as cut off by the limit.
+func TestBuildPausePointLogWarningsCountsJoinedLogs(t *testing.T) {
+	logs := pausePointMatchingLogsResult{TotalCount: 3, Logs: []pausePointMatchingLog{{Message: "a", Count: 3}}}
+
+	warnings := buildPausePointLogWarnings(logs, 1)
+
+	want := []string{
+		"Multiple matching logs were observed for this pause point id; inspect MatchingLogs before treating the scenario as single-fire evidence.",
 	}
 	if !reflect.DeepEqual(warnings, want) {
 		t.Fatalf("warnings mismatch:\nwant: %#v\ngot:  %#v", want, warnings)

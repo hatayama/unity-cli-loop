@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -38,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             GetLogsResponse response = new(
                 totalCount: logData.TotalCount,
-                displayedCount: logs.Length,
+                displayedCount: logs.Sum(log => log.Count),
                 logType: parameters.LogType,
                 maxCount: parameters.MaxCount,
                 searchText: parameters.SearchText,

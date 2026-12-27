@@ -30,9 +30,10 @@ uloop get-logs [options]
 Returns JSON with:
 
 - `TotalCount` (number): Total logs available before max-count clipping
-- `DisplayedCount` (number): Logs returned in this response (≤ `--max-count`)
+- `DisplayedCount` (number): Logs this response covers, repeats included (≤ `--max-count`)
 - Input filters (`LogType`, `MaxCount`, `SearchText`, `IncludeStackTrace`) are echoed back in the response
-- `Logs` (array): Each entry has:
+- `Logs` (array): Newest first; the same log several times in a row is one entry. Each entry has:
   - `Type` (string): `"Error"`, `"Warning"`, or `"Log"`
   - `Message` (string): Log message body
-  - `StackTrace` (string): Stack trace text. Empty when `--include-stack-trace` is `false`, and usually for logs from a `run-tests` run, because it turns Unity log stack traces off unless given `--log-stack-traces`.
+  - `Count` (number): How many times in a row the log came. Omitted when it came once.
+  - `StackTrace` (string): Stack trace text. Each one is printed once: `same as Logs[0]` means the entry at that index has it. Empty when `--include-stack-trace` is `false`, and usually for logs from a `run-tests` run, because it turns Unity log stack traces off unless given `--log-stack-traces`.

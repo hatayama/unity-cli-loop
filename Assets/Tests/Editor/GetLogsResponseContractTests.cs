@@ -22,10 +22,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Verifies C# does not add, remove, or rename fields without updating the shared CLI contract.
             JObject expected = ReadSharedContractFieldShape();
             GetLogsResponse response = new(
-                totalCount: 2,
-                displayedCount: 1,
+                totalCount: 3,
+                displayedCount: 2,
                 logType: "Error",
-                maxCount: 1,
+                maxCount: 2,
                 searchText: "pause-point-id",
                 includeStackTrace: true,
                 logs: new[]
@@ -33,6 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     new LogEntry(
                         type: "Error",
                         message: "pause-point-id failed",
+                        count: 2,
                         stackTrace: "Example.StackTrace:42")
                 });
             string json = JsonConvert.SerializeObject(
@@ -42,6 +43,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             JObject actual = NormalizeFieldShape(JObject.Parse(json));
 
             Assert.That(JToken.DeepEquals(actual, expected), Is.True, $"Expected {expected} but got {actual}");
+        }
+
+        [Test]
+        public void LogEntry_ForALogThatCameOnce_HasNoCountField()
+        {
+            // Verifies an answer without repeats does not grow by the Count field.
+            LogEntry log = new(type: "Log", message: "once", count: 1, stackTrace: null);
+
+            JObject actual = JObject.Parse(JsonConvert.SerializeObject(
+                log,
+                Formatting.None,
+                UnityCliLoopJsonResponseSerializerSettings.Settings));
+
+            Assert.That(actual.ContainsKey("Count"), Is.False);
         }
 
         private static JObject ReadSharedContractFieldShape()
