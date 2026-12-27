@@ -24,17 +24,26 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         {
             internal ViewPaintJob Job;
 
-            /// <summary>
-            /// Scale of the screen the view was on when it painted last, or 0 before its first paint.
-            /// Why from a paint: outside one, Unity tells it only through GUIView.GetBackingScaleFactor, which some
-            /// supported versions lack (2022.3 before 2022.3.23f1, and 2023.1).
-            /// </summary>
-            internal float PixelsPerPoint { get; private set; }
+            // Why from the last paint: outside one, Unity tells the scale of the screen only through
+            // GUIView.GetBackingScaleFactor, which some supported versions lack (2022.3 before 2022.3.23f1, and 2023.1).
+            private float _screenScale = 1f;
+            private float _scaleOfSize;
+
+            internal void PaintAtPixelSize(Vector2Int pixelSize)
+            {
+                _scaleOfSize = _screenScale;
+                position = new Rect(Vector2.zero, (Vector2)pixelSize / _scaleOfSize);
+                RepaintImmediately();
+            }
 
             protected override void OldOnGUI()
             {
-                PixelsPerPoint = EditorGUIUtility.pixelsPerPoint;
-                Job?.RunDuringRepaint();
+                _screenScale = EditorGUIUtility.pixelsPerPoint;
+                // Why not run it at another scale: the view would not have the requested size in pixels.
+                if (_screenScale == _scaleOfSize)
+                {
+                    Job?.RunDuringRepaint();
+                }
             }
         }
 
@@ -63,8 +72,24 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 
             ViewPaintJob job = new ViewPaintJob(render);
             PaintView view = GetOrCreateView();
-            view.position = new Rect(Vector2.zero, (Vector2)pixelSize / view.PixelsPerPoint);
-            Paint(view, job);
+            view.Job = job;
+            try
+            {
+                view.PaintAtPixelSize(pixelSize);
+                if (!job.HasStarted)
+                {
+                    // Why again: a paint that finds a new scale, as the first one of a view can, only tells the view the
+                    // scale that its size depends on.
+                    view.PaintAtPixelSize(pixelSize);
+                }
+            }
+            finally
+            {
+                // Why clear it: Unity may repaint the kept view on its own between renders.
+                view.Job = null;
+            }
+
+            job.ThrowUnlessFinished();
         }
 
         /// <summary>
@@ -97,8 +122,6 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
             try
             {
                 CreateNativeWindow(window, view);
-                // Why a paint without a render: the size of the first render depends on the scale that a paint finds.
-                Paint(view, new ViewPaintJob(() => { }));
                 created = true;
             }
             finally
@@ -190,22 +213,6 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 #else
             window.Close();
 #endif
-        }
-
-        private static void Paint(PaintView view, ViewPaintJob job)
-        {
-            view.Job = job;
-            try
-            {
-                view.RepaintImmediately();
-            }
-            finally
-            {
-                // Why clear it: Unity may repaint the kept view on its own between renders.
-                view.Job = null;
-            }
-
-            job.ThrowUnlessFinished();
         }
 
         private static void DestroyIfAlive(UnityEngine.Object target)
