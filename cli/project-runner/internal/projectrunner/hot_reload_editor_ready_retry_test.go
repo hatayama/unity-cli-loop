@@ -145,14 +145,20 @@ func (run editorReadyRetryRun) stdoutFields(t *testing.T) map[string]any {
 	return fields
 }
 
-// useFastEditorReadyWait shortens the wait for the Editor so a scripted run finishes in
-// milliseconds, and restores the defaults afterwards.
+// useFastEditorReadyWait shortens hot reload's own wait for the Editor and the wait every command has
+// for a running one, so a scripted run finishes in milliseconds, and restores the defaults afterwards.
 func useFastEditorReadyWait(t *testing.T, options hotReloadEditorReadyWaitOptions) {
 	t.Helper()
 	original := hotReloadEditorReadyWaitDefaults
 	hotReloadEditorReadyWaitDefaults = options
 	t.Cleanup(func() {
 		hotReloadEditorReadyWaitDefaults = original
+	})
+	useBusyWait(t, busyWaitOptions{
+		pollInterval: options.pollInterval,
+		budget:       options.budget,
+		probeTimeout: options.probeTimeout,
+		stuckLimit:   options.budget,
 	})
 }
 
@@ -197,7 +203,7 @@ func runScriptedHotReload(
 	}
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	code := runHotReloadWithCompileFallback(ctx, connection, params, &stdout, &stderr)
+	code := runHotReloadWithCompileFallback(withBusyWaitNotice(ctx, &stderr), connection, params, &stdout, &stderr)
 
 	// Why a short grace: the post-script Accept reports a third apply asynchronously.
 	time.Sleep(20 * time.Millisecond)

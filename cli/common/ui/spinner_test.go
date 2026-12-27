@@ -149,7 +149,7 @@ func TestIsTerminalWriterDetectsCharacterDevices(t *testing.T) {
 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			if got := isTerminalWriter(testCase.writer); got != testCase.want {
+			if got := IsTerminalWriter(testCase.writer); got != testCase.want {
 				t.Fatalf("expected %v, got %v", testCase.want, got)
 			}
 		})

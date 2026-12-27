@@ -25,10 +25,13 @@ type connectionRetryDeps struct {
 	focusUnityProcess       func(context.Context, int) (unityprocess.RestoreFocusFunc, error)
 	retryTimeout            time.Duration
 	retryPoll               time.Duration
-	// returnBusyWithoutRetry hands the first busy answer back instead of resending every
-	// retryPoll. Hot reload sets it because it waits for the busy slot to free on the Editor
-	// status: resending here would only delay that wait.
-	returnBusyWithoutRetry bool
+	// busyWait times the wait for the command that holds the Editor.
+	busyWait busyWaitOptions
+	// onBusyWaitEnd, when set, learns how long the command waited for the Editor. Never called for a
+	// command that did not wait.
+	onBusyWaitEnd func(endedBusyWait)
+	// correlationID joins the wait's log entries to the request's; empty gives them an ID of their own.
+	correlationID string
 	// dialogWatch looks for the dialog that holds Unity's main thread when the response waits on a
 	// long stall, and when the send ends in main_thread_blocked or after the five-minute stall.
 	dialogWatch dialogWatchDeps
@@ -42,6 +45,7 @@ func defaultConnectionRetryDeps() connectionRetryDeps {
 		focusUnityProcess:       unityprocess.FocusUnityProcessWithRestore,
 		retryTimeout:            serverConnectionRetryDefaultTimeout,
 		retryPoll:               serverConnectionRetryDefaultPoll,
+		busyWait:                busyWaitDefaults,
 		dialogWatch:             defaultDialogWatchDeps(),
 		earlyDialogReport:       defaultEarlyDialogReportDeps(),
 	}
@@ -63,8 +67,7 @@ const (
 // base retry window, and an undispatched dial failure is always safe to retry. While
 // a running Unity process is confirmed, the dial-retry window stretches to
 // base * factor (60s by default) so an external reload does not fail commands
-// spuriously. Busy responses stay bounded by the base window: busy proves the server
-// is alive and surfacing it quickly lets the caller decide.
+// spuriously.
 const serverConnectionRetryUnityAliveFactor = 6
 
 func unityAliveRetryWindow(deps connectionRetryDeps) time.Duration {
@@ -252,9 +255,10 @@ func sendWithTransientConnectionRetryAndResponseTimeout(
 	)
 }
 
-// sendWithTransientConnectionRetryWithDeps sends one tool request, retrying the failures that mean
-// it never ran, and names the dialog when one kept it from running.
-// Why the dialog is looked up here: every tool path (plain tools, compile, execute-dynamic-code,
+// sendWithTransientConnectionRetryWithDeps sends one tool request, waits for the command that holds the
+// Editor when there is one, retries the failures that mean it never ran, and names the dialog when one
+// kept it from running.
+// Why the busy wait and the dialog lookup are here: every tool path (plain tools, compile, execute-dynamic-code,
 // control-play-mode, run-tests, hot-reload) sends through this function but writes its own failure,
 // so this is the one place that covers them all.
 func sendWithTransientConnectionRetryWithDeps(
@@ -267,7 +271,25 @@ func sendWithTransientConnectionRetryWithDeps(
 	deps connectionRetryDeps,
 ) (unityipc.UnitySendOutcome, error) {
 	var reported []statusDialog
-	outcome, err := sendWithTransientConnectionRetryAttempts(ctx, connection, method, params, progress, responseTimeout, deps, &reported)
+	send := func() (unityipc.UnitySendOutcome, error) {
+		return sendWithTransientConnectionRetryAttempts(ctx, connection, method, params, progress, responseTimeout, deps, &reported)
+	}
+	outcome, err := send()
+	if isRefusedByRunningCommand(err, method) {
+		correlationID := deps.correlationID
+		if correlationID == "" {
+			correlationID = vibelog.NewCLIVibeCorrelationID()
+		}
+		wait := busyWait{
+			connection:    connection,
+			method:        method,
+			progress:      progress,
+			deps:          deps,
+			send:          send,
+			correlationID: correlationID,
+		}
+		outcome, err = wait.run(ctx, outcome, err)
+	}
 	return outcome, explainBlockedByDialog(ctx, connection, method, err, reported, deps.dialogWatch)
 }
 
@@ -285,8 +307,6 @@ func sendWithTransientConnectionRetryAttempts(
 	retryContext, cancel := context.WithTimeout(ctx, unityAliveRetryWindow(deps))
 	defer cancel()
 
-	var lastOutcome unityipc.UnitySendOutcome
-	var lastErr error
 	focusController := newConnectionRetryFocusController(connection, method, deps)
 	defer func() {
 		restoreContext, cancel := context.WithTimeout(context.Background(), focusRestoreTimeout)
@@ -301,7 +321,6 @@ func sendWithTransientConnectionRetryAttempts(
 	// would last its whole window and end in a "wait and retry" error that never names the dialog.
 	serverWaitDialogWatch := newDialogBlockWatch(connection, deps.dialogWatch, dialogWatchInterval, dialogWatchStallThresholdSeconds)
 
-	busyLook := busyDialogLook{}
 	retryTicker := time.NewTicker(deps.retryPoll)
 	defer retryTicker.Stop()
 	for {
@@ -323,28 +342,10 @@ func sendWithTransientConnectionRetryAttempts(
 			return outcome, blockedErr
 		}
 		if isUnityServerBusyRPCError(err) {
-			if deps.returnBusyWithoutRetry {
-				return outcome, err
-			}
-			if dialogs := busyLook.observe(ctx, connection, err, deps.earlyDialogReport.probeEditorStatus); dialogs != nil {
+			if dialogs := findDialogBehindBusy(ctx, connection, err, deps.earlyDialogReport.probeEditorStatus); dialogs != nil {
 				return outcome, notSentBlockedByDialog(method, dialogs, deps.dialogWatch.canPressDialogs)
 			}
-			// Busy means the request was never executed, so a bounded retry is safe and
-			// usually absorbs back-to-back tool calls without bothering the caller.
-			lastOutcome = outcome
-			lastErr = err
-			if finished, finalOutcome, finalErr := finishBusyRetry(
-				ctx,
-				retryContext,
-				startedAt,
-				retryTicker,
-				lastOutcome,
-				lastErr,
-				deps,
-			); finished {
-				return finalOutcome, finalErr
-			}
-			continue
+			return outcome, err
 		}
 		if !shouldRetryUndispatchedConnection(err, outcome) {
 			finalOutcome, finalErr := finishNonRetryableConnectionAttempt(
@@ -353,10 +354,6 @@ func sendWithTransientConnectionRetryAttempts(
 				sendAttempt{
 					outcome: outcome,
 					err:     err,
-				},
-				sendAttempt{
-					outcome: lastOutcome,
-					err:     lastErr,
 				},
 				responseTimeout,
 				focusController,
@@ -373,7 +370,6 @@ func sendWithTransientConnectionRetryAttempts(
 		}
 		runningProcess, processErr := deps.findRunningUnityProcess(retryContext, connection.ProjectRoot)
 		if finished, finalOutcome, finalErr := finishUndispatchedRetryProbe(
-			retryContext,
 			connection,
 			sendAttempt{
 				outcome: outcome,
@@ -381,10 +377,6 @@ func sendWithTransientConnectionRetryAttempts(
 			},
 			processErr,
 			runningProcess,
-			sendAttempt{
-				outcome: lastOutcome,
-				err:     lastErr,
-			},
 		); finished {
 			return finalOutcome, finalErr
 		}
@@ -401,8 +393,6 @@ func sendWithTransientConnectionRetryAttempts(
 			return outcome, notSentBlockedByDialog(method, dialogs, deps.dialogWatch.canPressDialogs)
 		}
 
-		lastOutcome = outcome
-		lastErr = err
 		if finished, finalOutcome, finalErr := finishUnityAliveRetryWait(
 			ctx,
 			retryContext,
@@ -410,8 +400,8 @@ func sendWithTransientConnectionRetryAttempts(
 			retryTicker,
 			connection,
 			*runningProcess,
-			lastOutcome,
-			lastErr,
+			outcome,
+			err,
 			deps,
 		); finished {
 			return finalOutcome, finalErr

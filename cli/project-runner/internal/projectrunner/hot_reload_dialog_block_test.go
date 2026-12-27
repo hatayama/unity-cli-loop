@@ -186,7 +186,10 @@ func TestRunHotReloadStopsTheBusyWaitWhenTheEditorReportsADialog(t *testing.T) {
 
 	assertFailedWithEmptyStdout(t, run, clierrors.ErrorCodeBlockedByDialog)
 	assertHotReloadRequestsUnchanged(t, run, 1)
-	cliError := assertBlockedByDialogError(t, run.stderr, hotReloadMessageBoxDialogs())
+	cliError := hotReloadErrorEnvelope(t, run.stderr).Error
+	if !strings.Contains(cliError.Message, "was not run") || !cliError.SafeToRetry {
+		t.Fatalf("error = %+v, want a command that was not run and is safe to retry", cliError)
+	}
 	assertPressGuidance(t, cliError.NextActions)
 }
 

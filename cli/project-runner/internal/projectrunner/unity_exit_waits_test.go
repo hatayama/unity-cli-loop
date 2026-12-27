@@ -1,7 +1,6 @@
 package projectrunner
 
 import (
-	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -54,30 +53,6 @@ func TestWaitForEditorReadyStopsOnceUnityHasExited(t *testing.T) {
 
 	if ready {
 		t.Fatal("an Editor that exited cannot become ready")
-	}
-	assertUnityExitedDuringCommand(t, err)
-}
-
-// Verifies hot reload's wait for a busy Editor ends with UnityNotRunningError once the Editor is
-// confirmed gone.
-func TestWaitForBusyEditorStopsOnceUnityHasExited(t *testing.T) {
-	connection := unreachableConnection(t.TempDir())
-	options := fastEditorReadyWaitOptions()
-	options.budget = 5 * time.Second
-	var stderr bytes.Buffer
-
-	wait, err := waitForBusyEditor(
-		context.Background(),
-		connection,
-		map[string]any{},
-		&stderr,
-		hotReloadBusyWaitSendDeps(),
-		options,
-		exitedEditorWatch(connection.ProjectRoot),
-	)
-
-	if wait.ready || wait.answered {
-		t.Fatalf("an Editor that exited cannot become ready or answer, got %#v", wait)
 	}
 	assertUnityExitedDuringCommand(t, err)
 }

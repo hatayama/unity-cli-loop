@@ -45,33 +45,19 @@ func (probe *countingDialogProbe) probe(context.Context, unityipc.Connection) (s
 
 // Verifies a busy answer whose slot holder waits for a main thread still for a second looks once and
 // returns the dialog it finds.
-func TestBusyDialogLookFindsADialogBehindAWaitingHolder(t *testing.T) {
+func TestFindDialogBehindBusyFindsADialogBehindAWaitingHolder(t *testing.T) {
 	probe := &countingDialogProbe{dialogs: []statusDialog{commandDialogPlayerStoppedDialog()}}
-	look := busyDialogLook{}
 
-	dialogs := look.observe(context.Background(), unityipc.Connection{}, waitingHolderBusy(t, 3.5), probe.probe)
+	dialogs := findDialogBehindBusy(context.Background(), unityipc.Connection{}, waitingHolderBusy(t, 3.5), probe.probe)
 
 	if len(dialogs) != 1 || probe.looks != 1 {
 		t.Fatalf("dialogs = %v, looks = %d, want the dialog after one look", dialogs, probe.looks)
 	}
 }
 
-// Verifies a look that finds no dialog is not repeated for later busy answers of the same send.
-func TestBusyDialogLookLooksOnlyOncePerSend(t *testing.T) {
-	probe := &countingDialogProbe{}
-	look := busyDialogLook{}
-
-	first := look.observe(context.Background(), unityipc.Connection{}, waitingHolderBusy(t, 3.5), probe.probe)
-	second := look.observe(context.Background(), unityipc.Connection{}, waitingHolderBusy(t, 4.5), probe.probe)
-
-	if first != nil || second != nil || probe.looks != 1 {
-		t.Fatalf("dialogs = %v then %v, looks = %d, want none after one look", first, second, probe.looks)
-	}
-}
-
 // Verifies a busy answer is not looked behind when its holder runs its own code, its main thread ran
 // within the last second, the package predates the phase, the error is not busy, or there is no probe.
-func TestBusyDialogLookDoesNotLookWithoutAWaitingStillHolder(t *testing.T) {
+func TestFindDialogBehindBusyDoesNotLookWithoutAWaitingStillHolder(t *testing.T) {
 	cases := map[string]struct {
 		err      error
 		useProbe bool
@@ -89,9 +75,8 @@ func TestBusyDialogLookDoesNotLookWithoutAWaitingStillHolder(t *testing.T) {
 			if tc.useProbe {
 				probeFunc = probe.probe
 			}
-			look := busyDialogLook{}
 
-			dialogs := look.observe(context.Background(), unityipc.Connection{}, tc.err, probeFunc)
+			dialogs := findDialogBehindBusy(context.Background(), unityipc.Connection{}, tc.err, probeFunc)
 
 			if dialogs != nil || probe.looks != 0 {
 				t.Fatalf("dialogs = %v, looks = %d, want no look", dialogs, probe.looks)
@@ -155,19 +140,5 @@ func TestSendRefusedBehindADialogReportsItAsNotSent(t *testing.T) {
 	cliError := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "get-logs"})
 	if cliError.ErrorCode != "BLOCKED_BY_DIALOG" || !cliError.SafeToRetry {
 		t.Fatalf("classified = %s safeToRetry=%v, want BLOCKED_BY_DIALOG safe to retry", cliError.ErrorCode, cliError.SafeToRetry)
-	}
-}
-
-// Verifies a send that hands busy straight back, as hot reload does, never looks.
-func TestSendReturningBusyAtOnceDoesNotLook(t *testing.T) {
-	probe := &countingDialogProbe{dialogs: []statusDialog{commandDialogPlayerStoppedDialog()}}
-	deps := busyLookSendDeps(probe)
-	deps.returnBusyWithoutRetry = true
-
-	_, err := sendWithTransientConnectionRetryWithDeps(context.Background(),
-		serveBusyWithHolderData(t, waitingHolderBusyAnswer), "get-logs", map[string]any{}, nil, 0, deps)
-
-	if !isUnityServerBusyRPCError(err) || probe.looks != 0 {
-		t.Fatalf("err = %v, looks = %d, want the busy error without a look", err, probe.looks)
 	}
 }

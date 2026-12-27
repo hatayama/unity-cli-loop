@@ -43,7 +43,7 @@ func runProjectCommand(
 	if refuseCommandBlockedByDialog(ctx, connection, command, stderr, deps) {
 		return 1
 	}
-	return runResolvedProjectCommand(ctx, connection, command, commandArgs, startPath, stdout, stderr)
+	return runResolvedProjectCommand(withBusyWaitNotice(ctx, stderr), connection, command, commandArgs, startPath, stdout, stderr)
 }
 
 // refuseCommandBlockedByDialog asks the Editor once whether a modal dialog holds it and, when one

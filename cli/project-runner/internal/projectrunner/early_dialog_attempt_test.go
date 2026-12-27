@@ -113,12 +113,8 @@ func serveBusyThenUnanswered(t *testing.T, gated *gatedEarlyDialogReport) unityi
 	accepted := `{"jsonrpc":"2.0","result":{"accepted":true},"uloop":{"phase":"accepted","heartbeatIntervalSeconds":10},"id":1}`
 	go func() {
 		for attempt := 1; attempt <= 2; attempt++ {
-			conn, acceptErr := listener.Accept()
+			conn, acceptErr := acceptCommandRequest(listener)
 			if acceptErr != nil {
-				return
-			}
-			if _, readErr := readScriptedIPCRequest(conn); readErr != nil {
-				_ = conn.Close()
 				return
 			}
 			if attempt == 2 {

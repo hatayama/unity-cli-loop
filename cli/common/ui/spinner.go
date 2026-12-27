@@ -35,14 +35,14 @@ type TerminalSpinner struct {
 }
 
 func NewToolSpinner(stderr io.Writer, showFeedback bool) *TerminalSpinner {
-	return newSpinner(stderr, showFeedback && isTerminalWriter(stderr), "Connecting to Unity...")
+	return newSpinner(stderr, showFeedback && IsTerminalWriter(stderr), "Connecting to Unity...")
 }
 
 func NewLaunchSpinner(stdout io.Writer, stderr io.Writer) *TerminalSpinner {
-	if isTerminalWriter(stdout) {
+	if IsTerminalWriter(stdout) {
 		return newSpinner(stdout, true, "Waiting for Unity to finish starting...")
 	}
-	return newSpinner(stderr, isTerminalWriter(stderr), "Waiting for Unity to finish starting...")
+	return newSpinner(stderr, IsTerminalWriter(stderr), "Waiting for Unity to finish starting...")
 }
 
 // Maps connection-stage progress events to the contextual executing message
@@ -164,7 +164,8 @@ func (spinner *TerminalSpinner) render() {
 	_, _ = fmt.Fprintf(spinner.writer, "\r\x1b[K%s %s", frame, spinner.message)
 }
 
-func isTerminalWriter(writer io.Writer) bool {
+// IsTerminalWriter reports whether writer is a terminal, where a spinner may be drawing.
+func IsTerminalWriter(writer io.Writer) bool {
 	file, ok := writer.(*os.File)
 	if !ok {
 		return false
@@ -176,4 +177,13 @@ func isTerminalWriter(writer io.Writer) bool {
 	}
 
 	return info.Mode()&os.ModeCharDevice != 0
+}
+
+// WriteLineOverSpinner writes one line that stays on screen while a spinner keeps running on the same
+// writer: on a terminal it replaces the spinner's frame, which the spinner draws again below it.
+func WriteLineOverSpinner(writer io.Writer, line string) {
+	if IsTerminalWriter(writer) {
+		line = "\r\x1b[K" + line
+	}
+	_, _ = fmt.Fprintln(writer, line)
 }

@@ -39,55 +39,13 @@ func commandNeedsSelfInducedStallTolerance(method string) bool {
 	return method == clicore.ExecuteDynamicCodeCommandName
 }
 
-func finishBusyRetry(
-	ctx context.Context,
-	retryContext context.Context,
-	startedAt time.Time,
-	retryTicker *time.Ticker,
-	lastOutcome unityipc.UnitySendOutcome,
-	lastErr error,
-	deps connectionRetryDeps,
-) (bool, unityipc.UnitySendOutcome, error) {
-	if time.Since(startedAt) >= deps.retryTimeout {
-		if ctx.Err() != nil {
-			return true, lastOutcome, ctx.Err()
-		}
-		return true, lastOutcome, lastErr
-	}
-	select {
-	case <-retryContext.Done():
-		if ctx.Err() != nil {
-			return true, lastOutcome, ctx.Err()
-		}
-		return true, lastOutcome, lastErr
-	case <-retryTicker.C:
-		return false, lastOutcome, nil
-	}
-}
-
 func finishNonRetryableConnectionAttempt(
 	ctx context.Context,
 	connection unityipc.Connection,
 	currentAttempt sendAttempt,
-	lastAttempt sendAttempt,
 	responseTimeout time.Duration,
 	focusController *connectionRetryFocusController,
 ) (unityipc.UnitySendOutcome, error) {
-	// A busy answer earlier in this window wins only over an attempt whose request never reached
-	// Unity, such as a failed connect or write: nothing ran, so busy is the truer diagnosis. A
-	// request that reached Unity may already be running, so that attempt's own error and outcome
-	// take the same path as a first attempt's, and the caller recovers from them (compile, for
-	// one, asks Unity for its compile status). An RPC error is a real Unity answer, not a
-	// transport artifact, and must surface as-is.
-	if currentAttempt.err != nil && !isRPCError(currentAttempt.err) && isUnityServerBusyRPCError(lastAttempt.err) {
-		// A caller that cancelled gets the cancellation back, whichever attempt failed.
-		if ctx.Err() != nil {
-			return currentAttempt.outcome, ctx.Err()
-		}
-		if !currentAttempt.outcome.RequestDispatched {
-			return lastAttempt.outcome, lastAttempt.err
-		}
-	}
 	reason, ok := connectionRetryFocusReasonForError(currentAttempt.err, currentAttempt.outcome, responseTimeout)
 	if ok {
 		focusController.tryFocus(ctx, reason, currentAttempt.err)
@@ -140,12 +98,10 @@ type sendAttempt struct {
 // nothing, so it can claim neither: it reports the dial error the caller can act on, and the probe
 // failure goes to the CLI vibe log instead of replacing that error.
 func finishUndispatchedRetryProbe(
-	retryContext context.Context,
 	connection unityipc.Connection,
 	currentAttempt sendAttempt,
 	processErr error,
 	runningProcess *unityprocess.UnityProcess,
-	lastAttempt sendAttempt,
 ) (bool, unityipc.UnitySendOutcome, error) {
 	if processErr != nil {
 		logUnityProcessProbeFailure(connection, currentAttempt.err, processErr)
@@ -160,11 +116,6 @@ func finishUndispatchedRetryProbe(
 			currentAttempt.err,
 			false,
 		)
-	}
-	// A busy response seen during the window proves a server answered moments ago, so it is a
-	// truer diagnosis than a final dial cut short by the expiring retry context.
-	if retryContext.Err() != nil && isUnityServerBusyRPCError(lastAttempt.err) {
-		return true, lastAttempt.outcome, lastAttempt.err
 	}
 	return true, currentAttempt.outcome, currentAttempt.err
 }

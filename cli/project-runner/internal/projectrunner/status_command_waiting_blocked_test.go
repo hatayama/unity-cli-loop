@@ -39,7 +39,7 @@ func TestRunStatusCommandReportsMainThreadBlockedWhenTheRunningCommandOnlyWaitsF
 		"Look at the Unity Editor for a modal dialog.",
 		"Run uloop status again in a few seconds.",
 		"If it stays blocked for minutes, restart the Editor with uloop launch -r.",
-		"Another command sent now is rejected as busy.",
+		"Another command sent now waits until this one has finished.",
 	})
 }
 

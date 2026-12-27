@@ -91,11 +91,10 @@ func runHotReloadWithCompileFallback(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
-	sent := sendHotReloadWaitingForBusyEditor(ctx, connection, params, stderr)
-	if sent.finished {
-		return sent.exitCode
+	result, sent := sendHotReloadNotingBusyWait(ctx, connection, params, stderr)
+	if !sent {
+		return 1
 	}
-	result := sent.result
 	retry := retryHotReloadAfterEditorReady(ctx, connection, params, stdout, stderr, result)
 	if retry.finished {
 		return retry.exitCode

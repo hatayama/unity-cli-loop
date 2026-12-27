@@ -114,6 +114,8 @@ func logPlainToolRequestFailed(
 // serverBusyHolder is what a busy answer's data says about the request holding the command slot.
 type serverBusyHolder struct {
 	RunningToolName                string   `json:"runningToolName"`
+	RequestedToolName              string   `json:"requestedToolName"`
+	RunningToolElapsedSeconds      *float64 `json:"runningToolElapsedSeconds"`
 	RunningToolPhase               string   `json:"runningToolPhase"`
 	SecondsSinceLastMainThreadTick *float64 `json:"secondsSinceLastMainThreadTick"`
 }

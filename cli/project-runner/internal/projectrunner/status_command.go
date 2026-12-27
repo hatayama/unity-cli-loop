@@ -402,7 +402,7 @@ func reportFromEditorResponse(response editorStatusResponse) statusReport {
 	}
 	if state == statusStateMainThreadBlocked && response.IsBusy {
 		addRunningToolFields(&report, response)
-		report.NextActions = append(report.NextActions, busyCommandRejectedNextAction)
+		report.NextActions = append(report.NextActions, busyCommandWaitsNextAction)
 	}
 	return report
 }

@@ -44,24 +44,16 @@ func refusedDialAttempt() sendAttempt {
 	}
 }
 
-func expiredRetryContext() context.Context {
-	expired, cancel := context.WithCancel(context.Background())
-	cancel()
-	return expired
-}
-
 // Verifies a failed process probe never upgrades the diagnosis to "Unity is running": the probe
 // observed nothing, so the dial error must be reported exactly as it is on the no-process path.
 func TestFinishUndispatchedRetryProbeDoesNotClaimUnityIsRunningWhenTheProbeFailed(t *testing.T) {
 	currentAttempt := refusedDialAttempt()
 
 	finished, _, err := finishUndispatchedRetryProbe(
-		expiredRetryContext(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		currentAttempt,
 		errors.New("sysctl kern.proc.all: operation not permitted"),
 		nil,
-		sendAttempt{},
 	)
 
 	if !finished {
@@ -83,12 +75,10 @@ func TestFinishUndispatchedRetryProbeReportsTheDialErrorWhileTheWindowIsAlive(t 
 	probeErr := errors.New("listing Unity processes timed out")
 
 	finished, _, err := finishUndispatchedRetryProbe(
-		context.Background(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		currentAttempt,
 		probeErr,
 		nil,
-		sendAttempt{},
 	)
 
 	if !finished {
@@ -99,43 +89,13 @@ func TestFinishUndispatchedRetryProbeReportsTheDialErrorWhileTheWindowIsAlive(t 
 	}
 }
 
-// Verifies a busy response seen earlier in the window still wins over the final dial error when
-// the probe failed, because a server that answered moments ago is the truer diagnosis.
-func TestFinishUndispatchedRetryProbeKeepsABusyResponseWhenTheProbeFailed(t *testing.T) {
-	busyAttempt := sendAttempt{
-		err: &unityipc.RPCError{
-			Code:    -32603,
-			Message: "Unity is busy running 'compile'.",
-			Data:    []byte(`{"type":"server_busy"}`),
-		},
-	}
-
-	finished, _, err := finishUndispatchedRetryProbe(
-		expiredRetryContext(),
-		unityipc.Connection{ProjectRoot: t.TempDir()},
-		refusedDialAttempt(),
-		errors.New("sysctl kern.proc.all: operation not permitted"),
-		nil,
-		busyAttempt,
-	)
-
-	if !finished {
-		t.Fatal("expected the retry loop to finish after a failed probe with an expired window")
-	}
-	if err != busyAttempt.err {
-		t.Fatalf("expected the busy response to be preserved, got: %v", err)
-	}
-}
-
 // Verifies a probe that found a running process still lets the retry loop continue.
 func TestFinishUndispatchedRetryProbeContinuesWhenUnityIsRunning(t *testing.T) {
 	finished, _, err := finishUndispatchedRetryProbe(
-		context.Background(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		refusedDialAttempt(),
 		nil,
 		&unityprocess.UnityProcess{Pid: 4321},
-		sendAttempt{},
 	)
 
 	if finished {
@@ -148,15 +108,7 @@ func TestFinishUndispatchedRetryProbeContinuesWhenUnityIsRunning(t *testing.T) {
 
 // Verifies a probe that answered without a process ends the retry loop with UnityNotRunningError
 // instead of the dial error, whose guidance tells the caller to wait for an Editor that is not there.
-// Why a busy answer earlier in the window does not win: the server that answered it is gone now.
 func TestFinishUndispatchedRetryProbeReportsUnityNotRunningWhenNoProcessIsFound(t *testing.T) {
-	busyAttempt := sendAttempt{
-		err: &unityipc.RPCError{
-			Code:    -32603,
-			Message: "Unity is busy running 'compile'.",
-			Data:    []byte(`{"type":"server_busy"}`),
-		},
-	}
 	connection := unityipc.Connection{
 		ProjectRoot: t.TempDir(),
 		Endpoint:    unityipc.Endpoint{Address: "/tmp/uloop/sample.sock"},
@@ -164,12 +116,10 @@ func TestFinishUndispatchedRetryProbeReportsUnityNotRunningWhenNoProcessIsFound(
 	currentAttempt := refusedDialAttempt()
 
 	finished, _, err := finishUndispatchedRetryProbe(
-		expiredRetryContext(),
 		connection,
 		currentAttempt,
 		nil,
 		nil,
-		busyAttempt,
 	)
 
 	if !finished {
@@ -194,12 +144,10 @@ func TestFinishUndispatchedRetryProbeRecordsTheProbeFailureInTheVibeLog(t *testi
 	t.Setenv(vibelog.CLIVibeLogEnvName, "1")
 
 	_, _, _ = finishUndispatchedRetryProbe(
-		expiredRetryContext(),
 		unityipc.Connection{ProjectRoot: projectRoot},
 		refusedDialAttempt(),
 		errors.New("sysctl kern.proc.all: operation not permitted"),
 		nil,
-		sendAttempt{},
 	)
 
 	entries, globErr := filepath.Glob(filepath.Join(projectRoot, vibelog.CLIVibeLogDirectory, "*.json"))
@@ -224,151 +172,6 @@ func cancelledContext() context.Context {
 	return ctx
 }
 
-// Verifies the busy retry stops with the caller's context error when the caller cancelled, and
-// with the last busy error when only the retry window ran out.
-func TestFinishBusyRetryStopsWithTheRightError(t *testing.T) {
-	busy := errors.New("busy")
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	deps := connectionRetryDeps{retryTimeout: time.Hour}
-
-	cases := []struct {
-		name         string
-		ctx          context.Context
-		retryContext context.Context
-		startedAt    time.Time
-		want         error
-	}{
-		{name: "window elapsed after caller cancelled", ctx: cancelledContext(), retryContext: context.Background(), startedAt: time.Now().Add(-2 * time.Hour), want: context.Canceled},
-		{name: "retry context ended after caller cancelled", ctx: cancelledContext(), retryContext: cancelledContext(), startedAt: time.Now(), want: context.Canceled},
-		{name: "retry context ended on its own", ctx: context.Background(), retryContext: cancelledContext(), startedAt: time.Now(), want: busy},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			finished, _, err := finishBusyRetry(testCase.ctx, testCase.retryContext, testCase.startedAt, ticker, unityipc.UnitySendOutcome{}, busy, deps)
-			if !finished || !errors.Is(err, testCase.want) {
-				t.Fatalf("finished=%v err=%v, want finished with %v", finished, err, testCase.want)
-			}
-		})
-	}
-}
-
-// Verifies a transport error from an attempt that never reached Unity reports the earlier busy
-// answer, unless the caller cancelled, in which case the cancellation wins.
-func TestFinishNonRetryableConnectionAttemptPrefersBusyOverAnUndispatchedTransportError(t *testing.T) {
-	busy := serverBusyRPCError(t)
-	current := sendAttempt{err: io.ErrUnexpectedEOF}
-	last := sendAttempt{err: busy}
-
-	_, err := finishNonRetryableConnectionAttempt(context.Background(), unityipc.Connection{}, current, last, 0, nil)
-	if !errors.Is(err, busy) {
-		t.Fatalf("err = %v, want the earlier busy answer", err)
-	}
-
-	_, err = finishNonRetryableConnectionAttempt(cancelledContext(), unityipc.Connection{}, current, last, 0, nil)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want context.Canceled", err)
-	}
-}
-
-// Verifies a dropped connection, a timeout, or any other non-RPC error from an attempt that reached
-// Unity after a busy answer comes back as that attempt's own error and outcome, so the caller can
-// recover from what really happened, and that a caller's cancellation still wins over it.
-func TestFinishNonRetryableConnectionAttemptKeepsADispatchedFailureAfterBusy(t *testing.T) {
-	busy := serverBusyRPCError(t)
-	last := busyAttemptAfterAccept(busy)
-	cases := []struct {
-		name    string
-		current sendAttempt
-	}{
-		{
-			name:    "dropped after the accept",
-			current: sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true, RequestAccepted: true}, err: io.ErrUnexpectedEOF},
-		},
-		{
-			name:    "dropped before the accept",
-			current: sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true}, err: io.EOF},
-		},
-		{
-			name:    "final response timed out after the accept",
-			current: sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true, RequestAccepted: true}, err: os.ErrDeadlineExceeded},
-		},
-		{
-			// Stands for an error that is neither a disconnect nor a timeout, such as a final response
-			// that fails to decode: the rule does not depend on the kind of error.
-			name:    "failed another way after the accept",
-			current: sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true, RequestAccepted: true}, err: errors.New("final response could not be decoded")},
-		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Run("reports the dispatched failure", func(t *testing.T) {
-				// A positive response timeout keeps the accepted timeout out of the focus handling,
-				// which needs a focus controller this test does not build.
-				outcome, err := finishNonRetryableConnectionAttempt(context.Background(), unityipc.Connection{}, testCase.current, last, time.Second, nil)
-				if !errors.Is(err, testCase.current.err) || isUnityServerBusyRPCError(err) {
-					t.Fatalf("err = %v, want the dispatched attempt's own error %v", err, testCase.current.err)
-				}
-				if !reflect.DeepEqual(outcome, testCase.current.outcome) {
-					t.Fatalf("outcome = %+v, want the dispatched attempt's outcome %+v", outcome, testCase.current.outcome)
-				}
-			})
-			t.Run("reports the cancellation", func(t *testing.T) {
-				_, err := finishNonRetryableConnectionAttempt(cancelledContext(), unityipc.Connection{}, testCase.current, last, time.Second, nil)
-				if !errors.Is(err, context.Canceled) {
-					t.Fatalf("err = %v, want context.Canceled", err)
-				}
-			})
-		})
-	}
-}
-
-// busyAttemptAfterAccept returns a busy answer to an accepted request. Its distinct timing tells its
-// outcome apart from a current attempt whose flags are the same, so a test can see which outcome
-// came back.
-func busyAttemptAfterAccept(busy error) sendAttempt {
-	return sendAttempt{
-		outcome: unityipc.UnitySendOutcome{
-			RequestDispatched: true,
-			RequestAccepted:   true,
-			Timing:            unityipc.UnitySendTiming{Total: time.Millisecond},
-		},
-		err: busy,
-	}
-}
-
-// Verifies an editor-unresponsive error from an attempt that Unity accepted after a busy answer comes
-// back as that attempt's own error and outcome, and goes through the main-thread-stall focus handling
-// a first attempt would get, instead of being reported as the busy answer.
-func TestFinishNonRetryableConnectionAttemptKeepsAnEditorUnresponsiveErrorAfterBusy(t *testing.T) {
-	busy := serverBusyRPCError(t)
-	last := busyAttemptAfterAccept(busy)
-	current := sendAttempt{
-		outcome: unityipc.UnitySendOutcome{RequestDispatched: true, RequestAccepted: true},
-		err:     &unityipc.EditorUnresponsiveError{StallSeconds: 30},
-	}
-	processLookups := 0
-	deps := defaultConnectionRetryDeps()
-	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
-		processLookups++
-		return nil, nil
-	}
-	// This error enters the focus handling whatever the response timeout is, so it needs a real focus
-	// controller. Finding no Unity process keeps the focus itself from running.
-	focusController := newConnectionRetryFocusController(unityipc.Connection{ProjectRoot: t.TempDir()}, "get-logs", deps)
-
-	outcome, err := finishNonRetryableConnectionAttempt(context.Background(), unityipc.Connection{}, current, last, 0, focusController)
-	if !errors.Is(err, current.err) || isUnityServerBusyRPCError(err) {
-		t.Errorf("err = %v, want the accepted attempt's own error %v", err, current.err)
-	}
-	if !reflect.DeepEqual(outcome, current.outcome) {
-		t.Errorf("outcome = %+v, want the accepted attempt's outcome %+v", outcome, current.outcome)
-	}
-	if processLookups != 1 {
-		t.Errorf("Unity process lookups = %d, want 1 from the main-thread-stall focus handling", processLookups)
-	}
-}
-
 // Verifies a request that reached Unity but timed out before Unity accepted it comes back as
 // UnityServerNotRespondingError carrying the timeout and the connection it was sent on, whether or
 // not a Unity process was found and whether or not the caller has cancelled since.
@@ -388,7 +191,7 @@ func TestFinishNonRetryableConnectionAttemptWrapsAPreAcceptTimeoutAsUnityNotResp
 			}
 			current := sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true}, err: os.ErrDeadlineExceeded}
 
-			outcome, err := finishNonRetryableConnectionAttempt(testCase.ctx, connection, current, sendAttempt{}, 0, nilProbeFocusController(t))
+			outcome, err := finishNonRetryableConnectionAttempt(testCase.ctx, connection, current, 0, nilProbeFocusController(t))
 
 			var notResponding clierrors.UnityServerNotRespondingError
 			if !errors.As(err, &notResponding) {
@@ -410,15 +213,13 @@ func TestFinishNonRetryableConnectionAttemptWrapsAPreAcceptTimeoutAsUnityNotResp
 	}
 }
 
-// Verifies every attempt other than a pre-accept timeout comes back unwrapped, as its own error (or
-// the cancellation, when a busy answer came before and the caller cancelled).
+// Verifies every attempt other than a pre-accept timeout comes back unwrapped, as its own error.
 func TestFinishNonRetryableConnectionAttemptLeavesOtherFailuresUnwrapped(t *testing.T) {
 	permanentConnectFailure := &unityipc.ConnectionAttemptError{Cause: os.ErrPermission}
 	cases := []struct {
 		name            string
 		ctx             context.Context
 		current         sendAttempt
-		last            sendAttempt
 		responseTimeout time.Duration
 		// needsFocus marks an attempt the focus handling sees, which needs a real focus controller.
 		needsFocus bool
@@ -452,13 +253,6 @@ func TestFinishNonRetryableConnectionAttemptLeavesOtherFailuresUnwrapped(t *test
 			current:         sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true, RequestAccepted: true}, err: os.ErrDeadlineExceeded},
 			responseTimeout: 0,
 			needsFocus:      true,
-		},
-		{
-			name:    "cancelled after busy",
-			ctx:     cancelledContext(),
-			current: sendAttempt{outcome: unityipc.UnitySendOutcome{RequestDispatched: true}, err: os.ErrDeadlineExceeded},
-			last:    busyAttemptAfterAccept(serverBusyRPCError(t)),
-			wantErr: context.Canceled,
 		},
 		{
 			name:    "succeeded",
@@ -501,7 +295,7 @@ func TestFinishNonRetryableConnectionAttemptLeavesOtherFailuresUnwrapped(t *test
 				wantErr = testCase.current.err
 			}
 
-			_, err := finishNonRetryableConnectionAttempt(ctx, unityipc.Connection{ProjectRoot: t.TempDir()}, testCase.current, testCase.last, responseTimeout, focusController)
+			_, err := finishNonRetryableConnectionAttempt(ctx, unityipc.Connection{ProjectRoot: t.TempDir()}, testCase.current, responseTimeout, focusController)
 
 			var notResponding clierrors.UnityServerNotRespondingError
 			if errors.As(err, &notResponding) {
