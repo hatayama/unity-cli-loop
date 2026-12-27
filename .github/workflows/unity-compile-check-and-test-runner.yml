@@ -22,7 +22,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - unity-version: 2022.3.62f1
+          # The oldest version package.json accepts, so an API that only a later 2022.3 patch has fails
+          # here. The newest 2022.3 compiles every night in unity-editmode-tests.yml.
+          - unity-version: 2022.3.0f1
             project-path: .
             library-path: Library
             package-warning-scope: false
@@ -106,7 +108,7 @@ jobs:
         run: mkdir -p artifacts
 
       - name: Compile Unity project (2022.3)
-        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix['unity-version'] == '2022.3.62f1' }}
+        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix['unity-version'] == '2022.3.0f1' }}
         id: compile
         uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45
         timeout-minutes: 30
