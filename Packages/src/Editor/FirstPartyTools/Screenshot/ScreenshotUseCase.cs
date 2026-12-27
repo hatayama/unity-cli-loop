@@ -35,10 +35,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ct.ThrowIfCancellationRequested();
 
             // Why resolve before Validate: annotation flags are rejected unless CaptureMode is
-            // rendering. Leaving auto unresolved would reject Play Mode annotate-elements.
+            // rendering. Leaving auto unresolved would reject annotate-elements without a capture mode.
             request.CaptureMode = ScreenshotCaptureModeResolver.Resolve(
-                request.CaptureMode,
-                _editorStateReader.IsPlaying);
+                request,
+                _editorStateReader.IsPlaying,
+                _editorStateReader.HasPlayModeView);
             string resolvedCaptureMode = ScreenshotCaptureModeResolver.ToWireName(request.CaptureMode);
             // Why sample before capturing: the paused Warning describes the state the image was
             // taken in; a resume or pause racing the capture must not flip it afterwards.
@@ -85,18 +86,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 CapturedEditorSynchronizationContext.RequireCurrent("rendering screenshot use case");
             GameCaptureMoment requestedMoment = GameCaptureMoment.Now();
 
-            if (!EditorApplication.isPlaying)
+            string gameOnlyOption = ScreenshotGameOnlyOptions.FindFirst(request);
+            if (gameOnlyOption != null && !_editorStateReader.IsPlaying)
             {
+                string message = $"{gameOnlyOption} works only in Play Mode, and the Editor is not in Play Mode. Start it with `uloop control-play-mode --action Play`, then retry.";
                 VibeLogger.LogError(
-                    "screenshot_rendering_requires_playmode",
-                    "CaptureMode.rendering requires PlayMode",
+                    "screenshot_annotation_requires_playmode",
+                    message,
                     correlationId: correlationId
                 );
                 return new ScreenshotResponse
                 {
                     Success = false,
-                    Message = "Rendering screenshots require PlayMode, but Unity is currently in EditMode.",
-                    NextActions = new[] { "Start PlayMode with `uloop control-play-mode --action Play`, then retry the rendering screenshot." }
+                    Message = message,
+                    NextActions = new[] { "Run `uloop control-play-mode --action Play`, then retry the screenshot." }
                 };
             }
 
@@ -421,7 +424,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             List<ScreenshotInfo> screenshots = new();
             // Why before the loop: a Play Mode exit mid-capture must not skew the chrome Warning.
-            bool isPlaying = EditorApplication.isPlaying;
+            bool isPlaying = _editorStateReader.IsPlaying;
 
             // Why SwitchTo before hide: SetActive/Canvas/RT clear are main-thread only. Keep this
             // await outside try — nothing is hidden yet if cancellation throws here.
@@ -446,7 +449,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             correlationId,
                             screenshots);
                         hideTimedOut.Warning = ScreenshotPlayModeWindowWarningBuilder.Build(
-                            request.CaptureMode, isPlaying, hideTimedOut.Screenshots.Count);
+                            request.CaptureMode, request.WindowName, isPlaying, hideTimedOut.Screenshots.Count);
                         return hideTimedOut;
                     }
 
@@ -468,7 +471,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             correlationId,
                             screenshots);
                         captureTimedOut.Warning = ScreenshotPlayModeWindowWarningBuilder.Build(
-                            request.CaptureMode, isPlaying, captureTimedOut.Screenshots.Count);
+                            request.CaptureMode, request.WindowName, isPlaying, captureTimedOut.Screenshots.Count);
                         return captureTimedOut;
                     }
 
@@ -541,7 +544,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 Screenshots = screenshots,
                 Warning = ScreenshotPlayModeWindowWarningBuilder.Build(
-                    request.CaptureMode, isPlaying, screenshots.Count)
+                    request.CaptureMode, request.WindowName, isPlaying, screenshots.Count)
             };
         }
     }

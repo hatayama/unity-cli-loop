@@ -16,7 +16,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Build_WhenWindowCaptureDuringPlayMode_ReturnsChromeWarning()
         {
-            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, true, 1);
+            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, "Game", true, 1);
 
             Assert.That(
                 warning,
@@ -30,7 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Build_WhenWindowCaptureInEditMode_ReturnsEmpty()
         {
-            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, false, 1);
+            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, "Game", false, 1);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Build_WhenRenderingCaptureDuringPlayMode_ReturnsEmpty()
         {
-            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.rendering, true, 1);
+            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.rendering, "Game", true, 1);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }
@@ -52,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Build_WhenWindowCaptureDuringPlayModeWithZeroImages_ReturnsEmpty()
         {
-            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, true, 0);
+            string warning = ScreenshotPlayModeWindowWarningBuilder.Build(CaptureMode.window, "Game", true, 0);
 
             Assert.That(warning, Is.EqualTo(string.Empty));
         }

@@ -27,24 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ValidateResolutionScale(request);
             ValidateOutputFileName(request);
 
-            // AnnotateElements, ElementsOnly, and AnnotateRaycastGrid rely on PlayMode rendering pipeline
-            if (request.CaptureMode != CaptureMode.rendering)
-            {
-                if (request.AnnotateElements)
-                {
-                    throw new UnityCliLoopToolParameterValidationException("AnnotateElements is only supported when CaptureMode=rendering");
-                }
-
-                if (request.ElementsOnly)
-                {
-                    throw new UnityCliLoopToolParameterValidationException("ElementsOnly is only supported when CaptureMode=rendering");
-                }
-
-                if (request.AnnotateRaycastGrid)
-                {
-                    throw new UnityCliLoopToolParameterValidationException("AnnotateRaycastGrid is only supported when CaptureMode=rendering");
-                }
-            }
+            ValidateCaptureTarget(request);
 
             if (request.ElementsOnly &&
                 !request.AnnotateElements &&
@@ -65,6 +48,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 throw new UnityCliLoopToolParameterValidationException(
                     CreateInvalidRaycastLayerMaskMessage(raycastLayerMaskResolution));
+            }
+        }
+
+        // Rejects options that ask for the game and for another window at once. Why reject: the capture can show only one
+        // of them, and the image does not say which option was ignored.
+        private static void ValidateCaptureTarget(ScreenshotSchema request)
+        {
+            string gameOnlyOption = ScreenshotGameOnlyOptions.FindFirst(request);
+            bool namesAnotherWindow = ScreenshotWindowNameResolver.NamesAnotherWindow(request.WindowName);
+            if (gameOnlyOption != null && namesAnotherWindow)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"{gameOnlyOption} works only on the game's picture, but --window-name names the window '{request.WindowName}'. Drop --window-name.");
+            }
+
+            if (gameOnlyOption != null && request.CaptureMode != CaptureMode.rendering)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"{gameOnlyOption} cannot be combined with --capture-mode window, because it works only on the game's picture. Drop --capture-mode or use --capture-mode rendering.");
+            }
+
+            if (request.CaptureMode == CaptureMode.rendering && namesAnotherWindow)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"--capture-mode rendering (or GameView) captures only the game, but --window-name names the window '{request.WindowName}'. Drop --capture-mode to capture that window, or drop --window-name to capture the game.");
             }
         }
 
