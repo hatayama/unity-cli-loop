@@ -388,7 +388,7 @@ func assertSingleRunTestsJSON(t *testing.T, output []byte, expectCompileNote boo
 	if err := json.Unmarshal(compileNote, &note); err != nil {
 		t.Fatalf("CompileNote must be a string: %v", err)
 	}
-	if note != "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step." {
+	if note != "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out." {
 		t.Fatalf("CompileNote mismatch: %q", note)
 	}
 }
