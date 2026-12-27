@@ -24,7 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<ComponentPropertyInfo> propertyInfos = new();
             // A SerializedObject shows exactly the fields the Inspector shows.
             using SerializedObject serializedObject = new(component);
-            SerializedFieldReader reader = new(component.GetType());
+            Type componentType = component.GetType();
+            SerializedFieldReader reader = new(componentType);
             SerializedProperty iterator = serializedObject.GetIterator();
             bool hasNext = iterator.NextVisible(true);
             while (hasNext)
