@@ -13,8 +13,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Execution Success</summary>
         public bool Success { get; set; }
 
-        /// <summary>Execution Result</summary>
+        /// <summary>The returned value: a JToken for structured values, otherwise its text.</summary>
         public object Result { get; set; }
+
+        /// <summary>What Result leaves out of the returned value. Null when Result holds all of it.</summary>
+        public string ResultOmitted { get; set; }
 
         /// <summary>Error Message</summary>
         public string ErrorMessage { get; set; }

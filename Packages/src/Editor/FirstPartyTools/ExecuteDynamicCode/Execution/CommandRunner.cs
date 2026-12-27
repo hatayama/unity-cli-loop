@@ -176,12 +176,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 new List<string> { "Execution cancelled" });
         }
 
-        private static ExecutionResult CreateSuccessResult(string result, List<string> logs = null)
+        // Must run on the main thread: the conversion reads Unity objects and runs the snippet's lazy queries.
+        private static ExecutionResult CreateSuccessResult(object returnedValue, List<string> logs = null)
         {
+            SnippetResultValue result = SnippetResultConverter.Convert(returnedValue);
             return new ExecutionResult
             {
                 Success = true,
-                Result = result,
+                Result = result.Value,
+                ResultOmitted = result.Omitted,
                 ExecutionTime = TimeSpan.Zero, // Will be set by the caller
                 Logs = logs ?? new List<string> { "Execution completed successfully" }
             };
@@ -254,10 +257,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         context.Parameters,
                         cancellationToken);
                     
-                    // Convert result to string
-                    string resultString = executionResult?.ToString() ?? "";
-                    
-                    return CapturePartialResults(CreateSuccessResult(resultString));
+                    return CapturePartialResults(CreateSuccessResult(executionResult));
                 }
                 catch (NotSupportedException ex)
                 {
@@ -338,9 +338,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     // cancellation the same path as a task the snippet awaited itself.
                     object awaitedResult = await AwaitableHelper.AwaitReturnedAwaitablesAsync(invoked, cancellationToken)
                         .ConfigureAwait(false);
-                    string resultString = awaitedResult?.ToString() ?? "";
-
-                    return CapturePartialResults(CreateSuccessResult(resultString));
+                    // Without the token: the snippet has finished, so a late cancellation must not drop its result.
+                    await MainThreadSwitcher.SwitchToMainThread();
+                    return CapturePartialResults(CreateSuccessResult(awaitedResult));
                 }
 
                 // Fallback to sync path if no async method found

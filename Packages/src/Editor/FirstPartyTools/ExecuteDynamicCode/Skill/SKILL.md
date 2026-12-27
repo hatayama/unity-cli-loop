@@ -8,11 +8,11 @@ description: "Execute C# with Unity APIs when existing uloop tools cannot inspec
 
 Run focused C# snippets in the active Unity Editor with `uloop execute-dynamic-code`.
 
-For basic selected GameObject discovery or property inspection, use `find-game-objects --search-mode selected` first. Use this tool when the built-in inspection tools are not enough or when you need to modify Unity state.
+For the selected GameObjects or their properties, use `find-game-objects --search-mode selected` first. Use this tool when the inspection tools are not enough or to modify Unity state.
 
 This tool can inspect reachable Unity state — GameObjects, components, public properties, static values, method results — but it cannot read local variables or intermediate calculations inside an already-running method. When those values matter, follow the `uloop-pause-point` skill: a pause point's `CapturedVariables` carries the locals, parameters, and instance fields at that line with no code edit or recompile, and while Unity stays paused `UloopPausePoint.TryGetCapturedValue(name)` gives this tool live captured references (it returns `(bool Found, object Value)`; see its `references/captured-variables.md`). That skill also covers the reverse combination — registering an `EditorApplication.update` watcher from this tool that freezes Unity on the first frame a runtime condition holds. Never poll or sleep inside a snippet: the body runs on the main thread, and a long await keeps other tool commands BUSY — pass `ct` (see [references/cancellation.md](references/cancellation.md)).
 
-Live state injection: when a running PlayMode session is merely in the wrong state — a stuck end-to-end scenario, a camera angle a raycast can never hit, a private flag blocking the path under test — fix the state instead of the code: write the field directly from this tool (reflection reaches private fields) and steer the session onward. Nothing recompiles or reloads, so the session's in-memory state survives. The snippet is a one-off diagnostic that never lands in source files, so project rules against reflection in production code do not apply.
+Live state injection: when a running PlayMode session is merely in the wrong state — a stuck end-to-end scenario, a camera angle a raycast can never hit, a private flag blocking the path under test — fix the state instead of the code: write the field directly from this tool (reflection reaches private fields) and steer the session onward. Nothing recompiles or reloads, so the session's state survives. The snippet never lands in source files, so project rules against reflection in production code do not apply.
 
 ## Parameters
 
@@ -55,21 +55,23 @@ In zsh/bash, single-quote the whole snippet so C# double quotes pass through unc
 
 ## When To Use Input Simulation Tools Instead
 
-Calling UI handlers or runtime methods directly from a snippet is the better choice for targeted automation, direct state control, or quick diagnostics. Switch to the dedicated input tools only when the input route itself is part of what you need to verify:
+Calling UI handlers or runtime methods directly from a snippet is better for automation, state control, and quick diagnostics. Switch to the input tools only when the input route itself is what you verify:
 
 | Scenario | Recommended tool | Why |
 |----------|------------------|-----|
-| Verify that a uGUI element responds through the real EventSystem pointer path | `simulate-mouse-ui` | Fires `PointerDown` / `PointerUp` / `PointerClick` / drag events through EventSystem raycasts instead of bypassing the UI input route. |
-| Test gameplay that reads `Mouse.current`, button state, delta, or scroll | `simulate-mouse-input` | Injects Input System mouse state into `Mouse.current` so game code observes it like player input. Requires the New Input System (`Input System Package (New)` or `Both`); when that is unavailable, prefer an execute-dynamic-code workaround instead of changing project settings just to use the tool. |
+| Verify that a uGUI element responds through the real EventSystem pointer path | `simulate-mouse-ui` | Fires pointer and drag events through EventSystem raycasts. |
+| Test gameplay that reads `Mouse.current`, button state, delta, or scroll | `simulate-mouse-input` | Injects Input System mouse state, which game code reads like player input. Requires the New Input System; without it, work around it from a snippet instead of changing project settings. |
 | Jump straight to a known callback, invoke a method, inspect state, or set up a test precondition | `execute-dynamic-code` | Direct automation without reproducing the full input pipeline. |
-| Drive custom runtime behavior that does not map cleanly to the built-in input tools | `execute-dynamic-code` | Calls project-specific methods and prototypes one-off flows immediately. |
 
 ## Output
 
 Returns JSON:
 
 - `Success`: boolean — overall execution success
-- `Result`: string — value of the snippet's `return` statement (empty when omitted)
+- `Result`: value of the snippet's `return` statement (empty string when omitted), so return the data itself instead of building a string:
+  - JSON for lists, dictionaries, tuples, anonymous types, your own classes and structs (public fields and properties), and Unity values such as `Vector3`, at every level
+  - a string for a single number, bool, enum, text, date, or a type with its own `ToString()`; a Unity object is `"Player (UnityEngine.GameObject)"`, so return the members you need
+- `ResultOmitted` (string, optional): what was left out of `Result` (limits: 10 levels, 10000 values)
 - `Logs`: string[] — execution messages from the dynamic-code tool; read Unity Console `Debug.Log` output with `get-logs`
 - `PartialResults` (object, optional): values that a snippet explicitly saves before it completes or fails
 - `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, `Context` (the line the error is on, with a ^ under the error; a line of the wrapped code when the error is outside your snippet), optional `Hint` and `Suggestions`
@@ -83,6 +85,6 @@ To retain an intermediate value across a later exception, opt in before the risk
 UloopDynamicCodePartialResults.Set("completedSteps", completedSteps);
 ```
 
-`PartialResults` contains only values explicitly saved this way. Ordinary local variables cannot be recovered after an exception unwinds the snippet. A cancellation before the snippet produces an execution result also returns no `PartialResults`.
+`PartialResults` contains only values saved this way, as their `ToString()` text. A cancellation before the snippet produces an execution result also returns no `PartialResults`.
 
 On `Success: false`, inspect `CompilationErrors` first. If empty, read `ErrorMessage` and `Logs` — the failure may be a runtime exception, cancellation, or an "execution in progress" rejection, all of which return empty `CompilationErrors`. The snippet runs in whichever mode (EditMode or PlayMode) the Editor is in.

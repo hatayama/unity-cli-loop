@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
+using Newtonsoft.Json.Linq;
+
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -89,7 +91,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ExecuteDynamicCodeResponse response = new()            {
                 Success = result.Success,
-                Result = result.Result?.ToString() ?? string.Empty,
+                Result = result.Result is JToken ? result.Result : result.Result?.ToString() ?? string.Empty,
+                ResultOmitted = result.ResultOmitted,
                 Logs = result.Logs ?? new List<string>(),
                 CompilationErrors = new List<CompilationErrorDto>(),
                 ErrorMessage = result.ErrorMessage ?? string.Empty,
