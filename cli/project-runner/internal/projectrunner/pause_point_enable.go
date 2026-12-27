@@ -2,7 +2,6 @@ package projectrunner
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"strings"
 	"time"
@@ -392,12 +391,10 @@ func runPausePointWaitAfterEnable(
 		response.TriggerResult = triggerResult
 		response.ResumePlayResult = resumeResult
 		response = mergeEnablePausePointResolvedFields(response, enableFields)
-		response = filterPausePointCapturedVariableHistory(response)
 		response = applyPausePointHitStatusNote(response)
 		response = applyPausePointTraceAwaitReturnedNote(response)
-		response = filterPausePointCapturedVariablesByName(response, options.capturedVariableNames)
-		response = applyPausePointCapturedVariablesMode(response, options.capturedVariablesMode)
-		response = applyPausePointCapturedVariablePreviewNote(response)
+		response = shapePausePointCapturedVariables(
+			connection.ProjectRoot, response, options.capturedVariablesMode, options.capturedVariableNames, time.Now())
 
 		logs, logsErr := fetchMatchingLogs(ctx, connection, options.id, options.matchingLogsMaxCount)
 		// Why prefixed rather than a separate field: enable-time patch text (for example "may not
@@ -413,7 +410,7 @@ func runPausePointWaitAfterEnable(
 			awaitedPausePointID: options.id,
 			expectations:        expectations,
 		})
-		result, marshalErr := json.Marshal(payload)
+		result, marshalErr := encodePausePointAnswer(payload, options.capturedVariablesMode)
 		if marshalErr != nil {
 			clierrors.WriteClassifiedError(stderr, marshalErr, clierrors.ErrorContext{
 				ProjectRoot: connection.ProjectRoot,

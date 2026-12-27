@@ -443,7 +443,7 @@ namespace io.github.hatayama.UnityCliLoop.Runtime
                 "Re-enable the marker with a longer --timeout-seconds and trigger the code path again; clearing the expired marker first is not required.";
             if (HitCount > 0)
             {
-                return "The marker was hit before its --timeout-seconds window closed, so this is not a missed code path. Read the recorded hit with pause-point-status --id <marker-id> (HitCount, CapturedVariables, CapturedVariableHistory survive expiry); re-enable the marker if you need to capture another hit.";
+                return "The marker was hit before its --timeout-seconds window closed, so this is not a missed code path. Read the recorded hit with pause-point-status --id <marker-id> (HitCount, CapturedVariables and the history survive expiry); re-enable the marker if you need to capture another hit.";
             }
 
             if (hitWhenSkippedCount > 0)

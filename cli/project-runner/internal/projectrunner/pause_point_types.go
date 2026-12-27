@@ -17,7 +17,7 @@ type pausePointStatusResponse struct {
 	MaxHistory                      int                              `json:"MaxHistory"`
 	MaxPreviewElements              int                              `json:"MaxPreviewElements"`
 	MaxCallerFrames                 int                              `json:"MaxCallerFrames"`
-	CapturedVariableHistory         []pausePointCapturedHistoryFrame `json:"CapturedVariableHistory"`
+	CapturedVariableHistory         []pausePointCapturedHistoryFrame `json:"CapturedVariableHistory,omitempty"`
 	HistoryDroppedCount             int                              `json:"HistoryDroppedCount"`
 	Expired                         bool                             `json:"Expired"`
 	EnabledAtUtc                    string                           `json:"EnabledAtUtc"`
@@ -117,9 +117,11 @@ type pausePointStatusResponse struct {
 	// the all-or-nothing case. Both are emitted when nothing matched at all.
 	CapturedVariableNamesNotFound []string `json:"CapturedVariableNamesNotFound,omitempty"`
 
-	// CapturedVariableHistoryNote is set by the CLI, not Unity, when the latest-hit
-	// frame was dropped from CapturedVariableHistory because CapturedVariables already
-	// carries that hit. omitempty keeps the field off 0-hit and unfiltered responses.
+	// CapturedVariableHistoryPath and CapturedVariableHistoryNote are set by the CLI, not Unity:
+	// the file that holds the hits Unity sent in CapturedVariableHistory, and how to read it. All
+	// three are left out when there was no hit before the latest one. CapturedVariableHistory
+	// itself is printed only when that file could not be written.
+	CapturedVariableHistoryPath string `json:"CapturedVariableHistoryPath,omitempty"`
 	CapturedVariableHistoryNote string `json:"CapturedVariableHistoryNote,omitempty"`
 
 	// TriggerResult is set by the CLI, not Unity, only when --trigger was passed. It is omitted

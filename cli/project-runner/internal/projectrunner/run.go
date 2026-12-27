@@ -95,6 +95,9 @@ func runTool(ctx context.Context, connection unityipc.Connection, command string
 	}
 
 	result := runToolExecution(ctx, connection, command, params, stderr)
+	if command == pausePointClearCommandName {
+		result.result = moveClearedPausePointHistoryToFile(connection.ProjectRoot, result.result, time.Now())
+	}
 	if len(result.result) > 0 {
 		clicore.WriteJSON(stdout, result.result)
 	}
