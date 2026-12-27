@@ -1,4 +1,5 @@
 #if ULOOP_HAS_TEST_FRAMEWORK
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,12 +11,13 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Lists leaf tests in a TestMode with no filter via TestRunnerApi.RetrieveTestList.
+    /// Lists the leaf tests of a TestMode with no filter via TestRunnerApi.RetrieveTestList.
     /// </summary>
     internal static class RunTestsUnfilteredTestListRetriever
     {
         internal static async Task<RunTestsUnfilteredTestListResult> RetrieveAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -30,15 +32,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             TaskCompletionSource<ITestAdaptor> taskCompletionSource =
                 new TaskCompletionSource<ITestAdaptor>(TaskCreationOptions.RunContinuationsAsynchronously);
             TestRunnerApi testRunnerApi = ScriptableObject.CreateInstance<TestRunnerApi>();
-            List<string> names = null;
+            IReadOnlyList<RunTestsListedTest> tests = null;
             try
             {
                 testRunnerApi.RetrieveTestList(
                     unityTestMode,
                     adaptor => taskCompletionSource.TrySetResult(adaptor));
-                Task timeoutTask = Task.Delay(
-                    RunTestsConstants.UnfilteredTestListRetrieveTimeoutMilliseconds,
-                    ct);
+                Task timeoutTask = Task.Delay(timeout, ct);
                 await Task.WhenAny(taskCompletionSource.Task, timeoutTask).ConfigureAwait(false);
                 if (ct.IsCancellationRequested)
                 {
@@ -50,52 +50,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ITestAdaptor root = await taskCompletionSource.Task.ConfigureAwait(false);
                     if (root != null)
                     {
-                        names = new List<string>();
-                        CollectLeafFullNames(root, names);
+                        tests = RunTestsTestTreeReader.ReadTests(root);
                     }
                 }
             }
             finally
             {
                 await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
-                Object.DestroyImmediate(testRunnerApi);
+                UnityEngine.Object.DestroyImmediate(testRunnerApi);
             }
 
-            if (names == null)
+            if (tests == null)
             {
                 return RunTestsUnfilteredTestListResult.NotRetrieved();
             }
 
-            return RunTestsUnfilteredTestListResult.Success(names);
-        }
-
-        private static void CollectLeafFullNames(ITestAdaptor node, List<string> names)
-        {
-            if (node == null)
-            {
-                return;
-            }
-
-            if (!node.HasChildren)
-            {
-                if (!node.IsSuite && !string.IsNullOrEmpty(node.FullName))
-                {
-                    names.Add(node.FullName);
-                }
-
-                return;
-            }
-
-            IEnumerable<ITestAdaptor> children = node.Children;
-            if (children == null)
-            {
-                return;
-            }
-
-            foreach (ITestAdaptor child in children)
-            {
-                CollectLeafFullNames(child, names);
-            }
+            return RunTestsUnfilteredTestListResult.Success(tests);
         }
     }
 }

@@ -1164,12 +1164,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(
-                    new[]
-                    {
-                        "Example.Tests.Alpha",
-                        "Example.Tests.Beta"
-                    })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha", "Example.Tests.Beta")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1213,8 +1208,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(
-                    new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1316,7 +1310,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1872,7 +1866,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 PredefinedAssemblyTestFindings = RunTestsPredefinedAssemblyTestFindings.Create(
                     1,
                     new[] { "Assembly-CSharp: Game.Foo.Alpha" }),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = CreateRecordingUseCase(
                 executionService,
@@ -1983,12 +1977,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// What: a filter that cannot select tests is refused with what to change, before the Editor state,
         /// the record of the last run, or the pause points are touched.
         /// </summary>
-        [TestCase(TestFilterType.all, "PlayerTests", "--filter-type exact, regex, assembly, or class")]
+        [TestCase(TestFilterType.all, "PlayerTests", "--filter-type exact, regex, assembly, class, or category")]
         [TestCase(TestFilterType.exact, "", "--filter-type exact needs a --filter-value")]
         [TestCase(TestFilterType.exact, null, "--filter-type exact needs a --filter-value")]
         [TestCase(TestFilterType.regex, " ", "--filter-type regex needs a --filter-value")]
         [TestCase(TestFilterType.assembly, "", "--filter-type assembly needs a --filter-value")]
         [TestCase(TestFilterType.@class, " ", "--filter-type class needs a --filter-value")]
+        [TestCase(TestFilterType.category, "", "--filter-type category needs a --filter-value")]
         [TestCase(TestFilterType.regex, "[", "Unterminated [] set")]
         [TestCase(TestFilterType.regex, "!*Tests", "Quantifier")]
         public async Task ExecuteAsync_WithFilterThatCannotSelectTests_RefusesWithoutTraces(
@@ -2516,8 +2511,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 return NextResult;
             }
 
-            internal override Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+            internal override Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
                 UnityCliLoopTestMode testMode,
+                TimeSpan timeout,
                 CancellationToken ct)
             {
                 ct.ThrowIfCancellationRequested();

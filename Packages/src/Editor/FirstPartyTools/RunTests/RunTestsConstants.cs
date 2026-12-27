@@ -12,6 +12,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public const int UnfilteredTestNamesLimit = 20;
 
+        public const int CategoriesLimit = 50;
+
         public const int PredefinedAssemblyTestSampleLimit = 5;
 
         // Why these four names: Unity compiles scripts with no .asmdef into these
@@ -48,12 +50,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public const string FailedTestDetailsTruncatedMessageFormat =
             "first {0} of {1} failures listed; see XmlPath for full results.";
 
-        // Format: FilterType, FilterValue, UnfilteredTestCount. Appended to the existing
-        // NoTestsFound message so the original sentence stays unchanged.
-        // Why a leading period: NoTestsFoundMessage has no terminator, so a leading space
-        // would fuse the two sentences into one.
-        public const string NoTestsFoundWithFilterMessageFormat =
-            ". No tests matched FilterType '{0}' with FilterValue '{1}'. {2} test(s) exist in this TestMode without the filter; compare UnfilteredTestNames against the filter value.";
+        // Format: FilterType, FilterValue, UnfilteredTestCount, what to compare the value against.
+        public const string NoTestsMatchedFilterMessageFormat =
+            "No tests matched FilterType '{0}' with FilterValue '{1}'. {2} test(s) exist in this TestMode without the filter; {3}";
+
+        public const string CompareTestNamesHint = "compare UnfilteredTestNames against the filter value.";
+
+        public const string CompareCategoriesHint = "UnfilteredCategories names their categories.";
+
+        // Format: listed count, total category count.
+        public const string CompareLargestCategoriesHintFormat =
+            "UnfilteredCategories names the {0} largest of their {1} categories.";
 
         // Format: the test mode argument of the rerun command, empty for EditMode.
         public const string MissingFailureLocationNoticeFormat =

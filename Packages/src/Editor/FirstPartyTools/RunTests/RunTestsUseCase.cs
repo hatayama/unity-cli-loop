@@ -414,7 +414,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             RunTestsUnfilteredTestListResult unfiltered =
-                await _executionService.RetrieveUnfilteredTestNamesAsync(parameters.TestMode, ct)
+                await _executionService.RetrieveUnfilteredTestListAsync(
+                        parameters.TestMode,
+                        TimeSpan.FromMilliseconds(RunTestsConstants.UnfilteredTestListRetrieveTimeoutMilliseconds),
+                        ct)
                     .ConfigureAwait(false);
             RunTestsUnfilteredFilterEcho.ApplyIfRetrieved(
                 response,

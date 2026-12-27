@@ -32,7 +32,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Runs the tests whose full name equals any of FilterValues; used by --rerun-failed.
         /// </summary>
-        TestNames
+        TestNames,
+
+        /// <summary>
+        /// Filter by category; FilterValue is a regex that matches the category name.
+        /// </summary>
+        Category
     }
     
     /// <summary>
@@ -115,6 +120,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new TestExecutionFilter(TestExecutionFilterType.AssemblyName, assemblyName);
         }
         
+        /// <summary>
+        /// Creates a filter that runs every test of one category, matching the whole name literally.
+        /// </summary>
+        public static TestExecutionFilter ByCategory(string category)
+        {
+            Debug.Assert(!string.IsNullOrWhiteSpace(category), "category must not be null or whitespace");
+
+            // Why a pattern: Unity's Filter reads a category as an unanchored regex, so the bare name "UI"
+            // would also run "UIToolkit", and a leading "!" would run every other category.
+            return new TestExecutionFilter(TestExecutionFilterType.Category, "^" + Regex.Escape(category) + "$");
+        }
+
         /// <summary>
         /// Creates a filter that runs exactly the tests with these full names, used by --rerun-failed.
         /// </summary>

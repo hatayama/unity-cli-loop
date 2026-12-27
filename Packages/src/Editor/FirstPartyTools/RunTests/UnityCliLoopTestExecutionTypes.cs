@@ -20,7 +20,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         assembly = 3,
         // Why the verbatim identifier: the CLI spells the option value "class", and the schema
         // generator emits enum member names verbatim, so the C# keyword has to be escaped here.
-        @class = 4
+        @class = 4,
+        category = 5
     }
 
     /// <summary>

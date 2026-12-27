@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using System.Threading;
 using UnityEngine;
@@ -39,14 +40,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Lists leaf test full names for a TestMode with no filter applied.
+        /// Lists the leaf tests of a TestMode with no filter applied; the result says so when Unity gave no list in time.
         /// </summary>
-        internal virtual Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+        internal virtual Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            return UnityTestFrameworkExecutionServiceRegistry.Current.RetrieveUnfilteredTestNamesAsync(testMode, ct);
+            return UnityTestFrameworkExecutionServiceRegistry.Current.RetrieveUnfilteredTestListAsync(testMode, timeout, ct);
         }
 
         /// <summary>
@@ -65,8 +67,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CancellationToken ct,
             RunTestsPlayModeRunOptions options);
         Task<SerializableTestResult> ExecuteEditModeTestAsync(TestExecutionFilter filter, CancellationToken ct);
-        Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+        Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct);
         RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests();
     }
@@ -105,8 +108,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return Task.FromResult(SerializableTestResult.CreateTestFrameworkUnavailable());
         }
 
-        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

@@ -39,11 +39,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return PlayModeTestExecuter.ExecuteEditModeTest(filter, ct);
         }
 
-        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct)
         {
-            return RunTestsUnfilteredTestListRetriever.RetrieveAsync(testMode, ct);
+            return RunTestsUnfilteredTestListRetriever.RetrieveAsync(testMode, timeout, ct);
         }
 
         public RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
@@ -234,6 +235,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     break;
                 case TestExecutionFilterType.AssemblyName:
                     unityFilter.assemblyNames = new[] { filter.FilterValue };
+                    break;
+                case TestExecutionFilterType.Category:
+                    unityFilter.categoryNames = new[] { filter.FilterValue };
                     break;
                 case TestExecutionFilterType.TestNames:
                     unityFilter.testNames = filter.FilterValues;
