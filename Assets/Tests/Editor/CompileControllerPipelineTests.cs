@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor.Compilation;
 
@@ -129,25 +130,79 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a forced recompile requests a clean build cache and returns an indeterminate result.
+        /// What: a forced recompile requests a clean build cache and succeeds when nothing was reported.
         /// </summary>
         [Test]
-        public async Task TryCompileAsync_WhenForced_RequestsCleanBuildCacheAndReturnsIndeterminateResult()
+        public async Task TryCompileAsync_WhenForced_RequestsCleanBuildCacheAndSucceeds()
         {
             FakeCompilePipelinePort pipeline = new() { CompleteOnRequest = true };
             using CompileController controller = CreateController(pipeline);
             List<string> startedMessages = new();
             controller.OnCompileStarted += startedMessages.Add;
 
-            CompileResult result = await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+            CompileResult result = await CompileForced(controller);
+
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.IsIndeterminate, Is.False);
+            Assert.That(result.Message, Is.Null);
+            Assert.That(pipeline.RequestedCleanBuildCache, Is.EqualTo(new[] { true }));
+            Assert.That(startedMessages, Is.EqualTo(new[] { "Forced recompile started after asset refresh..." }));
+        }
+
+        /// <summary>
+        /// What: a forced recompile reports the error of the assembly Unity called back for once, together with
+        /// the warning of an assembly Unity compiled without a callback because its output did not change.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenForced_ReportsMessagesOfAssembliesWithoutCallback()
+        {
+            CompilerMessage error = CreateMessage(CompilerMessageType.Error, "sample error");
+            CompilerMessage warning = CreateMessage(CompilerMessageType.Warning, "sample warning");
+            FakeCompilePipelinePort pipeline = new()
+            {
+                CompleteOnRequest = true,
+                ReportedMessages = new[] { error },
+                FinishedCompilationMessages = new[] { warning, error }
+            };
+            using CompileController controller = CreateController(pipeline);
+
+            CompileResult result = await CompileForced(controller);
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Errors, Is.EqualTo(new[] { error }));
+            Assert.That(result.Warnings, Is.EqualTo(new[] { warning }));
+        }
+
+        /// <summary>
+        /// What: when Unity does not expose the messages of assemblies without a callback, a forced recompile
+        /// keeps what the callbacks reported and says that warnings can be missing.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenForcedAndMessagesAreNotExposed_SaysWarningsCanBeMissing()
+        {
+            CompilerMessage warning = CreateMessage(CompilerMessageType.Warning, "sample warning");
+            FakeCompilePipelinePort pipeline = new()
+            {
+                CompleteOnRequest = true,
+                ReportedMessages = new[] { warning },
+                FinishedCompilationMessages = null
+            };
+            using CompileController controller = CreateController(pipeline);
+
+            CompileResult result = await CompileForced(controller);
+
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Warnings, Is.EqualTo(new[] { warning }));
+            Assert.That(result.Message, Does.Contain("warnings can be missing"));
+        }
+
+        private static Task<CompileResult> CompileForced(CompileController controller)
+        {
+            return UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
                 forceRecompile: true,
                 playModeStopWarning: null,
                 reloadDiscardsState: false,
                 CancellationToken.None));
-
-            Assert.That(result.IsIndeterminate, Is.True);
-            Assert.That(pipeline.RequestedCleanBuildCache, Is.EqualTo(new[] { true }));
-            Assert.That(startedMessages, Is.EqualTo(new[] { "Forced recompile started after asset refresh..." }));
         }
 
         /// <summary>
@@ -464,8 +519,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a forced recompile that Unity ran stores that a domain reload follows, although its result is
-        /// indeterminate.
+        /// What: a forced recompile that Unity ran without errors stores that a domain reload follows.
         /// </summary>
         [Test]
         public async Task TryCompileAsync_WhenForcedAndPipelineFinishes_StoresThatAReloadFollows()
@@ -478,6 +532,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 forceRecompile: true);
 
             Assert.That(isFollowedByReload, Is.True);
+        }
+
+        /// <summary>
+        /// What: the response stored for a forced recompile, which is what the CLI returns, carries the errors
+        /// and counts instead of an unknown result.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenForcedWithErrors_StoresTheErrorsForTheCli()
+        {
+            CompilerMessage error = CreateMessage(CompilerMessageType.Error, "sample error");
+            FakeCompilePipelinePort pipeline = new()
+            {
+                CompleteOnRequest = true,
+                ReportedMessages = new[] { error },
+                FinishedCompilationMessages = new[] { error }
+            };
+
+            UnityCliLoopStoredCompileResult storedResult = await CompileAndReadStoredResult(
+                pipeline,
+                "compile_forced_with_errors",
+                forceRecompile: true);
+
+            JObject response = JObject.Parse(storedResult.ResultJson);
+            Assert.That(response["ErrorCode"]?.Type, Is.EqualTo(JTokenType.Null));
+            Assert.That(response["ErrorCount"]?.Value<int?>(), Is.EqualTo(1));
+            Assert.That(response["WarningCount"]?.Value<int?>(), Is.EqualTo(0));
+            Assert.That(response["Errors"]?[0]?["Message"]?.ToString(), Is.EqualTo("sample error"));
+            Assert.That(storedResult.IsFollowedByReload, Is.False);
         }
 
         /// <summary>
@@ -526,6 +608,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string requestId,
             bool forceRecompile)
         {
+            UnityCliLoopStoredCompileResult storedResult =
+                await CompileAndReadStoredResult(pipeline, requestId, forceRecompile);
+            return storedResult.IsFollowedByReload;
+        }
+
+        private static async Task<UnityCliLoopStoredCompileResult> CompileAndReadStoredResult(
+            FakeCompilePipelinePort pipeline,
+            string requestId,
+            bool forceRecompile)
+        {
             using CompileController controller = CreateController(pipeline);
             controller.SetResultRecordingContext(
                 CompileResultRecordingContext.Create(
@@ -546,7 +638,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 .CreateCompileResultSessionRepository()
                 .GetCompileResult(requestId);
             Assert.That(storedResult.HasResult, Is.True);
-            return storedResult.IsFollowedByReload;
+            return storedResult;
         }
 
         private static CompileController CreateController(FakeCompilePipelinePort pipeline)
@@ -583,6 +675,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public bool CompleteOnRequest { get; set; }
             public CompilerMessage[] ReportedMessages { get; set; } = Array.Empty<CompilerMessage>();
+            // Null models a Unity version that does not expose them.
+            public CompilerMessage[] FinishedCompilationMessages { get; set; } = Array.Empty<CompilerMessage>();
             public AssemblyDefinitionConsoleErrorResult AssemblyDefinitionErrors { get; set; } =
                 new(Array.Empty<AssemblyDefinitionConsoleError>());
             public Exception RequestException { get; set; }
@@ -611,6 +705,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public AssemblyDefinitionConsoleErrorResult FindCurrentAssemblyDefinitionErrors()
             {
                 return AssemblyDefinitionErrors;
+            }
+
+            public CompilerMessage[] ReadFinishedCompilationMessages(object compilationContext)
+            {
+                return FinishedCompilationMessages;
             }
 
             public bool IsScriptCompilationPending()

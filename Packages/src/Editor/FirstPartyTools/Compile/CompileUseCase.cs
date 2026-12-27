@@ -242,7 +242,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // 4. Result formatting
             CompileResponse successResponse =
-                CompileResponseFactory.CreateResponse(result, request.ForceRecompile, playModeStopWarning);
+                CompileResponseFactory.CreateResponse(result, playModeStopWarning);
             StampProjectRootForDelayedResponseIfNeeded(request, successResponse);
             return successResponse;
         }

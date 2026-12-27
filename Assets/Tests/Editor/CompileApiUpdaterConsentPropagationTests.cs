@@ -131,7 +131,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: "Play Mode was active with 2 enabled pause point(s).");
 
             Assert.That(
@@ -139,38 +138,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Is.EqualTo(
                     "Play Mode was active with 2 enabled pause point(s).\n" + WarningText));
             Assert.That(response.NextActions, Is.EqualTo(new[] { NextActionText }));
-        }
-
-        /// <summary>
-        /// What: CreateResponse appends the decline NextAction after force-compile NextActions.
-        /// </summary>
-        [Test]
-        public void CreateResponse_WhenDeclinedForceCompile_AppendsFixedNextAction()
-        {
-            CompileResult result = new CompileResult(
-                success: null,
-                errorCount: 0,
-                warningCount: 0,
-                completedAt: DateTime.Now,
-                messages: Array.Empty<CompilerMessage>(),
-                errors: Array.Empty<CompilerMessage>(),
-                warnings: Array.Empty<CompilerMessage>(),
-                isIndeterminate: true,
-                apiUpdaterConsentDeclined: true);
-
-            CompileResponse response = CompileResponseFactory.CreateResponse(
-                result,
-                forceRecompile: true,
-                playModeStopWarning: null);
-
-            Assert.That(response.Warning, Is.EqualTo(WarningText));
-            Assert.That(
-                response.NextActions,
-                Is.EqualTo(new[]
-                {
-                    "Wait for domain reload to complete, then run `uloop compile` without --force-recompile to obtain a definitive result.",
-                    NextActionText
-                }));
         }
 
         private static CompileResult CreateDeclinedResult()

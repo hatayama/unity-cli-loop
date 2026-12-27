@@ -31,29 +31,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         /// <summary>
         /// Number of compilation errors.
-        /// Null is used when the tool intentionally does not provide details (e.g., forced recompile),
-        /// because Unity reports errors/warnings after domain reload and clients should fetch logs later.
+        /// Null when the result is unknown, so clients have to read the logs.
         /// </summary>
         public int? ErrorCount { get; set; }
 
         /// <summary>
         /// Number of compilation warnings.
-        /// Null is used when the tool intentionally does not provide details (e.g., forced recompile),
-        /// because Unity reports errors/warnings after domain reload and clients should fetch logs later.
+        /// Null when the result is unknown, so clients have to read the logs.
         /// </summary>
         public int? WarningCount { get; set; }
 
         /// <summary>
         /// Compilation errors.
-        /// Null is used when the tool intentionally does not provide details (e.g., forced recompile),
-        /// because Unity reports errors/warnings after domain reload and clients should fetch logs later.
+        /// Null when the result is unknown, so clients have to read the logs.
         /// </summary>
         public CompileIssue[] Errors { get; set; }
 
         /// <summary>
         /// Compilation warnings.
-        /// Null is used when the tool intentionally does not provide details (e.g., forced recompile),
-        /// because Unity reports errors/warnings after domain reload and clients should fetch logs later.
+        /// Null when the result is unknown, so clients have to read the logs.
         /// </summary>
         public CompileIssue[] Warnings { get; set; }
 

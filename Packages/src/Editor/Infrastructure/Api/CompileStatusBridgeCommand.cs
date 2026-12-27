@@ -16,8 +16,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     internal static class CompileStatusBridgeCommand
     {
         private const string RequestIdParamName = "RequestId";
-        private const string RecoveredCompileResultMessage =
+        private const string UnknownResultMessage =
             "Compilation completed, but Unity reloaded scripts before " + UnityCliLoopConstants.DISPLAY_NAME + " could record detailed errors or warnings. Use get-logs to inspect the compiler output.";
+        private const string UnknownResultNextAction =
+            "Run `uloop compile` to learn whether the scripts compile; add --force-recompile to also get the warnings of every assembly.";
 
         public static GetCompileStatusResponse Execute(JToken paramsToken)
         {
@@ -247,7 +249,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return UnityCliLoopStoredCompileResult.None();
             }
 
-            JObject recoveredResult = CreateRecoveredCompileResult(pendingRequest);
+            JObject recoveredResult = CreateUnknownCompileResult();
             // Why from when the request was marked: this result is created after the reload the request observed,
             // so its own time would exclude that reload, and the first reload since the request is that one.
             long markedAtUtcTicks = pendingRequest.ExpiresAtUtcTicks -
@@ -268,19 +270,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             return compileResultSessionRepository.GetCompileResult(requestId);
         }
 
-        private static JObject CreateRecoveredCompileResult(
-            UnityCliLoopPendingCompileRequest pendingRequest)
+        private static JObject CreateUnknownCompileResult()
         {
-            Debug.Assert(pendingRequest != null, "pendingRequest must not be null");
-
-            string message = RecoveredCompileResultMessage;
-            if (pendingRequest.ForceRecompile)
-            {
-                ForceCompileUnknownResult unknownForceCompileResult =
-                    ForceCompileUnknownResult.Create();
-                message = unknownForceCompileResult.Message;
-            }
-
             return new JObject
             {
                 ["Success"] = false,
@@ -288,9 +279,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 ["WarningCount"] = JValue.CreateNull(),
                 ["Errors"] = JValue.CreateNull(),
                 ["Warnings"] = JValue.CreateNull(),
-                ["Message"] = message,
-                ["ErrorCode"] = ForceCompileUnknownResult.ErrorCodeText,
-                ["NextActions"] = new JArray(ForceCompileUnknownResult.NextActionText),
+                ["Message"] = UnknownResultMessage,
+                ["ErrorCode"] = CompileLifecycleErrorCodes.CompileResultUnknownErrorCodeText,
+                ["NextActions"] = new JArray(UnknownResultNextAction),
                 ["ProjectRoot"] = UnityCliLoopPathResolver.GetProjectRoot()
             };
         }
