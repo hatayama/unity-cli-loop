@@ -52,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     compileSessionLifecycleService,
                     compileResultSessionRepository,
                     pendingCompileSessionRepository);
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     CompileResultSessionRecorder.RecordCompileResult(
@@ -127,7 +127,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     activeHotReloadChangeCount);
                 useCase.SetCompilationStateValidationForTesting(() => ValidationResult.Success());
                 bool? receivedReloadDiscardsState = null;
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     receivedReloadDiscardsState = reloadDiscardsState;
                     return Task.FromResult(CreateSuccessfulCompileResult());
@@ -180,7 +180,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     ValidationResult.FailureWithErrorCode(
                         "Compilation is already in progress. Please wait for the current compilation to finish.",
                         CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("validation failure must not start compilation");
                 });
@@ -235,7 +235,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     compileResultSessionRepository,
                     pendingCompileSessionRepository);
                 useCase.SetPlayModePreparationForTesting(() => PreparationResult.CannotProceed("refused"));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("a refused preparation must not start compilation");
                 });
@@ -293,7 +293,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     compileResultSessionRepository,
                     pendingCompileSessionRepository);
                 useCase.SetPlayModePreparationForTesting(() => PreparationResult.CannotProceed(refusalMessage));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("a refused preparation must not start compilation");
                 });
@@ -357,7 +357,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     ValidationResult.FailureWithErrorCode(
                         "Compilation is already in progress. Please wait for the current compilation to finish.",
                         CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("validation failure must not start compilation");
                 });
@@ -422,7 +422,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     ValidationResult.FailureWithErrorCode(
                         "Compilation is already in progress. Please wait for the current compilation to finish.",
                         CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("validation failure must not start compilation");
                 });
@@ -487,7 +487,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     ValidationResult.FailureWithErrorCode(
                         "Compilation is already in progress. Please wait for the current compilation to finish.",
                         CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("validation failure must not start compilation");
                 });
@@ -560,7 +560,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     activePersistedPausePointCount: 0,
                     activeHotReloadChangeCount: 2);
                 string capturedPlayModeStopWarning = null;
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     capturedPlayModeStopWarning = playModeStopWarning;
                     ct.ThrowIfCancellationRequested();
@@ -618,7 +618,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     ValidationResult.FailureWithErrorCode(
                         "Compilation is already in progress. Please wait for the current compilation to finish.",
                         CompileStateValidationErrorCodes.AlreadyInProgressErrorCodeText));
-                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, ct) =>
+                useCase.SetCompilationExecutionForTesting((compileRequest, playModeStopWarning, reloadDiscardsState, packagesNote, ct) =>
                 {
                     throw new InvalidOperationException("validation failure must not start compilation");
                 });
@@ -778,6 +778,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public void ClearCompileResult() => throw Touched();
             public bool ClearExpiredCompileResult(DateTime utcNow, TimeSpan lifetime) => throw Touched();
 
+            public void SetPendingCompileRequestLoadingPackages(string requestId, bool isLoadingPackages) => throw Touched();
             public void StorePendingCompileRequest(
                 string requestId,
                 bool forceRecompile,

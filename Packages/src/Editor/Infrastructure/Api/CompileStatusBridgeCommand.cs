@@ -249,7 +249,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return UnityCliLoopStoredCompileResult.None();
             }
 
-            JObject recoveredResult = CreateUnknownCompileResult();
+            JObject recoveredResult = pendingRequest.IsLoadingPackages
+                ? CreateInterruptedByPackageLoadResult()
+                : CreateUnknownCompileResult();
             // Why from when the request was marked: this result is created after the reload the request observed,
             // so its own time would exclude that reload, and the first reload since the request is that one.
             long markedAtUtcTicks = pendingRequest.ExpiresAtUtcTicks -
@@ -268,6 +270,25 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 isFollowedByReload: true);
             pendingCompileSessionRepository.ClearPendingCompileRequestIfMatches(requestId);
             return compileResultSessionRepository.GetCompileResult(requestId);
+        }
+
+        /// <summary>
+        /// The answer to a request that ended with the domain reload its package load caused, before it compiled.
+        /// </summary>
+        private static JObject CreateInterruptedByPackageLoadResult()
+        {
+            return new JObject
+            {
+                ["Success"] = false,
+                ["ErrorCount"] = JValue.CreateNull(),
+                ["WarningCount"] = JValue.CreateNull(),
+                ["Errors"] = JValue.CreateNull(),
+                ["Warnings"] = JValue.CreateNull(),
+                ["Message"] = "Unity loaded edited packages and reloaded scripts, but the project was not compiled yet.",
+                ["ErrorCode"] = CompileLifecycleErrorCodes.CompileInterruptedByPackageLoadErrorCodeText,
+                ["NextActions"] = new JArray("Run 'uloop compile' again to get the result."),
+                ["ProjectRoot"] = UnityCliLoopPathResolver.GetProjectRoot()
+            };
         }
 
         private static JObject CreateUnknownCompileResult()

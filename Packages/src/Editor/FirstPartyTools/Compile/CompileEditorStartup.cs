@@ -11,6 +11,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ExternalSceneChangeCoordination.ResolveBeforeRefresh =
                 reloadExternalSceneChanges =>
                     ExternalSceneChangeTracker.ResolveForCompile(reloadExternalSceneChanges);
+            new EditedPackagesLoader(new UnityPackageManagerPort(), new SessionEditedPackagesStateStore())
+                .RememberFilesLoadedAtEditorStart();
         }
     }
 }

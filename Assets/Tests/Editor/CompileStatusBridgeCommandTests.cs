@@ -196,6 +196,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Is.False);
         }
 
+        /// <summary>
+        /// Verifies a request that ended with the domain reload of its package load says that it was not compiled
+        /// yet, while one that had finished loading packages before the reload is reported as a compile whose
+        /// result is unknown.
+        /// </summary>
+        [TestCase(true, "COMPILE_INTERRUPTED_BY_PACKAGE_LOAD")]
+        [TestCase(false, "COMPILE_RESULT_UNKNOWN")]
+        public void BuildResponse_WhenAReloadEndedTheRequest_TellsAPackageLoadFromACompile(
+            bool isLoadingPackages,
+            string expectedErrorCode)
+        {
+            _compileSessionLifecycleService.MarkPendingCompileRequest(
+                "compile_test_request",
+                forceRecompile: false,
+                markedAtUtc: System.DateTime.UtcNow);
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages("compile_test_request", true);
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(
+                "compile_test_request",
+                isLoadingPackages);
+            _pendingCompileSessionRepository.MarkPendingCompileRequestReloadObserved();
+
+            GetCompileStatusResponse response = CompileStatusBridgeCommand.BuildResponse(
+                "compile_test_request",
+                isCompiling: false,
+                isUpdating: false,
+                isDomainReloadInProgress: false,
+                isSnapshotCaptureHolding: false,
+                compileStartPendingSeconds: 0d,
+                _compileSessionLifecycleService,
+                _compileResultSessionRepository,
+                _pendingCompileSessionRepository,
+                _reloadDurationMonitor);
+
+            Assert.That(response.Ready, Is.True);
+            Assert.That(response.Result["ErrorCode"].Value<string>(), Is.EqualTo(expectedErrorCode));
+        }
+
         [Test]
         public void BuildResponse_WhenUnityIsBusyAndPendingRequestHasNoResult_WaitsForReadiness()
         {

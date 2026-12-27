@@ -12,7 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Handles temporal cohesion for compilation processing
-    /// Processing sequence: 1. Play Mode preparation, 2. Compilation state validation, 3. Compilation execution, 4. Result formatting
+    /// Processing sequence: 1. Play Mode preparation, 2. Compilation state validation, 3. Loading edited packages, 4. Compilation execution, 5. Result formatting
     /// Related classes: CompileTool, PlayModeCompilationPreparationService, CompilationStateValidationService, CompilationExecutionService
     /// </summary>
     public class CompileUseCase
@@ -22,11 +22,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly UnityCliLoopCompileSessionLifecycleService _compileSessionLifecycleService;
         private readonly ICompileResultSessionRepository _compileResultSessionRepository;
         private readonly IPendingCompileSessionRepository _pendingCompileSessionRepository;
-        private Func<CompileSchema, string, bool, CancellationToken, Task<CompileResult>> _executeCompilationAsync;
+        private Func<CompileSchema, string, bool, string, CancellationToken, Task<CompileResult>> _executeCompilationAsync;
         private Func<ValidationResult> _validateCompilationState;
         private Func<PreparationResult> _determinePreparationAction;
         private Func<(bool WasPlayingAtRequestStart, int ActivePausePointCount, int ActivePersistedPausePointCount, int ActiveHotReloadChangeCount)>
             _capturePlayModeStopWarningInputs;
+        private EditedPackagesLoader _editedPackagesLoader;
+        private Func<bool, bool> _resolveExternalSceneChanges;
 
         public CompileUseCase(
             UnityCliLoopCompileSessionLifecycleService compileSessionLifecycleService,
@@ -47,13 +49,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _validateCompilationState = () => new CompilationStateValidationService().ValidateCompilationState();
             _determinePreparationAction = () => new PlayModeCompilationPreparationService().DeterminePreparationAction();
             _capturePlayModeStopWarningInputs = CaptureLivePlayModeStopWarningInputs;
+            _editedPackagesLoader = new EditedPackagesLoader(
+                new UnityPackageManagerPort(),
+                new SessionEditedPackagesStateStore());
+            _resolveExternalSceneChanges = reloadExternalSceneChanges =>
+                ExternalSceneChangeTracker.ResolveForCompile(reloadExternalSceneChanges).CanProceed;
+        }
+
+        /// <summary>
+        /// Replaces the package loading for tests that must not start the Package Manager.
+        /// </summary>
+        /// <param name="editedPackagesLoader">The loader to use.</param>
+        /// <param name="resolveExternalSceneChanges">Answers, for the request's reloadExternalSceneChanges,
+        /// whether the compile can go on after externally changed Scenes were handled.</param>
+        internal void SetEditedPackagesLoadingForTesting(
+            EditedPackagesLoader editedPackagesLoader,
+            Func<bool, bool> resolveExternalSceneChanges)
+        {
+            _editedPackagesLoader = editedPackagesLoader ??
+                throw new ArgumentNullException(nameof(editedPackagesLoader));
+            _resolveExternalSceneChanges = resolveExternalSceneChanges ??
+                throw new ArgumentNullException(nameof(resolveExternalSceneChanges));
         }
 
         /// <summary>
         /// Replaces compilation execution for tests that must not start Unity's real compilation pipeline.
         /// </summary>
         internal void SetCompilationExecutionForTesting(
-            Func<CompileSchema, string, bool, CancellationToken, Task<CompileResult>> executeCompilationAsync)
+            Func<CompileSchema, string, bool, string, CancellationToken, Task<CompileResult>> executeCompilationAsync)
         {
             Debug.Assert(executeCompilationAsync != null, "executeCompilationAsync must not be null");
             _executeCompilationAsync = executeCompilationAsync ??
@@ -229,22 +252,86 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return persistedResponse;
             }
 
-            // 3. Compilation execution
+            // 3. Loading edited packages
+            EditedPackagesLoadResult packages = await LoadEditedPackagesAsync(request, playModeStopWarning, ct);
+            if (!packages.CanCompile)
+            {
+                CompileResponse response = CompilePackageResponses.CreateLoadFailed(packages);
+                LogPackagesNotLoaded(request, packages, correlationId);
+                return StorePreControllerResponseIfNeeded(request, response, correlationId);
+            }
+
+            // 4. Compilation execution
             ct.ThrowIfCancellationRequested();
             CompileResult result = await _executeCompilationAsync(
                 request,
-                playModeStopWarning,
+                packages.Warning,
                 reloadDiscardsState,
+                packages.PackagesNote,
                 ct).ConfigureAwait(false);
             // Why: CreateResponse may query TypeCache for missing-reference NextActions, and
             // TypeCache is a Unity Editor API that must run on the main thread.
             await MainThreadSwitcher.SwitchToMainThread(ct);
 
-            // 4. Result formatting
+            // 5. Result formatting
             CompileResponse successResponse =
-                CompileResponseFactory.CreateResponse(result, playModeStopWarning);
+                CompileResponseFactory.CreateResponse(result, packages.Warning);
+            CompilePackageResponses.AppendNote(successResponse, packages.PackagesNote);
             StampProjectRootForDelayedResponseIfNeeded(request, successResponse);
             return successResponse;
+        }
+
+        /// <summary>
+        /// Makes Unity load the packages when their files were edited. Does no package work
+        /// when nothing was edited, and only notes the edit for a request that does not wait.
+        /// </summary>
+        private async Task<EditedPackagesLoadResult> LoadEditedPackagesAsync(
+            CompileSchema request,
+            string playModeStopWarning,
+            CancellationToken ct)
+        {
+            if (!_editedPackagesLoader.HasEditedPackages())
+            {
+                return EditedPackagesLoadResult.ReadyToCompile(null, playModeStopWarning);
+            }
+
+            if (!CompileResultRecordingContext.CanRecord(request))
+            {
+                // Why not loaded: the domain reload that loading causes would drop the connection of a
+                // caller that asked to be answered before a reload.
+                return EditedPackagesLoadResult.ReadyToCompile(
+                    CompilePackageResponses.NotLoadedWithoutWaitNote,
+                    playModeStopWarning);
+            }
+
+            // Why before the load: it refreshes assets, and a refresh that finds an open Scene changed on
+            // disk opens Unity's reload dialog. When the compile may not go on, the compile step stops for
+            // the same reason and answers with it.
+            if (!_resolveExternalSceneChanges(request.ReloadExternalSceneChanges))
+            {
+                return EditedPackagesLoadResult.ReadyToCompile(null, playModeStopWarning);
+            }
+
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, true);
+            EditedPackagesLoadResult result = await _editedPackagesLoader.LoadAsync(playModeStopWarning, ct);
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, false);
+            return result;
+        }
+
+        private static void LogPackagesNotLoaded(
+            CompileSchema request,
+            EditedPackagesLoadResult packages,
+            string correlationId)
+        {
+            VibeLogger.LogWarning(
+                "compile_packages_not_loaded",
+                "Unity could not load the edited packages.",
+                new
+                {
+                    request_id = request.RequestId,
+                    error_count = packages.Errors.Length
+                },
+                correlationId);
         }
 
         // Why ConfigureAwait(false) is paired with SwitchToMainThread at the call site:
@@ -448,6 +535,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CompileSchema request,
             string playModeStopWarning,
             bool reloadDiscardsState,
+            string packagesNote,
             CancellationToken ct)
         {
             Debug.Assert(request != null, "request must not be null");
@@ -455,7 +543,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CompilationExecutionService executionService = new(
                 _compileResultSessionRepository,
                 _pendingCompileSessionRepository);
-            return executionService.ExecuteCompilationAsync(request, playModeStopWarning, reloadDiscardsState, ct);
+            return executionService.ExecuteCompilationAsync(
+                request, playModeStopWarning, reloadDiscardsState, packagesNote, ct);
         }
     }
 }
