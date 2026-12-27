@@ -81,6 +81,7 @@ func TestPausePointStatusResponseMarshalsReadingNotesBeforeCapturedVariables(t *
 		"ResolvedMethod",
 		"CapturedVariableNameFilterNoMatch",
 		"CapturedVariableNamesNotFound",
+		"CapturedVariableHistoryPath",
 		"CapturedVariableHistoryNote",
 		"TriggerResult",
 		"ResumePlayResult",
@@ -150,6 +151,7 @@ func fullyPopulatedPausePointStatusResponse() pausePointStatusResponse {
 		ResolvedMethod:                    "Foo.Bar",
 		CapturedVariableNameFilterNoMatch: true,
 		CapturedVariableNamesNotFound:     []string{"missing"},
+		CapturedVariableHistoryPath:       "history.json",
 		CapturedVariableHistoryNote:       "history",
 		TriggerResult: &pausePointTriggerResult{
 			Command:     "simulate-keyboard",

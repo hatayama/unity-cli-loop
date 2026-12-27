@@ -73,10 +73,10 @@ var (
 		"CapturedVariablesTruncated", "CapturedVariablesTruncatedNote",
 		"TruncatedVariableNames", "TruncatedVariableCount", "NotCapturableVariables",
 	}
-	// The fields whose zero or false is an answer in itself, not a lack of one.
+	// The fields whose zero, false, or empty list is an answer in itself, not a lack of one.
 	pausePointFieldsThatSayZero = []string{
 		"Success", "IsEnabled", "HitCount", "MethodEntryCount", "HitWhenSkippedCount",
-		"AllExpectationsPassed", "TriggerFailed",
+		"AllExpectationsPassed", "TriggerFailed", "MatchingLogs",
 	}
 	pausePointEmptyFieldValues = []string{`""`, `[]`, `null`, `false`, `0`}
 )

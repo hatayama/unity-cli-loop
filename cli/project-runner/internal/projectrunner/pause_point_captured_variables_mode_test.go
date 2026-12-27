@@ -92,14 +92,21 @@ func TestCapturedVariablesNoneStillJudgesExpectations(t *testing.T) {
 	}
 }
 
-// Verifies a counts-only answer still says that a trigger ran without failing: the field is absent
-// only when nothing is known about a trigger.
-func TestCapturedVariablesNoneKeepsTheTriggerVerdict(t *testing.T) {
-	succeeded := false
-	answer, err := encodePausePointAnswer(
-		pausePointStatusResponse{TriggerFailed: &succeeded}, pausePointCapturedVariablesModeNone)
+// Verifies a counts-only answer to a wait still says that the trigger did not fail and that no log
+// matched: such a field is absent only when nothing is known about the trigger or the logs.
+func TestCapturedVariablesNoneKeepsTheVerdictsOfAWait(t *testing.T) {
+	triggerFailed := false
+	answer, err := encodePausePointAnswer(pausePointWaitResult{
+		pausePointStatusResponse: pausePointStatusResponse{TriggerFailed: &triggerFailed},
+		MatchingLogs:             []pausePointMatchingLog{},
+	}, pausePointCapturedVariablesModeNone)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if err != nil || !strings.Contains(string(answer), `"TriggerFailed":false`) {
-		t.Errorf("the trigger's verdict must stay (%v): %s", err, answer)
+	for _, want := range []string{`"TriggerFailed":false`, `"MatchingLogs":[]`} {
+		if !strings.Contains(string(answer), want) {
+			t.Errorf("the answer must hold %s: %s", want, answer)
+		}
 	}
 }

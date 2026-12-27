@@ -45,7 +45,7 @@ The hit and status responses are push-first and kept lean by default: no field i
 Pull only what you need instead of paying for it all up front:
 
 - `--captured-variables names` on `await-pause-point`/`pause-point-status` drops `Value` from every captured variable in the response and keeps `Name`/`Scope`/`TypeName`. The history file keeps the values. Use it first on a field-heavy class, then fetch specific values afterward.
-- `--captured-variables none` answers "how often did this line run?" and nothing more: `HitCount`, `MethodEntryCount`, and `HitWhenSkippedCount` remain, and `--expect` is still judged. It writes no history file, and leaves out every field that would be empty, zero, or false apart from those counts, `Success`, `IsEnabled`, and the verdicts. Unity keeps what it captured, so ask again without it for the values.
+- `--captured-variables none` answers "how often did this line run?" and nothing more: `HitCount`, `MethodEntryCount`, and `HitWhenSkippedCount` remain, and `--expect` is still judged. It writes no history file, and leaves out every field that would be empty, zero, or false apart from those counts, `Success`, `IsEnabled`, `MatchingLogs`, and the verdicts. Unity keeps what it captured, so ask again without it for the values.
 - `uloop pause-point-status --id <id>` returns the full response again, including every `Value`, whenever you need it — call it plain (no `--captured-variables`) for the complete picture after a lightweight `names` scan.
 
 ## Step Sessions
