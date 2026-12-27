@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 
 using io.github.hatayama.UnityCliLoop.Runtime;
 
@@ -13,10 +14,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private MouseUiSimulationCommand(SimulateMouseUiSchema request, MouseAction action)
         {
             Action = action;
-            X = request.X;
-            Y = request.Y;
-            FromX = request.FromX;
-            FromY = request.FromY;
+            X = request.X ?? 0f;
+            Y = request.Y ?? 0f;
+            FromX = request.FromX ?? 0f;
+            FromY = request.FromY ?? 0f;
+            MissingCoordinateOptions = FindMissingCoordinateOptions(request, action);
             DragSpeed = request.DragSpeed;
             Duration = request.Duration;
             Button = ToRuntimeMouseButton(request.Button);
@@ -30,6 +32,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public float Y { get; }
         public float FromX { get; }
         public float FromY { get; }
+
+        /// <summary>
+        /// The coordinate options, as typed on the command line, that the action needs and the request left out.
+        /// </summary>
+        public IReadOnlyList<string> MissingCoordinateOptions { get; }
+
         public float DragSpeed { get; }
         public float Duration { get; }
         public MouseButton Button { get; }
@@ -52,6 +60,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return (new MouseUiSimulationCommand(request, action.Value), null);
+        }
+
+        private static IReadOnlyList<string> FindMissingCoordinateOptions(SimulateMouseUiSchema request, MouseAction action)
+        {
+            bool isPress = action == MouseAction.Click || action == MouseAction.LongPress;
+            if (isPress && request.BypassRaycast)
+            {
+                // The target path picks the object, and a press has no distance to travel.
+                return Array.Empty<string>();
+            }
+
+            List<string> missing = new();
+            if (action == MouseAction.Drag)
+            {
+                AddIfMissing(missing, "--from-x", request.FromX);
+                AddIfMissing(missing, "--from-y", request.FromY);
+            }
+
+            AddIfMissing(missing, "--x", request.X);
+            AddIfMissing(missing, "--y", request.Y);
+            return missing;
+        }
+
+        private static void AddIfMissing(List<string> missing, string option, float? value)
+        {
+            if (!value.HasValue)
+            {
+                missing.Add(option);
+            }
         }
 
         private static MouseAction? TryConvertMouseAction(UnityCliLoopMouseUiAction action)
