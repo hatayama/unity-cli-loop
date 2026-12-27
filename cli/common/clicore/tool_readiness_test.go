@@ -124,7 +124,8 @@ func TestToolReadinessDoneErrorReportsTimeoutWhenParentIsActive(t *testing.T) {
 	}
 }
 
-// Verifies that readiness timeout reports a live Unity process whose IPC server does not respond.
+// Verifies that readiness timeout reports a live Unity process whose IPC server does not respond, and
+// names it when another tool started it in batch mode.
 func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testing.T) {
 	deps := toolReadinessDeps{
 		findRunningUnityProcess: func(ctx context.Context, projectRoot string) (*UnityProcess, error) {
@@ -136,7 +137,7 @@ func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testin
 			if remaining < unityprocess.ProcessListCommandTimeout-time.Second || remaining > unityprocess.ProcessListCommandTimeout {
 				t.Fatalf("process lookup timeout mismatch: %s", remaining)
 			}
-			return &UnityProcess{Pid: 123}, nil
+			return &UnityProcess{Pid: 123, Batch: true, ForeignBatch: true}, nil
 		},
 	}
 
@@ -145,6 +146,9 @@ func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testin
 	var notRespondingErr clierrors.UnityServerNotRespondingError
 	if !errors.As(err, &notRespondingErr) {
 		t.Fatalf("expected Unity server not responding error, got %v", err)
+	}
+	if notRespondingErr.ForeignBatchPid != 123 {
+		t.Fatalf("ForeignBatchPid = %d, want the batch Editor another tool started", notRespondingErr.ForeignBatchPid)
 	}
 }
 
@@ -297,7 +301,7 @@ func TestWaitForToolReadinessStopsOnceUnityHasExited(t *testing.T) {
 func TestDefaultToolReadinessLookupDoesNotTakeAnUnidentifiedEditorAsNone(t *testing.T) {
 	lookup := defaultToolReadinessDeps().findRunningUnityProcess
 
-	if reflect.ValueOf(lookup).Pointer() != reflect.ValueOf(unityprocess.FindRunningUnityProcessDefinitively).Pointer() {
-		t.Fatal("the default lookup must be unityprocess.FindRunningUnityProcessDefinitively")
+	if reflect.ValueOf(lookup).Pointer() != reflect.ValueOf(unityprocess.FindAnyRunningUnityProcessDefinitively).Pointer() {
+		t.Fatal("the default lookup must be unityprocess.FindAnyRunningUnityProcessDefinitively")
 	}
 }

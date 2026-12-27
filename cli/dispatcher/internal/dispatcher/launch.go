@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -104,6 +105,13 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		return 1
 	}
 
+	foundProcess, lookupErr := launchRunningProcessLookup(options, deps)(ctx, projectRoot)
+	// Why before everything else: nothing of a project that a build may be using can be deleted, the recovery folder
+	// included.
+	if refusal := launchForeignBatchEditorRefusal(lookupErr); refusal != nil {
+		clierrors.WriteClassifiedError(stderr, refusal, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+		return 1
+	}
 	if !deleteLaunchRecoveryIfRequested(options, projectRoot, stderr) {
 		return 1
 	}
@@ -114,7 +122,7 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		previousV2ServerSessionID = readPreviousV2ServerSessionID(projectRoot)
 	}
 
-	runningProcess, handled, code := findLaunchRunningProcess(ctx, options, projectRoot, stdout, stderr, deps)
+	runningProcess, handled, code := resolveLaunchRunningProcess(ctx, options, projectRoot, foundProcess, lookupErr, stdout, stderr, deps)
 	if handled {
 		return code
 	}
@@ -172,15 +180,17 @@ func deleteLaunchRecoveryIfRequested(options launchOptions, projectRoot string, 
 	return true
 }
 
-func findLaunchRunningProcess(
+// resolveLaunchRunningProcess passes the process lookup's answer on, and ends the launch when the lookup failed.
+func resolveLaunchRunningProcess(
 	ctx context.Context,
 	options launchOptions,
 	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	err error,
 	stdout io.Writer,
 	stderr io.Writer,
 	deps launchDeps,
 ) (*unityprocess.UnityProcess, bool, int) {
-	runningProcess, err := launchRunningProcessLookup(options, deps)(ctx, projectRoot)
 	if err == nil {
 		return runningProcess, false, 0
 	}
@@ -434,6 +444,11 @@ func waitForUnityProcessExitWithDeps(ctx context.Context, projectRoot string, pi
 
 	for {
 		runningProcess, err := deps.findRunningUnityProcess(timeoutContext, projectRoot)
+		// Why no failure: the batch Editor of another tool is not the one that was stopped. Starting an Editor beside it
+		// is prevented by the lockfile it holds.
+		if errors.As(err, &unityprocess.ForeignBatchEditorError{}) {
+			runningProcess, err = nil, nil
+		}
 		if err != nil {
 			if timeoutContext.Err() != nil {
 				return timeoutError()

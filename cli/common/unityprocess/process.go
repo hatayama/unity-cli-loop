@@ -27,9 +27,12 @@ var (
 
 type UnityProcess struct {
 	Pid int
-	// Batch is true for an Editor that uloop launch started with -batchmode. Such an Editor has no window,
-	// so launch does not focus it.
+	// Batch is true for an Editor started with -batchmode, by uloop launch or by another tool. Such an Editor has no
+	// window, so nothing focuses it.
 	Batch bool
+	// ForeignBatch is true for a batch Editor that uloop launch did not start. It may be a build or a test run, so
+	// uloop must not stop it.
+	ForeignBatch bool
 	// NoGraphics is true for an Editor started with -nographics. It has no graphics device, so no camera renders in
 	// it, and launch must say so when it reuses one.
 	NoGraphics bool
@@ -51,25 +54,18 @@ var ErrUnidentifiedUnityEditor = errors.New(
 
 type RestoreFocusFunc func(context.Context) error
 
-// FindRunningUnityProcess returns the running Editor listed for projectRoot, or nil when none is.
+// FindRunningUnityProcess returns the running Editor listed for projectRoot that uloop may reuse, restart or quit, or nil
+// when no Editor is listed. When only a batch Editor of another tool has the project open, it returns
+// ForeignBatchEditorError, so a caller that never asks who started the Editor cannot stop a build or a test run.
 func FindRunningUnityProcess(ctx context.Context, projectRoot string) (*UnityProcess, error) {
-	processes, err := listUnityProcesses(ctx)
-	if err != nil {
-		return nil, err
-	}
-	process, _, err := selectProjectProcess(processes, projectRoot)
-	return process, err
+	return refuseForeignBatchEditor(FindAnyRunningUnityProcess(ctx, projectRoot))
 }
 
 // FindRunningUnityProcessDefinitively is FindRunningUnityProcess for callers that conclude from a nil
 // result that no Editor is running for the project: it returns nil only when no running Editor can be
 // the project's, and ErrUnidentifiedUnityEditor when an Editor whose project is unknown may be.
 func FindRunningUnityProcessDefinitively(ctx context.Context, projectRoot string) (*UnityProcess, error) {
-	processes, err := listUnityProcesses(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return selectProjectProcessDefinitively(processes, projectRoot)
+	return refuseForeignBatchEditor(FindAnyRunningUnityProcessDefinitively(ctx, projectRoot))
 }
 
 func selectProjectProcessDefinitively(processes []UnityProcess, projectRoot string) (*UnityProcess, error) {
@@ -81,26 +77,44 @@ func selectProjectProcessDefinitively(processes []UnityProcess, projectRoot stri
 }
 
 // selectProjectProcess picks projectRoot's Editor from the listed Editors, and reports whether an Editor
-// whose project is unknown was listed.
+// whose project is unknown was listed. An Editor uloop may stop wins over a batch Editor another tool started: a batch
+// run that finds the project already open exits on its own, and must not hide the Editor that has it open.
 func selectProjectProcess(processes []UnityProcess, projectRoot string) (*UnityProcess, bool, error) {
 	if _, err := normalizeComparablePath(projectRoot); err != nil {
 		return nil, false, err
 	}
 
 	unidentifiedRunning := false
+	var foreignBatchEditor *UnityProcess
 	for _, candidate := range processes {
-		// Why not compare an empty path: filepath.Abs resolves it to the working directory, so it
-		// would match a project the command runs from.
-		if candidate.projectPath == "" {
+		if !namesItsProject(candidate) {
 			unidentifiedRunning = true
 			continue
 		}
-		if isProjectPath(candidate.projectPath, projectRoot) {
-			process := candidate
+		if !isProjectPath(candidate.projectPath, projectRoot) {
+			continue
+		}
+		process := candidate
+		if !process.ForeignBatch {
 			return &process, unidentifiedRunning, nil
 		}
+		if foreignBatchEditor == nil {
+			foreignBatchEditor = &process
+		}
 	}
-	return nil, unidentifiedRunning, nil
+	return foreignBatchEditor, unidentifiedRunning, nil
+}
+
+// namesItsProject reports whether the Editor's command line says which project it has open. An empty path does not:
+// filepath.Abs resolves it to the working directory, so it would match a project the command runs from.
+// Why a relative path of a foreign batch Editor counts as unknown too: a build script often passes "-projectPath .",
+// which is relative to the script's directory. Read from this command's directory it would name another project, and
+// launch would refuse to open that one.
+func namesItsProject(process UnityProcess) bool {
+	if process.projectPath == "" {
+		return false
+	}
+	return !process.ForeignBatch || filepath.IsAbs(process.projectPath)
 }
 
 // isProjectPath reports whether path, as an Editor's command line or log records it, names the project at
@@ -213,10 +227,10 @@ func windowsUnityProcessListScript() string {
 // " -batchmode" would read as that flag. Only argv[0] counts as the executable, because a shell whose -c string
 // names the Editor is not one, and listing it as an Editor of unknown project hides whether the real one is gone.
 func matchMacUnityProcess(pid int, args []string) (UnityProcess, bool) {
-	if len(args) == 0 || !macUnityExecutablePattern.MatchString(args[0]) || hasNonEditorArg(args) {
+	if len(args) == 0 || !macUnityExecutablePattern.MatchString(args[0]) || hasImportWorkerArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
+	return editorProcessFromArgs(pid, args), true
 }
 
 // parseMacProcArgs2 decodes the kern.procargs2 sysctl buffer layout: a leading int32
@@ -280,10 +294,10 @@ func matchLinuxUnityProcess(pid int, args []string) (UnityProcess, bool) {
 	if !isLinuxUnityEditorExecutable(path.Base(args[0])) {
 		return UnityProcess{}, false
 	}
-	if hasNonEditorArg(args) {
+	if hasImportWorkerArg(args) {
 		return UnityProcess{}, false
 	}
-	return UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)}, true
+	return editorProcessFromArgs(pid, args), true
 }
 
 // isLinuxUnityEditorExecutable reports whether argv[0]'s basename is a Unity Editor
@@ -297,18 +311,18 @@ func isLinuxUnityEditorExecutable(executableName string) bool {
 	return strings.HasPrefix(executableName, "unityhub-unity-editor-")
 }
 
-// hasNonEditorArg reports whether argv marks an asset import worker, or a batchmode run that uloop launch
-// did not start. It compares whole arguments rather than substrings of the joined command, and reads a
-// worker's name only from -name, so a project or log path that merely contains these words is not
-// excluded: losing a running Editor makes launch delete its lockfile and Temp and open a second one.
-// Why the launch marker keeps a batch Editor: launch --batch starts a long-running Editor that serves the
-// project's IPC, and every lookup must find it, or launch would not reuse it. A batchmode run without the
-// marker belongs to someone else (a CI script, a manual run), so it stays out and launch never stops it.
-func hasNonEditorArg(args []string) bool {
-	if hasImportWorkerArg(args) {
-		return true
+// editorProcessFromArgs describes the Editor whose argv is args. It compares whole arguments rather than substrings of
+// the joined command, so a project or log path that merely contains a flag's text does not read as that flag.
+func editorProcessFromArgs(pid int, args []string) UnityProcess {
+	batch := hasBatchModeArg(args)
+	return UnityProcess{
+		Pid:          pid,
+		Batch:        batch,
+		ForeignBatch: batch && !hasArgEqualFold(args, LaunchMarkerArg),
+		NoGraphics:   hasArgEqualFold(args, noGraphicsArg),
+		LogFile:      logFileFromArgs(args),
+		projectPath:  projectPathFromArgs(args),
 	}
-	return hasBatchModeArg(args) && !hasArgEqualFold(args, LaunchMarkerArg)
 }
 
 // LaunchMarkerArg is the argument uloop launch appends to every Editor it starts, so that an Editor
@@ -324,7 +338,9 @@ func hasBatchModeArg(args []string) bool {
 	return hasArgEqualFold(args, "-batchmode")
 }
 
-// hasImportWorkerArg reports whether argv names an asset import worker with -name, which is never an Editor.
+// hasImportWorkerArg reports whether argv names an asset import worker with -name, which is never an Editor. It reads the
+// name only from -name: leaving out a running Editor whose path contains the word makes launch delete its lockfile and
+// Temp and open a second one.
 func hasImportWorkerArg(args []string) bool {
 	for index, arg := range args {
 		if !strings.EqualFold(arg, "-name") || index+1 >= len(args) {
@@ -424,10 +440,10 @@ func parseWindowsUnityProcesses(output string) []UnityProcess {
 			continue
 		}
 		args := splitWindowsCommandLine(command)
-		if isUnityHubCommandLineTool(args) || hasNonEditorArg(args) || !windowsUnityExecutablePattern.MatchString(command) {
+		if isUnityHubCommandLineTool(args) || hasImportWorkerArg(args) || !windowsUnityExecutablePattern.MatchString(command) {
 			continue
 		}
-		processes = append(processes, UnityProcess{Pid: pid, projectPath: projectPathFromArgs(args), LogFile: logFileFromArgs(args), Batch: hasBatchModeArg(args), NoGraphics: hasArgEqualFold(args, noGraphicsArg)})
+		processes = append(processes, editorProcessFromArgs(pid, args))
 	}
 	return processes
 }

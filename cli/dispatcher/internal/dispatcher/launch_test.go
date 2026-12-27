@@ -20,6 +20,7 @@ import (
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
 func TestParseLaunchOptionsSupportsCoreFlags(t *testing.T) {
@@ -1985,6 +1986,13 @@ func TestWaitForUnityProcessExitWithDeps(t *testing.T) {
 	}
 	if err := waitForUnityProcessExitWithDeps(context.Background(), projectRoot, 8, time.Millisecond, time.Second, deps); err != nil {
 		t.Fatalf("a different pid means the old process exited: %v", err)
+	}
+
+	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+		return nil, unityprocess.ForeignBatchEditorError{Pid: 7}
+	}
+	if err := waitForUnityProcessExitWithDeps(context.Background(), projectRoot, 8, time.Millisecond, time.Second, deps); err != nil {
+		t.Fatalf("a batch Editor of another tool does not keep the stopped one alive: %v", err)
 	}
 
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) { return nil, errors.New("ps failed") }

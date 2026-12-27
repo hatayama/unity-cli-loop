@@ -49,15 +49,13 @@ func TestMatchMacUnityProcessFindsEditorWhoseArgumentOnlyContainsTheWords(t *tes
 	}
 }
 
-// Verifies a macOS batch mode run, an import worker, and a process that only names the Editor's path are left out.
+// Verifies a macOS import worker and a process that only names the Editor's path are left out.
 // A shell listed as an Editor of unknown project would make status and launch's exit watch unable to tell it is gone.
-func TestMatchMacUnityProcessSkipsBatchModeAndImportWorkers(t *testing.T) {
+func TestMatchMacUnityProcessSkipsImportWorkersAndOtherPrograms(t *testing.T) {
 	cases := []struct {
 		name string
 		args []string
 	}{
-		{"batch mode", []string{macEditorForTest, "-batchmode", "-projectPath", "/work/game"}},
-		{"batch mode in another case", []string{macEditorForTest, "-batchMode", "-projectPath", "/work/game"}},
 		{"import worker", []string{macEditorForTest, "-projectPath", "/work/game", "-name", "AssetImportWorker0"}},
 		{"import worker in another case", []string{macEditorForTest, "-projectPath", "/work/game", "-NAME", "assetimportworker0"}},
 		{"import worker as the real command writes it", []string{macEditorForTest, "-adb2", "-batchMode", "-noUpm", "-name", "AssetImportWorker0", "-projectPath", "/work/game"}},
@@ -137,18 +135,16 @@ func TestParseWindowsUnityProcessesReadsProjectPathFromArguments(t *testing.T) {
 	}
 }
 
-// Verifies a Windows batch mode run and an import worker are still left out, including a flag after a quoted path
-// ending in a backslash, where a wrong quote reading would swallow the flag.
-func TestParseWindowsUnityProcessesSkipsBatchModeAndImportWorkers(t *testing.T) {
+// Verifies a Windows import worker is left out, including one named after a quoted path ending in a backslash, where a
+// wrong quote reading would swallow the name.
+func TestParseWindowsUnityProcessesSkipsImportWorkers(t *testing.T) {
 	cases := []struct {
 		name        string
 		commandLine string
 	}{
-		{"batch mode", windowsEditorForTest + ` -batchmode -projectPath "C:\work\game"`},
-		{"batch mode in another case", windowsEditorForTest + ` -batchMode -projectPath "C:\work\game"`},
-		{"quoted batch mode", windowsEditorForTest + ` "-batchmode" -projectPath "C:\work\game"`},
 		{"import worker", windowsEditorForTest + ` -projectPath "C:\work\game" -name AssetImportWorker0`},
-		{"after a quoted path ending in a backslash", windowsEditorForTest + ` -projectPath "C:\my game\\" -batchmode`},
+		{"batch import worker", windowsEditorForTest + ` -adb2 -batchMode -noUpm -name AssetImportWorker0 -projectPath "C:\work\game"`},
+		{"after a quoted path ending in a backslash", windowsEditorForTest + ` -projectPath "C:\my game\\" -name AssetImportWorker0`},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

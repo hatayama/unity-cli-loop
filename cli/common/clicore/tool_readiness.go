@@ -64,7 +64,7 @@ func WaitForToolReadinessWithTimeout(
 
 func defaultToolReadinessDeps() toolReadinessDeps {
 	return toolReadinessDeps{
-		findRunningUnityProcess:    unityprocess.FindRunningUnityProcessDefinitively,
+		findRunningUnityProcess:    unityprocess.FindAnyRunningUnityProcessDefinitively,
 		probeToolReadinessSequence: ProbeToolReadinessSequence,
 	}
 }
@@ -129,11 +129,7 @@ func toolReadinessDoneErrorWithDeps(ctx context.Context, projectRoot string, cau
 	defer cancel()
 	runningProcess, err := deps.findRunningUnityProcess(processLookupContext, projectRoot)
 	if err == nil && runningProcess != nil {
-		return clierrors.UnityServerNotRespondingError{
-			ProjectRoot: projectRoot,
-			Endpoint:    resolveProjectEndpointAddress(projectRoot),
-			Cause:       cause,
-		}
+		return NewUnityServerNotRespondingError(projectRoot, resolveProjectEndpointAddress(projectRoot), cause, *runningProcess)
 	}
 	if cause != nil {
 		return fmt.Errorf("timed out waiting for Unity tool readiness: %w", cause)

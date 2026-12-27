@@ -98,7 +98,8 @@ func finishNonRetryableConnectionAttempt(
 		// its acknowledgement. The tool-failure writer maps this error, with a dispatched-but-unaccepted
 		// outcome, to UNITY_NOT_REACHABLE with Retryable true, where the raw timeout would read as an
 		// internal error that tells the caller to fix the environment.
-		return currentAttempt.outcome, newUnityServerNotRespondingError(connection, currentAttempt.err)
+		return currentAttempt.outcome, clicore.NewUnityServerNotRespondingError(
+			connection.ProjectRoot, connection.Endpoint.Address, currentAttempt.err, focusController.runningProcess)
 	}
 	return currentAttempt.outcome, currentAttempt.err
 }
@@ -192,17 +193,18 @@ func finishUnityAliveRetryWait(
 	startedAt time.Time,
 	retryTicker *time.Ticker,
 	connection unityipc.Connection,
+	runningProcess unityprocess.UnityProcess,
 	lastOutcome unityipc.UnitySendOutcome,
 	lastErr error,
 	deps connectionRetryDeps,
 ) (bool, unityipc.UnitySendOutcome, error) {
 	if time.Since(startedAt) >= unityAliveRetryWindow(deps) {
-		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, lastOutcome, lastErr)
+		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, runningProcess, lastOutcome, lastErr)
 		return true, finalOutcome, finalErr
 	}
 	select {
 	case <-retryContext.Done():
-		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, lastOutcome, lastErr)
+		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, runningProcess, lastOutcome, lastErr)
 		return true, finalOutcome, finalErr
 	case <-retryTicker.C:
 		return false, lastOutcome, nil
@@ -212,19 +214,13 @@ func finishUnityAliveRetryWait(
 func finishUnityAliveRetry(
 	ctx context.Context,
 	connection unityipc.Connection,
+	runningProcess unityprocess.UnityProcess,
 	lastOutcome unityipc.UnitySendOutcome,
 	lastErr error,
 ) (unityipc.UnitySendOutcome, error) {
 	if ctx.Err() != nil {
 		return lastOutcome, ctx.Err()
 	}
-	return lastOutcome, newUnityServerNotRespondingError(connection, lastErr)
-}
-
-func newUnityServerNotRespondingError(connection unityipc.Connection, cause error) clierrors.UnityServerNotRespondingError {
-	return clierrors.UnityServerNotRespondingError{
-		ProjectRoot: connection.ProjectRoot,
-		Endpoint:    connection.Endpoint.Address,
-		Cause:       cause,
-	}
+	return lastOutcome, clicore.NewUnityServerNotRespondingError(
+		connection.ProjectRoot, connection.Endpoint.Address, lastErr, runningProcess)
 }

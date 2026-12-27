@@ -85,6 +85,8 @@ type connectionRetryFocusController struct {
 	// focusSucceeded is kept apart from restoreFocus because a focus can succeed without a
 	// restorer when the previously frontmost process could not be read.
 	focusSucceeded bool
+	// runningProcess is the Editor the last focus lookup found, kept so the error after it can say which one runs.
+	runningProcess unityprocess.UnityProcess
 }
 
 func newConnectionRetryFocusController(connection unityipc.Connection, method string, deps connectionRetryDeps) *connectionRetryFocusController {
@@ -152,6 +154,7 @@ func (controller *connectionRetryFocusController) tryFocus(
 	if err != nil || runningProcess == nil {
 		return
 	}
+	controller.runningProcess = *runningProcess
 	controller.focusRunningProcess(ctx, runningProcess, reason, cause)
 }
 
@@ -406,6 +409,7 @@ func sendWithTransientConnectionRetryAttempts(
 			startedAt,
 			retryTicker,
 			connection,
+			*runningProcess,
 			lastOutcome,
 			lastErr,
 			deps,
