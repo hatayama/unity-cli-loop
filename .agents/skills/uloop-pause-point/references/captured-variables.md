@@ -40,12 +40,12 @@ Read this before interpreting unexpected, missing, or truncated captured values,
 
 ## Pulling More Than the Default Response Carries
 
-The hit and status responses are push-first and kept lean by default: no field is ever a re-summary of another field, and a variable's `Value` is the only per-entry cost. For a class with dozens of `[SerializeField]` fields, a `continuous` marker's history still multiplies entry count by `MaxHistory` (default 20), which can be a lot of `Value` strings to carry around when you only need to know which names were captured.
+The hit and status responses are push-first and kept lean by default: no field is ever a re-summary of another field, and a variable's `Value` is the only per-entry cost. The hits before the latest one are in a file, not in the response (see [capture-modes-and-history.md](capture-modes-and-history.md#the-history-file)). For a class with dozens of `[SerializeField]` fields, the latest hit alone can still be a lot of `Value` strings to carry around when you only need to know which names were captured.
 
 Pull only what you need instead of paying for it all up front:
 
-- `--captured-variables names` on `await-pause-point`/`pause-point-status` drops `Value` from every captured variable (including every history frame) and keeps `Name`/`Scope`/`TypeName`. Use it first on a field-heavy class, then fetch specific values afterward.
-- `--captured-variables none` leaves out the variables and the whole history, so the answer to "how often did this line run?" stays short: `HitCount`, `MethodEntryCount`, `HitWhenSkippedCount`, and `HistoryDroppedCount` remain, and `--expect` is still judged. Unity keeps what it captured, so ask again without it for the values.
+- `--captured-variables names` on `await-pause-point`/`pause-point-status` drops `Value` from every captured variable in the response and keeps `Name`/`Scope`/`TypeName`. The history file keeps the values. Use it first on a field-heavy class, then fetch specific values afterward.
+- `--captured-variables none` answers "how often did this line run?" and nothing more: `HitCount`, `MethodEntryCount`, and `HitWhenSkippedCount` remain, and `--expect` is still judged. It writes no history file, and leaves out every field that would be empty, zero, or false apart from those counts, `Success`, `IsEnabled`, and the verdicts. Unity keeps what it captured, so ask again without it for the values.
 - `uloop pause-point-status --id <id>` returns the full response again, including every `Value`, whenever you need it — call it plain (no `--captured-variables`) for the complete picture after a lightweight `names` scan.
 
 ## Step Sessions
@@ -57,7 +57,7 @@ uloop control-play-mode --action Step
 uloop pause-point-status --id "Assets/Scripts/Enemy.cs:42"
 ```
 
-Repeat the Step/status pair to inspect the history tail. A new frame is captured only when the patched line executes during that frame; event handlers such as `OnCollisionEnter` update only when the event occurs again. Use a longer `--timeout-seconds` for a Step session because the enable-time timeout does not extend after hits.
+Repeat the Step/status pair to read each new hit in `CapturedVariables`; the last status also names a file with all of them. A new frame is captured only when the patched line executes during that frame; event handlers such as `OnCollisionEnter` update only when the event occurs again. Use a longer `--timeout-seconds` for a Step session because the enable-time timeout does not extend after hits.
 
 ## Choosing the Right Evidence Source
 
@@ -104,7 +104,7 @@ Use `Generation`, `EnabledAtUtc`, and the hit sequence fields from the hit or st
 
 ## Caller frames
 
-Each hit records up to `--max-caller-frames` managed caller frames (`CallerFrames`, nearest caller first; default 2, range 0–8). 0 disables capture and leaves an empty array. The value is fixed at enable time and also caps every later `pause-point-status` response for that marker; status has no flag to change it. `pause-point-status` and `await-pause-point` responses carry them top-level for the latest hit and on every history frame; `enable-pause-point` / `clear-pause-point` responses carry them on history frames only, because those payloads have no top-level capture. The field is always present — an empty array when no managed callers were captured. Selection rules:
+Each hit records up to `--max-caller-frames` managed caller frames (`CallerFrames`, nearest caller first; default 2, range 0–8). 0 disables capture and leaves an empty array. The value is fixed at enable time and also caps every later `pause-point-status` response for that marker; status has no flag to change it. `pause-point-status` and `await-pause-point` responses carry them top-level for the latest hit, and every hit in the history file has its own; a `clear-pause-point` response has no top-level capture, so there they are in the history file only. The field is always present — an empty array when no managed callers were captured. Selection rules:
 
 - Runtime machinery (`System.*`, `Microsoft.*`, `Mono.*`), patching infrastructure (`HarmonyLib.*`, `MonoMod.*`), and uloop's own frames are skipped — except a Harmony patch body, which is a real application caller and is kept as described below. Unity engine and editor frames are kept because an entry point such as `UnityEditor.EditorApplication.update` is itself diagnostic.
 - Async callers are reported by their logical method name (compiler state-machine frames are demangled to `Namespace.Type.Method`).

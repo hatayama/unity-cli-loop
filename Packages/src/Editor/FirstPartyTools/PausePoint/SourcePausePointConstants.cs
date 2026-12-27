@@ -507,7 +507,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // CapturedVariableHistory, and hit snapshots. The raw capture holder is kept on purpose.
         // Format: previous generation number.
         public const string RearmDiscardCapturedVariablesWarningFormat =
-            "Generation {0} of this pause point had already hit; this re-arm discarded its CapturedVariables and CapturedVariableHistory. Read results with pause-point-status before re-arming when you need them.";
+            "Generation {0} of this pause point had already hit; this re-arm discarded its CapturedVariables and history. Read results with pause-point-status before re-arming when you need them.";
 
         // Why not gated on hot reload: a closing-brace line is misleading whether or not the file
         // has active hot-reload patches.

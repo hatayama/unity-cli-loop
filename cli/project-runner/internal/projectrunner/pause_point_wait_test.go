@@ -1520,7 +1520,7 @@ func TestPausePointExpiredErrorIncludesDiagnosisHint(t *testing.T) {
 
 // Verifies an expired marker with a recorded hit reports a message and hint that agree on that hit.
 func TestPausePointExpiredErrorAfterHit_ReportsConsistentMessageAndHint(t *testing.T) {
-	const recommendedNextAction = "The marker was hit before its --timeout-seconds window closed, so this is not a missed code path. Read the recorded hit with pause-point-status --id <marker-id> (HitCount, CapturedVariables, CapturedVariableHistory survive expiry); re-enable the marker if you need to capture another hit."
+	const recommendedNextAction = "The marker was hit before its --timeout-seconds window closed, so this is not a missed code path. Read the recorded hit with pause-point-status --id <marker-id> (HitCount, CapturedVariables and the history survive expiry); re-enable the marker if you need to capture another hit."
 	response := pausePointStatusResponse{
 		Id:                    "jump",
 		Status:                pausePointStatusExpired,
