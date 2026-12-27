@@ -136,8 +136,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Vector2Int defaultSize = OffscreenGameRender.GetRenderSize();
             Assert.That(defaultSize, Is.Not.EqualTo(SetSize), "the size under test must differ from the default");
             CreateReaders();
+            int cameraCount = Camera.allCamerasCount;
 
             WindowlessPlayModeViewSize.SetForCurrentEditor(SetSize);
+            Assert.That(Camera.allCamerasCount, Is.EqualTo(cameraCount), "a camera left behind would draw over the game");
             yield return WaitForSize(SetSize);
             AssertEveryReaderSees(SetSize);
 

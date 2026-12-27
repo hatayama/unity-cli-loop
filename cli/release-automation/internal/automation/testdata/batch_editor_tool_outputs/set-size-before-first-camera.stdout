@@ -1,0 +1,1 @@
+{"View":"None","PreviousWidth":640,"PreviousHeight":480,"CurrentWidth":1000,"CurrentHeight":400,"Changed":true,"Message":"This batch Editor now renders without a window at 1000x400 (it was 640x480). The size lasts until `uloop set-game-view-size --reset` or until the Editor quits.","Success":true}

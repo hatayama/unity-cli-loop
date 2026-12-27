@@ -127,6 +127,13 @@ run_step compile compile
 run_step list list --names
 run_step sync sync
 run_step hello-world hello-world --name Batch
+# Why before a scene opens: Unity gives the cameras its own size when an Editor makes its first one, which a game that
+# starts from a scene without a camera does only in Play Mode, after the size was set.
+run_step set-size-before-first-camera set-game-view-size --width 1000 --height 400
+run_step play-before-first-camera control-play-mode --action Play
+run_step first-camera-size execute-dynamic-code --code "UnityEngine.Camera camera = new UnityEngine.GameObject(\"FirstCamera\").AddComponent<UnityEngine.Camera>(); return camera.pixelWidth + \"x\" + camera.pixelHeight;"
+run_step stop-after-first-camera control-play-mode --action Stop
+run_step reset-size-after-first-camera set-game-view-size --reset
 save_output open-scene-again open_scene "$CHECK_SCENE_PATH"
 run_step find-game-objects find-game-objects --name-pattern CaptureMarks
 run_step get-hierarchy get-hierarchy --max-depth 0
