@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using UnityEditor.Compilation;
@@ -41,17 +42,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .GetType(ScriptCompilationNamespace + "EditorCompilationInterface")?
                 .GetProperty("Instance", StaticMember)?
                 .GetValue(null);
-            object[] parseArguments =
-            {
-                ReadProperty(buildResult, "BeeDriverMessages"),
-                ReadProperty(buildResult, "NodeFinishedMessages"),
-                editorCompilation
-            };
-            MethodInfo parse = FindStaticMethod(
+            object parsedMessages = InvokeStatic(
                 editorAssembly.GetType(ScriptCompilationNamespace + "BeeScriptCompilation"),
                 "ParseAllNodeResultsIntoCompilerMessages",
-                parseArguments);
-            if (parse?.Invoke(null, parseArguments) is not object[] messagesByNode)
+                ReadProperty(buildResult, "BeeDriverMessages"),
+                ReadProperty(buildResult, "NodeFinishedMessages"),
+                editorCompilation);
+            if (parsedMessages is not object[] messagesByNode)
             {
                 return null;
             }
@@ -64,12 +61,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<CompilerMessage> messages = new();
             foreach (object nodeMessages in messagesByNode)
             {
-                object[] convertArguments = { nodeMessages };
-                MethodInfo convert = FindStaticMethod(
-                    editorCompilationType,
-                    "ConvertCompilerMessages",
-                    convertArguments);
-                if (convert?.Invoke(null, convertArguments) is not CompilerMessage[] converted)
+                if (InvokeStatic(editorCompilationType, "ConvertCompilerMessages", nodeMessages)
+                    is not CompilerMessage[] converted)
                 {
                     return null;
                 }
@@ -85,31 +78,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return target?.GetType().GetProperty(propertyName, InstanceMember)?.GetValue(target);
         }
 
-        // Why the arguments are checked: a Unity version with another signature must read as "not exposed"
-        // instead of throwing inside Unity's compilation callback.
-        private static MethodInfo FindStaticMethod(Type type, string methodName, object[] arguments)
+        // Passes only the leading arguments the method takes, because newer Unity versions dropped the last one of
+        // the parser. Returns null for any other signature: a version like that must read as "not exposed" instead of
+        // throwing inside Unity's compilation callback.
+        private static object InvokeStatic(Type type, string methodName, params object[] arguments)
         {
-            MethodInfo method = type?.GetMethod(methodName, StaticMember);
-            if (method == null)
-            {
-                return null;
-            }
+            MethodInfo method = type?.GetMethods(StaticMember).FirstOrDefault(candidate =>
+                candidate.Name == methodName && TakesLeadingArguments(candidate.GetParameters(), arguments));
+            return method?.Invoke(null, arguments.Take(method.GetParameters().Length).ToArray());
+        }
 
-            ParameterInfo[] parameters = method.GetParameters();
-            if (parameters.Length != arguments.Length)
-            {
-                return null;
-            }
-
-            for (int i = 0; i < parameters.Length; i++)
-            {
-                if (!parameters[i].ParameterType.IsInstanceOfType(arguments[i]))
-                {
-                    return null;
-                }
-            }
-
-            return method;
+        private static bool TakesLeadingArguments(ParameterInfo[] parameters, object[] arguments)
+        {
+            return parameters.Length > 0 &&
+                   parameters.Length <= arguments.Length &&
+                   parameters.Zip(arguments, (parameter, argument) => parameter.ParameterType.IsInstanceOfType(argument))
+                       .All(isAccepted => isAccepted);
         }
     }
 }
