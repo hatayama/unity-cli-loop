@@ -342,6 +342,18 @@ func TestPausePointHistoryStaysInTheAnswerWhenItCannotBeWritten(t *testing.T) {
 	}
 }
 
+// Verifies --captured-variables names leaves the values out of a history that stays in the answer too.
+func TestPausePointHistoryInTheAnswerFollowsNamesMode(t *testing.T) {
+	stubPausePointHits(t, 5, 6)
+
+	_, fields := runPausePointStatusIn(t, projectRootWithoutOutputs(t), "--captured-variables", "names")
+
+	history := string(fields["CapturedVariableHistory"])
+	if !strings.Contains(history, `"Name":"speed"`) || strings.Contains(history, `"Value"`) {
+		t.Errorf("the history must have the names without the values: %s", history)
+	}
+}
+
 // runClearPausePointIn runs clear-pause-point against a Unity that kept the given hits, oldest first, and
 // returns its answer and the names of the fields it has, in order.
 func runClearPausePointIn(t *testing.T, projectRoot string, sequences ...int) (pausePointStatusResponse, string) {
