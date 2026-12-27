@@ -26,6 +26,7 @@ func TestBatchEditorToolChecksFailOnlyTheToolWithoutAnEffect(t *testing.T) {
 		{name: "list without the project's tools", step: "list", old: "hot-reload\n", replacement: "", detail: "hot-reload"},
 		{name: "sync wrote nothing", step: "sync", old: "Tools synced", replacement: "Nothing to do", detail: "Tools synced"},
 		{name: "greeting without the name", step: "hello-world", old: "Hello, Batch!", replacement: "Hello, World!", detail: "Hello, Batch!"},
+		{name: "the first camera lost the set size", step: "first-camera-size", old: `"Result":"1000x400"`, replacement: `"Result":"640x480"`, detail: "want \"1000x400\""},
 		{name: "another scene open", step: "open-scene-again", old: `"Result":"Assets/Scenes/GameViewCaptureCheckScene.unity"`, replacement: `"Result":""`, detail: "scene"},
 		{name: "compile response without Success", step: "compile", old: `"Success":true`, replacement: `"Other":true`, detail: "no Success"},
 		{name: "object not found", step: "find-game-objects", old: `"Name":"CaptureMarks"`, replacement: `"Name":"Main Camera"`, detail: "CaptureMarks"},

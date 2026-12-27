@@ -179,9 +179,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static void ApplyForCurrentEditor(Vector2Int size)
         {
             PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(size);
+            MakeFirstCamera();
             PlayModeDisplaySizeBridge.SetDisplaySizeWithoutWindow(OffscreenGameRender.RenderedDisplayIndex, size);
 
             PlayModeViewSwitchBridge.ForgetClosedMainView();
+        }
+
+        // Makes sure this Editor has made its first camera, at which Unity 2022.3 puts display 1's render size back to its
+        // own. Unity 6000.0 and later keep the size that was written.
+        // Why: a batch Editor makes no camera itself, so in a game that starts from a scene without one, the first
+        // camera threw away the size written before it: cameras and UI stayed at 640x480 while Screen and captures
+        // had the size that was set.
+        // Why on every call: nothing tells whether the Editor has made one, and another one changes nothing.
+        // Why not hidden from the Hierarchy: Unity does not take such a camera for the first one.
+        private static void MakeFirstCamera()
+        {
+            GameObject cameraObject = EditorUtility.CreateGameObjectWithHideFlags(
+                "UnityCliLoopFirstCamera",
+                HideFlags.DontSave,
+                typeof(Camera));
+            UnityEngine.Object.DestroyImmediate(cameraObject);
         }
 
         // Why on entering Play Mode: a view closed in Edit Mode left its size behind, and no Play Mode tick sees that
