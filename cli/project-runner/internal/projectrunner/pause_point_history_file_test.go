@@ -315,16 +315,23 @@ func TestPausePointHistoryFileKeepsTheValuesInNamesMode(t *testing.T) {
 	assertHistoryFileHits(t, answer.CapturedVariableHistoryPath, 5, 6)
 }
 
-// Verifies a history that cannot be written stays in the answer, without repeating the latest hit, and
-// that a warning says why.
-func TestPausePointHistoryStaysInTheAnswerWhenItCannotBeWritten(t *testing.T) {
+// projectRootWithoutOutputs is a project in which no output can be written: .uloop is a file there.
+func projectRootWithoutOutputs(t *testing.T) string {
+	t.Helper()
+
 	projectRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(projectRoot, ".uloop"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return projectRoot
+}
+
+// Verifies a history that cannot be written stays in the answer, without repeating the latest hit, and
+// that a warning says why.
+func TestPausePointHistoryStaysInTheAnswerWhenItCannotBeWritten(t *testing.T) {
 	stubPausePointHits(t, 5, 6, 7)
 
-	answer, fields := runPausePointStatusIn(t, projectRoot)
+	answer, fields := runPausePointStatusIn(t, projectRootWithoutOutputs(t))
 
 	assertNoAnswerField(t, fields, "CapturedVariableHistoryPath", "CapturedVariableHistoryNote")
 	if len(answer.CapturedVariableHistory) != 2 || answer.CapturedVariableHistory[1].HitSequence != 6 {
@@ -335,17 +342,18 @@ func TestPausePointHistoryStaysInTheAnswerWhenItCannotBeWritten(t *testing.T) {
 	}
 }
 
-// Verifies clear-pause-point, whose answer Unity writes, hands its history to a file too and leaves the
-// rest of the answer as Unity wrote it, order included.
-func TestClearPausePointMovesTheHistoryToAFile(t *testing.T) {
-	projectRoot := t.TempDir()
-	history, err := json.Marshal([]pausePointCapturedHistoryFrame{historyTestHit(5), historyTestHit(6)})
+// runClearPausePointIn runs clear-pause-point against a Unity that kept the given hits, oldest first, and
+// returns its answer and the names of the fields it has, in order.
+func runClearPausePointIn(t *testing.T, projectRoot string, sequences ...int) (pausePointStatusResponse, string) {
+	t.Helper()
+
+	history, err := json.Marshal(historyTestAnswer(sequences...).CapturedVariableHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := startFakeUnityResultServer(t, projectRoot, pausePointClearCommandName,
-		`{"ClearedCount":1,"Id":"`+historyTestMarkerID+`","CapturedVariableHistory":`+string(history)+
-			`,"LastHitSequence":6,"Message":"cleared","Success":true}`)
+	server := startFakeUnityResultServer(t, projectRoot, pausePointClearCommandName, fmt.Sprintf(
+		`{"ClearedCount":1,"Id":%q,"CapturedVariableHistory":%s,"LastHitSequence":%d,"Message":"cleared","Success":true}`,
+		historyTestMarkerID, history, sequences[len(sequences)-1]))
 
 	var stdout, stderr bytes.Buffer
 	code := runTool(
@@ -358,21 +366,48 @@ func TestClearPausePointMovesTheHistoryToAFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stdout is not a JSON object: %v\n%s", err, stdout.String())
 	}
-	want := "ClearedCount Id LastHitSequence Message Success CapturedVariableHistoryNote CapturedVariableHistoryPath"
-	if strings.Join(names, " ") != want {
-		t.Errorf("fields of the answer:\n got %s\nwant %s", strings.Join(names, " "), want)
-	}
 	var answer pausePointStatusResponse
 	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
 		t.Fatal(err)
 	}
+	return answer, strings.Join(names, " ")
+}
+
+// Verifies clear-pause-point, whose answer Unity writes, hands its history to a file too and leaves the
+// rest of the answer as Unity wrote it, order included. After a single hit it has nothing to hand over.
+func TestClearPausePointMovesTheHistoryToAFile(t *testing.T) {
+	const untouchedFields = "ClearedCount Id LastHitSequence Message Success"
+
+	answer, fields := runClearPausePointIn(t, t.TempDir(), 5, 6)
+
+	if want := untouchedFields + " CapturedVariableHistoryNote CapturedVariableHistoryPath"; fields != want {
+		t.Fatalf("fields after two hits:\n got %s\nwant %s", fields, want)
+	}
 	assertHistoryFileHits(t, answer.CapturedVariableHistoryPath, 5, 6)
+
+	if _, fields = runClearPausePointIn(t, t.TempDir(), 6); fields != untouchedFields {
+		t.Errorf("fields after a single hit:\n got %s\nwant %s", fields, untouchedFields)
+	}
+}
+
+// Verifies clear-pause-point keeps every hit in its answer when the file cannot be written, and that its
+// message points at the warning that says why.
+func TestClearPausePointKeepsTheHistoryItCannotWrite(t *testing.T) {
+	answer, _ := runClearPausePointIn(t, projectRootWithoutOutputs(t), 5, 6)
+
+	if len(answer.CapturedVariableHistory) != 2 || answer.CapturedVariableHistory[1].HitSequence != 6 {
+		t.Errorf("every hit must stay in the answer: %#v", answer.CapturedVariableHistory)
+	}
+	if len(answer.Warnings) != 1 || answer.Message != "cleared 1 warning(s). See Warnings." {
+		t.Errorf("a warning must say why: %q %#v", answer.Message, answer.Warnings)
+	}
 }
 
 // Verifies the directory keeps the newest files only, like the Editor's other output directories, and
-// that files of another kind are left alone.
+// that files of another kind are left alone. The project's name has characters that a file pattern
+// would read as a set.
 func TestPausePointHistoryKeepsTheNewestFiles(t *testing.T) {
-	projectRoot := t.TempDir()
+	projectRoot := filepath.Join(t.TempDir(), "Game [dev]")
 	directory := pausePointHistoryDirectoryIn(projectRoot)
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		t.Fatal(err)
@@ -394,10 +429,16 @@ func TestPausePointHistoryKeepsTheNewestFiles(t *testing.T) {
 
 	answer, _ := runPausePointStatusIn(t, projectRoot)
 
-	kept, _ := filepath.Glob(filepath.Join(directory, "*.json"))
-	others, _ := filepath.Glob(filepath.Join(directory, "*.txt"))
-	if len(kept) != 20 || len(others) != 25 {
-		t.Errorf("expected 20 history files and 25 others, got %d and %d", len(kept), len(others))
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := map[string]int{}
+	for _, entry := range entries {
+		kept[filepath.Ext(entry.Name())]++
+	}
+	if kept[".json"] != 20 || kept[".txt"] != 25 {
+		t.Errorf("expected 20 history files and 25 others, got %v", kept)
 	}
 	if _, err := os.Stat(answer.CapturedVariableHistoryPath); err != nil {
 		t.Errorf("the file just written must stay: %v", err)

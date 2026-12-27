@@ -2,6 +2,7 @@ package projectrunner
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -21,7 +22,7 @@ const (
 
 	pausePointHistoryFileNote = "The file holds every kept hit, oldest first and one per line, the latest included. HitSequence numbers are shared by all pause points and restart after a domain reload, so they order hits but do not count them."
 
-	pausePointHistoryNotWrittenWarningFormat = "The history could not be written to a file, so CapturedVariableHistory lists the hits before the latest one: %v"
+	pausePointHistoryNotWrittenWarningFormat = "The history could not be written to a file, so CapturedVariableHistory carries it: %v"
 )
 
 var pausePointHistoryUnsafeNameCharacters = regexp.MustCompile(`[^A-Za-z0-9._-]`)
@@ -56,9 +57,11 @@ func movePausePointHistoryToFile(
 	return response
 }
 
-// movePausePointHistoryToFileInUnityAnswer does the same to an answer that the runner passes on as
-// Unity wrote it, such as the one of clear-pause-point.
-func movePausePointHistoryToFileInUnityAnswer(
+// moveClearedPausePointHistoryToFile does the same to the answer of clear-pause-point, which the runner
+// otherwise passes on as Unity wrote it. That answer never has CapturedVariables, so a history that
+// cannot be written stays in it whole. A single hit is left out here as well: pause-point-status still
+// answers with it, because Unity keeps the hits of a cleared marker.
+func moveClearedPausePointHistoryToFile(
 	projectRoot string,
 	answer json.RawMessage,
 	now time.Time,
@@ -70,9 +73,9 @@ func movePausePointHistoryToFileInUnityAnswer(
 	response = movePausePointHistoryToFile(projectRoot, response, now)
 	if len(response.CapturedVariableHistory) > 0 {
 		return addResultFields(answer, map[string]any{
-			"CapturedVariableHistory": response.CapturedVariableHistory,
-			"Warning":                 response.Warning,
-			"Warnings":                response.Warnings,
+			"Message":  restatePausePointWarningCountMessage(response.Message, len(response.Warnings)),
+			"Warning":  response.Warning,
+			"Warnings": response.Warnings,
 		})
 	}
 
@@ -148,24 +151,25 @@ func pausePointHistoryFileName(markerID string, now time.Time) string {
 }
 
 // deleteOldestPausePointHistoryFiles keeps the directory from growing without bound. A file that
-// cannot be deleted stays: the answer is already complete without the clean-up.
+// cannot be read or deleted stays: the answer is already complete without the clean-up.
 func deleteOldestPausePointHistoryFiles(directory string) {
-	paths, err := filepath.Glob(filepath.Join(directory, "*.json"))
-	if err != nil || len(paths) <= pausePointHistoryMaxFiles {
+	// Why not filepath.Glob: it would read a project path such as "Game [dev]" as a pattern too.
+	entries, err := os.ReadDir(directory)
+	if err != nil {
 		return
 	}
-	modified := map[string]time.Time{}
-	for _, path := range paths {
-		info, err := os.Stat(path)
-		if err != nil {
-			continue
+	files := []os.FileInfo{}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err == nil && filepath.Ext(info.Name()) == ".json" {
+			files = append(files, info)
 		}
-		modified[path] = info.ModTime()
 	}
-	slices.SortFunc(paths, func(left string, right string) int {
-		return modified[right].Compare(modified[left])
+	// The name decides between equal times, as it does for the Editor's own output files.
+	slices.SortFunc(files, func(left os.FileInfo, right os.FileInfo) int {
+		return cmp.Or(right.ModTime().Compare(left.ModTime()), strings.Compare(right.Name(), left.Name()))
 	})
-	for _, path := range paths[pausePointHistoryMaxFiles:] {
-		_ = os.Remove(path)
+	for _, file := range files[min(len(files), pausePointHistoryMaxFiles):] {
+		_ = os.Remove(filepath.Join(directory, file.Name()))
 	}
 }
