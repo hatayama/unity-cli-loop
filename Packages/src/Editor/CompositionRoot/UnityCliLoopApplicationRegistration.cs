@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 
 using io.github.hatayama.UnityCliLoop.Application;
 using io.github.hatayama.UnityCliLoop.Domain;
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.Infrastructure;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 using ApplicationRegistrar = io.github.hatayama.UnityCliLoop.Application.UnityCliLoopToolRegistrar;
@@ -79,14 +80,17 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
             EditorDialogTracker dialogTracker = new();
             new EditorDialogEventsSubscriber(dialogTracker).Subscribe();
             ToolCatalogCachePublisher toolCatalogCachePublisher = ToolCatalogCachePublisher.CreateForEditor();
-            UnityCliLoopBridgeServerInstanceFactory serverFactory = new(
+            UnityCliLoopBridgeServerInstanceFactory bridgeServerFactory = new(
                 domainReloadDetectionService,
                 toolRegistrarService,
                 executionActivity,
                 dialogTracker,
                 toolCatalogCachePublisher);
+            ToolResettingServerInstanceFactory serverFactory = new(
+                bridgeServerFactory,
+                FirstPartyToolsEditorStartup.ResetServerScopedServices);
             UnityCliLoopServerLifecycleRegistryService lifecycleRegistry = new();
-            lifecycleRegistry.RegisterSource(serverFactory);
+            lifecycleRegistry.RegisterSource(bridgeServerFactory);
             UnityCliLoopServerStartupService serverStartupService = new(
                 serverFactory,
                 sessionFlagsRepository);
