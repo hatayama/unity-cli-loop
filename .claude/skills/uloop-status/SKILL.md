@@ -28,7 +28,7 @@ The states are checked in this order, and the first one that matches is reported
 | `ImportingAssets` | Unity answered and is importing assets | 1 |
 | `Ready` | Unity answered and none of the above applies | 0 |
 | `NotResponding` | Connected to Unity, but it did not answer within 5 seconds | 1 |
-| `ServerUnavailable` | The uloop server refused or dropped the connection, and Unity is running for this project | 1 |
+| `ServerUnavailable` | The uloop server refused or dropped the connection, but Unity runs for this project; `Message` says if another tool started it | 1 |
 | `NotRunning` | The uloop server refused or dropped the connection, and no Unity Editor is running for this project | 1 |
 | `Unreachable` | The uloop server refused or dropped the connection, and the Unity process list could not be read | 1 |
 
