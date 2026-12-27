@@ -57,6 +57,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public bool LogStackTraces { get; set; } = false;
 
         /// <summary>
+        /// When true, answers which tests exist and runs none. Works with TestMode and every FilterType; cannot be combined with the options that only affect a run.
+        /// </summary>
+        public bool ListOnly { get; set; } = false;
+
+        /// <summary>
         /// Internal request identifier used for delayed result recovery across domain reload.
         /// </summary>
         [Browsable(false)]

@@ -441,7 +441,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 DateTime.UtcNow.AddSeconds(parameters.TimeoutSeconds + 120));
         }
 
-        private static bool IsSupportedTestMode(UnityCliLoopTestMode testMode)
+        internal static bool IsSupportedTestMode(UnityCliLoopTestMode testMode)
         {
             return Enum.IsDefined(typeof(UnityCliLoopTestMode), testMode);
         }
