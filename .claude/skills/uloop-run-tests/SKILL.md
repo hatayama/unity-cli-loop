@@ -14,6 +14,8 @@ That compile follows the `uloop compile` rules: when Unity accepts it but has no
 
 Before executing tests, `uloop run-tests` handles unsaved loaded Scene and Prefab Stage changes according to `--unsaved-changes` (default `save`): `save` writes them first, `fail` stops if any remain, and `discard` reloads disk state so tests run against saved files. Untitled scenes cannot be discarded and fail. If the chosen mode cannot proceed, it returns `Success: false`, keeps `TestCount` at `0`, lists the items in `Message`, and does not start the Unity Test Runner.
 
+Stop Play Mode first: tests of either mode are refused in Play Mode, and PlayMode tests also while the Editor is paused outside it. `uloop control-play-mode --action Stop` ends both states.
+
 Active pause points are automatically cleared (the underlying code patches are removed as well) before test execution begins. Cleared IDs are reported in the response's `ClearedPausePointIds` field.
 
 A test run can end by discarding active hot-reload changes: script edits imported during the run are compiled when the test runner releases its assembly-reload lock, and that deferred domain reload wipes the patches even though the tests themselves ran patched. The response's Warning field appears whenever changes were live when the run started and does not say whether they survived; check 'uloop hot-reload --status', then re-apply 'uloop hot-reload' or bake the edits in with 'uloop compile' before the next Play or test run.
@@ -33,8 +35,8 @@ uloop run-tests [options]
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `--test-mode` | string | `EditMode` | Test mode: `EditMode`, `PlayMode` |
-| `--filter-type` | string | `all` | Filter type: `all`, `exact`, `regex`, `assembly`, `class` |
-| `--filter-value` | string | - | Filter value (test name, pattern, assembly, or class name) |
+| `--filter-type` | string | `all` | Filter type: `all`, `exact`, `regex`, `assembly`, `class`. Every type except `all` needs `--filter-value` |
+| `--filter-value` | string | - | Filter value (test name, pattern, assembly, or class name). An error without `--filter-type`, as is a regex .NET cannot parse |
 | `--unsaved-changes` | string | `save` | `save` writes unsaved Scene/Prefab Stage changes; `fail` stops if any remain; `discard` reloads disk state (Untitled scenes fail) |
 | `--skip-compile` | flag | - | Skip the CLI-side compile before running tests; use only while validating active hot-reload patches. Script edits saved since the last compile can still be imported during the run. |
 | `--timeout-seconds` | integer | `600` | Maximum seconds to wait for RunFinished before canceling the await (max `1500`). Increase for long suites; on timeout the Test Runner may still be running until stop handling lands |
