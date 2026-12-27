@@ -798,7 +798,7 @@
           },
           "Device": {
             "type": "string",
-            "description": "Shows the named device in the Device Simulator and implies --to Simulator when --to is omitted. Case-insensitive: a whole name wins, then a name ending in the given words (iPhone 12 picks Apple iPhone 12, not Apple iPhone 12 mini), then any name containing them. Several matches or none: nothing changes, Success is false, and AvailableDevices lists the candidates or every device."
+            "description": "Shows the named device in the Device Simulator and implies --to Simulator when --to is omitted. Case-insensitive: a whole name wins, then a whole name without its trailing size (iOS Notch Device picks iOS Notch Device (1170x2532)), then a name ending in the given words, with or without the size (iPhone 12 picks Apple iPhone 12, not Apple iPhone 12 mini), then any name containing them. Several matches or none: nothing changes, Success is false, and AvailableDevices lists the candidates or every device."
           },
           "ListDevices": {
             "type": "boolean",
