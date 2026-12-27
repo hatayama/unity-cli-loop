@@ -5,23 +5,11 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 {
     /// <summary>
-    /// Verifies how the source preparer handles snippets that mix declarations with statements, snippets
-    /// without a return, and raw string literals that are not interpolated.
+    /// Verifies how the source preparer handles snippets without a return, and raw string
+    /// literals that are not interpolated.
     /// </summary>
     public sealed class DynamicCodeSourcePreparerShapeTests
     {
-        /// <summary>
-        /// Verifies a type declaration mixed with top-level statements cannot be prepared.
-        /// </summary>
-        [Test]
-        public void Prepare_WithATypeDeclarationAndStatements_ReturnsNoSource()
-        {
-            PreparedDynamicCode prepared = Prepare("class Helper { }\nreturn 1;");
-
-            Assert.That(prepared.PreparedSource, Is.Null);
-            Assert.That(prepared.IsScriptMode, Is.False);
-        }
-
         /// <summary>
         /// Verifies statements without a return get a trailing return null.
         /// </summary>

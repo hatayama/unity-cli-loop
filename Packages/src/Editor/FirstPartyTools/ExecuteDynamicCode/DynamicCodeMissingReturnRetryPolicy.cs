@@ -93,8 +93,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             SourceShapeResult shape = SourceShaper.Analyze(originalCode ?? string.Empty);
             return shape.HasTopLevelStatements
-                   && !shape.HasNamespaceDeclaration
-                   && !shape.HasTypeDeclaration;
+                   && !shape.HasNamespaceDeclaration;
         }
 
         internal static string AppendReturnIfMissing(string originalCode)

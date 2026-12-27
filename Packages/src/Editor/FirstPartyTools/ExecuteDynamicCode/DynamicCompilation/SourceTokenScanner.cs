@@ -85,6 +85,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return false;
         }
 
+        /// <summary>
+        /// Matches a preprocessor directive. Outside strings and comments, only a directive contains a "#".
+        /// </summary>
+        internal static bool TryMatchDirective(string s, int pos, out int afterDirective)
+        {
+            afterDirective = pos;
+            if (pos >= s.Length || s[pos] != '#')
+            {
+                return false;
+            }
+
+            while (afterDirective < s.Length && s[afterDirective] != '\n') afterDirective++;
+            if (afterDirective < s.Length) afterDirective++; // skip \n
+            return true;
+        }
+
         internal static int FindSemicolon(string s, int pos)
         {
             while (pos < s.Length)
@@ -165,6 +181,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             (bool matched, int nextPosition) = TryAdvanceLineComment(s, pos);
             if (matched) return nextPosition;
+            // The text of a #region is free: an apostrophe in it does not open a character literal.
+            if (TryMatchDirective(s, pos, out nextPosition)) return nextPosition;
             (matched, nextPosition) = TryAdvanceBlockComment(s, pos);
             if (matched) return nextPosition;
             (matched, nextPosition) = TryAdvanceVerbatimString(s, pos);

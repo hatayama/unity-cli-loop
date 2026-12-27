@@ -46,6 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         /// </summary>
         [TestCase("int value = 1;", true)]
         [TestCase("namespace Sample { class Value {} }", false)]
+        [TestCase("class Value { }\nif (ready) return 1;", true)]
         [TestCase("public class Value { public int Run() => 1; }", false)]
         public void CanRetryMissingReturn_WithSourceShape_ReturnsExpectedDecision(
             string code,

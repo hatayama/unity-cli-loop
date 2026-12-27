@@ -38,13 +38,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HashSet<string> existingNamespaces = ExtractExistingNamespaces(wrappedSource);
             string userCodeSection = ExtractUserCodeSection(wrappedSource);
             IReadOnlyList<string> candidateTypes = ExtractTypeIdentifiers(userCodeSection);
+            string declaredTypes = WrappedDynamicCodeUserSnippetExtractor.ExtractDeclaredTypes(wrappedSource);
+            HashSet<string> declaredTypeNames = ExtractDeclaredTypeNames(declaredTypes);
             HashSet<string> qualifiedTypeIdentifiers = ExtractQualifiedTypeIdentifiers(userCodeSection);
+            // Unqualified names are not collected from the types: most of them are their own members, which
+            // would import unrelated namespaces. AutoUsingResolver adds what the compiler really misses.
+            qualifiedTypeIdentifiers.UnionWith(ExtractQualifiedTypeIdentifiers(declaredTypes));
 
             HashSet<string> namespacesToAdd = new(System.StringComparer.Ordinal);
             List<AutoInjectedNamespace> attributions = new();
             List<string> assemblyReferencesToAdd = new();
             foreach (string typeName in candidateTypes)
             {
+                if (declaredTypeNames.Contains(typeName))
+                {
+                    continue;
+                }
+
                 if (!index.IsKnownNamespaceOrLeadingSegment(typeName))
                 {
                     List<string> namespaces = index.FindNamespacesForType(typeName);
@@ -85,6 +95,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new PreUsingResult(updatedSource, namespacesToAdd, assemblyReferencesToAdd, attributions);
         }
 
+        private static HashSet<string> ExtractDeclaredTypeNames(string declaredTypes)
+        {
+            HashSet<string> names = new(System.StringComparer.Ordinal);
+            int position = 0;
+            while (position < declaredTypes.Length)
+            {
+                if (TopLevelTypeDeclarationParser.TryParse(declaredTypes, position, out TopLevelTypeDeclaration declaration))
+                {
+                    names.Add(declaration.Name);
+                    position = declaration.End;
+                    continue;
+                }
+
+                position = SourceTokenScanner.AdvanceOneToken(declaredTypes, position);
+            }
+
+            return names;
+        }
+
         private static HashSet<string> ExtractExistingNamespaces(string source)
         {
             HashSet<string> namespaces = new(System.StringComparer.Ordinal);
@@ -104,7 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 TopLevelUsing topLevelUsing = TopLevelUsingParser.Parse(source, pos);
-                if (!IsUsingDirective(topLevelUsing.Kind))
+                if (!topLevelUsing.IsDirective)
                 {
                     break;
                 }
@@ -133,13 +162,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return skipped > pos + 1 && !char.IsLetterOrDigit(source[pos]) && source[pos] != '_'
                 ? skipped
                 : pos;
-        }
-
-        private static bool IsUsingDirective(TopLevelUsingKind kind)
-        {
-            return kind == TopLevelUsingKind.NamespaceDirective
-                || kind == TopLevelUsingKind.StaticDirective
-                || kind == TopLevelUsingKind.AliasDirective;
         }
 
         internal static IReadOnlyList<string> ExtractTypeIdentifiers(string source)

@@ -6,7 +6,8 @@ using Debug = UnityEngine.Debug;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Builds the namespace/class/method wrapper for top-level user code.
+    /// Builds the namespace/class/method wrapper for top-level user code and puts the types it declares beside
+    /// the class.
     /// Method signatures are compatible with CommandRunner's FindExecuteAsyncMethod.
     /// </summary>
     internal static class WrapperTemplate
@@ -28,7 +29,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string namespaceName,
             string className,
             string body,
-            IReadOnlyList<string> preambleLines = null)
+            IReadOnlyList<string> preambleLines = null,
+            string declaredTypes = null)
         {
             Debug.Assert(usingDirectives != null, "usingDirectives must not be null");
             Debug.Assert(aliasedNames != null, "aliasedNames must not be null");
@@ -52,6 +54,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             sb.AppendLine();
+            if (declaredTypes != null)
+            {
+                // Mono inlines small methods, and the stack trace of an exception then names the line of the
+                // call instead of the line in the declared type that failed. Mono only reads this
+                // constructor, with the disabled optimizer as its second argument.
+                sb.AppendLine("[assembly: System.Diagnostics.Debuggable(false, true)]");
+            }
+
             sb.AppendLine($"namespace {namespaceName}");
             sb.AppendLine("{");
             sb.AppendLine($"    public class {className}");
@@ -69,23 +79,40 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
+            AppendUserCode(sb, body);
+            sb.AppendLine("        }");
+            // Why no sync Execute(): the runtime always prefers ExecuteAsync and passes the real
+            // combined CancellationToken. A sync wrapper that called ExecuteAsync(..., default)
+            // discarded that token and added an unused sync-over-async landmine.
+            sb.AppendLine("    }");
+            if (declaredTypes != null)
+            {
+                // Beside the class, not inside it: a class with extension methods cannot be nested.
+                AppendUserCode(sb, declaredTypes);
+            }
+
+            sb.AppendLine("}");
+            if (declaredTypes != null)
+            {
+                // The compiler needs this type for the init accessors that a positional record has, and
+                // the class library of Unity does not contain it.
+                sb.AppendLine("namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }");
+            }
+
+            return sb.ToString();
+        }
+
+        private static void AppendUserCode(StringBuilder sb, string code)
+        {
             sb.AppendLine(UserCodeStartMarker);
 
-            foreach (string line in body.Split('\n'))
+            foreach (string line in code.Split('\n'))
             {
                 sb.AppendLine($"{new string(' ', UserBodyIndentSpaces)}{line.TrimEnd('\r')}");
             }
 
             sb.AppendLine(UserCodeEndMarker);
             sb.AppendLine("#line hidden");
-            sb.AppendLine("        }");
-            // Why no sync Execute(): the runtime always prefers ExecuteAsync and passes the real
-            // combined CancellationToken. A sync wrapper that called ExecuteAsync(..., default)
-            // discarded that token and added an unused sync-over-async landmine.
-            sb.AppendLine("    }");
-            sb.AppendLine("}");
-
-            return sb.ToString();
         }
 
         private static void AppendDefaultUsingAliases(
