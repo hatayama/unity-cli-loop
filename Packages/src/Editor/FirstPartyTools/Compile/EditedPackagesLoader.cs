@@ -3,6 +3,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -70,7 +72,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int load = 0; load < MaxLoads; load++)
             {
                 string fingerprintBefore = _packageManager.ReadPackageFilesFingerprint();
-                string[] errors = await _packageManager.LoadPackagesAsync(ct);
+                string[] errors = await _packageManager.LoadPackagesAsync(ct).ConfigureAwait(false);
+                // The loaded packages and the kept state may only be read and written on the main thread.
+                await MainThreadSwitcher.SwitchToMainThread(ct);
                 if (errors.Length > 0)
                 {
                     return EditedPackagesLoadResult.Failed(errors, TakeUnreportedWarning());

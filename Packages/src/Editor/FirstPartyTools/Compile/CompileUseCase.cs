@@ -253,7 +253,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             // 3. Loading edited packages
-            EditedPackagesLoadResult packages = await LoadEditedPackagesAsync(request, playModeStopWarning, ct);
+            EditedPackagesLoadResult packages =
+                await LoadEditedPackagesAsync(request, playModeStopWarning, ct).ConfigureAwait(false);
+            // The compile below calls Unity Editor APIs, which only the main thread may do.
+            await MainThreadSwitcher.SwitchToMainThread(ct);
             if (!packages.CanCompile)
             {
                 CompileResponse response = CompilePackageResponses.CreateLoadFailed(packages);
@@ -313,7 +316,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, true);
-            EditedPackagesLoadResult result = await _editedPackagesLoader.LoadAsync(playModeStopWarning, ct);
+            EditedPackagesLoadResult result =
+                await _editedPackagesLoader.LoadAsync(playModeStopWarning, ct).ConfigureAwait(false);
+            // The pending request is kept in SessionState, which only the main thread may write.
+            await MainThreadSwitcher.SwitchToMainThread(ct);
             _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, false);
             return result;
         }

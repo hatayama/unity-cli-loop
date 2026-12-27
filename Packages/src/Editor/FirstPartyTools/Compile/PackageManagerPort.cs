@@ -67,7 +67,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why a List after Resolve: Resolve reports neither its end nor its errors. Unity handles
                 // Package Manager requests in order, so this one ends after the packages were loaded, and
                 // it carries the errors Resolve only writes to the Console.
-                string[] errors = await ListErrorsAsync(offlineMode: true, ct);
+                string[] errors = await ListErrorsAsync(offlineMode: true, ct).ConfigureAwait(false);
+                // The second request below has to start on the main thread, like the first one.
+                await MainThreadSwitcher.SwitchToMainThread(ct);
                 if (errors.Length == 0)
                 {
                     return errors;
@@ -76,7 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why ask again online: an offline list calls a package "not found" when the registry
                 // could not be reached. Asking online first would need the network even when every
                 // package is already in the cache.
-                return await ListErrorsAsync(offlineMode: false, ct);
+                return await ListErrorsAsync(offlineMode: false, ct).ConfigureAwait(false);
             }
             finally
             {
