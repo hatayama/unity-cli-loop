@@ -89,140 +89,36 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int braceDepth,
             SourceShapeResult result)
         {
-            if (StartsWithKeyword(source, pos, "global"))
+            TopLevelUsing topLevelUsing = TopLevelUsingParser.Parse(source, pos);
+            switch (topLevelUsing.Kind)
             {
-                return TryAnalyzeGlobalUsingDirective(source, pos, braceDepth, result);
+                case TopLevelUsingKind.None:
+                    return null;
+                case TopLevelUsingKind.Declaration:
+                case TopLevelUsingKind.Statement:
+                    return AnalyzeTopLevelStatement(source, pos, braceDepth, result);
+                default:
+                    return AddUsingDirectiveStep(source, pos, braceDepth, topLevelUsing, result);
             }
-
-            if (!StartsWithKeyword(source, pos, "using"))
-            {
-                return null;
-            }
-
-            int segmentStart = pos;
-            int afterUsing = SourceTokenScanner.SkipWhitespaceAndComments(source, pos + 5);
-            if (StartsWithKeyword(source, afterUsing, "static"))
-            {
-                return AddUsingDirectiveStep(source, segmentStart, braceDepth, result);
-            }
-
-            // "using var" and "using (" are using-statements, not using-directives
-            if (afterUsing < source.Length && (StartsWithKeyword(source, afterUsing, "var") || source[afterUsing] == '('))
-            {
-                return AnalyzeTopLevelStatement(source, segmentStart, braceDepth, result);
-            }
-
-            return AddUsingDirectiveStep(source, segmentStart, braceDepth, result);
-        }
-
-        private static SourceTopLevelStep? TryAnalyzeGlobalUsingDirective(
-            string source,
-            int pos,
-            int braceDepth,
-            SourceShapeResult result)
-        {
-            int usingPos = SourceTokenScanner.SkipWhitespaceAndComments(source, pos + 6);
-            if (!StartsWithKeyword(source, usingPos, "using"))
-            {
-                return null;
-            }
-
-            return AddUsingDirectiveStep(source, pos, braceDepth, result);
         }
 
         private static SourceTopLevelStep AddUsingDirectiveStep(
             string source,
             int segmentStart,
             int braceDepth,
+            TopLevelUsing directive,
             SourceShapeResult result)
         {
             int semiEnd = SourceTokenScanner.FindSemicolon(source, segmentStart);
-            RegisterUsingDirective(result, source, segmentStart, semiEnd);
-            return new SourceTopLevelStep(semiEnd + 1, braceDepth);
-        }
-
-        private static void RegisterUsingDirective(
-            SourceShapeResult result,
-            string source,
-            int segmentStart,
-            int semiEnd)
-        {
             result.UsingDirectives.Add(source.Substring(segmentStart, semiEnd - segmentStart + 1).TrimEnd());
 
-            string aliasName = ExtractUsingAliasName(source, segmentStart, semiEnd);
-            if (!string.IsNullOrEmpty(aliasName))
+            // Recorded so WrapperTemplate can skip a default alias the user's code already defines.
+            if (directive.AliasName != null)
             {
-                result.AliasedNames.Add(aliasName);
-            }
-        }
-
-        // Recognizes "using Name = ...", "using @Name = ...", and their "global using" variants
-        // so WrapperTemplate can skip injecting a default alias the user's code already defines.
-        private static string ExtractUsingAliasName(string source, int segmentStart, int semiEnd)
-        {
-            int position = segmentStart;
-            if (StartsWithKeyword(source, position, "global"))
-            {
-                position = SourceTokenScanner.SkipWhitespaceAndComments(source, position + "global".Length);
+                result.AliasedNames.Add(directive.AliasName);
             }
 
-            if (!StartsWithKeyword(source, position, "using"))
-            {
-                return null;
-            }
-
-            position = SourceTokenScanner.SkipWhitespaceAndComments(source, position + "using".Length);
-            if (StartsWithKeyword(source, position, "static"))
-            {
-                return null;
-            }
-
-            (string Name, int EndPosition) aliasName = ReadAliasName(source, position, semiEnd);
-            if (aliasName.Name == null)
-            {
-                return null;
-            }
-
-            int equalsPosition = SourceTokenScanner.SkipWhitespaceAndComments(source, aliasName.EndPosition);
-            if (equalsPosition > semiEnd || source[equalsPosition] != '=')
-            {
-                return null;
-            }
-
-            return aliasName.Name;
-        }
-
-        private static (string Name, int EndPosition) ReadAliasName(string source, int position, int semiEnd)
-        {
-            int currentPosition = position;
-            if (currentPosition <= semiEnd && source[currentPosition] == '@')
-            {
-                currentPosition++;
-            }
-
-            if (currentPosition > semiEnd || !IsIdentifierStart(source[currentPosition]))
-            {
-                return (null, position);
-            }
-
-            int nameStart = currentPosition;
-            currentPosition++;
-            while (currentPosition <= semiEnd && IsIdentifierPart(source[currentPosition]))
-            {
-                currentPosition++;
-            }
-
-            return (source.Substring(nameStart, currentPosition - nameStart), currentPosition);
-        }
-
-        private static bool IsIdentifierStart(char value)
-        {
-            return char.IsLetter(value) || value == '_';
-        }
-
-        private static bool IsIdentifierPart(char value)
-        {
-            return char.IsLetterOrDigit(value) || value == '_';
+            return new SourceTopLevelStep(semiEnd + 1, braceDepth);
         }
 
         private static SourceTopLevelStep? TryAnalyzeTopLevelDeclaration(
@@ -424,23 +320,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return SourceTokenScanner.SkipWhitespace(s, pos);
         }
 
-        internal static bool StartsWithKeyword(string s, int pos, string keyword)
+        private static bool StartsWithKeyword(string s, int pos, string keyword)
         {
-            Debug.Assert(s != null, "s must not be null");
-            Debug.Assert(keyword != null, "keyword must not be null");
-            Debug.Assert(pos >= 0, "pos must be non-negative");
-            if (pos + keyword.Length > s.Length) return false;
-            for (int i = 0; i < keyword.Length; i++)
-            {
-                if (s[pos + i] != keyword[i]) return false;
-            }
-            // Keyword must be followed by non-identifier char
-            int afterPos = pos + keyword.Length;
-            if (afterPos < s.Length && (char.IsLetterOrDigit(s[afterPos]) || s[afterPos] == '_'))
-            {
-                return false;
-            }
-            return true;
+            return SourceTokenScanner.StartsWithKeyword(s, pos, keyword);
         }
 
         private static bool IsTypeDeclarationKeyword(string s, int pos)
