@@ -12,8 +12,12 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
     public sealed class ViewPaintJob
     {
         private readonly Action _render;
-        private bool _hasStarted;
         private ExceptionDispatchInfo _failure;
+
+        /// <summary>
+        /// Whether a repaint has run the rendering code, even when the code threw.
+        /// </summary>
+        public bool HasStarted { get; private set; }
 
         /// <param name="render">Rendering code; it may change the GUI state, which is put back afterwards</param>
         public ViewPaintJob(Action render)
@@ -26,12 +30,12 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         /// </summary>
         public void RunDuringRepaint()
         {
-            if (_hasStarted || Event.current.type != EventType.Repaint)
+            if (HasStarted || Event.current.type != EventType.Repaint)
             {
                 return;
             }
 
-            _hasStarted = true;
+            HasStarted = true;
             // Why save the state: a camera render can run the scene's OnGUI, which would otherwise replace the GUI state
             // of this paint. Unity's own Play Mode view does the same.
             SavedGUIState savedState = SavedGUIState.Create();
@@ -57,7 +61,7 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         public void ThrowUnlessFinished()
         {
             _failure?.Throw();
-            if (!_hasStarted)
+            if (!HasStarted)
             {
                 throw new InvalidOperationException("Unity did not repaint the view, so nothing was rendered.");
             }

@@ -24,9 +24,26 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
         {
             internal ViewPaintJob Job;
 
+            // Why from the last paint: outside one, Unity tells the scale of the screen only through
+            // GUIView.GetBackingScaleFactor, which some supported versions lack (2022.3 before 2022.3.23f1, and 2023.1).
+            private float _screenScale = 1f;
+            private float _scaleOfSize;
+
+            internal void PaintAtPixelSize(Vector2Int pixelSize)
+            {
+                _scaleOfSize = _screenScale;
+                position = new Rect(Vector2.zero, (Vector2)pixelSize / _scaleOfSize);
+                RepaintImmediately();
+            }
+
             protected override void OldOnGUI()
             {
-                Job?.RunDuringRepaint();
+                _screenScale = EditorGUIUtility.pixelsPerPoint;
+                // Why not run it at another scale: the view would not have the requested size in pixels.
+                if (_screenScale == _scaleOfSize)
+                {
+                    Job?.RunDuringRepaint();
+                }
             }
         }
 
@@ -55,11 +72,16 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 
             ViewPaintJob job = new ViewPaintJob(render);
             PaintView view = GetOrCreateView();
-            ResizeView(view, pixelSize);
             view.Job = job;
             try
             {
-                view.RepaintImmediately();
+                view.PaintAtPixelSize(pixelSize);
+                if (!job.HasStarted)
+                {
+                    // Why again: a paint that finds a new scale, as the first one of a view can, only tells the view the
+                    // scale that its size depends on.
+                    view.PaintAtPixelSize(pixelSize);
+                }
             }
             finally
             {
@@ -191,13 +213,6 @@ namespace io.github.hatayama.UnityCliLoop.InternalAPIBridge
 #else
             window.Close();
 #endif
-        }
-
-        // Why after the creation: only a window that exists natively knows the scale of its screen.
-        private static void ResizeView(PaintView view, Vector2Int pixelSize)
-        {
-            Vector2 pointSize = (Vector2)pixelSize / view.GetBackingScaleFactor();
-            view.position = new Rect(Vector2.zero, pointSize);
         }
 
         private static void DestroyIfAlive(UnityEngine.Object target)

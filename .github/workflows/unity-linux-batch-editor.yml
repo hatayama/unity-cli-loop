@@ -64,14 +64,15 @@ jobs:
         if: env.HAS_UNITY_LICENSE == 'true'
         run: sh scripts/build-go-cli.sh
 
-      # Why ProjectVersion.txt: the container must run the Editor version the project is committed with, which is
-      # also the version uloop launch looks for.
-      - name: Resolve the Unity image
+      # Why this version: it is the 2022.3 patch that VRChat projects must use (see
+      # unity-compile-check-and-test-runner.yml).
+      # Why write ProjectVersion.txt: uloop launch starts the version that this file names.
+      - name: Choose the Unity version
         if: env.HAS_UNITY_LICENSE == 'true'
         run: |
           set -eu
-          UNITY_VERSION=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-          test -n "$UNITY_VERSION"
+          UNITY_VERSION=2022.3.22f1
+          printf 'm_EditorVersion: %s\n' "$UNITY_VERSION" > ProjectSettings/ProjectVersion.txt
           echo "UNITY_IMAGE=unityci/editor:ubuntu-$UNITY_VERSION-linux-il2cpp-3" >> "$GITHUB_ENV"
 
       # Why the workspace is mounted at its own path: the responses name captures by absolute path, and the check

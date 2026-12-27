@@ -22,7 +22,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - unity-version: 2022.3.62f1
+          # Why this 2022.3 patch in every workflow: VRChat projects must use exactly this version, so code that needs a
+          # later patch would not compile there. https://creators.vrchat.com/sdk/upgrade/current-unity-version/
+          - unity-version: 2022.3.22f1
             project-path: .
             library-path: Library
             package-warning-scope: false
@@ -106,7 +108,7 @@ jobs:
         run: mkdir -p artifacts
 
       - name: Compile Unity project (2022.3)
-        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix['unity-version'] == '2022.3.62f1' }}
+        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.project-path == '.' }}
         id: compile
         uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45
         timeout-minutes: 30
@@ -265,7 +267,7 @@ jobs:
           else
             echo "::warning::Could not find Unity log file for analysis"
             # Unity 6000.5's builder reports an untitled-scene build failure after successful script compilation.
-            if [ "${{ matrix.package-warning-scope }}" == "true" ] || [ "${{ steps.compile.outcome }}" == "failure" ]; then
+            if [ "${{ matrix.package-warning-scope }}" == "true" ] || [ "${{ steps.compile.outcome }}" != "success" ]; then
               echo "::error::Unity compilation failed"
               exit 1
             fi
