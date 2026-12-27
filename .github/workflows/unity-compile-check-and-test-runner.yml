@@ -22,18 +22,13 @@ jobs:
     strategy:
       matrix:
         include:
-          - unity-version: 2022.3.62f1
+          # Why this 2022.3 patch in every workflow: VRChat projects must use exactly this version, so code that needs a
+          # later patch would not compile there. https://creators.vrchat.com/sdk/upgrade/current-unity-version/
+          - unity-version: 2022.3.22f1
             project-path: .
             library-path: Library
             package-warning-scope: false
             run-unit-tests: true
-          # The oldest version package.json accepts, so an API that only a later 2022.3 patch has fails here.
-          # Its project installs the packages that parts of this package need before they compile.
-          - unity-version: 2022.3.0f1
-            project-path: ci/unity-projects/2022.3
-            library-path: ci/unity-projects/2022.3/Library
-            package-warning-scope: true
-            run-unit-tests: false
           - unity-version: 6000.5.4f1
             project-path: ci/unity-projects/6000.5
             library-path: ci/unity-projects/6000.5/Library
@@ -100,20 +95,20 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ matrix.library-path }}
-          key: Library-${{ matrix.unity-version }}-${{ hashFiles('Packages/src/**/*.cs', 'Assets/**/*.cs', 'Packages/manifest.json', 'Packages/packages-lock.json', 'ci/unity-projects/**') }}
+          key: Library-${{ matrix.unity-version }}-${{ hashFiles('Packages/src/**/*.cs', 'Assets/**/*.cs', 'Packages/manifest.json', 'Packages/packages-lock.json', 'ci/unity-projects/6000.5/**') }}
           restore-keys: |
             Library-${{ matrix.unity-version }}-
 
       - name: Purge cached script assemblies
-        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.package-warning-scope == true }}
+        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix['unity-version'] == '6000.5.4f1' }}
         run: rm -rf "${{ matrix.project-path }}/Library/ScriptAssemblies"
 
       - name: Prepare Unity log directory
         if: env.HAS_UNITY_LICENSE == 'true'
         run: mkdir -p artifacts
 
-      - name: Compile this repository's project
-        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.package-warning-scope == false }}
+      - name: Compile Unity project (2022.3)
+        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.project-path == '.' }}
         id: compile
         uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45
         timeout-minutes: 30
@@ -135,13 +130,11 @@ jobs:
           cliVersion: v0.1.79
         continue-on-error: true
 
-      - name: Compile the package in a project of its own
-        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.package-warning-scope == true }}
-        id: compile-package
+      - name: Compile Unity project (6000.5)
+        if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix['unity-version'] == '6000.5.4f1' }}
+        id: compile-6000-5
         timeout-minutes: 30
         env:
-          UNITY_IMAGE: unityci/editor:ubuntu-${{ matrix.unity-version }}-base-3
-          PROJECT_PATH: ${{ matrix.project-path }}
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
@@ -152,8 +145,7 @@ jobs:
             --env UNITY_LICENSE \
             --env UNITY_EMAIL \
             --env UNITY_PASSWORD \
-            --env PROJECT_PATH \
-            "$UNITY_IMAGE" \
+            unityci/editor:ubuntu-6000.5.4f1-base-3 \
             /bin/bash -c '
               set -eu
               mkdir -p /BlankProject/Assets
@@ -189,7 +181,7 @@ jobs:
               test "$ACTIVATED" = true
 
               unity-editor -batchmode -nographics -quit \
-                -projectPath "/workspace/$PROJECT_PATH" \
+                -projectPath /workspace/ci/unity-projects/6000.5 \
                 -logFile /workspace/artifacts/unity-build.log
             '
         continue-on-error: true
@@ -275,7 +267,7 @@ jobs:
           else
             echo "::warning::Could not find Unity log file for analysis"
             # Unity 6000.5's builder reports an untitled-scene build failure after successful script compilation.
-            if [ "${{ matrix.package-warning-scope }}" == "true" ] || [ "${{ steps.compile.outcome }}" == "failure" ]; then
+            if [ "${{ matrix.package-warning-scope }}" == "true" ] || [ "${{ steps.compile.outcome }}" != "success" ]; then
               echo "::error::Unity compilation failed"
               exit 1
             fi
