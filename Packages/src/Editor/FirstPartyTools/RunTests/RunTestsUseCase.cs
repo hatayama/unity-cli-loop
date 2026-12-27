@@ -155,11 +155,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RunTestsRerunFailedResolver.Resolve(parameters, _lastRunRecordStore);
             }
 
-            if (parameters.FilterType == TestFilterType.all)
-            {
-                return RunTestsExecutionTarget.Run(null, null);
-            }
-
             (TestExecutionFilter createdFilter, string filterError) = _filterService.TryCreateFilter(parameters.FilterType, parameters.FilterValue);
             if (filterError != null)
             {
