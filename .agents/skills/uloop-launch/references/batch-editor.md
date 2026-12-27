@@ -6,7 +6,7 @@
 
 Launch does not bring a batch Editor forward at startup, except a V2 Editor, which is focused once because its server start needs it.
 
-Game View captures work without a window: `screenshot` (rendering mode) and `record-video` draw the Game cameras offscreen at 640x480. For a larger image, run `uloop set-game-view-size --width <w> --height <h>`: it opens no window in a batch Editor, and captures and input then use that size. Window captures (`--window-name`, or `auto` outside Play Mode) and window recordings need that window open.
+Game View captures work without a window: `screenshot` (rendering mode) and `record-video` draw the Game cameras offscreen at 640x480. For a larger image, run `uloop set-game-view-size --width <w> --height <h>`: it opens no window in a batch Editor, and captures and input then use that size. Captures and recordings of another window (`--window-name`) need that window open.
 
 On Windows a batch Editor has no keyboard or mouse of its own, so it gets a virtual keyboard and mouse at startup; the input tools and the game use them as they would in a GUI Editor.
 
