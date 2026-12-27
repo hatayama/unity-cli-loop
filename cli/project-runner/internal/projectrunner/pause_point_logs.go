@@ -18,8 +18,10 @@ const (
 var fetchMatchingLogs = fetchMatchingLogsFromUnity
 
 type pausePointMatchingLog struct {
-	Type       string `json:"Type"`
-	Message    string `json:"Message"`
+	Type    string `json:"Type"`
+	Message string `json:"Message"`
+	// Count is how many times in a row the log came. Unity leaves it out for a log that came once.
+	Count      int    `json:"Count,omitempty"`
 	StackTrace string `json:"StackTrace"`
 }
 
@@ -174,12 +176,11 @@ func fetchMatchingLogsFromUnity(
 	if response.MaxCount == 0 {
 		response.MaxCount = maxCount
 	}
-	if response.DisplayedCount == 0 && len(response.Logs) > 0 {
-		response.DisplayedCount = len(response.Logs)
+	returnedLogCount := countMatchingLogs(response.Logs)
+	if response.DisplayedCount == 0 {
+		response.DisplayedCount = returnedLogCount
 	}
-	if response.TotalCount < len(response.Logs) {
-		response.TotalCount = len(response.Logs)
-	}
+	response.TotalCount = max(response.TotalCount, returnedLogCount)
 
 	return pausePointMatchingLogsResult{
 		SearchText:        response.SearchText,
@@ -192,15 +193,21 @@ func fetchMatchingLogsFromUnity(
 	}, nil
 }
 
+// countMatchingLogs counts the logs behind the entries, because Unity joins a log that came several times in a row.
+func countMatchingLogs(entries []pausePointMatchingLog) int {
+	count := 0
+	for _, entry := range entries {
+		count += max(entry.Count, 1)
+	}
+	return count
+}
+
 // buildPausePointLogWarnings lists what the matching logs say about this hit, one topic per entry.
 // Why separate entries rather than one sentence-joined string: Warnings is counted, and a caller
 // told "1 warning" while three independent doubts apply reads the evidence as narrower than it is.
 func buildPausePointLogWarnings(logs pausePointMatchingLogsResult, hitCount int) []string {
-	matchingLogCount := logs.TotalCount
-	if matchingLogCount < len(logs.Logs) {
-		matchingLogCount = len(logs.Logs)
-	}
-	returnedLogCount := len(logs.Logs)
+	returnedLogCount := countMatchingLogs(logs.Logs)
+	matchingLogCount := max(logs.TotalCount, returnedLogCount)
 
 	warnings := []string{}
 	if matchingLogCount > returnedLogCount {
