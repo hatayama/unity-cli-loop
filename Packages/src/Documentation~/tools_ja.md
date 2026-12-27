@@ -32,16 +32,19 @@ LogTypeや検索対象の文字列で絞り込む事ができます。また、s
 
 ### 3. run-tests - TestRunnerの実行 (PlayMode, EditMode対応)
 Unity Test Runnerを実行し、テスト結果を取得します。FilterTypeとFilterValueで条件を設定できます。
-- FilterType: all（全テスト）、exact（個別テストメソッド名）、regex（テストのフルネームに対する正規表現）、assembly（アセンブリ名）、class（テストクラス名。名前空間付きでも可）
+- FilterType: all（全テスト）、exact（個別テストメソッド名）、regex（テストのフルネームに対する正規表現）、assembly（アセンブリ名）、class（テストクラス名。名前空間付きでも可）、category（テスト、そのフィクスチャ、またはアセンブリに付いたカテゴリ名）
 - FilterValue: フィルタータイプに応じた値（クラス名、名前空間など）
 - UnsavedChanges: テスト前の未保存 Scene / Prefab Stage 変更の扱い。`save`（デフォルト）は保存、`fail` は残っていれば停止、`discard` はディスク状態へ戻す（Untitled シーンは破棄できず失敗）。
 - RerunFailed: 同じ TestMode で直近に完了した実行で失敗・inconclusive だったテストだけを再実行します。FilterType / FilterValue とは併用できません。
+- ListOnly: フィルターに合うテストとそのカテゴリを、実行せずに一覧します。全件は JSON ファイルに書き出します。実行にだけ関わるオプションとは併用できません。
 - LogStackTraces: 実行中もプロジェクトのログのスタックトレース設定をそのまま使います。run-tests は既定でこの設定を切ります。スタックトレースは Editor のネイティブメモリと `Editor.log` を増やし、そのメモリは Editor を再起動するまで解放されないためです。既定のままだと、ログ出力だけで失敗したテストには `File` と `Line` が付かず、ログのスタックトレースを読むテストは失敗します。その場合はこのオプションを付けて実行し直してください。
 テスト結果をxmlで出力する事が可能です。出力pathを返すので、それをAIに読み取ってもらう事ができます。
 これもコンテキストを圧迫しないための工夫です。
 ```text
 → run-tests (FilterType: exact, FilterValue: "PlayerControllerTests.TestJump")
 → run-tests (--unsaved-changes fail、未保存のエディタ変更があれば停止)
+→ run-tests (FilterType: category, FilterValue: "Smoke")
+→ run-tests (--list-only、どんなテストとカテゴリがあるかを実行せずに確認)
 → run-tests (--rerun-failed、直近に完了した実行で失敗したものだけを再実行)
 → 失敗したテストを確認、実装を修正してテストをパス
 ```
