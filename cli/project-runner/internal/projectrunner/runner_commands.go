@@ -106,7 +106,7 @@ func runDynamicProjectToolWithCompileNote(
 	stdout io.Writer,
 	stderr io.Writer,
 	includeCompileNote bool,
-	compileWarning string,
+	compileDetails string,
 ) int {
 	params, ok := resolveDynamicToolParams(connection, command, commandArgs, startPath, stderr)
 	if !ok {
@@ -120,7 +120,7 @@ func runDynamicProjectToolWithCompileNote(
 	if len(result.result) == 0 {
 		return result.exitCode
 	}
-	withCompileNote, err := injectRunTestsCompileNote(result.result, compileWarning)
+	withCompileNote, err := injectRunTestsCompileNote(result.result, compileDetails)
 	if err != nil {
 		writeRunTestsCompileNoteError(stderr, connection, err)
 		return 1
