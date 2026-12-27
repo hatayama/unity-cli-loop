@@ -22,5 +22,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string Type { get; set; }
 
         public object Value { get; set; }
+
+        // Set only when Value leaves something out, together with how to read the rest.
+        public string Omitted { get; set; }
+
+        public bool ShouldSerializeOmitted()
+        {
+            return Omitted != null;
+        }
     }
 }
