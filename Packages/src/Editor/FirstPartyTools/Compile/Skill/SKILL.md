@@ -47,6 +47,10 @@ The one legitimate use case: you need the warnings of every assembly. A plain co
 only the assemblies it compiled; a forced one reports them all, in the same response fields.
 Otherwise always run plain `uloop compile`.
 
+## Edited packages
+
+Compile loads packages edited in `Packages/` first and names them in `Message`; packages Unity cannot load fail it with `COMPILE_PACKAGES_NOT_LOADED`. Play Mode and `--no-wait-for-domain-reload`: [references/edited-packages.md](references/edited-packages.md).
+
 ## Output
 
 Returns JSON:
