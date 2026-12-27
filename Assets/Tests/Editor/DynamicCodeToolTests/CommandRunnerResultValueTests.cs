@@ -305,6 +305,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies tasks that still run are named instead of waited for: a task that needs the main thread would
+        /// never end then.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithUnfinishedTasks_DoesNotWaitForThem()
+        {
+            // Ends by itself, so a conversion that does wait fails here instead of freezing the Editor.
+            Task<int> task = Task.Delay(TimeSpan.FromSeconds(1)).ContinueWith(_ => 5, TaskScheduler.Default);
+
+            ExecutionResult result = await RunAsync(new { task, valueTask = new ValueTask<int>(task) });
+
+            AssertJson(result, "{task:'<Task: not finished>',valueTask:'<Task: not finished>'}");
+        }
+
+        /// <summary>
         /// Verifies numbers inside a structure do not follow the culture of the Editor.
         /// </summary>
         [Test]

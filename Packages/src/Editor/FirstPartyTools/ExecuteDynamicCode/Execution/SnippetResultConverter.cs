@@ -54,6 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return TryConvertScalar(value)
                 ?? (value is JToken json ? ConvertJson(json) : null)
                 ?? UnityValueJson.TryConvert(value)
+                ?? TryConvertUnfinishedTask(value)
                 ?? TryConvertText(value)
                 ?? Open(value);
         }
@@ -73,6 +74,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     new JValue(System.Convert.ToInt64(value, CultureInfo.InvariantCulture)),
                 _ => null
             };
+        }
+
+        private static JToken TryConvertUnfinishedTask(object value)
+        {
+            return SnippetResultReader.IsUnfinishedTask(value) ? new JValue("<Task: not finished>") : null;
         }
 
         private static JToken TryConvertText(object value)

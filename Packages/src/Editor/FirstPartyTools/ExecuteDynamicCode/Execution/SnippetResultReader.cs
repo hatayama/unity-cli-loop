@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading.Tasks;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -41,6 +42,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal object Value { get; }
 
             internal bool IsProperty { get; }
+        }
+
+        /// <summary>
+        /// Whether the value is a task that still runs. Its Result getter waits for the end, which never comes when
+        /// the task needs the main thread that is reading it.
+        /// </summary>
+        internal static bool IsUnfinishedTask(object value)
+        {
+            Type type = value.GetType();
+            bool isTask = value is Task
+                || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>));
+            return isTask && !(bool)type.GetProperty(nameof(Task.IsCompleted)).GetValue(value);
         }
 
         /// <summary>
