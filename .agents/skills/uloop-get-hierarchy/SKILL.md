@@ -20,7 +20,7 @@ uloop get-hierarchy [options]
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `--root-path` | string | - | Root GameObject path to start from |
+| `--root-path` | string | - | Root GameObject path to start from (case-sensitive); a path that matches no object is an error |
 | `--max-depth` | integer | `-1` | Maximum depth (-1 for unlimited) |
 | `--no-include-components` | flag | - | Exclude component information |
 | `--no-include-inactive` | flag | - | Exclude inactive GameObjects |
@@ -34,5 +34,9 @@ Returns JSON in one of two forms, decided by size:
 
 - 16 KB or less as one-line JSON: `Context` and `Hierarchy` (GameObject tree, components, etc.) are in the response itself. No file is written.
 - Larger: the hierarchy is saved to a file, and the response has `HierarchyFilePath` (path to that JSON file) and `Message`. Open the file to read its `Context` and `Hierarchy`.
+
+With `--use-selection` and nothing selected, the response is a success with an empty `Hierarchy` and a `Message` that says so.
+
+When `--root-path` matches no object, find the right path with `uloop find-game-objects --search-mode regex --name-pattern '(?i)<name>' --include-inactive`, which ignores letter case, and use its `Path`.
 
 Each node leaves out `tag` when it is `Untagged` and `layer` when it is 0.

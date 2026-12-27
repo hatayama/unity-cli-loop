@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
@@ -86,14 +89,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a path that matches nothing yields no fixture nodes.
+        /// Verifies a root path that matches no object, including one that differs only in letter case, is
+        /// refused with the path and a way to find the right one, instead of an empty tree.
+        /// </summary>
+        [TestCase(RootName + "/MissingChild")]
+        [TestCase("hierarchyrootpathfixtureroot")]
+        public void ExecuteAsync_WithARootPathThatMatchesNothing_IsRefused(string rootPath)
+        {
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.Throws<UnityCliLoopToolParameterValidationException>(
+                    () => Execute(new GetHierarchySchema { RootPath = rootPath }));
+
+            Assert.That(exception.Message, Does.Contain($"'{rootPath}'"));
+            Assert.That(exception.Message, Does.Contain("find-game-objects"));
+        }
+
+        /// <summary>
+        /// Verifies the selection mode without a selection succeeds with an empty tree and says that nothing
+        /// is selected.
         /// </summary>
         [Test]
-        public void GetHierarchyNodes_WithAnUnknownPath_ReturnsNothingFromTheFixture()
+        public void ExecuteAsync_WithUseSelectionAndNothingSelected_SaysSo()
         {
-            List<HierarchyNode> nodes = GetNodes($"/{RootName}/MissingChild");
+            Object[] previousSelection = Selection.objects;
+            Selection.objects = new Object[0];
+            try
+            {
+                GetHierarchyResponse response = Execute(new GetHierarchySchema { UseSelection = true });
 
-            Assert.That(nodes.Any(node => node.name.StartsWith("HierarchyRootPathFixture")), Is.False);
+                Assert.That(response.Success, Is.True);
+                Assert.That(response.Hierarchy, Is.Empty);
+                Assert.That(response.Message, Is.EqualTo("No GameObjects are currently selected in Unity Editor."));
+            }
+            finally
+            {
+                Selection.objects = previousSelection;
+            }
         }
 
         /// <summary>
@@ -111,6 +142,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(activeOnly, Is.Empty);
             Assert.That(withInactive.Select(node => node.name).First(), Is.EqualTo(RootName));
+        }
+
+        private static GetHierarchyResponse Execute(GetHierarchySchema parameters)
+        {
+            GetHierarchyUseCase useCase = new(
+                new HierarchyService(),
+                new HierarchySerializer(),
+                GetHierarchyUseCase.DEFAULT_INLINE_BYTE_LIMIT);
+            return useCase.ExecuteAsync(parameters, CancellationToken.None).GetAwaiter().GetResult();
         }
 
         private List<HierarchyNode> GetNodes(string rootPath)

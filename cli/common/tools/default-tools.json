@@ -163,7 +163,7 @@
         "properties": {
           "RootPath": {
             "type": "string",
-            "description": "Root GameObject path to start from"
+            "description": "Root GameObject path to start from (case-sensitive); a path that matches no object is an error"
           },
           "MaxDepth": {
             "type": "integer",

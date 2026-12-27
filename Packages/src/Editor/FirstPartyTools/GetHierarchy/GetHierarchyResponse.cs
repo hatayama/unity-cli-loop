@@ -9,13 +9,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Response structure for GetHierarchy tool.
     /// Carries the hierarchy either inline (Context and Hierarchy) or as the path of a JSON file
-    /// holding it (HierarchyFilePath and Message), never both and never neither.
+    /// holding it (HierarchyFilePath and Message), never both and never neither. An inline hierarchy
+    /// that is empty because nothing is selected comes with a Message that says so.
     /// </summary>
     [Serializable]
     public class GetHierarchyResponse : UnityCliLoopToolResponse
     {
         /// <summary>
-        /// Human-readable guidance for clients to locate and read the JSON file
+        /// Human-readable guidance: how to read the JSON file, or that nothing is selected
         /// </summary>
         [JsonProperty(Order = -2)]
         public string Message { get; }
@@ -67,6 +68,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Creates a response for a selection request while no GameObject is selected: an empty hierarchy
+        /// and the reason it is empty.
+        /// </summary>
+        public static GetHierarchyResponse NothingSelected(HierarchyContext context)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            return new GetHierarchyResponse(
+                "No GameObjects are currently selected in Unity Editor.",
+                string.Empty,
+                context,
+                new List<SceneHierarchyGroup>());
+        }
+
+        /// <summary>
         /// Creates a response that points at the JSON file holding the hierarchy.
         /// </summary>
         public static GetHierarchyResponse SavedToFile(string filePath, string message)
@@ -84,8 +103,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new GetHierarchyResponse(message, filePath, null, null);
         }
 
-        // Why each pair is omitted when unset: an inline response has no file to point at and a
-        // file response carries no hierarchy, so the absent pair would only add empty keys.
+        // Why each key is omitted when unset: an inline response has no file to point at and a
+        // file response carries no hierarchy, so the absent keys would only add empty values.
         public bool ShouldSerializeMessage()
         {
             return !string.IsNullOrEmpty(Message);

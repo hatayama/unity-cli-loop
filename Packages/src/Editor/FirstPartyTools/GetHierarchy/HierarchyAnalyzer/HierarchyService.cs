@@ -6,6 +6,8 @@ using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -17,12 +19,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Get all hierarchy nodes based on options
         /// </summary>
+        /// <exception cref="UnityCliLoopToolParameterValidationException">The root path matches no object.</exception>
         public List<HierarchyNode> GetHierarchyNodes(HierarchyOptions options)
         {
             List<HierarchyNode> nodes = new();
             GameObject[] rootObjects = options.UseSelection
                 ? GetSelectedRootGameObjects()
                 : GetRootGameObjects(options.RootPath);
+
+            // An empty tree would read as "the object is there and has no children".
+            if (!options.UseSelection && !string.IsNullOrEmpty(options.RootPath) && rootObjects.Length == 0)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"--root-path '{options.RootPath}' matches no GameObject. Paths are case-sensitive. "
+                    + "Find the right path with `uloop find-game-objects --search-mode regex --name-pattern '(?i)<name>' "
+                    + "--include-inactive`, which ignores letter case, and pass its Path.");
+            }
 
             foreach (GameObject root in rootObjects)
             {
@@ -33,6 +45,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return nodes;
+        }
+
+        /// <summary>
+        /// Whether at least one GameObject is selected in the Editor.
+        /// </summary>
+        public bool HasSelectedGameObjects()
+        {
+            return Selection.gameObjects.Length > 0;
         }
 
         /// <summary>
