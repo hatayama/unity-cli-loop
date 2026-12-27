@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "com.unity.inputsystem": "1.14.2",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.test-framework": "1.4.6",
+    "io.github.hatayama.uloopmcp": "file:../../../../Packages/src"
+  }
+}
