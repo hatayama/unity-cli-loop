@@ -18,11 +18,11 @@ uloop get-logs [options]
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `--log-type` | string | `All` | Log type filter: `Error`, `Warning`, `Log`, `All` |
-| `--max-count` | integer | `100` | Maximum number of logs to retrieve |
+| `--log-type` | enum | `All` | Log type filter: `Error` (includes exceptions and asserts), `Warning`, `Log`, `All` |
+| `--max-count` | integer | `100` | Maximum number of logs to retrieve, 1 or more |
 | `--search-text` | string | - | Text to search within logs |
 | `--include-stack-trace` | flag | - | Include stack trace in output |
-| `--use-regex` | flag | - | Use regex for search |
+| `--use-regex` | flag | - | Read `--search-text` as a .NET regular expression |
 | `--search-in-stack-trace` | flag | - | Search within stack trace |
 
 ## Output
