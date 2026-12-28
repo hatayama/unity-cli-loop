@@ -307,6 +307,47 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a measured method runs its own compiled code again after a measurement, so that an exception out of it
+        /// names the line as before, and that it can be measured again.
+        /// </summary>
+        [Test]
+        public void Stop_GivesTheMethodItsOwnCodeBack()
+        {
+            const string method = "LineTimingFixture.Add";
+            string place = $"LineTimingFixture.cs:{FindLine("_steps += int.Parse(number);")}";
+            Assert.That(ReadStackTraceOfAdd(), Does.Contain(place), "Precondition: the trace names the line.");
+
+            Measure(method, () => _fixture.Add("3"));
+
+            Assert.That(ReadStackTraceOfAdd(), Does.Contain(place));
+            Assert.That(Measure(method, () => _fixture.Add("3")).Calls, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies the copy that runs in place of a patched method leads back to that method, and that no other address does.
+        /// </summary>
+        [Test]
+        public void FindOriginal_ReturnsTheMethodBehindARunningCopy()
+        {
+            MethodInfo method = AccessTools.Method(typeof(LineTimingFixture), nameof(LineTimingFixture.AddUp));
+            Harmony otherPatch = new Harmony("io.github.hatayama.uloop.line-timing-tests");
+            MethodInfo copy = otherPatch.Patch(
+                method, transpiler: new HarmonyMethod(typeof(LineTimingSessionTests), nameof(ReturnMinusOne)));
+            try
+            {
+                long copyStart = copy.MethodHandle.GetFunctionPointer().ToInt64();
+
+                Assert.That(RebuiltCode.FindOriginal(copyStart), Is.EqualTo(method));
+                Assert.That(RebuiltCode.FindOriginal(copyStart + 1), Is.Null);
+                Assert.That(RebuiltCode.FindOriginal(method.MethodHandle.GetFunctionPointer().ToInt64()), Is.Null);
+            }
+            finally
+            {
+                otherPatch.UnpatchAll(otherPatch.Id);
+            }
+        }
+
+        /// <summary>
         /// Verifies a second measurement is refused while one runs, and possible again afterwards.
         /// </summary>
         [Test]
@@ -353,6 +394,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             using LineTimingSession session = start.Session;
             run();
             return session.Stop();
+        }
+
+        private string ReadStackTraceOfAdd()
+        {
+            return Assert.Throws<FormatException>(() => _fixture.Add("no number")).StackTrace;
         }
 
         private static LineTime LineOf(LineTimingReport report, string code)

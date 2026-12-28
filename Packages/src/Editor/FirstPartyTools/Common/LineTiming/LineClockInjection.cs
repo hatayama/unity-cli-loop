@@ -57,7 +57,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Takes the clock out of a method.
+        /// Takes the clock out of a method. Without another patch the method then runs its own compiled code again.
         /// </summary>
         internal static void Remove(MeasuredMethod method)
         {
@@ -65,6 +65,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (Harmony.GetPatchInfo(method.Target)?.Owners.Contains(HarmonyId) == true)
             {
                 Patcher.Unpatch(method.Target, HarmonyPatchType.All, HarmonyId);
+                if (Harmony.GetPatchInfo(method.Target).Owners.Count == 0)
+                {
+                    RebuiltCode.Restore(method.Target);
+                }
             }
 
             MethodsByTarget.Remove(method.Target);
