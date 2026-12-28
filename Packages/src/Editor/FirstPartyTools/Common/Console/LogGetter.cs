@@ -61,7 +61,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return UnityCliLoopLogType.All;
             }
 
-            return UnityCliLoopLogType.Log;
+            // Reading an unknown type as another one would answer with no entries, which looks like a Console without them.
+            throw new ArgumentException(
+                $"Unknown log type '{unityCliLoopLogType}'. Valid values: {UnityCliLoopLogType.Error}, " +
+                $"{UnityCliLoopLogType.Warning}, {UnityCliLoopLogType.Log}, {UnityCliLoopLogType.All}.",
+                nameof(unityCliLoopLogType));
         }
 
         private static bool IsAssertionLikeEntry(LogEntryDto entry)
@@ -192,26 +196,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return GetFamilyEntries(allEntries, IsWarningFamilyEntry, UnityCliLoopLogType.Warning);
             }
 
-            UnityEngine.LogType unityLogType = ConvertUnityCliLoopLogTypeToLogType(normalizedLogType);
-            return LogRetriever.GetLogsByType(unityLogType);
-        }
-
-        /// <summary>
-        /// Converts UnityCliLoopLogType to Unity's LogType
-        /// </summary>
-        /// <param name="unityCliLoopLogType">Unity console log type</param>
-        /// <returns>Corresponding Unity LogType</returns>
-        private static LogType ConvertUnityCliLoopLogTypeToLogType(string unityCliLoopLogType)
-        {
-            string normalizedLogType = NormalizeUnityCliLoopLogType(unityCliLoopLogType);
-
-            return normalizedLogType switch
-            {
-                UnityCliLoopLogType.Error => LogType.Error,
-                UnityCliLoopLogType.Warning => LogType.Warning,
-                UnityCliLoopLogType.Log => LogType.Log,
-                _ => LogType.Log  // Default for unknown types, None will be handled separately
-            };
+            return LogRetriever.GetLogsByType(LogType.Log);
         }
 
         /// <summary>

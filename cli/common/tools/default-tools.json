@@ -36,7 +36,7 @@
         "properties": {
           "LogType": {
             "type": "string",
-            "description": "Log type filter: Error, Warning, Log, All",
+            "description": "Log type filter: Error (includes exceptions and asserts), Warning, Log, All",
             "enum": [
               "Error",
               "Warning",
@@ -47,7 +47,7 @@
           },
           "MaxCount": {
             "type": "integer",
-            "description": "Maximum number of logs to retrieve",
+            "description": "Maximum number of logs to retrieve, 1 or more",
             "default": 100
           },
           "SearchText": {
@@ -61,7 +61,7 @@
           },
           "UseRegex": {
             "type": "boolean",
-            "description": "Use regex for search"
+            "description": "Read --search-text as a .NET regular expression"
           },
           "SearchInStackTrace": {
             "type": "boolean",
