@@ -5,26 +5,40 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Resolves CaptureMode.auto to window or rendering from the current Play Mode state.
+    /// Resolves CaptureMode.auto to window or rendering from the request and the current Editor state.
     /// </summary>
     internal static class ScreenshotCaptureModeResolver
     {
         /// <summary>
-        /// Returns window or rendering. auto follows Play Mode; GameView is an explicit rendering alias.
+        /// Returns window or rendering. auto captures a named window other than the game's as a window, and the game by
+        /// rendering it, except outside Play Mode with a Play Mode view open, whose tab it captures. GameView is an
+        /// explicit rendering alias.
         /// </summary>
-        internal static CaptureMode Resolve(CaptureMode requested, bool isPlaying)
+        internal static CaptureMode Resolve(ScreenshotSchema request, bool isPlaying, bool hasPlayModeView)
         {
-            if (requested == CaptureMode.GameView)
+            if (request.CaptureMode == CaptureMode.GameView)
             {
                 return CaptureMode.rendering;
             }
 
-            if (requested != CaptureMode.auto)
+            if (request.CaptureMode != CaptureMode.auto)
             {
-                return requested;
+                return request.CaptureMode;
             }
 
-            if (isPlaying)
+            // Why before the window name: these options need the game's picture, so another window's name is an error
+            // the validator reports, not a window capture that ignores them.
+            if (ScreenshotGameOnlyOptions.FindFirst(request) != null)
+            {
+                return CaptureMode.rendering;
+            }
+
+            if (ScreenshotWindowNameResolver.NamesAnotherWindow(request.WindowName))
+            {
+                return CaptureMode.window;
+            }
+
+            if (isPlaying || !hasPlayModeView)
             {
                 return CaptureMode.rendering;
             }

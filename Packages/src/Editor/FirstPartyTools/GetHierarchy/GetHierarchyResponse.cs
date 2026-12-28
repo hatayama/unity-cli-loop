@@ -9,13 +9,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Response structure for GetHierarchy tool.
     /// Carries the hierarchy either inline (Context and Hierarchy) or as the path of a JSON file
-    /// holding it (HierarchyFilePath and Message), never both and never neither.
+    /// holding it (HierarchyFilePath and Message), never both and never neither. An inline hierarchy
+    /// that is empty because nothing is selected, or that lacks requested objects because they are
+    /// inactive, comes with a Message that says so.
     /// </summary>
     [Serializable]
     public class GetHierarchyResponse : UnityCliLoopToolResponse
     {
         /// <summary>
-        /// Human-readable guidance for clients to locate and read the JSON file
+        /// Human-readable guidance: how to read the JSON file, that nothing is selected, or which part of what was
+        /// asked for is missing
         /// </summary>
         [JsonProperty(Order = -2)]
         public string Message { get; }
@@ -49,9 +52,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Creates a response that carries the hierarchy itself.
+        /// Creates a response that carries the hierarchy itself, with a message when parts of it could not be
+        /// read or requested objects were left out (null otherwise).
         /// </summary>
-        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups)
+        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups, string missingContent)
         {
             if (context == null)
             {
@@ -63,7 +67,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(groups));
             }
 
-            return new GetHierarchyResponse(string.Empty, string.Empty, context, groups);
+            return new GetHierarchyResponse(missingContent, string.Empty, context, groups);
+        }
+
+        /// <summary>
+        /// Creates a response for a selection request while no GameObject is selected: an empty hierarchy
+        /// and the reason it is empty.
+        /// </summary>
+        public static GetHierarchyResponse NothingSelected(HierarchyContext context)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            return new GetHierarchyResponse(
+                "No GameObjects are currently selected in Unity Editor.",
+                string.Empty,
+                context,
+                new List<SceneHierarchyGroup>());
         }
 
         /// <summary>
@@ -84,8 +106,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new GetHierarchyResponse(message, filePath, null, null);
         }
 
-        // Why each pair is omitted when unset: an inline response has no file to point at and a
-        // file response carries no hierarchy, so the absent pair would only add empty keys.
+        // Why each key is omitted when unset: an inline response has no file to point at and a
+        // file response carries no hierarchy, so the absent keys would only add empty values.
         public bool ShouldSerializeMessage()
         {
             return !string.IsNullOrEmpty(Message);

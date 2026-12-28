@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -21,6 +23,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public string Type { get; set; }
 
+        // Kept when it is null, also in the exported file, which leaves other nulls out: null means unset here.
+        [JsonProperty(NullValueHandling = NullValueHandling.Include)]
         public object Value { get; set; }
+
+        // Set only when Value leaves something out, together with how to read the rest.
+        public string Omitted { get; set; }
+
+        public bool ShouldSerializeOmitted()
+        {
+            return Omitted != null;
+        }
     }
 }

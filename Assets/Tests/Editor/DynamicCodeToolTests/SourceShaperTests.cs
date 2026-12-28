@@ -11,28 +11,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
     public class SourceShaperTests
     {
         [Test]
-        public void WrapIfNeeded_WhenInterpolationHoleContainsNestedStringLiteral_ShouldWrapAsScript()
+        public void Prepare_WhenInterpolationHoleContainsNestedStringLiteral_ShouldWrapAsScript()
         {
             string source = "return $\"x{string.Concat(\"}\", \"z\")}y\";";
 
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 source,
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.IsNotNull(wrapped);
             StringAssert.Contains("return $\"x{string.Concat(\"}\", \"z\")}y\";", wrapped);
         }
 
         [Test]
-        public void WrapIfNeeded_WhenInterpolationHoleContainsNestedInterpolatedString_ShouldWrapAsScript()
+        public void Prepare_WhenInterpolationHoleContainsNestedInterpolatedString_ShouldWrapAsScript()
         {
             string source = "return $\"outer {$\"inner {1}\"}\";";
 
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 source,
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.IsNotNull(wrapped);
             StringAssert.Contains("return $\"outer {$\"inner {1}\"}\";", wrapped);

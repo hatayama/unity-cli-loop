@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -27,6 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             ct.ThrowIfCancellationRequested();
+            RefuseWrongValues(parameters);
 
             UnityCliLoopConsoleLogResult logData = GetLogData(parameters);
             ct.ThrowIfCancellationRequested();
@@ -40,7 +44,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GetLogsResponse response = new(
                 totalCount: logData.TotalCount,
                 displayedCount: logs.Sum(log => log.Count),
-                logType: parameters.LogType,
+                logType: parameters.LogType.ToString(),
                 maxCount: parameters.MaxCount,
                 searchText: parameters.SearchText,
                 includeStackTrace: parameters.IncludeStackTrace,
@@ -49,15 +53,46 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return Task.FromResult(response);
         }
 
+        private static void RefuseWrongValues(GetLogsSchema parameters)
+        {
+            if (parameters.MaxCount < 1)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"--max-count must be 1 or greater, but was {parameters.MaxCount}.");
+            }
+
+            if (parameters.UseRegex && !string.IsNullOrEmpty(parameters.SearchText))
+            {
+                RefuseUnreadablePattern(parameters.SearchText);
+            }
+        }
+
+        private static void RefuseUnreadablePattern(string pattern)
+        {
+            try
+            {
+                // .NET has no way to check a pattern other than building it, and only the parser knows the reason.
+                Regex _ = new(pattern);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"--search-text is not a valid regular expression: {ex.Message} " +
+                    "Correct the pattern, or leave out --use-regex to search for the text as it is.",
+                    ex);
+            }
+        }
+
         private UnityCliLoopConsoleLogResult GetLogData(GetLogsSchema parameters)
         {
+            string logType = parameters.LogType.ToString();
             if (string.IsNullOrEmpty(parameters.SearchText))
             {
-                return _consoleLogs.GetLogs(parameters.LogType);
+                return _consoleLogs.GetLogs(logType);
             }
 
             return _consoleLogs.GetLogsWithSearch(
-                parameters.LogType,
+                logType,
                 parameters.SearchText,
                 parameters.UseRegex,
                 parameters.SearchInStackTrace);

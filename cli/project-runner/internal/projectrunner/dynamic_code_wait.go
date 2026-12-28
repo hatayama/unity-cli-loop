@@ -144,18 +144,9 @@ func shouldWaitForExecuteDynamicCodeDisconnect(err error, outcome unityipc.Unity
 }
 
 func stripExecuteDynamicCodeControlResult(result []byte) []byte {
-	var payload map[string]any
-	if err := json.Unmarshal(result, &payload); err != nil {
-		return result
-	}
-
-	delete(payload, dynamicCodeDomainReloadWaitRequiredField)
-	delete(payload, legacyDynamicCodeDomainReloadWaitRequiredField)
-	sanitized, err := json.Marshal(payload)
-	if err != nil {
-		return result
-	}
-	return sanitized
+	return removeResultField(
+		removeResultField(result, dynamicCodeDomainReloadWaitRequiredField),
+		legacyDynamicCodeDomainReloadWaitRequiredField)
 }
 
 // reloadWaitDialogFinder is the look the reload wait makes while it waits: the one uloop status makes,

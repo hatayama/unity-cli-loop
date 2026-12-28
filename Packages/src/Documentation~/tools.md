@@ -94,12 +94,16 @@ Retrieve objects and examine component parameters. Also retrieve information abo
 
 → find-game-objects (SearchMode: "selected")
 → Get detailed information about currently selected GameObjects in Unity Editor (supports multiple selection)
+
+→ find-game-objects (PrefabPath: "Assets/UI/Panel.prefab", RequiredComponents: ["Button"])
+→ Read the components inside a prefab asset without opening it
 ```
 
 ### 8. get-hierarchy - Analyze Scene Structure
 Retrieve information about the currently active Hierarchy in nested JSON format. Works at runtime as well.
 **Inline or File Output**: A hierarchy of 16 KB or less as one-line JSON comes back in the response as `Context` and `Hierarchy`. A larger one is saved as JSON in the `{project_root}/.uloop/outputs/HierarchyResults/` directory and the response returns only the file path, keeping token use low for large scenes.
 **Selection Mode**: Use `uloop get-hierarchy --use-selection` to get hierarchy starting from currently selected GameObject(s) in Unity Editor. Supports multiple selection - when parent and child are both selected, only the parent is used as root to avoid duplicate traversal.
+**Prefab Assets**: Use `uloop get-hierarchy --prefab-path Assets/UI/Panel.prefab` to get the tree inside a prefab or model asset without opening it.
 ```text
 → Understand parent-child relationships between GameObjects, discover and fix structural issues
 → A small hierarchy comes back in the response; a large one is saved to a file and only its path is returned
@@ -116,8 +120,8 @@ Take a screenshot of any EditorWindow as a PNG. Specify the window name (the tex
 When multiple windows of the same type are open (e.g., 3 Inspector windows), all windows are saved with numbered filenames.
 Supports three matching modes: `exact` (default), `prefix`, and `contains` - all case-insensitive.
 
-Use `CaptureMode: rendering` to capture the Game View's rendering output directly instead of the EditorWindow's appearance. This is for grabbing the in-game picture during PlayMode without the Editor's window chrome or scaling getting in the way.
-Add `AnnotateRaycastGrid: true` to overlay a coordinate grid on the captured image, which makes it easier for an AI looking at the image to pick coordinates to pass to `simulate-mouse-input`.
+Use `CaptureMode: rendering` to capture the Game View's rendering output directly instead of the EditorWindow's appearance. This is for grabbing the in-game picture without the Editor's window chrome or scaling getting in the way. It works in PlayMode and in Edit Mode, where it draws the open scenes as they are now, unsaved edits included.
+In PlayMode, add `AnnotateRaycastGrid: true` to overlay a coordinate grid on the captured image, which makes it easier for an AI looking at the image to pick coordinates to pass to `simulate-mouse-input`.
 
 Use `uloop set-game-view-size --width 1920 --height 1080` to pin a custom Game View resolution. Do this when you want the coordinate space of `CaptureMode: rendering` to stay stable across runs (run it without arguments to read the current resolution). The pinned size is kept as a `uloop` entry in the Game View size dropdown and saved in Unity's user-wide preferences; run `uloop set-game-view-size --reset` to remove it and restore the previous selection. Under the Device Simulator the size does not apply; switch with `uloop game-view-mode --to GameView` first.
 ```text
@@ -211,7 +215,7 @@ Supports 3 actions: Press (one-shot tap or timed hold), KeyDown (hold key down),
 ```
 
 ### 17. replay-input - Replay Recorded Input During PlayMode
-Replay recorded keyboard and mouse input during PlayMode. Loads a JSON recording and injects input frame-by-frame via Input System. Supports looping and progress monitoring. This tool is available only when the Input System package is installed. Create recording files first in the Unity Editor from **Window > Unity CLI Loop > Recordings** using **Start Recording** and **Stop Recording**. There is no CLI command for recording input.
+Replay recorded keyboard and mouse input during PlayMode. Loads a JSON recording and injects input frame-by-frame via Input System. Supports looping and progress monitoring. This tool is available only when the Input System package is installed, and Active Input Handling must be set to `Input System Package (New)` or `Both` in Player Settings. Create recording files first in the Unity Editor from **Window > Unity CLI Loop > Recordings** using **Start Recording** and **Stop Recording**. There is no CLI command for recording input.
 
 ```text
 → replay-input (Action: start)

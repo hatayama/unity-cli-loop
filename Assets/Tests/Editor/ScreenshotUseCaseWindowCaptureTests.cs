@@ -89,7 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// What: in a batch Editor, a missing Game window says why no window is open and points to opening the Game
-        /// view or to a rendering capture in Play Mode, which needs no window.
+        /// view or to a rendering capture, which needs no window.
         /// </summary>
         [Test]
         public async Task CaptureAsync_WhenGameIsMissingInBatchEditor_PointsToGameViewAndRenderingCapture()
@@ -111,7 +111,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Is.EqualTo(new[]
                 {
                     BatchEditorWindowGuidance.OpenGameViewAction,
-                    "Or capture the game with `--capture-mode rendering` in Play Mode, which needs no window."
+                    "Or capture the game with `--capture-mode rendering`, which needs no window."
                 }));
         }
 
@@ -134,6 +134,81 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 response.Message,
                 Is.EqualTo("Window 'Inspector' not found (MatchMode: exact). " + BatchEditorWindowGuidance.BatchModeSentence));
             Assert.That(response.NextActions, Is.EqualTo(new[] { BatchEditorWindowGuidance.OpenWindowFromScriptAction }));
+        }
+
+        /// <summary>
+        /// What: in Play Mode, naming a window other than the game's captures that window instead of the game, without
+        /// the hint to capture the game.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenAnotherWindowIsNamedInPlayMode_CapturesThatWindow()
+        {
+            FakeWindowCaptureService captureService = new();
+            captureService.WindowCounts["Inspector"] = 1;
+            ScreenshotUseCase useCase = CreatePlayingUseCase(captureService);
+            ScreenshotSchema request = CreateRequest("Inspector");
+            request.CaptureMode = CaptureMode.auto;
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(
+                useCase.CaptureAsync(request, CancellationToken.None));
+
+            Assert.That(response.ResolvedCaptureMode, Is.EqualTo("window"));
+            Assert.That(response.Screenshots.Count, Is.EqualTo(1));
+            Assert.That(Path.GetFileName(response.Screenshots[0].ImagePath), Does.StartWith("Inspector_"));
+            Assert.That(response.Warning, Is.Null.Or.Empty);
+        }
+
+        /// <summary>
+        /// What: in Play Mode, naming a window that is not open says it was not found instead of capturing the game.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenAMissingWindowIsNamedInPlayMode_ReturnsNotFound()
+        {
+            ScreenshotUseCase useCase = CreatePlayingUseCase(new FakeWindowCaptureService());
+            ScreenshotSchema request = CreateRequest("Inspector");
+            request.CaptureMode = CaptureMode.auto;
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(
+                useCase.CaptureAsync(request, CancellationToken.None));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Is.EqualTo("Window 'Inspector' not found (MatchMode: exact)"));
+        }
+
+        /// <summary>
+        /// What: capturing the game's own window in Play Mode points to the rendering capture, which has no Editor chrome.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenGameWindowIsCapturedInPlayMode_PointsToRenderingCapture()
+        {
+            FakeWindowCaptureService captureService = new();
+            captureService.WindowCounts[UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME] = 1;
+            ScreenshotUseCase useCase = CreatePlayingUseCase(captureService);
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(useCase.CaptureAsync(
+                CreateRequest(UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME),
+                CancellationToken.None));
+
+            Assert.That(response.Warning, Does.Contain("--capture-mode rendering"));
+        }
+
+        /// <summary>
+        /// What: outside Play Mode, the default capture takes the game's tab when one is open.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_WhenGameTabIsOpenOutsidePlayMode_CapturesTheTab()
+        {
+            FakeWindowCaptureService captureService = new();
+            captureService.WindowCounts[UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME] = 1;
+            ScreenshotUseCase useCase = new(new FakeStateReader { HasPlayModeView = true }, captureService);
+            ScreenshotSchema request = CreateRequest(UnityCliLoopConstants.SCREENSHOT_DEFAULT_WINDOW_NAME);
+            request.CaptureMode = CaptureMode.auto;
+
+            ScreenshotResponse response = await UncanceledAwaits.AwaitValueAsync(
+                useCase.CaptureAsync(request, CancellationToken.None));
+
+            Assert.That(response.ResolvedCaptureMode, Is.EqualTo("window"));
+            Assert.That(captureService.CaptureCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -260,12 +335,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private ScreenshotUseCase CreateUseCase(FakeWindowCaptureService captureService)
         {
-            return new ScreenshotUseCase(new EditModeStateReader(false), captureService);
+            return new ScreenshotUseCase(new FakeStateReader(), captureService);
+        }
+
+        private ScreenshotUseCase CreatePlayingUseCase(FakeWindowCaptureService captureService)
+        {
+            return new ScreenshotUseCase(new FakeStateReader { IsPlaying = true }, captureService);
         }
 
         private ScreenshotUseCase CreateBatchUseCase(FakeWindowCaptureService captureService)
         {
-            return new ScreenshotUseCase(new EditModeStateReader(true), captureService);
+            return new ScreenshotUseCase(new FakeStateReader { IsBatchMode = true }, captureService);
         }
 
         private ScreenshotSchema CreateRequest(string windowName)
@@ -279,16 +359,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             };
         }
 
-        private sealed class EditModeStateReader : IScreenshotEditorStateReader
+        private sealed class FakeStateReader : IScreenshotEditorStateReader
         {
-            public EditModeStateReader(bool isBatchMode)
-            {
-                IsBatchMode = isBatchMode;
-            }
-
-            public bool IsPlaying => false;
+            public bool IsPlaying { get; set; }
             public bool IsPaused => false;
-            public bool IsBatchMode { get; }
+            public bool IsBatchMode { get; set; }
+            public bool HasPlayModeView { get; set; }
         }
 
         /// <summary>

@@ -18,7 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _propertySerializer = new ComponentPropertySerializer();
         }
         
-        public ComponentInfo[] SerializeComponents(GameObject gameObject)
+        public virtual ComponentInfo[] SerializeComponents(GameObject gameObject)
         {
             if (gameObject == null)
                 return new ComponentInfo[0];

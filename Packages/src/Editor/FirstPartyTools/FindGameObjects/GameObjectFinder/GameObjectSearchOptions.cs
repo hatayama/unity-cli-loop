@@ -1,3 +1,4 @@
+using UnityEngine;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -13,5 +14,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int? Layer { get; set; } = null;
         public bool IncludeInactive { get; set; } = false;
         public int MaxCount { get; set; } = 100;
+
+        // Root object of the prefab asset to search instead of the open scenes or prefab; null for those.
+        public GameObject PrefabAssetRoot { get; set; }
     }
 }

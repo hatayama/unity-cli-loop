@@ -28,7 +28,7 @@ The states are checked in this order, and the first one that matches is reported
 | `ImportingAssets` | Unity answered and is importing assets | 1 |
 | `Ready` | Unity answered and none of the above applies | 0 |
 | `NotResponding` | Connected to Unity, but it did not answer within 5 seconds | 1 |
-| `ServerUnavailable` | The uloop server refused or dropped the connection, and Unity is running for this project | 1 |
+| `ServerUnavailable` | The uloop server refused or dropped the connection, but Unity runs for this project; `Message` says if another tool started it | 1 |
 | `NotRunning` | The uloop server refused or dropped the connection, and no Unity Editor is running for this project | 1 |
 | `Unreachable` | The uloop server refused or dropped the connection, and the Unity process list could not be read | 1 |
 
@@ -51,7 +51,7 @@ Returns JSON with:
 - `ConnectionError`: the connection error as reported; `NotResponding`, `ServerUnavailable`, `NotRunning`, and `Unreachable` only, and `BlockedByDialog` found while the server did not answer
 - `Dialogs`: each open dialog's `Title`, `Message`, and `Buttons` (button labels; empty when uloop cannot read them); `BlockedByDialog` only
 - `DialogCheckError`: why uloop could not look in Unity's windows for a dialog; macOS and Windows only, with `Busy`, `MainThreadBlocked`, or `ServerUnavailable`
-- `EditorLogSilentSeconds`, `EditorLogLastLine`: `ServerUnavailable` only, when the Editor's log (its `-logFile`, else the default log) has not grown for 60 seconds or more: Unity is waiting before it loads C#, and the last line says on what. When the log cannot be found, `Message` says so
+- `EditorLogSilentSeconds`, `EditorLogLastLine`: `ServerUnavailable` only, when the Editor's log (its `-logFile`, else the default log) has not grown for 60 seconds: Unity waits, usually before it loads C#, and the last line says on what. When the log cannot be found, `Message` says so
 
 Play Mode does not change the state: a paused Play Mode session is `Ready`, with `IsPlaying` and `IsPaused` set.
 

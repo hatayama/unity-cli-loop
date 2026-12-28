@@ -36,7 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             List<GameObjectDetails> results = new();
             bool hasMore = false;
-            List<GameObject> allGameObjects = GetAllGameObjects(options.IncludeInactive);
+            List<GameObject> allGameObjects = GetAllGameObjects(options.PrefabAssetRoot, options.IncludeInactive);
 
             foreach (GameObject gameObject in allGameObjects)
             {
@@ -52,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     break;
                 }
 
-                results.Add(CreateDetails(gameObject));
+                results.Add(CreateDetails(gameObject, options.PrefabAssetRoot));
             }
 
             return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null, false, new string[0]);
@@ -64,14 +64,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         private GameObjectSearchResult FindByPath(GameObjectSearchOptions options)
         {
-            GameObject found = FindGameObjectByPath(options.NamePattern);
+            GameObject found = FindGameObjectByPath(options.PrefabAssetRoot, options.NamePattern);
             if (found == null)
             {
                 return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null, false, new string[0]);
             }
 
-            GameObjectDetails details = CreateDetails(found);
-            bool heldBackAsInactive = !options.IncludeInactive && !found.activeInHierarchy;
+            GameObjectDetails details = CreateDetails(found, options.PrefabAssetRoot);
+            bool heldBackAsInactive = !options.IncludeInactive && !details.ActiveInHierarchy;
             string[] mismatchedFilters = GetMismatchedFilters(found, options);
             if (heldBackAsInactive || mismatchedFilters.Length > 0)
             {
@@ -107,7 +107,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return mismatched.ToArray();
         }
 
-        private GameObjectDetails CreateDetails(GameObject gameObject)
+        private GameObjectDetails CreateDetails(GameObject gameObject, GameObject prefabAssetRoot)
         {
             return new GameObjectDetails
             {
@@ -116,16 +116,33 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Name = gameObject.name,
                 Path = GetFullPath(gameObject),
                 ActiveSelf = gameObject.activeSelf,
-                ActiveInHierarchy = gameObject.activeInHierarchy
+                ActiveInHierarchy = prefabAssetRoot == null
+                    ? gameObject.activeInHierarchy
+                    : PrefabAssetReader.IsActiveWithParents(gameObject)
             };
         }
 
-        private GameObject FindGameObjectByPath(string path)
+        /// <summary>
+        /// Returns the root of the one prefab to search: the given asset, else the prefab open in Prefab Mode,
+        /// whose scene SceneManager does not list. Null when the loaded scenes are to be searched.
+        /// </summary>
+        private static GameObject GetPrefabRoot(GameObject prefabAssetRoot)
         {
-            // GameObject.Find() does not work in Prefab Stage; Transform.Find() intentionally
-            // returns inactive children too — active/inactive filtering is handled by the caller.
+            if (prefabAssetRoot != null)
+            {
+                return prefabAssetRoot;
+            }
+
             PrefabStage prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
-            if (prefabStage == null)
+            return prefabStage == null ? null : prefabStage.prefabContentsRoot;
+        }
+
+        private GameObject FindGameObjectByPath(GameObject prefabAssetRoot, string path)
+        {
+            // GameObject.Find() does not work inside a prefab; Transform.Find() intentionally
+            // returns inactive children too — active/inactive filtering is handled by the caller.
+            GameObject prefabRoot = GetPrefabRoot(prefabAssetRoot);
+            if (prefabRoot == null)
             {
                 // GameObject.Find also reaches DontDestroyOnLoad objects, but it misses any path whose
                 // first name is an inactive object, so the loaded scenes are walked when it finds nothing.
@@ -133,7 +150,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return foundByUnity != null ? foundByUnity : FindInLoadedScenesByPath(path);
             }
 
-            GameObject prefabRoot = prefabStage.prefabContentsRoot;
             string trimmedPath = path.TrimStart('/');
 
             if (trimmedPath == prefabRoot.name)
@@ -164,7 +180,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string firstName = separatorIndex < 0 ? trimmedPath : trimmedPath.Substring(0, separatorIndex);
             string remainingPath = separatorIndex < 0 ? "" : trimmedPath.Substring(separatorIndex + 1);
 
-            foreach (GameObject candidate in GetAllGameObjects(true))
+            foreach (GameObject candidate in GetAllGameObjects(null, true))
             {
                 if (candidate.name != firstName || (anchoredAtRoot && candidate.transform.parent != null))
                 {
@@ -186,15 +202,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return null;
         }
 
-        private List<GameObject> GetAllGameObjects(bool includeInactive)
+        private List<GameObject> GetAllGameObjects(GameObject prefabAssetRoot, bool includeInactive)
         {
             List<GameObject> allGameObjects = new();
 
-            // Prefab Stage has its own scene not visible via SceneManager
-            PrefabStage prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
-            if (prefabStage != null)
+            GameObject prefabRoot = GetPrefabRoot(prefabAssetRoot);
+            if (prefabRoot != null)
             {
-                GameObject prefabRoot = prefabStage.prefabContentsRoot;
                 AddGameObjectAndChildren(prefabRoot, allGameObjects, includeInactive);
                 return allGameObjects;
             }
@@ -212,12 +226,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
+            foreach (GameObject root in DontDestroyOnLoadScene.GetRootGameObjects())
+            {
+                AddGameObjectAndChildren(root, allGameObjects, includeInactive);
+            }
+
             return allGameObjects;
         }
         
         private void AddGameObjectAndChildren(GameObject gameObject, List<GameObject> list, bool includeInactive)
         {
-            if (!includeInactive && !gameObject.activeInHierarchy)
+            // Called from the root down, so the parents are known to be active here.
+            if (!includeInactive && !gameObject.activeSelf)
                 return;
                 
             list.Add(gameObject);
@@ -234,14 +254,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!GameObjectSearchFilters.MatchesNamePattern(gameObject, options.NamePattern, options.SearchMode))
                 return false;
 
-            if (!MatchesNonNameCriteria(gameObject, options))
-                return false;
-
-            // Check active state
-            if (!GameObjectSearchFilters.MatchesActiveState(gameObject, options.IncludeInactive))
-                return false;
-
-            return true;
+            // Inactive objects are already left out while the objects are collected.
+            return MatchesNonNameCriteria(gameObject, options);
         }
 
         private static bool MatchesNonNameCriteria(GameObject gameObject, GameObjectSearchOptions options)
@@ -249,6 +263,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return GameObjectSearchFilters.HasRequiredComponents(gameObject, options.RequiredComponents) &&
                    GameObjectSearchFilters.MatchesTag(gameObject, options.Tag) &&
                    GameObjectSearchFilters.MatchesLayer(gameObject, options.Layer);
+        }
+
+        /// <summary>
+        /// Whether at least one GameObject, active or inactive, is selected in the Editor.
+        /// </summary>
+        public bool HasSelectedGameObjects()
+        {
+            return Selection.gameObjects.Length > 0;
         }
 
         /// <summary>
@@ -279,7 +301,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                results.Add(CreateDetails(gameObject));
+                results.Add(CreateDetails(gameObject, null));
             }
 
             return results.ToArray();

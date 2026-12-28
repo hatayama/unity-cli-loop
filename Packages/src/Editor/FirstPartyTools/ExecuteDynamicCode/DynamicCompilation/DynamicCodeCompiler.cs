@@ -187,7 +187,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     new CompilationError
                     {
-                        Message = "Mixed top-level statements and type declarations are not supported. Use a full class definition instead.",
+                        Message = "A namespace declaration next to statements is not supported. Remove the namespace: classes, structs, enums and other types can stand next to the statements without one.",
                         ErrorCode = "MIXED_MODE",
                         Line = 0,
                         Column = 0

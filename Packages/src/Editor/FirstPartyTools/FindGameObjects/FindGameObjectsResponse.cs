@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -7,6 +9,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     public class FindGameObjectsResponse : UnityCliLoopToolResponse
     {
+        // The searched prefab or model asset; left out of the answer when the search ran on the open scenes or prefab.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string PrefabPath { get; set; }
+
         public FindGameObjectResult[] Results { get; set; }
 
         public int TotalFound { get; set; }
