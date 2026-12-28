@@ -4,13 +4,14 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.CompositionRoot;
+using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Test fixture that verifies the CompositionRoot tool discovery type-validation predicate.
+    /// Test fixture that verifies the CompositionRoot tool discovery and its type-validation predicate.
     /// </summary>
     [TestFixture]
     public sealed class UnityCliLoopToolDiscoveryTests
@@ -40,6 +41,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         [UnityCliLoopTool]
         private sealed class NotAToolAttributeTarget
+        {
+        }
+
+        /// <summary>
+        /// Verifies a marked method is found like a tool class, and that the security setting in its attribute blocks
+        /// it: the class that stands for the method has no attribute of its own.
+        /// </summary>
+        [Test]
+        public void DiscoverTools_WithAMarkedMethod_FindsItWithItsSecuritySetting()
+        {
+            UnityCliLoopToolRegistry registry = ToolRegistryTestFactory.Create();
+
+            Assert.That(registry.IsToolRegistered("tool-discovery-test"), Is.True);
+            Assert.That(UnityCliLoopSecurityChecker.IsToolAllowed(registry, "tool-discovery-test"), Is.False);
+        }
+
+        // Development-only, so that the live registry of the development project does not show it.
+        [UnityCliLoopTool(
+            DisplayDevelopmentOnly = true,
+            RequiredSecuritySetting = (UnityCliLoopSecuritySetting)999)]
+        private static void ToolDiscoveryTest()
         {
         }
 
