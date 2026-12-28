@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"reflect"
 	"syscall"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
 // exitWatchedReadinessWait stands in for the readiness wait of a server that refuses connections: it runs the real exit
@@ -79,5 +81,21 @@ func TestLaunchWaitCountsAStartedProcessThatIsNotListedYet(t *testing.T) {
 				t.Fatalf("polls = %d, want %d", polls, testCase.wantPolls)
 			}
 		})
+	}
+}
+
+// Verifies which lookup launch uses where. What it may reuse, restart or quit comes from the lookups that refuse a batch
+// Editor of another tool; the wait for readiness concludes from "none" that the Editor has exited, so it needs the one
+// that answers "none" only when that is certain.
+func TestDefaultLaunchLookups(t *testing.T) {
+	deps := defaultLaunchDeps()
+	for name, lookup := range map[string]struct{ got, want clicore.EditorLookup }{
+		"findRunningUnityProcess":             {deps.findRunningUnityProcess, unityprocess.FindRunningUnityProcess},
+		"findRunningUnityProcessDefinitively": {deps.findRunningUnityProcessDefinitively, unityprocess.FindRunningUnityProcessDefinitively},
+		"findAwaitedEditor":                   {deps.findAwaitedEditor, unityprocess.FindAnyRunningUnityProcessDefinitively},
+	} {
+		if reflect.ValueOf(lookup.got).Pointer() != reflect.ValueOf(lookup.want).Pointer() {
+			t.Errorf("%s is not the lookup its purpose needs", name)
+		}
 	}
 }

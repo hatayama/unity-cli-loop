@@ -296,6 +296,22 @@ func TestWaitForToolReadinessStopsOnceUnityHasExited(t *testing.T) {
 	}
 }
 
+// Verifies the public readiness wait asks the lookup its caller hands it, by the Editor its timeout error names: launch
+// hands one that counts an Editor it started before that Editor is listed.
+func TestWaitForToolReadinessWithTimeoutUsesTheLookupOfItsCaller(t *testing.T) {
+	findEditor := func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: 77, Batch: true, ForeignBatch: true}, nil
+	}
+
+	err := WaitForToolReadinessWithTimeout(
+		context.Background(), createReadinessUnityProject(t), 50*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
+
+	var notResponding clierrors.UnityServerNotRespondingError
+	if !errors.As(err, &notResponding) || notResponding.ForeignBatchPid != 77 {
+		t.Fatalf("err = %v, want an error naming the Editor the caller's lookup found", err)
+	}
+}
+
 // Verifies the readiness wait's default lookup is the one that reports an Editor of unknown project
 // instead of "none", since its exit watch concludes from "none" that Unity is not running.
 func TestDefaultToolReadinessLookupDoesNotTakeAnUnidentifiedEditorAsNone(t *testing.T) {
