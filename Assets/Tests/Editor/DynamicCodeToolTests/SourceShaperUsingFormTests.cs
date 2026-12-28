@@ -39,6 +39,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies an unfinished or malformed declaration with var stays in the body, so its compile error names the
+        /// line of the snippet.
+        /// </summary>
+        [TestCase("using var = Open();")]
+        [TestCase("using var (a, b) = Open();")]
+        [TestCase("using var")]
+        [TestCase("using /* note */ var\n;")]
+        public void Analyze_WithABrokenVarDeclaration_KeepsItInTheBody(string declaration)
+        {
+            SourceShapeResult result = SourceShaper.Analyze(declaration);
+
+            Assert.That(result.UsingDirectives, Is.Empty);
+            Assert.That(result.AliasedNames, Is.Empty);
+            Assert.That(result.TopLevelBodyBuilder.ToString(), Is.EqualTo(declaration));
+        }
+
+        /// <summary>
         /// Verifies a using statement stays in the body unchanged.
         /// </summary>
         [TestCase("using (Stream s = Open()) { }")]
