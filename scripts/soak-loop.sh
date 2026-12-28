@@ -366,14 +366,8 @@ while [ "$i" -le "$ITERATIONS" ]; do
     ITER_FAILED=0
     # Forced recompiles rebuild every assembly — a heavier reload path worth
     # soaking, but far too slow to run on every iteration of a large project.
-    # Unity may legitimately report an unknown forced result after the domain
-    # reload (ForceCompileUnknownResult); the tool's own guidance is to follow
-    # up with a plain compile, so only that follow-up counts against the
-    # iteration and any other forced failure still does.
     if [ "$FORCE_EVERY" -gt 0 ] && [ $((i % FORCE_EVERY)) -eq 0 ]; then
-        if ! timed "$i" compile-forced compile $COMPILE_WAIT_FLAG --force-recompile; then
-            grep -q "definitive result" "$CAPTURE_FILE" || ITER_FAILED=1
-        fi
+        timed "$i" compile-forced compile $COMPILE_WAIT_FLAG --force-recompile || ITER_FAILED=1
     fi
     # Right after an editor (re)start, an explicit compile can collide with
     # Unity's own startup compilation ("Compilation is already in progress",

@@ -94,7 +94,9 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             {
                 schema = paramsToken.ToObject<TSchema>(UnityCliLoopToolParameterSerializer.CamelCaseSerializer);
             }
-            catch (JsonSerializationException ex)
+            // The common base type, because a number that does not fit throws a reader exception instead of a
+            // serialization one.
+            catch (JsonException ex)
             {
                 // Create detailed error message for type mismatches
                 string errorMessage = $"Parameter type mismatch for tool '{ToolName}': {ex.Message}";

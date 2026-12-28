@@ -32,7 +32,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Runs the tests whose full name equals any of FilterValues; used by --rerun-failed.
         /// </summary>
-        TestNames
+        TestNames,
+
+        /// <summary>
+        /// Filter by category; FilterValue is the whole category name, and FilterValues are tests to run besides.
+        /// </summary>
+        Category
     }
     
     /// <summary>
@@ -56,7 +61,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string FilterValue { get; }
 
         /// <summary>
-        /// The full names to run when FilterType is TestNames; empty for every other filter type.
+        /// The full names to run when FilterType is TestNames, or besides the category when it is Category;
+        /// empty for every other filter type.
         /// </summary>
         public string[] FilterValues { get; }
         
@@ -115,6 +121,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new TestExecutionFilter(TestExecutionFilterType.AssemblyName, assemblyName);
         }
         
+        /// <summary>
+        /// Creates a filter that selects every test of one category, matching the whole name literally, plus the
+        /// tests with these full names.
+        /// </summary>
+        public static TestExecutionFilter ByCategory(string category, string[] additionalTestNames)
+        {
+            Debug.Assert(!string.IsNullOrWhiteSpace(category), "category must not be null or whitespace");
+            Debug.Assert(additionalTestNames != null, "additionalTestNames must not be null");
+
+            return new TestExecutionFilter(TestExecutionFilterType.Category, category, additionalTestNames);
+        }
+
         /// <summary>
         /// Creates a filter that runs exactly the tests with these full names, used by --rerun-failed.
         /// </summary>

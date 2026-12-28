@@ -32,16 +32,19 @@ LogTypeや検索対象の文字列で絞り込む事ができます。また、s
 
 ### 3. run-tests - TestRunnerの実行 (PlayMode, EditMode対応)
 Unity Test Runnerを実行し、テスト結果を取得します。FilterTypeとFilterValueで条件を設定できます。
-- FilterType: all（全テスト）、exact（個別テストメソッド名）、regex（テストのフルネームに対する正規表現）、assembly（アセンブリ名）、class（テストクラス名。名前空間付きでも可）
+- FilterType: all（全テスト）、exact（個別テストメソッド名）、regex（テストのフルネームに対する正規表現）、assembly（アセンブリ名）、class（テストクラス名。名前空間付きでも可）、category（テスト、そのフィクスチャ、またはアセンブリに付いたカテゴリ名）
 - FilterValue: フィルタータイプに応じた値（クラス名、名前空間など）
 - UnsavedChanges: テスト前の未保存 Scene / Prefab Stage 変更の扱い。`save`（デフォルト）は保存、`fail` は残っていれば停止、`discard` はディスク状態へ戻す（Untitled シーンは破棄できず失敗）。
 - RerunFailed: 同じ TestMode で直近に完了した実行で失敗・inconclusive だったテストだけを再実行します。FilterType / FilterValue とは併用できません。
+- ListOnly: フィルターに合うテストとそのカテゴリを、実行せずに一覧します。全件は JSON ファイルに書き出します。実行にだけ関わるオプションとは併用できません。
 - LogStackTraces: 実行中もプロジェクトのログのスタックトレース設定をそのまま使います。run-tests は既定でこの設定を切ります。スタックトレースは Editor のネイティブメモリと `Editor.log` を増やし、そのメモリは Editor を再起動するまで解放されないためです。既定のままだと、ログ出力だけで失敗したテストには `File` と `Line` が付かず、ログのスタックトレースを読むテストは失敗します。その場合はこのオプションを付けて実行し直してください。
 テスト結果をxmlで出力する事が可能です。出力pathを返すので、それをAIに読み取ってもらう事ができます。
 これもコンテキストを圧迫しないための工夫です。
 ```text
 → run-tests (FilterType: exact, FilterValue: "PlayerControllerTests.TestJump")
 → run-tests (--unsaved-changes fail、未保存のエディタ変更があれば停止)
+→ run-tests (FilterType: category, FilterValue: "Smoke")
+→ run-tests (--list-only、どんなテストとカテゴリがあるかを実行せずに確認)
 → run-tests (--rerun-failed、直近に完了した実行で失敗したものだけを再実行)
 → 失敗したテストを確認、実装を修正してテストをパス
 ```
@@ -91,12 +94,16 @@ log検索時、ノイズのとなるlogをクリアする事ができます。
 
 → find-game-objects (SearchMode: "selected")
 → Unity Editorで選択中のGameObjectの詳細情報を取得（複数選択対応）
+
+→ find-game-objects (PrefabPath: "Assets/UI/Panel.prefab", RequiredComponents: ["Button"])
+→ Prefabを開かずに、Prefabアセットの中のコンポーネントを調査
 ```
 
 ### 8. get-hierarchy - シーン構造の解析
 現在アクティブなHierarchyの情報をネストされたJSON形式で取得します。ランタイムでも動作します。
 **レスポンスかファイルで出力**: 1 行の JSON にして 16 KB 以下のHierarchyは、`Context` と `Hierarchy` としてレスポンスにそのまま入ります。それより大きい場合は`{project_root}/.uloop/outputs/HierarchyResults/`ディレクトリにJSONとして保存され、レスポンスにはファイルパスのみが返るため、大きなシーンでもトークン消費を抑えられます。
 **選択モード**: `uloop get-hierarchy --use-selection` を指定すると、Unity Editorで選択中のGameObjectから階層を取得できます。複数選択にも対応 - 親子両方が選択されている場合、重複を避けるため親のみがルートとして使用されます。
+**Prefabアセット**: `uloop get-hierarchy --prefab-path Assets/UI/Panel.prefab` を指定すると、Prefabやモデルのアセットを開かずに、その中の階層を取得できます。
 ```text
 → GameObject間の親子関係を理解。構造的な問題を発見・修正
 → 小さいHierarchyはレスポンスにそのまま入り、大きい場合はファイルに保存されてパスだけが返されます
@@ -113,8 +120,8 @@ macOS / Windows Editor上で、Unity Editor ウィンドウを最前面に表示
 同じ種類のウィンドウが複数開いている場合（例：Inspectorを3つ開いている場合）、すべてのウィンドウを連番で保存します。
 3つのマッチングモードをサポート: `exact`（デフォルト）、`prefix`、`contains` - すべて大文字小文字を区別しません。
 
-`CaptureMode: rendering` を指定すると、EditorWindowの見た目ではなくGame Viewのレンダリング結果を直接キャプチャします。PlayMode中のゲーム画面を、Editorのウィンドウ枠やスケーリングの影響を受けずに取得したい場合に使います。
-`AnnotateRaycastGrid: true` を併用すると、キャプチャ画像に座標グリッドが重ねて描画されます。画像を見たAIが `simulate-mouse-input` に渡す座標を決めやすくなります。
+`CaptureMode: rendering` を指定すると、EditorWindowの見た目ではなくGame Viewのレンダリング結果を直接キャプチャします。ゲーム画面を、Editorのウィンドウ枠やスケーリングの影響を受けずに取得したい場合に使います。PlayMode中だけでなくEdit Modeでも使え、Edit Modeでは開いているシーンを、未保存の変更も含めて今の状態で描画します。
+PlayMode中に `AnnotateRaycastGrid: true` を併用すると、キャプチャ画像に座標グリッドが重ねて描画されます。画像を見たAIが `simulate-mouse-input` に渡す座標を決めやすくなります。
 
 `uloop set-game-view-size --width 1920 --height 1080` でGame Viewのカスタム解像度を固定できます。`CaptureMode: rendering` の座標系を実行ごとに安定させたいときに使ってください（引数なしで実行すると現在の解像度を取得できます）。固定したサイズは Game View のサイズ一覧に `uloop` という項目として追加され、Unity のユーザー共通の設定に保存されます。`uloop set-game-view-size --reset` でその項目を消して元の選択に戻せます。Device Simulator 表示中はこのサイズは効かないため、先に `uloop game-view-mode --to GameView` で切り替えてください。
 ```text
@@ -208,7 +215,7 @@ Input System経由でPlayMode中のキーボード入力をシミュレーショ
 ```
 
 ### 17. replay-input - 記録された入力のPlayMode再生
-記録されたキーボード・マウス入力をPlayMode中に再生します。JSON記録を読み込み、Input System経由でフレーム単位で入力を注入します。ループ再生と進捗モニタリングに対応しています。このツールは Input System パッケージ導入時のみ利用可能です。記録ファイルは、まず Unity Editor の **Window > Unity CLI Loop > Recordings** で **Start Recording** と **Stop Recording** を使って作成します。CLI に記録コマンドはありません。
+記録されたキーボード・マウス入力をPlayMode中に再生します。JSON記録を読み込み、Input System経由でフレーム単位で入力を注入します。ループ再生と進捗モニタリングに対応しています。このツールは Input System パッケージ導入時のみ利用可能で、Player SettingsのActive Input Handlingを `Input System Package (New)` または `Both` に設定する必要があります。記録ファイルは、まず Unity Editor の **Window > Unity CLI Loop > Recordings** で **Start Recording** と **Stop Recording** を使って作成します。CLI に記録コマンドはありません。
 
 ```text
 → replay-input (Action: start)

@@ -541,7 +541,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 logsResponseTask = processor.ProcessRequestWithEarlyResponseAsync(
                     BuildToolRequestWithParams(
                         UnityCliLoopConstants.TOOL_NAME_GET_LOGS,
-                        "{\"MaxCount\":0}",
+                        "{\"SearchText\":\"text that no log holds\"}",
                         2),
                     CancellationToken.None,
                     (_, _, _) => Task.CompletedTask);

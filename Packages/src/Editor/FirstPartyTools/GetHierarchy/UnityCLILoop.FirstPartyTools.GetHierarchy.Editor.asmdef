@@ -3,7 +3,9 @@
     "rootNamespace": "io.github.hatayama.UnityCliLoop.FirstPartyTools",
     "references": [
         "GUID:fc3fd32eddbee40e39c2d76dc184957b",
-        "GUID:77087b1bb30a415e87a80cbf24e7430a"
+        "GUID:77087b1bb30a415e87a80cbf24e7430a",
+        "GUID:a2b8b7f5ef6544080978762281af03ea",
+        "GUID:7c1e5d0a94b24f6e8d3f2b6a915c40e7"
     ],
     "includePlatforms": [
         "Editor"

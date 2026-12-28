@@ -142,7 +142,7 @@ func TestBatchEditorToolOutputsCheckFailsBrokenNoDisplayStep(t *testing.T) {
 		{
 			name:   "rendering capture refused for another reason",
 			step:   "no-display-screenshot",
-			output: noDisplayStepOutput{exitCode: 1, stdout: `{"Message":"Rendering screenshots require PlayMode.","Success":false}`},
+			output: noDisplayStepOutput{exitCode: 1, stdout: `{"Message":"PlayMode rendering did not produce an image.","Success":false}`},
 			detail: "no graphics device",
 		},
 		{

@@ -620,9 +620,11 @@ jobs:
 
   # The Release-only tests ignore themselves under Debug code optimization,
   # where JIT inlining is off and they would pass trivially, so the Debug legs
-  # above never run them. GameCI's unity-test-runner cannot host this leg: it
-  # starts every run with -enableCodeCoverage -debugCodeOptimization. This job
-  # starts the extracted Editor itself, like the latest 6000.7 job.
+  # above never run them. HotReloadDynamicCodeSnippetTests also runs there, but
+  # only Release shows whether a snippet misses a patch. GameCI's
+  # unity-test-runner cannot host this leg: it starts every run with
+  # -enableCodeCoverage -debugCodeOptimization. This job starts the extracted
+  # Editor itself, like the latest 6000.7 job.
   editmode-tests-release-optimization:
     name: EditMode Tests (Release code optimization)
     # Pinned because this job runs the Unity 2022.3 editor directly on the runner, and it needs libxml2.so.2, which ubuntu-26.04 does not ship.
@@ -638,7 +640,7 @@ jobs:
       RESULTS_XML: artifacts/editmode-release-optimization.xml
       # The Test Framework splits -testFilter on ';' and matches each part
       # against full test names.
-      RELEASE_ONLY_TEST_FILTER: io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadMonoInternalAccessGrantTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReloadSpike.HotReloadSpikeS7SkipVisibilityFlagTests
+      RELEASE_ONLY_TEST_FILTER: io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadMonoInternalAccessGrantTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReloadSpike.HotReloadSpikeS7SkipVisibilityFlagTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadDynamicCodeSnippetTests
     steps:
       - name: Checkout repository
         if: env.HAS_UNITY_LICENSE == 'true'
@@ -656,7 +658,7 @@ jobs:
 
       # Why not cache the tarball or Library: the editor archive is over 3GB, and
       # a second Library entry for this version would compete with
-      # the matrix leg's entry for the 10GB Actions cache quota. Two test
+      # the matrix leg's entry for the 10GB Actions cache quota. Three test
       # classes do not need a warm import.
       - name: Download Linux editor
         if: env.HAS_UNITY_LICENSE == 'true'

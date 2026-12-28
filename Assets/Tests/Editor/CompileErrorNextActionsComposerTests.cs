@@ -245,39 +245,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(response.NextActions, Is.EqualTo(new[] { FileScopedNamespaceNextAction }));
         }
 
         /// <summary>
-        /// What: a determinate force-compile result keeps only the wait NextAction even when errors match.
-        /// </summary>
-        [Test]
-        public void CreateResponse_WhenForceCompileWithLanguageVersionError_DoesNotAddRewriteAction()
-        {
-            CompileResult result = new CompileResult(
-                success: false,
-                errorCount: 1,
-                warningCount: 0,
-                completedAt: DateTime.Now,
-                messages: new[] { CreateError(FileScopedNamespaceError) },
-                errors: new[] { CreateError(FileScopedNamespaceError) },
-                warnings: Array.Empty<CompilerMessage>(),
-                isIndeterminate: false,
-                message: null);
-
-            CompileResponse response = CompileResponseFactory.CreateResponse(
-                result,
-                forceRecompile: true,
-                playModeStopWarning: null);
-
-            Assert.That(response.NextActions, Is.EqualTo(new[] { ExistingNextAction }));
-        }
-
-        /// <summary>
-        /// What: indeterminate non-force results do not append a language-version rewrite NextAction.
+        /// What: indeterminate results do not append a language-version rewrite NextAction.
         /// </summary>
         [Test]
         public void CreateResponse_WhenIndeterminateWithLanguageVersionError_DoesNotAddRewriteAction()
@@ -295,10 +269,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
-            Assert.That(response.NextActions, Is.Null);
+            Assert.That(response.NextActions, Has.None.EqualTo(FileScopedNamespaceNextAction));
         }
 
         /// <summary>
@@ -319,7 +292,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(
@@ -479,7 +451,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(response.NextActions, Is.EqualTo(new[] { NUnitFrameworkNextAction }));
@@ -495,7 +466,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(response.NextActions, Is.Null);
@@ -511,7 +481,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(response.NextActions, Is.Null);
@@ -559,7 +528,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResponse response = CompileResponseFactory.CreateResponse(
                 result,
-                forceRecompile: false,
                 playModeStopWarning: null);
 
             Assert.That(

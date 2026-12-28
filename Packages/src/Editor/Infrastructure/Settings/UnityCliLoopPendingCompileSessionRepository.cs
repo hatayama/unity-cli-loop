@@ -26,6 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private const string PendingCompileForceRecompileKeySuffix = ".forceRecompile";
         private const string PendingCompileExpiresAtUtcTicksKeySuffix = ".expiresAtUtcTicks";
         private const string PendingCompileReloadObservedKeySuffix = ".reloadObserved";
+        private const string PendingCompileLoadingPackagesKeySuffix = ".loadingPackages";
 
         public void StorePendingCompileRequest(
             string requestId,
@@ -44,6 +45,15 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             SetPendingCompileForceRecompile(requestId, forceRecompile);
             SetPendingCompileExpiresAtUtcTicks(requestId, expiresAtUtc.Ticks.ToString());
             SetPendingCompileReloadObserved(requestId, reloadObserved);
+        }
+
+        public void SetPendingCompileRequestLoadingPackages(string requestId, bool isLoadingPackages)
+        {
+            Debug.Assert(!string.IsNullOrWhiteSpace(requestId), "requestId must not be null or whitespace");
+
+            UnityCliLoopEditorSessionStateStorage.SetBool(
+                CreatePendingCompileKey(requestId, PendingCompileLoadingPackagesKeySuffix),
+                isLoadingPackages);
         }
 
         public UnityCliLoopPendingCompileRequest[] GetPendingCompileRequests()
@@ -115,7 +125,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 requestId,
                 GetPendingCompileForceRecompile(requestId),
                 expiresAtUtcTicks,
-                GetPendingCompileReloadObserved(requestId));
+                GetPendingCompileReloadObserved(requestId),
+                UnityCliLoopEditorSessionStateStorage.GetBool(
+                    CreatePendingCompileKey(requestId, PendingCompileLoadingPackagesKeySuffix)));
         }
 
         public void ClearPendingCompileRequest()
@@ -265,7 +277,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 CreatePendingCompileKey(requestId, PendingCompileReloadObservedKeySuffix));
         }
 
-        private static void ClearPendingCompileRequestForRequestId(string requestId)
+        private void ClearPendingCompileRequestForRequestId(string requestId)
         {
             Debug.Assert(!string.IsNullOrWhiteSpace(requestId), "requestId must not be null or whitespace");
 
@@ -276,13 +288,14 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     requestId));
         }
 
-        private static void ClearPendingCompileRequestValues(string requestId)
+        private void ClearPendingCompileRequestValues(string requestId)
         {
             Debug.Assert(!string.IsNullOrWhiteSpace(requestId), "requestId must not be null or whitespace");
 
             SetPendingCompileForceRecompile(requestId, false);
             SetPendingCompileExpiresAtUtcTicks(requestId, "");
             SetPendingCompileReloadObserved(requestId, false);
+            SetPendingCompileRequestLoadingPackages(requestId, false);
         }
 
         private static bool ContainsPendingCompileRequest(
@@ -344,7 +357,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 requestId,
                 forceRecompile,
                 expiresAtUtcTicks,
-                reloadObserved);
+                reloadObserved,
+                isLoadingPackages: false);
         }
 
         private static void ClearLegacyPendingCompileRequest()

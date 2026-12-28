@@ -61,7 +61,7 @@ namespace io.github.hatayama.UnityCliLoop.Dev
             {
                 if (result.Success == true)
                 {
-                    resultMessage = "Compilation successful! No issues.";
+                    resultMessage = "Compilation successful!";
                 }
                 else if (result.Success == false)
                 {
@@ -74,13 +74,6 @@ namespace io.github.hatayama.UnityCliLoop.Dev
             }
 
             _logBuilder.AppendLine();
-
-            // Display for when no assemblies were processed (no changes)
-            if (!result.IsIndeterminate && result.Messages.Length == 0)
-            {
-                _logBuilder.AppendLine("No changes, so compilation was skipped.");
-                _logBuilder.AppendLine("But it finished without any problems!");
-            }
 
             _logBuilder.AppendLine("=== Compilation Finished ===");
             _logBuilder.AppendLine($"Result: {resultMessage}");
@@ -96,23 +89,10 @@ namespace io.github.hatayama.UnityCliLoop.Dev
             _logBuilder.AppendLine($"Has Errors: {hasErrors}");
             _logBuilder.AppendLine($"Completion Time: {result.CompletedAt:HH:mm:ss}");
 
-            if (result.Messages.Length > 0)
-            {
-                _logBuilder.AppendLine($"Errors: {result.ErrorCount}, Warnings: {result.WarningCount}");
-            }
-            else
-            {
-                string processedAssemblies;
-                if (result.IsIndeterminate)
-                {
-                    processedAssemblies = "Processed Assemblies: Unknown (compilation did not provide details)";
-                }
-                else
-                {
-                    processedAssemblies = "Processed Assemblies: None (no changes)";
-                }
-                _logBuilder.AppendLine(processedAssemblies);
-            }
+            string counts = result.IsIndeterminate
+                ? "Errors: Unknown, Warnings: Unknown"
+                : $"Errors: {result.ErrorCount}, Warnings: {result.WarningCount}";
+            _logBuilder.AppendLine(counts);
         }
 
         public CompileLogDisplay()

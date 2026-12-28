@@ -48,9 +48,11 @@ func TestInterruptedTestRequestSaysThatTheCompileRan(t *testing.T) {
 	defer cancel()
 	listener := newLoopbackIpcListener(t)
 	go serveScriptedIPCResponses(listener, []scriptedIPCStep{
+		// The check before the compile.
+		{method: clicore.RunTestsCommandName, result: `{"Success":true,"Status":"ReadyToRun"}`},
 		{method: clicore.RunTestsCommandName, rpcError: refusedBy("screenshot", clicore.RunTestsCommandName)},
 		{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyCompile, onServed: cancel},
-	}, make(chan scriptedIPCRequest, 2), make(chan error, 2))
+	}, make(chan scriptedIPCRequest, 3), make(chan error, 3))
 	connection := unityipc.Connection{
 		Endpoint:    unityipc.Endpoint{Network: listener.Addr().Network(), Address: listener.Addr().String()},
 		ProjectRoot: writeFakeUnityProject(t),

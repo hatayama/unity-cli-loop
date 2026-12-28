@@ -6,8 +6,9 @@ using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Renders the Game cameras into a temporary RenderTexture for captures in an Editor with no Play Mode view to read:
-    /// a batch Editor, or a GUI Editor whose Game view and Simulator are closed.
+    /// Renders the Game cameras into a temporary RenderTexture for captures with no Play Mode view to read: in a batch
+    /// Editor, in a GUI Editor whose Game view and Simulator are closed, and outside Play Mode, where a view may show an
+    /// old picture.
     /// </summary>
     internal static class OffscreenGameRender
     {
@@ -111,6 +112,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     RenderTexture.ReleaseTemporary(target);
                 }
             }
+        }
+
+        /// <summary>
+        /// Gives cameras and every kind of UI the size of the next offscreen render, so UI that is laid out before that
+        /// render already fits it. Screen takes the size on a later frame. Must run on the editor main thread.
+        /// </summary>
+        // Why every size without a view: UI Toolkit panels do not read display 1's size but that of the view Unity remembers
+        // or the main size, and a closed Game view leaves its own in both. An open view keeps writing them itself.
+        internal static void PrepareLayoutSize()
+        {
+            Vector2Int renderSize = GetRenderSize();
+            if (WindowlessPlayModeViewSize.IsKeptHere(PlayModeViewSwitchBridge.GetMainViewKind()))
+            {
+                WindowlessPlayModeViewSize.ApplyForCurrentEditor(renderSize);
+                return;
+            }
+
+            PrepareDisplayForRender(renderSize);
         }
 
         // Why the size before every render: a Game window that closes during Play Mode leaves its own size behind as the

@@ -193,8 +193,6 @@ in the summary's `tolerated` column instead of `fails`. `commands.csv` keeps
 the raw non-zero exit code either way, so it remains the unfiltered record for
 graphing.
 
-- **Forced recompile without a definitive result** — designed behavior
-  (`ForceCompileUnknownResult`); the follow-up plain compile is what counts.
 - **Red project tests** — the harness measures whether uloop transported and
   completed the run (a `TestCount` in the response), not whether the target
   project's tests are green.

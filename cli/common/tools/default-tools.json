@@ -8,7 +8,7 @@
         "properties": {
           "ForceRecompile": {
             "type": "boolean",
-            "description": "Full recompile plus domain reload. Almost never needed: a plain compile already detects externally edited files, and the forced reload can freeze large projects and come back as COMPILE_RESULT_UNKNOWN."
+            "description": "Full recompile plus domain reload. Almost never needed: a plain compile already detects externally edited files, and a full recompile can freeze large projects for a long time."
           },
           "WaitForDomainReload": {
             "type": "boolean",
@@ -36,7 +36,7 @@
         "properties": {
           "LogType": {
             "type": "string",
-            "description": "Log type filter: Error, Warning, Log, All",
+            "description": "Log type filter: Error (includes exceptions and asserts), Warning, Log, All",
             "enum": [
               "Error",
               "Warning",
@@ -47,7 +47,7 @@
           },
           "MaxCount": {
             "type": "integer",
-            "description": "Maximum number of logs to retrieve",
+            "description": "Maximum number of logs to retrieve, 1 or more",
             "default": 100
           },
           "SearchText": {
@@ -61,7 +61,7 @@
           },
           "UseRegex": {
             "type": "boolean",
-            "description": "Use regex for search"
+            "description": "Read --search-text as a .NET regular expression"
           },
           "SearchInStackTrace": {
             "type": "boolean",
@@ -72,7 +72,7 @@
     },
     {
       "name": "run-tests",
-      "description": "Run Unity Test Runner and report detailed results. Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video.",
+      "description": "Run Unity Test Runner and report detailed results, or list the tests and categories that exist (--list-only). Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -87,19 +87,25 @@
           },
           "FilterType": {
             "type": "string",
-            "description": "Filter type: all, exact, regex, assembly, class",
+            "description": "Filter type: all, exact, regex, assembly, class, category. Every type except all needs --filter-value",
             "enum": [
               "all",
               "exact",
               "regex",
               "assembly",
-              "class"
+              "class",
+              "category"
             ],
             "default": "all"
           },
           "FilterValue": {
             "type": "string",
-            "description": "Filter value (test name, pattern, assembly, or class name)"
+            "description": "Filter value (test name, pattern, assembly, class, or category name). An error without --filter-type, as is a regex .NET cannot parse"
+          },
+          "ListOnly": {
+            "type": "boolean",
+            "description": "List the tests the filter selects, and their categories, without running any. Cannot be combined with options that only affect a run",
+            "default": false
           },
           "UnsavedChanges": {
             "type": "string",
@@ -128,7 +134,7 @@
           },
           "LogStackTraces": {
             "type": "boolean",
-            "description": "Leave the project's log stack trace settings in place during the run. By default run-tests turns them off, because each stack trace grows the Editor's native memory and Editor.log, and only an Editor restart frees that memory. Assertion and thrown-exception failures keep their location either way.",
+            "description": "Leave the project's log stack trace settings in place during the run. By default run-tests turns them off to save Editor memory. Assertion and thrown-exception failures keep their location either way.",
             "default": false
           }
         }
@@ -157,13 +163,18 @@
     },
     {
       "name": "get-hierarchy",
-      "description": "Get the Unity scene hierarchy as a structured tree. Use for parent-child structure, descendants, roots, or subtrees under objects the user currently selected.",
+      "description": "Get the Unity scene hierarchy, or the tree inside a prefab asset without opening it, as a structured tree. Use for parent-child structure, descendants, roots, or subtrees under objects the user currently selected.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "RootPath": {
             "type": "string",
-            "description": "Root GameObject path to start from"
+            "description": "Root GameObject path to start from (case-sensitive); a path that matches no object is an error"
+          },
+          "PrefabPath": {
+            "type": "string",
+            "description": "Prefab or model asset path to read instead of the open scene, in Edit or Play Mode. Open scenes, Prefab Mode, and the asset stay untouched. Cannot be combined with --use-selection",
+            "default": ""
           },
           "MaxDepth": {
             "type": "integer",
@@ -199,7 +210,7 @@
     },
     {
       "name": "find-game-objects",
-      "description": "Find or inspect Unity GameObjects, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches.",
+      "description": "Find or inspect Unity GameObjects in the scene or inside a prefab asset without opening it, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -243,6 +254,11 @@
             "type": "boolean",
             "description": "Include inactive GameObjects"
           },
+          "PrefabPath": {
+            "type": "string",
+            "description": "Prefab or model asset path to search instead of the open scene, in Edit or Play Mode. Open scenes, Prefab Mode, and the asset stay untouched. Cannot be combined with --search-mode selected",
+            "default": ""
+          },
           "IncludeInheritedProperties": {
             "type": "boolean",
             "description": "Include inherited properties in results"
@@ -258,7 +274,7 @@
         "properties": {
           "WindowName": {
             "type": "string",
-            "description": "Window name to capture (for example Game, Scene, Console, Inspector). Ignored when the resolved capture mode is rendering (auto during Play Mode resolves to rendering). When the Game tab is Device Simulator and the title is Simulator, default Game falls back to Simulator.",
+            "description": "Window to capture (for example Game, Scene, Console, Inspector). Game and Simulator mean the game; any other name captures that window, in Play Mode too, and is an error with --capture-mode rendering or an annotate option. When only a Device Simulator tab is open, Game falls back to it.",
             "default": "Game"
           },
           "ResolutionScale": {
@@ -268,7 +284,7 @@
           },
           "MatchMode": {
             "type": "string",
-            "description": "Window name matching mode: exact, prefix, or contains. Ignored when the resolved capture mode is rendering (auto during Play Mode resolves to rendering).",
+            "description": "Window name matching mode: exact, prefix, or contains. Used by window captures only.",
             "enum": [
               "exact",
               "prefix",
@@ -288,7 +304,7 @@
           },
           "CaptureMode": {
             "type": "string",
-            "description": "auto - rendering in PlayMode and window otherwise, window - capture EditorWindow including toolbar, rendering - capture game rendering only (PlayMode required), GameView - alias for rendering. Before passing raw rendering pixels to simulate-mouse-input (including --dry-run) or simulate-mouse-ui, divide them by ResolutionScale and add ImageToInputOffsetY to y.",
+            "description": "auto - window when --window-name names another window than the game's, or outside Play Mode when a Game or Simulator tab is open; rendering otherwise. window - capture EditorWindow including toolbar, rendering - capture the game's cameras and UI only, in Edit or Play Mode, GameView - alias for rendering. Before passing raw rendering pixels to simulate-mouse-input (including --dry-run) or simulate-mouse-ui, divide them by ResolutionScale and add ImageToInputOffsetY to y.",
             "enum": [
               "window",
               "rendering",
@@ -299,17 +315,17 @@
           },
           "AnnotateElements": {
             "type": "boolean",
-            "description": "Annotate interactive uGUI elements and UI Toolkit controls on screen-space panels with index labels and interaction hints (A / CLICK, B / DRAG, ...). The response includes an AnnotatedElements array with element metadata sorted by SortingOrder then SiblingIndex (an approximation of z-order, not the guaranteed draw order). Only works when the resolved capture mode is rendering (auto during Play Mode resolves to rendering) in PlayMode.",
+            "description": "Annotate interactive uGUI elements and UI Toolkit controls on screen-space panels with index labels and interaction hints (A / CLICK, B / DRAG, ...). The response includes an AnnotatedElements array with element metadata sorted by SortingOrder then SiblingIndex (an approximation of z-order, not the guaranteed draw order). Play Mode only.",
             "default": false
           },
           "ElementsOnly": {
             "type": "boolean",
-            "description": "Return only annotated element JSON without capturing a screenshot image. Requires --annotate-elements or --annotate-raycast-grid, and the resolved capture mode to be rendering (auto during Play Mode resolves to rendering) in PlayMode.",
+            "description": "Return only annotated element JSON without capturing a screenshot image. Requires --annotate-elements or --annotate-raycast-grid. Play Mode only.",
             "default": false
           },
           "AnnotateRaycastGrid": {
             "type": "boolean",
-            "description": "Annotate clustered 3D physics collider candidates as PhysicsCollider entries in AnnotatedElements. Uses Camera.main visibility and the same top-left Game View coordinates as simulate-mouse-input. Only works when the resolved capture mode is rendering (auto during Play Mode resolves to rendering) in PlayMode.",
+            "description": "Annotate clustered 3D physics collider candidates as PhysicsCollider entries in AnnotatedElements. Uses Camera.main visibility and the same top-left Game View coordinates as simulate-mouse-input. Play Mode only.",
             "default": false
           },
           "RaycastLayerMask": {
@@ -338,7 +354,7 @@
         "properties": {
           "Code": {
             "type": "string",
-            "description": "Inline C# statements to execute. Direct statements only; return is optional, and using directives may appear at the top of the snippet."
+            "description": "Inline C# statements to execute, with any types they need declared next to them. return is optional, and using directives may appear at the top of the snippet."
           },
           "Parameters": {
             "type": "object",
@@ -560,23 +576,19 @@
           },
           "X": {
             "type": "number",
-            "description": "Target X position in screen pixels (origin: top-left). For Drag action, this is the destination.",
-            "default": 0
+            "description": "Target X in screen pixels (origin: top-left); the destination for Drag. Required, except for Click and LongPress with --bypass-raycast."
           },
           "Y": {
             "type": "number",
-            "description": "Target Y position in screen pixels (origin: top-left). For Drag action, this is the destination.",
-            "default": 0
+            "description": "Target Y, as for --x."
           },
           "FromX": {
             "type": "number",
-            "description": "Start X position for Drag action (origin: top-left). Drag starts here and moves to --x,--y.",
-            "default": 0
+            "description": "Start X for Drag (origin: top-left), which requires it."
           },
           "FromY": {
             "type": "number",
-            "description": "Start Y position for Drag action (origin: top-left). Drag starts here and moves to --x,--y.",
-            "default": 0
+            "description": "Start Y for Drag (origin: top-left), which requires it."
           },
           "DragSpeed": {
             "type": "number",
@@ -605,7 +617,7 @@
           },
           "TargetPath": {
             "type": "string",
-            "description": "Hierarchy path of the target GameObject, for example Canvas/Panel/Button. Required when --bypass-raycast is used with Click, LongPress, Drag, or DragStart; prefer AnnotatedElements[].Path from screenshot JSON.",
+            "description": "Hierarchy path of the target GameObject, for example Canvas/Panel/Button. Required when --bypass-raycast is used with Click, LongPress, Drag, or DragStart, and an error without --bypass-raycast; prefer AnnotatedElements[].Path from screenshot JSON.",
             "default": ""
           },
           "DropTargetPath": {
@@ -798,7 +810,7 @@
           },
           "Device": {
             "type": "string",
-            "description": "Shows the named device in the Device Simulator and implies --to Simulator when --to is omitted. Case-insensitive: a whole name wins, then a name ending in the given words (iPhone 12 picks Apple iPhone 12, not Apple iPhone 12 mini), then any name containing them. Several matches or none: nothing changes, Success is false, and AvailableDevices lists the candidates or every device."
+            "description": "Shows the named device in the Device Simulator and implies --to Simulator when --to is omitted. Case-insensitive: a whole name wins, then a whole name without its trailing size (iOS Notch Device picks iOS Notch Device (1170x2532)), then a name ending in the given words, with or without the size (iPhone 12 picks Apple iPhone 12, not Apple iPhone 12 mini), then any name containing them. Several matches or none: nothing changes, Success is false, and AvailableDevices lists the candidates or every device."
           },
           "ListDevices": {
             "type": "boolean",

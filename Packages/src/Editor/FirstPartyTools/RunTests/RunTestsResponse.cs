@@ -138,6 +138,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public List<string> UnfilteredTestNames { get; set; }
 
         /// <summary>
+        /// Categories of the tests discovered in the same TestMode with no filter, capped at
+        /// CategoriesLimit. Set instead of UnfilteredTestNames when a category filter matched nothing.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RunTestsCategorySummary[] UnfilteredCategories { get; set; }
+
+        /// <summary>
         /// Total leaf tests discovered without the filter, before the UnfilteredTestNames cap.
         /// </summary>
         public int UnfilteredTestCount { get; set; }
@@ -171,16 +178,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return !string.IsNullOrEmpty(Warning);
         }
 
-        // Why UnfilteredTestNames != null: UnfilteredTestCount can be 0 after a successful
-        // retrieve, and that zero still needs to appear on the wire.
         public bool ShouldSerializeFilterType()
         {
-            return UnfilteredTestNames != null;
+            return FilterType != null;
         }
 
         public bool ShouldSerializeFilterValue()
         {
-            return UnfilteredTestNames != null;
+            return FilterType != null;
         }
 
         public bool ShouldSerializeUnfilteredTestNames()
@@ -188,9 +193,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return UnfilteredTestNames != null;
         }
 
+        // Why FilterType != null: the count can be 0 after a successful retrieve, and that zero still
+        // needs to appear on the wire.
         public bool ShouldSerializeUnfilteredTestCount()
         {
-            return UnfilteredTestNames != null;
+            return FilterType != null;
         }
 
         /// <summary>
@@ -243,6 +250,48 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 inconclusiveCount: 0,
                 xmlPath: null,
                 status: RunTestsExecutionStatus.ExecutionFailed,
+                hasFailures: false,
+                noTestsFound: false,
+                noTestsFoundExplanation: string.Empty);
+        }
+
+        /// <summary>
+        /// The response of a request that stopped because no test matched its filter.
+        /// </summary>
+        internal static RunTestsResponse CreateNoTestsFound()
+        {
+            return new RunTestsResponse(
+                success: false,
+                message: NoTestsFoundMessage,
+                completedAt: DateTime.UtcNow.ToString("o"),
+                testCount: 0,
+                passedCount: 0,
+                failedCount: 0,
+                skippedCount: 0,
+                inconclusiveCount: 0,
+                xmlPath: null,
+                status: RunTestsExecutionStatus.NoTestsFound,
+                hasFailures: false,
+                noTestsFound: true,
+                noTestsFoundExplanation: NoTestsFoundExplanationText);
+        }
+
+        /// <summary>
+        /// The answer to a CheckOnly request that nothing refuses.
+        /// </summary>
+        internal static RunTestsResponse CreateReadyToRun()
+        {
+            return new RunTestsResponse(
+                success: true,
+                message: "Nothing keeps these tests from running.",
+                completedAt: DateTime.UtcNow.ToString("o"),
+                testCount: 0,
+                passedCount: 0,
+                failedCount: 0,
+                skippedCount: 0,
+                inconclusiveCount: 0,
+                xmlPath: null,
+                status: RunTestsExecutionStatus.ReadyToRun,
                 hasFailures: false,
                 noTestsFound: false,
                 noTestsFoundExplanation: string.Empty);

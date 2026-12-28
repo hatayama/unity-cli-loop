@@ -49,6 +49,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         void RequestScriptCompilation(bool cleanBuildCache);
 
+        /// <summary>
+        /// Returns every compiler message of the compilation that just finished, including those of
+        /// assemblies for which Unity raised no assembly-finished callback, or null when this Unity
+        /// version does not expose them.
+        /// </summary>
+        /// <param name="compilationContext">The context Unity passed to the compilation-finished callback.</param>
+        CompilerMessage[] ReadFinishedCompilationMessages(object compilationContext);
+
         void StartWatchdog(
             CompileLifecycleRecoveryCoordinator coordinator,
             TaskCompletionSource<CompileResult> compileTask,
@@ -127,6 +135,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             CompilationPipeline.RequestScriptCompilation();
+        }
+
+        public CompilerMessage[] ReadFinishedCompilationMessages(object compilationContext)
+        {
+            return FinishedCompilationMessageReader.Read(compilationContext);
         }
 
         public void StartWatchdog(

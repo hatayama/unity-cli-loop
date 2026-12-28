@@ -47,7 +47,7 @@ With no Game view open, which is the default in a batch Editor (`uloop launch --
 ## Prerequisites
 
 - Unity must be in **PlayMode**
-- **Input System package** (`com.unity.inputsystem`) must be installed; this tool only works with the New Input System.
+- **Input System package** (`com.unity.inputsystem`) must be installed, with Active Input Handling set to 'Input System Package (New)' or 'Both'; the command refuses under 'Input Manager (Old)'.
 
 ## Output
 

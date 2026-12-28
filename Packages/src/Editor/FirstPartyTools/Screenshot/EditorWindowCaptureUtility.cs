@@ -20,6 +20,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int UNIFORM_COLOR_CAPTURE_ATTEMPTS = 3;
         private const int WINDOW_UNIFORM_RETRY_WAIT_FRAMES = 2;
         private const int SHOWN_TAB_LAYOUT_WAIT_FRAMES = 2;
+        private const int EDIT_MODE_LAYOUT_WAIT_FRAMES = 2;
 
         /// <summary>
         /// Find all EditorWindows matching the given name (title bar text).
@@ -172,13 +173,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Switches to the tab of the Game view or Device Simulator when another tab covers it, and waits for its layout.
-        /// Every rendering capture starts with this, because Unity does not render a covered view.
+        /// Every rendering capture in Play Mode starts with this, because Unity does not render a covered view. Outside Play
+        /// Mode it does nothing: a rendering capture does not read the view there.
         /// Must start on the editor main thread.
         /// </summary>
         /// <returns>False when the Editor frames for the layout did not come in time</returns>
         internal static async Task<bool> ShowCoveredGameTabAsync(int frameWaitTimeoutMilliseconds, CancellationToken ct)
         {
-            if (!GameViewBridge.ShowMainPlayModeViewTabIfCovered())
+            if (!EditorApplication.isPlaying || !GameViewBridge.ShowMainPlayModeViewTabIfCovered())
             {
                 return true;
             }
@@ -189,8 +191,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ct).ConfigureAwait(false);
         }
 
-        // Captures game rendering by reading the Play Mode view RenderTexture (PlayMode only).
-        // Works for both GameView and Device Simulator via PlayModeView.m_TargetTexture.
+        // Captures game rendering by reading the Play Mode view RenderTexture in Play Mode, and by rendering the scene as it
+        // is now outside it. Works for both GameView and Device Simulator via PlayModeView.m_TargetTexture.
         // Contains all cameras + Screen Space Overlay Canvas, without tab bar or borders.
         internal static async Task<(Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut)> CaptureGameRenderingAsync(
             float resolutionScale,
@@ -198,7 +200,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int frameWaitTimeoutMilliseconds,
             CancellationToken ct)
         {
-            Debug.Assert(UnityEditor.EditorApplication.isPlaying, "CaptureGameRenderingAsync requires PlayMode");
+            if (!EditorApplication.isPlaying)
+            {
+                return await CaptureEditModeGameRenderingAsync(resolutionScale, frameWaitTimeoutMilliseconds, ct)
+                    .ConfigureAwait(false);
+            }
 
             SynchronizationContext editorContext =
                 CapturedEditorSynchronizationContext.RequireCurrent("rendering screenshot capture");
@@ -225,7 +231,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // (which works around a stale window RT) does not apply.
             if (OffscreenGameRender.IsActiveForCurrentEditor())
             {
-                return CaptureOffscreenGameRendering(resolutionScale, renderingImageInfo);
+                (Texture2D offscreenTexture, GameRenderingImageInfo offscreenInfo) =
+                    CaptureOffscreenGameRendering(resolutionScale, renderingImageInfo);
+                return (offscreenTexture, offscreenInfo.WithCaptureMoment(GameCaptureMoment.Now()), false);
             }
 
             Texture2D? texture = null;
@@ -291,8 +299,38 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return (texture, captureInfo, false);
         }
 
+        // Renders the game offscreen outside Play Mode. Must start on the editor main thread.
+        // Why not the Play Mode view, even when one is open: outside Play Mode Unity repaints it only now and then, and never
+        // while another tab covers it, so its texture can hold an old picture or none.
+        private static async Task<(Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut)> CaptureEditModeGameRenderingAsync(
+            float resolutionScale,
+            int frameWaitTimeoutMilliseconds,
+            CancellationToken ct)
+        {
+            SynchronizationContext editorContext =
+                CapturedEditorSynchronizationContext.RequireCurrent("Edit Mode rendering screenshot capture");
+            // Why the size first and then a player loop update: outside Play Mode components such as CanvasScaler take a new
+            // screen size or an edit only in an update, which Unity runs on request there.
+            OffscreenGameRender.PrepareLayoutSize();
+            EditorApplication.QueuePlayerLoopUpdate();
+            bool framesReady = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+                EDIT_MODE_LAYOUT_WAIT_FRAMES,
+                frameWaitTimeoutMilliseconds,
+                ct).ConfigureAwait(false);
+            if (!framesReady)
+            {
+                return (null, default, true);
+            }
+
+            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
+            Canvas.ForceUpdateCanvases();
+            (Texture2D? texture, GameRenderingImageInfo renderingImageInfo) = CaptureOffscreenGameRendering(resolutionScale, null);
+            // Why no capture moment: no game time passes outside Play Mode.
+            return (texture, renderingImageInfo, false);
+        }
+
         // Reads one synchronous offscreen render. Must run on the editor main thread.
-        private static (Texture2D? texture, GameRenderingImageInfo renderingImageInfo, bool timedOut) CaptureOffscreenGameRendering(
+        private static (Texture2D texture, GameRenderingImageInfo renderingImageInfo) CaptureOffscreenGameRendering(
             float resolutionScale,
             GameRenderingImageInfo? renderingImageInfo)
         {
@@ -307,7 +345,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 GameRenderingImageInfo captureInfo = renderingImageInfo ??
                     CreateGameRenderingImageInfo(GameViewCoordinateUtility.GetMainGameViewSize(), rt.width, rt.height);
                 Texture2D texture = ReadPlayModeViewTexture(rt, resolutionScale);
-                return (texture, captureInfo.WithCaptureMoment(GameCaptureMoment.Now()), false);
+                return (texture, captureInfo);
             }
             finally
             {
