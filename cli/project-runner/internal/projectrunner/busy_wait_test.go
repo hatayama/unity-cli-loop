@@ -369,11 +369,42 @@ func TestBusyWaitNoticeSaysHowToStopTheRunningCommand(t *testing.T) {
 	for runningTool, want := range cases {
 		var stderr bytes.Buffer
 
-		announceBusyWait(withBusyWaitNotice(context.Background(), &stderr), busyWaitCommand, runningTool, nil)
+		announceBusyWait(withBusyWaitNotice(context.Background(), &stderr), busyWaitCommand, runningTool, false, nil)
 
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("notice for %q = %q, want it to contain %q", runningTool, stderr.String(), want)
 		}
+	}
+}
+
+// Verifies the waiting line of a compile that Unity holds until Play Mode ends says so and names the command
+// that ends Play Mode, while an import beside such a compile still ends by itself.
+func TestBusyWaitNoticeSaysHowToStartAHeldCompile(t *testing.T) {
+	cases := map[string]struct {
+		holder  string
+		want    string
+		without string
+	}{
+		"held compile":            {holder: editorCompileOperationName, want: "`uloop control-play-mode --action Stop`", without: "ends by itself"},
+		"import beside a compile": {holder: editorAssetUpdateOperationName, want: "ends by itself", without: "control-play-mode"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			useBusyWait(t, fastBusyWaitOptions())
+			refusal := strings.Replace(refusedBy(testCase.holder, busyWaitCommand),
+				`"message":"busy",`, `"message":"busy","isCompileHeldUntilPlayModeEnds":true,`, 1)
+
+			run := runScriptedBusyWait(t, context.Background(), []scriptedIPCStep{
+				{method: busyWaitCommand, rpcError: refusal},
+				{method: editorStatusBridgeCommandName, result: editorReadyRetryStatusReady},
+				{method: busyWaitCommand, result: busyWaitAnswer},
+			})
+
+			run.assertAnswered(t, 2)
+			if !strings.Contains(run.stderr, testCase.want) || strings.Contains(run.stderr, testCase.without) {
+				t.Fatalf("stderr = %q, want %q and not %q", run.stderr, testCase.want, testCase.without)
+			}
+		})
 	}
 }
 

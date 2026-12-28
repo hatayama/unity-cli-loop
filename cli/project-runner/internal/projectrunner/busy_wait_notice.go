@@ -22,15 +22,28 @@ func withBusyWaitNotice(ctx context.Context, stderr io.Writer) context.Context {
 }
 
 // announceBusyWait writes the one line that says what the command waits for and how to end that.
-func announceBusyWait(ctx context.Context, method string, runningToolName string, report unityipc.ProgressFunc) {
+func announceBusyWait(
+	ctx context.Context, method string, runningToolName string, heldUntilPlayModeEnds bool, report unityipc.ProgressFunc,
+) {
 	if report != nil && ui.IsTerminalWriter(busyWaitNoticeWriter(ctx)) {
 		// The spinner would otherwise say that the command runs.
 		report(progress.Event{Stage: progress.StageMessage, Message: fmt.Sprintf("Waiting for '%s' to finish...", runningToolName)})
+	}
+	// Why the name too: an asset import that runs beside a held compile carries the same flag, and it does
+	// end by itself.
+	if heldUntilPlayModeEnds && runningToolName == editorCompileOperationName {
+		ui.WriteLineOverSpinner(busyWaitNoticeWriter(ctx), fmt.Sprintf(busyWaitHeldCompileNoticeFormat, method))
+		return
 	}
 	ui.WriteLineOverSpinner(busyWaitNoticeWriter(ctx), fmt.Sprintf(
 		"uloop: '%s' is running in this Editor; '%s' waits for it to finish and then runs. %s",
 		runningToolName, method, busyWaitStopHint(runningToolName)))
 }
+
+// busyWaitHeldCompileNoticeFormat is the line for a compile that waiting alone does not end. %s is the
+// waiting command.
+const busyWaitHeldCompileNoticeFormat = "uloop: Unity holds a script compile that starts only when Play Mode ends; '%s' waits for that compile. " +
+	"To end Play Mode, run `uloop control-play-mode --action Stop`."
 
 func busyWaitNoticeWriter(ctx context.Context) io.Writer {
 	if writer, ok := ctx.Value(busyWaitNoticeWriterKey{}).(io.Writer); ok {

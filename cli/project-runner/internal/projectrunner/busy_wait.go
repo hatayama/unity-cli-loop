@@ -82,7 +82,8 @@ func (wait *busyWait) run(ctx context.Context, outcome unityipc.UnitySendOutcome
 	wait.outcome, wait.refusal = outcome, refusal
 	wait.runningToolName = busyRunningToolName(refusal)
 	wait.logStarted()
-	announceBusyWait(ctx, wait.method, wait.runningToolName, wait.progress)
+	holder, _ := decodeServerBusyHolder(refusal)
+	announceBusyWait(ctx, wait.method, wait.runningToolName, holder.IsCompileHeldUntilPlayModeEnds, wait.progress)
 	signal := busyWaitSignalFrom(ctx)
 	signal.waitFor(wait.runningToolName)
 

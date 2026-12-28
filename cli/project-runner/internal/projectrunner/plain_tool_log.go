@@ -118,6 +118,7 @@ type serverBusyHolder struct {
 	RunningToolElapsedSeconds      *float64 `json:"runningToolElapsedSeconds"`
 	RunningToolPhase               string   `json:"runningToolPhase"`
 	SecondsSinceLastMainThreadTick *float64 `json:"secondsSinceLastMainThreadTick"`
+	IsCompileHeldUntilPlayModeEnds bool     `json:"isCompileHeldUntilPlayModeEnds"`
 }
 
 // decodeServerBusyHolder reads the slot holder from a busy answer's data. It reports false for any
