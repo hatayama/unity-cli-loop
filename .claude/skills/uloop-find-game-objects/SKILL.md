@@ -54,11 +54,26 @@ Returns JSON with:
   - `ActiveInHierarchy` (boolean): Whether it is active in the scene (`GameObject.activeInHierarchy`). `ActiveSelf: true` with `ActiveInHierarchy: false` means an inactive parent hides it
   - `Tag` (string): GameObject tag
   - `Layer` (number): Layer index
-  - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (array of Inspector-visible `{Name, Type, Value}` pairs)
+  - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (every field the Inspector shows, as `{Name, Type, Value}`; see [Field values](#field-values))
 - `TotalFound` (number): Results returned (after `--max-count` clipping). For multi-selection file export, this is the number exported.
 - `HasMore` (boolean): `true` when more GameObjects matched than `--max-count` returned; `Message` then says to raise `--max-count`. `false` only means the limit did not clip the search: objects that could not be read are in `ProcessingErrors`, and a multi-selection export is in `ResultsFilePath`.
 - `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, or a search that broke off. A search that ran and matched nothing is a success
 - `ProcessingErrors` (array): GameObjects that matched but whose components could not be read, each `{GameObjectName, GameObjectPath, Error}`; they are left out of `Results`. Omitted/null on clean runs.
+
+### Field values
+
+| Field | `Type` | `Value` |
+|-------|--------|---------|
+| number, bool, string, char, `LayerMask` | `Integer`, `Float`, ... | the value itself |
+| enum | `Enum` | member name; `"Left, Top"` for combined flags; the number when it has no name |
+| vector, color, rect, bounds, ... | `Vector3`, ... | `{"x", "y", "z"}`, `{"r", "g", "b", "a"}`, ... |
+| object reference | `ObjectReference`, `ExposedReference` | `{name, type, entityId}`; `name` is `None` when unset, `Missing` when the object is gone |
+| array, list | `int[]`, `Material[]`, ... | `{count, items}`: the real number of elements and the first 10 |
+| serializable class, struct, `UnityEvent` | the type's name | object with the serialized field names of the code |
+| `[SerializeReference]` | `ManagedReference` | `{type, fields}` with the concrete type; `null` when unset. When a class was renamed or deleted, `<unset, or its class is missing>`, and `Omitted` names the class |
+| curve, gradient | `AnimationCurve`, `Gradient` | keys and modes |
+
+A property with `Omitted` shows only a part of its value: `count` is larger than the listed `items`, `"..."` tells how many fields are missing, or `<Type: not opened>` or `<Type: cannot be read>` stands in place. Limits: 5 levels, 50 nested values per field, and after 100 nested values in one component only the first value of each further field. Read the rest with `execute-dynamic-code`, for example `return GameObject.Find("Player").GetComponent<Inventory>().items;`.
 
 ### Multi-selection file export
 
