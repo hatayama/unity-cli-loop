@@ -219,7 +219,7 @@ func appendPausePointClearListOptions(tool clicore.ToolDefinition, options []lis
 	return options
 }
 
-// appendToolCLIOnlyListOptions documents the CLI-only flags of record-video and screenshot. They are
+// appendToolCLIOnlyListOptions documents the CLI-only flags of record-video, profile and screenshot. They are
 // not part of the Unity-side schemas, so the schema-driven loop above never emits them.
 func appendToolCLIOnlyListOptions(tool clicore.ToolDefinition, options []listOption) []listOption {
 	for _, option := range tooldocs.ToolCLIOnlyOptions(tool.Name) {
