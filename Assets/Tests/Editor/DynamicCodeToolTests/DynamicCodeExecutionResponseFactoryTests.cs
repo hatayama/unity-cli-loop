@@ -184,7 +184,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         ErrorCode = "CS1525",
                         Message = "Invalid expression term ';'",
                         Line = 5,
-                        Column = 20
+                        Column = 8
                     }
                 }
             };

@@ -146,7 +146,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(regions[1], Is.EqualTo(new[]
             {
                 "#region Player's types", "#if A", "class A { }", "#else", "class A { int x; }", "#endif", "#endregion",
-                "#if B", "", "#endif"
+                "#if B", "", "#endif", ""
             }));
         }
 

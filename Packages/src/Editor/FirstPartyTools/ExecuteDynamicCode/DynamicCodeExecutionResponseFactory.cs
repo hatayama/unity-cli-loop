@@ -315,14 +315,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 string[] contextLines = useOriginalUserContext ? originalUserLines : fallbackLines;
-                // why: compiler column is measured on hoisted wrapped source while Context shows original
-                // user text; literals hoisted on the same line before the error site can shift column a few
-                // positions even after indent subtraction.
-                int contextColumn = useOriginalUserContext
-                    ? DynamicCodeDiagnosticColumnMapper.MapWrappedColumnToUserColumn(error.Column)
-                    : error.Column;
-                int reportedColumn = useOriginalUserContext ? contextColumn : error.Column;
-                string context = ExtractContext(contextLines, error.Line, contextColumn);
+                // Why the column can be off by a few positions: the compiler sees literals hoisted into
+                // parameters, while the context shows the text of the caller.
+                string context = ExtractContext(contextLines, error.Line, error.Column);
                 if (hasUserSnippetRegion && !useOriginalUserContext && error.Line > 0)
                 {
                     hint = AppendWrapperOriginHint(hint);
@@ -331,13 +326,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 list.Add(new CompilationErrorDto
                 {
                     Line = error.Line,
-                    Column = reportedColumn,
+                    Column = error.Column,
                     Message = error.Message,
                     ErrorCode = error.ErrorCode,
                     Hint = hint,
                     Suggestions = suggestions,
                     Context = context,
-                    PointerColumn = reportedColumn
+                    PointerColumn = error.Column
                 });
             }
 

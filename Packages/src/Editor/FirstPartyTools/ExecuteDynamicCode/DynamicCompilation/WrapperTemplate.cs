@@ -15,7 +15,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string UserSnippetFileName = "user-snippet.cs";
         internal const string UserCodeStartMarker = "#line 1 \"" + UserSnippetFileName + "\"";
         internal const string UserCodeEndMarker = "#line default";
-        internal const int UserBodyIndentSpaces = 12;
 
         private static readonly DefaultUsingAlias[] DefaultUsingAliases =
         {
@@ -105,12 +104,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static void AppendUserCode(StringBuilder sb, string code)
         {
             sb.AppendLine(UserCodeStartMarker);
-
-            foreach (string line in code.Split('\n'))
-            {
-                sb.AppendLine($"{new string(' ', UserBodyIndentSpaces)}{line.TrimEnd('\r')}");
-            }
-
+            // Neither indentation nor other line breaks: both would change a string that spans several lines.
+            sb.AppendLine(code);
             sb.AppendLine(UserCodeEndMarker);
             sb.AppendLine("#line hidden");
         }
