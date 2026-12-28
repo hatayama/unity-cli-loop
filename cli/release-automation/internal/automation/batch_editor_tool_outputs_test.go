@@ -21,7 +21,7 @@ var batchEditorStepNames = []string{
 	"play-again", "set-size", "screenshot-at-set-size", "record-at-set-size", "click-at-set-size",
 	"open-view", "size-view", "screenshot-with-view", "close-view", "screenshot-after-view-closed",
 	"reset-size", "screenshot-after-reset", "stop-again",
-	"restart", "launch-again", "debug-optimization", "status", "compile", "list", "sync", "hello-world",
+	"restart", "launch-again", "debug-optimization", "status", "compile", "list", "sync", "hello-world", "method-tool",
 	"set-size-before-first-camera", "play-before-first-camera", "first-camera-size", "stop-after-first-camera",
 	"reset-size-after-first-camera", "open-scene-again",
 	"find-game-objects", "get-hierarchy", "write-log", "get-logs", "clear-console", "get-logs-after-clear",

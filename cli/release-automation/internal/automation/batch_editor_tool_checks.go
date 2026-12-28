@@ -133,11 +133,11 @@ func messageCheck(text string) func(batchEditorResponse) error {
 	}
 }
 
-// resultCheck passes when the C# snippet a step ran returned want.
+// resultCheck passes when what a step's C# returned, printed as Go prints it, is want.
 func resultCheck(want string) func(batchEditorResponse) error {
 	return func(response batchEditorResponse) error {
-		if response.Result != want {
-			return fmt.Errorf("the result is %q, want %q", response.Result, want)
+		if got := fmt.Sprint(response.Result); got != want {
+			return fmt.Errorf("the result is %q, want %q", got, want)
 		}
 		return nil
 	}

@@ -34,7 +34,7 @@ type batchEditorResponse struct {
 	Success *bool
 	Message string
 	Ready   bool
-	Result  string
+	Result  any
 	// IsPlaying is a pointer because a missing field must fail the stop steps, which expect false.
 	IsPlaying         *bool
 	Screenshots       []batchEditorScreenshot
@@ -141,6 +141,7 @@ func batchEditorSteps() []batchEditorStep {
 		{name: "list", judge: printsText("hot-reload\n")},
 		{name: "sync", judge: printsText("Tools synced")},
 		{name: "hello-world", judge: respondsWith(messageCheck("Hello, Batch!"))},
+		{name: "method-tool", judge: respondsWith(resultCheck("[Batch 1 Batch 2]"))},
 		{name: "set-size-before-first-camera", judge: respondsWith(gameViewSizeCheck("None", 1000, 400))},
 		{name: "play-before-first-camera", judge: respondsWith(playModeCheck(true))},
 		{name: "first-camera-size", judge: respondsWith(resultCheck("1000x400"))},

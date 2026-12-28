@@ -127,6 +127,8 @@ run_step compile compile
 run_step list list --names
 run_step sync sync
 run_step hello-world hello-world --name Batch
+# Why this sample too: Unity finds a tool written as one method in another way than a tool class.
+run_step method-tool place-cubes --name Batch --count 2
 # Why before a scene opens: Unity gives the cameras its own size when an Editor makes its first one, which a game that
 # starts from a scene without a camera does only in Play Mode, after the size was set.
 run_step set-size-before-first-camera set-game-view-size --width 1000 --height 400
