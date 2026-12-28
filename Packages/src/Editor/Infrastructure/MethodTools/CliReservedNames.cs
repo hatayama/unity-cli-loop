@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
-    /// The names that the CLI or its connection to the Editor answers itself. A tool or an option with such a name could
-    /// never be reached.
+    /// The names that uloop itself uses. A tool or an option with such a name could not be reached, or would be mixed up
+    /// with a tool of the package.
     /// </summary>
     internal static class CliReservedNames
     {
@@ -35,7 +37,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal static bool IsCommand(string name)
         {
-            return Commands.Contains(name) || UnityCliLoopExecutionRouter.AnswersWithoutATool(name);
+            // The tool settings know all pause point tools by one name. A tool of that name would be switched off and on
+            // together with them.
+            return Commands.Contains(name)
+                || name == UnityCliLoopConstants.SETTINGS_TOOL_NAME_PAUSE_POINT
+                || UnityCliLoopExecutionRouter.AnswersWithoutATool(name);
         }
 
         /// <param name="option">The option as it is typed, with its dashes.</param>

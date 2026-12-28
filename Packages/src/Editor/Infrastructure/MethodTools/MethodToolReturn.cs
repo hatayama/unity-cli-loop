@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -27,7 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private bool HasValue => IsTask ? _taskValue != null : _returnType != typeof(void);
 
-        internal async Task<MethodToolResponse> ReadAsync(object returned)
+        internal async Task<MethodToolResponse> ReadAsync(object returned, CancellationToken ct)
         {
             object value = returned;
             if (IsTask)
@@ -44,7 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             }
 
             // A method that waited can end on any thread, and the conversion reads Unity objects.
-            await MainThreadSwitcher.SwitchToMainThread();
+            await MainThreadSwitcher.SwitchToMainThread(ct);
             ConvertedValue converted = ValueJsonConverter.Convert(value);
             return new MethodToolResponse(converted.Json, converted.Omitted);
         }

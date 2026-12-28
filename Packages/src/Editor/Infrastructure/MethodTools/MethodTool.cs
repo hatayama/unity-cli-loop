@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             object[] arguments = _parameters.ReadArguments(paramsToken, ct);
             try
             {
-                return await _return.ReadAsync(Invoke(arguments)).ConfigureAwait(false);
+                return await _return.ReadAsync(Invoke(arguments), ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
             {

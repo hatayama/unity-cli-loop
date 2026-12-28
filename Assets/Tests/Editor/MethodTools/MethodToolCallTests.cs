@@ -47,6 +47,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies every type that a parameter may have also gets its value.
+        /// </summary>
+        [TestCase(typeof(string), "\"a\"")]
+        [TestCase(typeof(bool?), "true")]
+        [TestCase(typeof(decimal), "0.5")]
+        [TestCase(typeof(Pace?), "\"Slow\"")]
+        [TestCase(typeof(long[]), "[9223372036854775807,-9007199254740993]")]
+        [TestCase(typeof(double?[]), "[0.1,null]")]
+        [TestCase(typeof(int[][]), "[[1,2],[]]")]
+        [TestCase(typeof(List<List<string>>), "[[\"a\"],[\"b\"]]")]
+        [TestCase(typeof(Dictionary<string, long>), "{\"a\":9007199254740993}")]
+        [TestCase(typeof(Dictionary<int, bool>), "{\"1\":true}")]
+        [TestCase(typeof(Dictionary<int?, bool>), "{\"1\":true}")]
+        [TestCase(typeof(Dictionary<Pace, List<int>>), "{\"Slow\":[1]}")]
+        public async Task ExecuteAsync_WithATypeThatIsNotRefused_HandsTheValueOver(Type type, string json)
+        {
+            MethodInfo method = MethodOf(nameof(Describe)).MakeGenericMethod(type);
+            Assert.That(MethodToolRules.FindProblems(method), Is.Empty);
+
+            JObject answer = await ReadAnswerAsync(Start(method, $"{{value:{json}}}", CancellationToken.None));
+
+            Assert.That((string)answer["Result"], Is.EqualTo($"{MethodToolRules.Describe(type)} {json}"));
+        }
+
+        /// <summary>
+        /// Verifies a decimal keeps digits that neither a long nor a double could hold.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithADecimalOfManyDigits_KeepsThem()
+        {
+            JObject answer = await CallAsync(nameof(Echo), "{name:'a',price:79228162514264337593543950335}");
+
+            Assert.That((string)answer["Result"], Does.Contain("|79228162514264337593543950335|"));
+        }
+
+        /// <summary>
         /// Verifies options that are not given take the defaults written in C#.
         /// </summary>
         [Test]
@@ -186,6 +222,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a call that is cancelled while its method ends on another thread does not wait for the main thread,
+        /// which may be stuck, to read a value that nobody waits for.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenCancelledBeforeTheValueIsRead_EndsAsCancelled()
+        {
+            using CancellationTokenSource cancellation = new();
+            Task<UnityCliLoopToolResponse> execution =
+                Start(MethodOf(nameof(EndOnAnotherThreadWhenCancelled)), null, cancellation.Token);
+            cancellation.Cancel();
+            await FinishAsync(execution);
+
+            Assert.That(execution.IsCanceled, Is.True);
+        }
+
+        /// <summary>
         /// Verifies a method that gives up on its own fails like any other: as cancelled, the caller, who still waits,
         /// would get no answer.
         /// </summary>
@@ -226,6 +278,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private static string Join<T>(IEnumerable<T> values)
         {
             return values == null ? string.Empty : string.Join(",", values);
+        }
+
+        // The type is part of the answer, because a value of another type could look the same.
+        private static string Describe<T>(T value)
+        {
+            JsonSerializerSettings namesOfEnums = new() { Converters = { new CaseInsensitiveStringEnumConverter() } };
+            return $"{MethodToolRules.Describe(typeof(T))} {JsonConvert.SerializeObject(value, namesOfEnums)}";
         }
 
         private static int CountNames(params string[] names)
@@ -310,6 +369,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             ct.ThrowIfCancellationRequested();
         }
 
+        private static async Task<int> EndOnAnotherThreadWhenCancelled(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+            return 1;
+        }
+
         private static void GiveUp()
         {
             throw new OperationCanceledException("The download took too long.");
@@ -327,10 +397,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public bool ReadOnMainThread => MainThreadSwitcher.IsMainThread;
         }
 
-        // Gives the answer as the CLI gets it.
-        private static async Task<JObject> CallAsync(string method, string call)
+        private static Task<JObject> CallAsync(string method, string call)
         {
-            Task<UnityCliLoopToolResponse> execution = StartAsync(method, call, CancellationToken.None);
+            return ReadAnswerAsync(Start(MethodOf(method), call, CancellationToken.None));
+        }
+
+        // Gives the answer as the CLI gets it.
+        private static async Task<JObject> ReadAnswerAsync(Task<UnityCliLoopToolResponse> execution)
+        {
             await FinishAsync(execution);
             // The test runner takes a test that ends as cancelled for a passed one.
             Assert.That(execution.IsCanceled, Is.False);
@@ -340,7 +414,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static async Task<Exception> CatchAsync(string method, string call, CancellationToken ct = default)
         {
-            Task<UnityCliLoopToolResponse> execution = StartAsync(method, call, ct);
+            Task<UnityCliLoopToolResponse> execution = Start(MethodOf(method), call, ct);
             await FinishAsync(execution);
             try
             {
@@ -353,11 +427,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
-        private static Task<UnityCliLoopToolResponse> StartAsync(string method, string call, CancellationToken ct)
+        private static Task<UnityCliLoopToolResponse> Start(MethodInfo method, string call, CancellationToken ct)
         {
-            MethodInfo info = typeof(MethodToolCallTests).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static);
-            MethodTool tool = new("call-test", info);
-            return tool.ExecuteAsync(call == null ? null : JToken.Parse(call), ct);
+            return new MethodTool("call-test", method).ExecuteAsync(call == null ? null : JToken.Parse(call), ct);
+        }
+
+        private static MethodInfo MethodOf(string name)
+        {
+            return typeof(MethodToolCallTests).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
         }
 
         // Nothing here blocks the main thread, and a call that never ends fails instead of hanging the Editor.

@@ -88,6 +88,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(nameof(List), "'list'")]
         [TestCase(nameof(GetVersion), "'get-version'")]
         [TestCase(nameof(GetEditorStatus), "'get-editor-status'")]
+        [TestCase(nameof(PausePoint), "'pause-point'")]
         public void Create_WithAMethodThatCannotWork_WarnsOnceAndLeavesItOut(string method, string expected)
         {
             MethodToolCatalog catalog = Create(method, nameof(PlaceEnemies));
@@ -95,6 +96,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(NamesOf(catalog), Is.EqualTo(new[] { "place-enemies" }));
             Assert.That(catalog.Warnings.Count, Is.EqualTo(1));
             Assert.That(catalog.Warnings[0], Does.Contain($"{nameof(MethodToolCatalogTests)}.{method}(").And.Contain(expected));
+        }
+
+        /// <summary>
+        /// Verifies a collection that no typed value could fill is refused, whatever makes it so: its elements, its keys,
+        /// its dimensions or its own type.
+        /// </summary>
+        [TestCase(typeof(Vector3[]))]
+        [TestCase(typeof(byte[]))]
+        [TestCase(typeof(int[,]))]
+        [TestCase(typeof(CancellationToken[]))]
+        [TestCase(typeof(List<IDisposable>))]
+        [TestCase(typeof(List<List<Action>>))]
+        [TestCase(typeof(Dictionary<Vector3, string>))]
+        [TestCase(typeof(Dictionary<int[], string>))]
+        [TestCase(typeof(Dictionary<string, Action>))]
+        [TestCase(typeof(IDictionary<string, int>))]
+        [TestCase(typeof(NamedObjects))]
+        public void FindProblems_WithACollectionThatCannotBeTyped_NamesTheParameter(Type type)
+        {
+            MethodInfo method = MethodOf(nameof(Take)).MakeGenericMethod(type);
+
+            Assert.That(MethodToolRules.FindProblems(method).Single(), Does.Contain("'value'").And.Contain("cannot hold"));
+        }
+
+        /// <summary>
+        /// Verifies the token of the call may have any name, because it is not an option.
+        /// </summary>
+        [Test]
+        public void Create_WithATokenNamedLikeAnOption_MakesATool()
+        {
+            Assert.That(Create(nameof(NamesTheTokenLikeAnOption)).Warnings, Is.Empty);
         }
 
         /// <summary>
@@ -236,6 +268,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         private static void GetEditorStatus()
+        {
+        }
+
+        private static void PausePoint()
+        {
+        }
+
+        private static void Take<T>(T value)
+        {
+        }
+
+        private static void NamesTheTokenLikeAnOption(string token, CancellationToken Token)
+        {
+        }
+
+        private sealed class NamedObjects : Dictionary<string, GameObject>
         {
         }
 

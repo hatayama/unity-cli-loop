@@ -119,6 +119,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private static IEnumerable<string> FindSharedOptions(IEnumerable<ReflectedParameter> parameters)
         {
             return parameters
+                .Where(parameter => !MethodToolParameters.IsCancellationToken(parameter))
                 .GroupBy(MethodToolOption.NameOf)
                 .Where(group => group.Count() > 1)
                 .Select(group =>
@@ -128,14 +129,27 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private static bool CanBeOption(Type type)
         {
-            return UnityCliLoopToolParameterSchemaGenerator.FindParameterType(type) != null && !HoldsUnityObject(type);
+            if (type.IsArray)
+            {
+                return type.GetArrayRank() == 1 && CanBeOption(type.GetElementType());
+            }
+
+            Type collection = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
+            Type[] parts = type.GetGenericArguments();
+            if (collection == typeof(List<>))
+            {
+                return CanBeOption(parts[0]);
+            }
+
+            // The keys of a JSON object are texts, which only single values can be read from.
+            return collection == typeof(Dictionary<,>)
+                ? IsSingleValue(parts[0]) && CanBeOption(parts[1])
+                : IsSingleValue(type);
         }
 
-        // A scene object or an asset has no JSON form that a list could be filled from.
-        private static bool HoldsUnityObject(Type type)
+        private static bool IsSingleValue(Type type)
         {
-            IEnumerable<Type> parts = type.IsArray ? new[] { type.GetElementType() } : type.GetGenericArguments();
-            return typeof(UnityEngine.Object).IsAssignableFrom(type) || parts.Any(HoldsUnityObject);
+            return UnityCliLoopToolParameterSchemaGenerator.FindParameterType(type) is "string" or "boolean" or "number";
         }
     }
 }
