@@ -30,8 +30,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(listed.FullName, Is.EqualTo("Game.Tests.Player.Jump"));
             Assert.That(listed.Assembly, Is.EqualTo("Game.Tests"));
             Assert.That(listed.Categories, Is.EqualTo(new[] { "Smoke" }));
-            // The Test Framework's filters read the root as an empty name, not as the product name it has.
             Assert.That(listed.SuiteCategories, Is.EqualTo(new[] { "Player" }));
+            // The Test Framework's filters read the root as an empty name, not as the product name it has.
             Assert.That(listed.SuiteNames, Is.EqualTo(new[] { string.Empty, "Game.Tests.dll", "Game.Tests.Player" }));
             Assert.That(listed.IsExplicit, Is.False);
             Assert.That(listed.IsIgnored, Is.False);
@@ -69,6 +69,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RunTestsListedTest listed = ReadTests(CreateTree(TestRunState.Runnable, test)).Single();
 
             Assert.That(listed.FullName, Is.EqualTo("Game.Tests.Player.Jump(1)"));
+        }
+
+        /// <summary>
+        /// What: a test counts as uncategorized only when it has no category at all; some Test Framework versions
+        /// report that next to a category of the assembly.
+        /// </summary>
+        [TestCase("Tagged,Uncategorized", "Tagged")]
+        [TestCase("Uncategorized", "Uncategorized")]
+        public void ReadTests_ReportsUncategorizedOnlyWithoutAnotherCategory(string reported, string expected)
+        {
+            FakeTestNode test = new FakeTestNode("Game.Tests.Player.Jump", null) { Categories = reported.Split(',') };
+
+            RunTestsListedTest listed = ReadTests(CreateTree(TestRunState.Runnable, test)).Single();
+
+            Assert.That(string.Join(",", listed.Categories), Is.EqualTo(expected));
         }
 
         /// <summary>

@@ -42,9 +42,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static bool CategoryFilterMayMiss(RunTestsListedTest test, string category)
         {
-            // Tests without a category are selected by excluding the others, and an exclusion never runs an
-            // explicit test.
-            if (category == RunTestsConstants.UncategorizedName && test.IsExplicit)
+            // An explicit test runs only when the filter matches the test itself. Not every Test Framework version
+            // sees the category of its fixture there, and the exclusion that selects tests without one never does.
+            if (test.IsExplicit)
             {
                 return true;
             }

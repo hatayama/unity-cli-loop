@@ -91,11 +91,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return new RunTestsListedTest(
                     SerializableTestResultConverter.ToFilterName(test),
                     _assembly,
-                    test.Categories,
+                    ReadCategories(test),
                     _suiteCategories,
                     _isExplicit || test.RunState == RunState.Explicit,
                     _isIgnored || test.RunState == RunState.Ignored,
                     _suiteNames);
+            }
+
+            // Some Test Framework versions report "Uncategorized" next to a category that the test takes over from
+            // its assembly or from its parameterized method's fixture.
+            private static string[] ReadCategories(ITestAdaptor test)
+            {
+                string[] categories = test.Categories
+                    .Where(category => category != RunTestsConstants.UncategorizedName)
+                    .ToArray();
+                return categories.Length > 0 ? categories : test.Categories;
             }
         }
     }

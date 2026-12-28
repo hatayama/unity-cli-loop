@@ -2019,10 +2019,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// What: a category run names the tests whose category some Test Framework versions overlook: those whose
-        /// fixture has other categories, and explicit tests without a category.
+        /// fixture has other categories, and explicit tests.
         /// </summary>
         [TestCase("Smoke", "Ns.C.SmokeInPlayerFixture")]
-        [TestCase("Player", "")]
+        [TestCase("Player", "Ns.C.ManualInPlayerFixture")]
+        [TestCase("Plain", "")]
         [TestCase("Uncategorized", "Ns.C.Manual")]
         public async Task ExecuteAsync_WithCategoryFilter_NamesTheTestsTheFrameworkMayOverlook(
             string category,
@@ -2034,7 +2035,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 {
                     CreateListedTest("Ns.C.Smoke", new[] { "Smoke" }, Array.Empty<string>()),
                     CreateListedTest("Ns.C.SmokeInPlayerFixture", new[] { "Smoke", "Player" }, new[] { "Player" }),
-                    CreateListedTest("Ns.C.Plain", new[] { "Uncategorized" }, Array.Empty<string>()),
+                    CreateListedTest("Ns.C.ManualInPlayerFixture", new[] { "Player" }, new[] { "Player" }, isExplicit: true),
+                    CreateListedTest("Ns.C.PlainInPlainFixture", new[] { "Plain" }, new[] { "Plain" }),
+                    CreateListedTest("Ns.C.Uncategorized", new[] { "Uncategorized" }, Array.Empty<string>()),
                     CreateListedTest("Ns.C.Manual", new[] { "Uncategorized" }, Array.Empty<string>(), isExplicit: true)
                 })
             };
