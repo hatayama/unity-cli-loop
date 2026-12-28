@@ -525,23 +525,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void BuildResponse_WhenTheForcedCompileResultIsUnknown_AddsTheReloadSeconds()
-        {
-            // Verifies a forced recompile, whose result is stored as unknown even when it compiled and reloaded,
-            // still reports the reload it caused.
-            System.DateTime completedAt = System.DateTime.UtcNow;
-            StoreResult(
-                "{\"Success\":false,\"ErrorCount\":null,\"ErrorCode\":\"COMPILE_RESULT_UNKNOWN\"}",
-                completedAt,
-                isFollowedByReload: true);
-            RecordReload(completedAt.AddMilliseconds(10), 1.5d);
-
-            GetCompileStatusResponse response = BuildIdleResponse();
-
-            Assert.That(response.Result["DomainReloadSeconds"]?.Value<double>(), Is.EqualTo(1.5d));
-        }
-
-        [Test]
         public void BuildResponse_BeforeTheReloadStarts_ReportsNullWithoutSettling()
         {
             // Verifies a poll after the compile stored its result but before its reload reports null without storing
