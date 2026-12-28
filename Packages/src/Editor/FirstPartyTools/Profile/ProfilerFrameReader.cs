@@ -28,10 +28,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Gives every frame that started in the span to the analyzer and returns when the first one started and the
-        /// last one ended. The first frame is left out: turning the Profiler on made it slower.
+        /// Gives every frame that started in the span to the analyzer and returns the nanoseconds from the start of the
+        /// first one to the end of the last one. The first frame of all is left out: turning the Profiler on made it slower.
         /// </summary>
-        internal (ulong start, ulong end) Read(ulong fromNs, ulong toNs, ProfileFrameAnalyzer analyzer)
+        internal ulong Read(ulong fromNs, ulong toNs, ProfileFrameAnalyzer analyzer)
         {
             if (analyzer == null)
             {
@@ -64,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            return (firstStartNs ?? 0, lastEndNs);
+            return lastEndNs - (firstStartNs ?? 0);
         }
 
         private void LoadSamples(RawFrameDataView frame)

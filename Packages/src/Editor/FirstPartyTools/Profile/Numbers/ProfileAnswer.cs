@@ -125,12 +125,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return $"Recorded {measured} s of Play Mode, {Count(numbers.Frames, "frame")}.";
             }
 
-            string covered = $"Measured {measured} s of Play Mode, but the numbers cover only "
-                + $"{ProfileNumberText.Seconds(run.Coverage.Seconds)} s of it, the ";
-            return run.Coverage.HasTheLastFrames
-                ? $"{covered}last {Count(numbers.Frames, "frame")}, because more would take too much memory. "
-                    + "A shorter measurement covers all of it."
-                : $"{covered}first {Count(numbers.Frames, "frame")}; the others were not ready when it ended.";
+            return $"Measured {measured} s of Play Mode, but the numbers cover only "
+                + $"{ProfileNumberText.Seconds(run.Coverage.Seconds)} s of it, the first {Count(numbers.Frames, "frame")}; "
+                + "the others were not ready when it ended.";
         }
 
         private static string WriteSlowCount(ProfileNumbers numbers, double slowFrameMs)

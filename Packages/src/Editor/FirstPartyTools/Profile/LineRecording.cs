@@ -17,6 +17,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _session = session ?? throw new ArgumentNullException(nameof(session));
         }
 
+        // It adds up times and keeps none of them.
+        public bool IsFull => false;
+
         public void End()
         {
             _report = _session.Stop();

@@ -5,8 +5,8 @@ using System.Linq;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Owns the one running measurement and ends it when nobody else does: after the time limit, when Play Mode ends, and
-    /// before a domain reload. A finished answer waits in the store until it is taken.
+    /// Owns the one running measurement and ends it when nobody else does: at the limits of time and memory, when Play Mode
+    /// ends, and before a domain reload. A finished answer waits in the store until it is taken.
     /// </summary>
     internal sealed class ProfileSessionHost
     {
@@ -106,12 +106,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!_session.EndReason.HasValue)
             {
                 _session.WasPaused |= _editor.IsPaused;
-                if (_editor.Seconds - _session.StartSeconds < MostSeconds)
+                ProfileEndReason? limit = FindReachedLimit(_session);
+                if (!limit.HasValue)
                 {
                     return;
                 }
 
-                End(ProfileEndReason.TimeLimit);
+                End(limit.Value);
             }
 
             if (_session.Recording.IsSettled())
@@ -137,6 +138,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             End(reason);
             Finish();
+        }
+
+        private ProfileEndReason? FindReachedLimit(Session session)
+        {
+            if (_editor.Seconds - session.StartSeconds >= MostSeconds)
+            {
+                return ProfileEndReason.TimeLimit;
+            }
+
+            return session.Recording.IsFull ? ProfileEndReason.MemoryLimit : (ProfileEndReason?)null;
         }
 
         private void Finish()
@@ -190,6 +201,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 case ProfileEndReason.TimeLimit:
                     return $"The measurement ended by itself after {MostSeconds} s, the longest one possible.";
+                case ProfileEndReason.MemoryLimit:
+                    return "The measurement ended by itself, because a longer one would have taken too much memory.";
                 case ProfileEndReason.PlayModeExit:
                     return "Play Mode ended, and the measurement with it.";
                 case ProfileEndReason.ScriptReload:

@@ -10,6 +10,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal interface IProfileRecording : IDisposable
     {
         /// <summary>
+        /// Whether it has taken as much memory as it may. The host then ends it.
+        /// </summary>
+        bool IsFull { get; }
+
+        /// <summary>
         /// Stops measuring and gives the user's settings back. The answer is written later, because the last frames can
         /// still be on their way.
         /// </summary>

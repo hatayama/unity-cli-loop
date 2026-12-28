@@ -12,10 +12,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class ProfilerSettingsScope : IDisposable
     {
-        // The most frames Unity 6 lets a user keep. Every frame takes memory for each thread of the Editor, half a
-        // megabyte with a hundred threads, so an unlimited history could fill the machine in a small, fast game.
-        private const int MostMeasuredFrames = 4000;
-
         private const int NoFrame = -1;
 
         private readonly bool _wasRecording;
@@ -25,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private bool _isRecording = true;
         private bool _isDisposed;
 
-        private ProfilerSettingsScope(bool recordAllocations)
+        private ProfilerSettingsScope(bool recordAllocations, int mostFrames)
         {
             _wasRecording = ProfilerDriver.enabled;
             _profiledEditor = ProfilerDriver.profileEditor;
@@ -35,7 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int userLimit = ProfilerHistoryBridge.UserFrameLimit;
             int userFrames = _hadFrames ? ProfilerDriver.lastFrameIndex - ProfilerDriver.firstFrameIndex + 1 : 0;
             // On top of the frames that are there, so the new ones do not push them out.
-            ProfilerHistoryBridge.SetFrameLimit(Math.Min(userFrames, userLimit) + MostMeasuredFrames);
+            ProfilerHistoryBridge.SetFrameLimit(Math.Min(userFrames, userLimit) + mostFrames);
             ProfilerDriver.profileEditor = false;
             ProfilerDriver.memoryRecordMode = recordAllocations
                 ? ProfilerMemoryRecordMode.GCAlloc
@@ -43,9 +39,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ProfilerDriver.enabled = true;
         }
 
-        internal static ProfilerSettingsScope StartRecording(bool recordAllocations)
+        /// <summary>
+        /// Starts to record. <paramref name="mostFrames"/> new frames are kept; more would push out older ones.
+        /// </summary>
+        internal static ProfilerSettingsScope StartRecording(bool recordAllocations, int mostFrames)
         {
-            return new ProfilerSettingsScope(recordAllocations);
+            return new ProfilerSettingsScope(recordAllocations, mostFrames);
         }
 
         /// <summary>

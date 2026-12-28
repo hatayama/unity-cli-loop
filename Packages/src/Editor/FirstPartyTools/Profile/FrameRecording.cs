@@ -21,10 +21,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private const int EditorConnection = -1;
 
-        // An empty scene runs thousands of frames per second. The Profiler cannot take that many: they pile up in memory
-        // and block the Editor when the recording ends. This many also fit into the history for a measurement of five
-        // seconds. The wait is outside the game's part of the frame, so it does not change the numbers.
-        private const double MostFramesPerSecond = 800.0;
+        // An empty scene runs thousands of frames per second, and each one takes half a megabyte for the threads of the
+        // Editor alone. The Profiler cannot take that many: they pile up until Unity stops it, which can crash the Editor.
+        // The wait is outside the game's part of the frame, so it hardly shows in the numbers.
+        private const int MostFramesPerSecond = 120;
+
+        // All frames of the longest measurement, and one second more for the few that come faster on the way.
+        private const int MostFrames = (ProfileSessionHost.MostSeconds + 1) * MostFramesPerSecond;
 
         // The Profiler hands frames over from another thread; after this many updates without a new one all are there.
         private const int QuietUpdatesUntilSettled = 2;
@@ -38,7 +41,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly bool _isDeepProfile;
         private readonly ulong _startNs;
         private readonly int _startGameFrame;
+        private readonly int _startFrameIndex;
         private readonly FrameRateCap _frameRateCap;
+        private readonly ProfilerMemoryWatch _memory;
         private int _countedGameFrame;
         private ulong _endNs;
         private int _gameFrames;
@@ -51,7 +56,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _isDeepProfile = ProfilerDriver.deepProfiling;
             _startGameFrame = Time.frameCount;
-            _profiler = ProfilerSettingsScope.StartRecording(options.RecordAllocations);
+            _startFrameIndex = ProfilerDriver.lastFrameIndex;
+            _memory = new ProfilerMemoryWatch();
+            _profiler = ProfilerSettingsScope.StartRecording(options.RecordAllocations, MostFrames);
             _startNs = ReadProfilerClock();
             _countedGameFrame = _startGameFrame;
             _frameRateCap = new FrameRateCap(MostFramesPerSecond, EditorApplication.timeSinceStartup);
@@ -69,6 +76,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : $"The Profiler is connected to {ProfilerDriver.GetConnectionIdentifier(connection)}, not to this Editor. "
                     + "Select the Editor as the target in the Profiler window, then measure again.";
         }
+
+        public bool IsFull => _memory.IsFull;
 
         public void End()
         {
@@ -96,7 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ? new AllocationPlaces(UnityCliLoopPathResolver.GetProjectRoot(), code)
                 : null;
             ProfileFrameAnalyzer analyzer = new ProfileFrameAnalyzer(_options.SlowFrameMs);
-            (ulong start, ulong end) read = new ProfilerFrameReader(code, places).Read(_startNs, _endNs, analyzer);
+            ulong coveredNs = new ProfilerFrameReader(code, places).Read(_startNs, _endNs, analyzer);
             ProfileMeasurement measurement = new ProfileMeasurement
             {
                 MeasuredAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -110,10 +119,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Numbers = analyzer.Complete()
             };
             ProfileCoverage coverage = ProfileCoverage.Of(
-                (0.0, ToSeconds(_endNs)),
-                (ToSeconds(read.start), ToSeconds(read.end)),
-                _gameFrames,
-                measurement.Numbers.Frames);
+                ToSeconds(_endNs - _startNs), ToSeconds(coveredNs), _gameFrames, measurement.Numbers.Frames);
             ProfileMeasurement earlier = _options.Compare ? _store.Read() : null;
             ProfileResponse answer = ProfileAnswer.Write(
                 measurement,
@@ -133,6 +139,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             EditorApplication.update -= LimitFrameRate;
             _profiler.Dispose();
+            _memory.Dispose();
         }
 
         private void LimitFrameRate()
@@ -144,7 +151,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _countedGameFrame = Time.frameCount;
-            int waitMilliseconds = _frameRateCap.CountFrame(EditorApplication.timeSinceStartup);
+            int framesTaken = ProfilerDriver.lastFrameIndex - _startFrameIndex;
+            int waitMilliseconds = _frameRateCap.CountFrame(
+                EditorApplication.timeSinceStartup, _countedGameFrame - _startGameFrame - framesTaken);
             if (waitMilliseconds > 0)
             {
                 Thread.Sleep(waitMilliseconds);
@@ -159,9 +168,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private double ToSeconds(ulong profilerNs)
+        private static double ToSeconds(ulong nanoseconds)
         {
-            return profilerNs > _startNs ? (profilerNs - _startNs) / 1e9 : 0.0;
+            return nanoseconds / 1e9;
         }
 
         // The clock the Profiler stamps its frames with.

@@ -13,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public class ProfileAnswerTests
     {
-        private static ProfileCoverage Complete => ProfileCoverage.Of((0.0, 5.0), (0.0, 5.0), 1, 1);
+        private static ProfileCoverage Complete => ProfileCoverage.Of(5.0, 5.0, 1, 1);
 
         /// <summary>
         /// Verifies the message of a measurement without anything special, which ends with the command for the slowest method.
@@ -45,13 +45,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// Verifies missing frames are not claimed as measured: the message says which part the numbers cover and why, and a
         /// few frames missing at the ends are not worth a word.
         /// </summary>
-        [TestCase(2.4, 5.0, 8000, "but the numbers cover only 2.6 s of it, the last 4000 frames, because more would take too much memory.")]
-        [TestCase(0.0, 2.6, 8000, "but the numbers cover only 2.6 s of it, the first 4000 frames; the others were not ready")]
-        [TestCase(2.4, 5.0, 4002, "Recorded 5.0 s of Play Mode, 4000 frames.")]
-        [TestCase(0.1, 5.0, 4100, "Recorded 5.0 s of Play Mode, 4000 frames.")]
-        public void Message_SaysWhatTheNumbersCover(double start, double end, int gameFrames, string expected)
+        [TestCase(2.6, 8000, "but the numbers cover only 2.6 s of it, the first 4000 frames; the others were not ready")]
+        [TestCase(2.6, 4002, "Recorded 5.0 s of Play Mode, 4000 frames.")]
+        [TestCase(4.9, 4100, "Recorded 5.0 s of Play Mode, 4000 frames.")]
+        public void Message_SaysWhatTheNumbersCover(double readSeconds, int gameFrames, string expected)
         {
-            ProfileCoverage coverage = ProfileCoverage.Of((0.0, 5.0), (start, end), gameFrames, 4000);
+            ProfileCoverage coverage = ProfileCoverage.Of(5.0, readSeconds, gameFrames, 4000);
 
             ProfileResponse answer = ProfileAnswer.Write(
                 Measurement(4000), new ProfileRun(5.0, coverage, new string[0]), _ => null, false, null);

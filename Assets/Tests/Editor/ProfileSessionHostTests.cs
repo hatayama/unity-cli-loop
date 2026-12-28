@@ -82,6 +82,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a measurement that has taken all the memory it may ends, says so, and still answers.
+        /// </summary>
+        [Test]
+        public void OnEditorUpdate_WhenTheRecordingIsFull_EndsTheMeasurement()
+        {
+            _host.Start(() => _recording);
+            _host.OnEditorUpdate();
+            Assert.That(_recording.IsEnded, Is.False);
+
+            _recording.IsFull = true;
+            _host.OnEditorUpdate();
+
+            Assert.That(_answers.Take().Message, Does.Contain("too much memory"));
+            AssertNothingHeld();
+        }
+
+        /// <summary>
         /// Verifies the end of Play Mode ends the measurement and is named in the answer.
         /// </summary>
         [Test]
@@ -213,6 +230,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private sealed class FakeRecording : IProfileRecording
         {
+            public bool IsFull { get; set; }
+
             internal string FailingStep { get; set; }
 
             internal int UpdatesUntilSettled { get; set; } = 1;

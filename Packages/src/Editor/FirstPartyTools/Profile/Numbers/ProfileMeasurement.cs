@@ -36,8 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     }
 
     /// <summary>
-    /// How much of the measured time the read frames cover. The Profiler keeps a limited number of frames, and hands the
-    /// last ones over late.
+    /// How much of the measured time the read frames cover. The Profiler hands the last ones over late.
     /// </summary>
     internal sealed class ProfileCoverage
     {
@@ -45,30 +44,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const double CompleteShare = 0.95;
         private const int FramesMissingAtTheEnds = 3;
 
-        private ProfileCoverage(double seconds, double missingAtStart, double missingAtEnd, bool isComplete)
+        private ProfileCoverage(double seconds, bool isComplete)
         {
             Seconds = seconds;
             IsComplete = isComplete;
-            HasTheLastFrames = missingAtStart >= missingAtEnd;
         }
 
         internal double Seconds { get; }
 
         internal bool IsComplete { get; }
 
-        /// <summary>Whether the first frames are the missing ones.</summary>
-        internal bool HasTheLastFrames { get; }
-
         /// <summary>
-        /// Compares the read frames with the measured span. All times are in seconds of the same clock.
+        /// Compares the read frames with the measured time.
         /// </summary>
-        internal static ProfileCoverage Of(
-            (double start, double end) measured, (double start, double end) read, int gameFrames, int readFrames)
+        internal static ProfileCoverage Of(double measuredSeconds, double readSeconds, int gameFrames, int readFrames)
         {
-            double seconds = read.end - read.start;
             bool isComplete = readFrames + FramesMissingAtTheEnds >= gameFrames
-                || seconds >= (measured.end - measured.start) * CompleteShare;
-            return new ProfileCoverage(seconds, read.start - measured.start, measured.end - read.end, isComplete);
+                || readSeconds >= measuredSeconds * CompleteShare;
+            return new ProfileCoverage(readSeconds, isComplete);
         }
     }
 }
