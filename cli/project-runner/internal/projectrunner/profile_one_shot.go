@@ -24,6 +24,9 @@ const (
 	// profileMaxSeconds is where Unity ends a measurement by itself.
 	profileMaxSeconds = 60
 
+	// profileLinesFlagName measures one method instead of the frames, also where it runs between two of them.
+	profileLinesFlagName = "lines"
+
 	// profileInterruptedParam tells Unity that the measurement was cut short, so that a later --compare does not read it.
 	profileInterruptedParam = "Interrupted"
 
@@ -165,7 +168,9 @@ func runProfileOneShot(
 	})
 	spinner.Stop()
 	if err == nil {
-		stopResult.result, err = attachProfileReport(stopResult.result, trigger, focusNote)
+		isPartUnmeasured := trigger != nil && !triggerFailed && !hasFlag(rest, profileLinesFlagName) &&
+			runsBetweenFrames(trigger.Command)
+		stopResult.result, err = attachProfileReport(stopResult.result, trigger, isPartUnmeasured, focusNote)
 	}
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, profileErrorContext(connection))
@@ -175,14 +180,14 @@ func runProfileOneShot(
 }
 
 func attachProfileReport(
-	response json.RawMessage, trigger *profileTriggerReport, focusNote string,
+	response json.RawMessage, trigger *profileTriggerReport, isPartUnmeasured bool, focusNote string,
 ) (json.RawMessage, error) {
 	payload := response
 	var err error
 	if trigger != nil {
 		payload, err = attachToResponse(payload, "Trigger", trigger)
 	}
-	if err == nil && trigger != nil && runsBetweenFrames(trigger.Command) {
+	if err == nil && isPartUnmeasured {
 		payload, err = appendToMessage(payload, profileTriggerBetweenFramesNote)
 	}
 	if err == nil && focusNote != "" {

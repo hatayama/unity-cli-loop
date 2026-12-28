@@ -175,54 +175,53 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             };
         }
 
+        // With a comparison, what was slowest before is listed too, or a fix would make its entry disappear.
         private static List<SlowFrameEntry> WriteSlowFrames(ProfileNumbers numbers, ProfileNumbers before)
         {
-            List<SlowFrameEntry> entries = numbers.SlowFrames
-                .Take(MostSlowFrames)
-                .Select(cause => WriteSlowFrame(cause, before))
-                .ToList();
+            IEnumerable<string> causes = MostSlowCauses(numbers);
             if (before == null)
             {
-                return entries;
+                return causes.Select(cause => WriteSlowFrame(FindSlowFrame(numbers, cause))).ToList();
             }
 
-            HashSet<string> current = new HashSet<string>(numbers.SlowFrames.Select(cause => cause.Cause));
-            entries.AddRange(before.SlowFrames
-                .Where(cause => !current.Contains(cause.Cause))
-                .Take(MostSlowFrames)
-                .Select(cause => new SlowFrameEntry
-                {
-                    Cause = cause.Cause,
-                    Frames = 0,
-                    BeforeFrames = cause.Frames,
-                    BeforeMedianMs = ProfileNumberText.Round(cause.MedianMs),
-                    BeforeWorstMs = ProfileNumberText.Round(cause.WorstMs)
-                }));
-            return entries;
+            return causes
+                .Union(MostSlowCauses(before))
+                .Select(cause => WriteComparedSlowFrame(FindSlowFrame(numbers, cause), FindSlowFrame(before, cause)))
+                .ToList();
         }
 
-        private static SlowFrameEntry WriteSlowFrame(SlowFrameCause cause, ProfileNumbers before)
+        private static IEnumerable<string> MostSlowCauses(ProfileNumbers numbers)
         {
-            SlowFrameEntry entry = new SlowFrameEntry
-            {
-                Cause = cause.Cause,
-                Frames = cause.Frames,
-                MedianMs = ProfileNumberText.Round(cause.MedianMs),
-                WorstMs = ProfileNumberText.Round(cause.WorstMs)
-            };
-            if (before == null)
-            {
-                return entry;
-            }
+            return numbers.SlowFrames.Take(MostSlowFrames).Select(slow => slow.Cause);
+        }
 
-            SlowFrameCause earlier = before.SlowFrames.FirstOrDefault(other => other.Cause == cause.Cause);
-            entry.BeforeFrames = earlier?.Frames ?? 0;
-            entry.BeforeMedianMs = earlier == null ? (double?)null : ProfileNumberText.Round(earlier.MedianMs);
-            entry.BeforeWorstMs = earlier == null ? (double?)null : ProfileNumberText.Round(earlier.WorstMs);
+        private static SlowFrameCause FindSlowFrame(ProfileNumbers numbers, string cause)
+        {
+            return numbers.SlowFrames.FirstOrDefault(slow => slow.Cause == cause);
+        }
+
+        private static SlowFrameEntry WriteSlowFrame(SlowFrameCause slow)
+        {
+            return new SlowFrameEntry
+            {
+                Cause = slow.Cause,
+                Frames = slow.Frames,
+                MedianMs = ProfileNumberText.Round(slow.MedianMs),
+                WorstMs = ProfileNumberText.Round(slow.WorstMs)
+            };
+        }
+
+        // One of the two can be missing.
+        private static SlowFrameEntry WriteComparedSlowFrame(SlowFrameCause now, SlowFrameCause before)
+        {
+            SlowFrameEntry entry = now == null ? new SlowFrameEntry { Cause = before.Cause } : WriteSlowFrame(now);
+            entry.BeforeFrames = before?.Frames ?? 0;
+            entry.BeforeMedianMs = before == null ? (double?)null : ProfileNumberText.Round(before.MedianMs);
+            entry.BeforeWorstMs = before == null ? (double?)null : ProfileNumberText.Round(before.WorstMs);
             return entry;
         }
 
-        // With a comparison, what took the most time before is listed too, or a fix would make its entry disappear.
+        // With a comparison, what took the most time before is listed too, for the same reason.
         private static List<TimeEntry> WriteTimes(ProfileNumbers numbers, ProfileNumbers before)
         {
             List<string> names = MostTimeNames(numbers);

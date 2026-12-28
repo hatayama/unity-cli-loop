@@ -173,6 +173,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies what was among the slowest before is shown with its present numbers also when others are slower now, and
+        /// that nothing is called fixed which the answer before did not show.
+        /// </summary>
+        [Test]
+        public void Compare_ShowsWhatWasSlowestBefore_WhenOthersAreSlowerNow()
+        {
+            SlowFrameCause[] others = Enumerable.Range(0, 5).Select(index => Slow("New" + index, null, 9, 30.0, 40.0)).ToArray();
+            SlowFrameCause[] oldOnes = Enumerable.Range(0, 5).Select(index => Slow("Old" + index, null, 8, 50.0, 60.0)).ToArray();
+            ProfileMeasurement before = Measurement(1000, oldOnes.Append(Slow("Rare", null, 1, 17.0, 17.0)).ToArray());
+            ProfileMeasurement now = Measurement(1000, others.Append(Slow("Old0", null, 2, 18.0, 19.0)).ToArray());
+
+            ProfileResponse answer = Compare(now, before);
+
+            Assert.That(
+                answer.SlowFrames.Skip(5).Select(entry => (entry.Cause, entry.Frames, entry.BeforeFrames)),
+                Is.EqualTo(new (string, int, int?)[]
+                {
+                    ("Old0", 2, 8), ("Old1", 0, 8), ("Old2", 0, 8), ("Old3", 0, 8), ("Old4", 0, 8)
+                }));
+            Assert.That(answer.SlowFrames[5].MedianMs, Is.EqualTo(18.0));
+        }
+
+        /// <summary>
         /// Verifies numbers taken under other conditions are not put side by side, and the message says why.
         /// </summary>
         [TestCase(true, 16.7, false, "Code Optimization was Release and is now Debug")]

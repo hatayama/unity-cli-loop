@@ -87,25 +87,30 @@ func TestRunProfile_Trigger_RunsAfterTheStart(t *testing.T) {
 }
 
 // Verifies the message says that a trigger ran game code between two frames, where the measurement does not see it, and
-// only for a trigger that does.
+// only for a trigger that does and a measurement of frames; --lines measures its method wherever it runs.
 func TestRunProfile_TriggerOutsideTheFrames_IsNamedInTheMessage(t *testing.T) {
-	for trigger, want := range map[string]bool{
-		"simulate-mouse-ui --action Click --x 1 --y 1":    true,
-		"execute-dynamic-code --code 'Game.Open();'":      true,
-		"simulate-mouse-input --action Click --x 1 --y 1": false,
-	} {
-		t.Run(trigger, func(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{args: []string{"--trigger", "simulate-mouse-ui --action Click --x 1 --y 1"}, want: true},
+		{args: []string{"--trigger", "execute-dynamic-code --code 'Game.Open();'"}, want: true},
+		{args: []string{"--trigger", "simulate-mouse-input --action Click --x 1 --y 1"}, want: false},
+		{args: []string{"--trigger", "execute-dynamic-code --code 'Game.Open();'", "--lines", "Game.Open"}, want: false},
+	}
+	for _, testCase := range cases {
+		t.Run(strings.Join(testCase.args, " "), func(t *testing.T) {
 			newProfileFake(t)
 
-			run := runProfileForTest(context.Background(), "--trigger", trigger)
+			run := runProfileForTest(context.Background(), testCase.args...)
 
 			answer := struct{ Message string }{}
 			if err := json.Unmarshal([]byte(run.stdout), &answer); err != nil {
 				t.Fatalf("run = %+v, err = %v", run, err)
 			}
 			if !strings.HasPrefix(answer.Message, "Recorded 5.0 s of Play Mode, 1364 frames.") ||
-				strings.Contains(answer.Message, "\nThe trigger ran game code between two frames") != want {
-				t.Fatalf("Message = %q, want the note: %v", answer.Message, want)
+				strings.Contains(answer.Message, profileTriggerBetweenFramesNote) != testCase.want {
+				t.Fatalf("Message = %q, want the note: %v", answer.Message, testCase.want)
 			}
 		})
 	}
@@ -121,9 +126,9 @@ func TestRunProfile_FailedTriggerOrInterrupt_EndsTheMeasurement(t *testing.T) {
 		wantCalls []string
 	}{
 		"FailedTrigger": {
-			args:      []string{"--trigger", "simulate-keyboard --action Press --key Space"},
+			args:      []string{"--trigger", "execute-dynamic-code --code 'Game.Open();'"},
 			wantCode:  profileTriggerFailedErrorCode,
-			wantCalls: []string{"start", "trigger:simulate-keyboard", "stop"},
+			wantCalls: []string{"start", "trigger:execute-dynamic-code", "stop"},
 		},
 		"Interrupt": {
 			interrupt: true,
@@ -157,6 +162,9 @@ func TestRunProfile_FailedTriggerOrInterrupt_EndsTheMeasurement(t *testing.T) {
 			measurement, _ := cliError.Details["Measurement"].(map[string]any)
 			if run.code != 1 || cliError.ErrorCode != testCase.wantCode || measurement["MedianMs"] != 0.05 {
 				t.Fatalf("run = %+v, want %s with the measurement", run, testCase.wantCode)
+			}
+			if message, _ := measurement["Message"].(string); strings.Contains(message, profileTriggerBetweenFramesNote) {
+				t.Fatalf("Message = %q, but a failed trigger ran no game code", message)
 			}
 		})
 	}

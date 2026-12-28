@@ -73,7 +73,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int index = 0; index < frame.sampleCount; index++)
             {
                 ProfileMarker marker = ReadMarker(frame, frame.GetSampleMarkerId(index));
-                bool allocates = marker.Kind == ProfileMarkerKind.Allocation;
+                // Asking for data that a sample does not carry ends with an exception.
+                bool allocates = marker.Kind == ProfileMarkerKind.Allocation
+                    && frame.GetSampleMetadataCount(index) > AllocationSizeMetadata;
                 _samples.Add(new ProfileSample(
                     marker,
                     frame.GetSampleTimeNs(index) / 1e6,
