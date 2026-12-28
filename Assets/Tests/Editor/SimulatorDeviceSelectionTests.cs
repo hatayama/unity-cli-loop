@@ -125,14 +125,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [TestCase("ios notch device", "iOS Notch Device (1170x2532)")]
-        [TestCase("Notch Device", "iOS Notch Device (1170x2532)")]
+        [TestCase("notch device", "iOS Notch Device (1170x2532)")]
         [TestCase("iOS Notch Device (1170x2532)", "iOS Notch Device (1170x2532)")]
         [TestCase("Notch Device (1170x2532)", "iOS Notch Device (1170x2532)")]
         [TestCase("1284x2778", "iOS Notch Device Large (1284x2778)")]
         public void Resolve_NameWithTrailingSize_MatchesWithAndWithoutTheSize(string query, string expected)
         {
-            // Verifies a whole name or its last words pick the device whether or not the query
-            // includes the size, although longer names contain the same words.
+            // Verifies a whole name or its last words pick the device in any letter case, whether or not
+            // the query includes the size, although longer names contain the same words.
             SimulatorDeviceSelectionResult result = Resolve(query, SizedDevices);
 
             Assert.That(result.Kind, Is.EqualTo(SimulatorDeviceMatchKind.Selected));
