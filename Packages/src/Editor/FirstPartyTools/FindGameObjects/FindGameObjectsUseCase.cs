@@ -94,6 +94,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
                 return Task.FromResult(response);
             }
+            catch (System.OperationCanceledException)
+            {
+                // A cancel is what the user asked for, not a search that failed.
+                throw;
+            }
             catch (System.Exception ex)
             {
                 // Log full exception details for debugging

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -10,12 +11,14 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
 {
     /// <summary>
-    /// Verifies what find-game-objects and get-hierarchy see of objects kept across scene loads.
+    /// Verifies what find-game-objects and get-hierarchy see of objects kept across scene loads, and how a
+    /// search answers when it is cancelled while it reads components.
     /// </summary>
     public sealed class SceneSearchInPlayModeTests
     {
         private const string KeptName = "SceneSearchFixture Kept (1)";
         private const string KeptChildName = "SceneSearchFixtureKeptChild";
+        private const string CancellingName = "SceneSearchFixtureCancelling";
 
         private readonly List<GameObject> _created = new();
         private FindGameObjectsUseCase _useCase;
@@ -96,6 +99,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.That(second, Is.EqualTo(first));
         }
 
+        /// <summary>
+        /// Verifies a cancel that arrives while components are read ends the search as a cancellation, not as
+        /// a failed search with an error in the Console.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WhenCancelledWhileReadingComponents_ThrowsTheCancellation()
+        {
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject target = new GameObject(CancellingName);
+                _created.Add(target);
+                target.AddComponent<SerializationProbe>().OnSerialize = cancellation.Cancel;
+            }
+
+            Assert.Throws<OperationCanceledException>(
+                () => _useCase.ExecuteAsync(
+                    new FindGameObjectsSchema { NamePattern = CancellingName },
+                    cancellation.Token));
+            Assert.That(cancellation.IsCancellationRequested, Is.True);
+        }
+
         private GameObject CreateKeptObject()
         {
             GameObject kept = new GameObject(KeptName);
@@ -109,6 +134,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         private FindGameObjectsResponse Execute(FindGameObjectsSchema parameters)
         {
             return _useCase.ExecuteAsync(parameters, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Runs an action when Unity serializes it, which happens inside the search while it reads components.
+        /// </summary>
+        private sealed class SerializationProbe : MonoBehaviour, ISerializationCallbackReceiver
+        {
+            public Action OnSerialize { get; set; }
+
+            public void OnBeforeSerialize()
+            {
+                OnSerialize?.Invoke();
+            }
+
+            public void OnAfterDeserialize()
+            {
+            }
         }
     }
 }
