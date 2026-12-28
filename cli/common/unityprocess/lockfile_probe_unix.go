@@ -1,6 +1,6 @@
 //go:build !windows
 
-package dispatcher
+package unityprocess
 
 import (
 	"errors"
@@ -9,9 +9,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// isUnityLockfileHeld reports whether a process holds a lock on the project's lockfile, which a
-// running Editor does for as long as it has the project open.
-func isUnityLockfileHeld(lockfilePath string) (bool, error) {
+// IsLockfileHeld reports whether a process holds a lock on a project's lockfile, which a running Editor does for as
+// long as it has the project open. A lockfile that is not there is an error os.IsNotExist recognizes.
+func IsLockfileHeld(lockfilePath string) (bool, error) {
 	lockfile, err := os.Open(lockfilePath)
 	if err != nil {
 		return false, err
@@ -25,12 +25,6 @@ func isUnityLockfileHeld(lockfilePath string) (bool, error) {
 		return recordLocked, err
 	}
 	return hasConflictingFlock(lockfile)
-}
-
-// isLockfileDeleteRefusedForOpenHandle always reports false outside Windows: a file another process
-// has open can still be unlinked here, so the lock probe above is what finds a running Editor.
-func isLockfileDeleteRefusedForOpenHandle(error) bool {
-	return false
 }
 
 // hasConflictingRecordLock asks which lock would block a write lock, without taking one.

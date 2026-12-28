@@ -3,6 +3,7 @@ package unityprocess
 import (
 	"context"
 	"fmt"
+	"os"
 )
 
 // ForeignBatchEditorError reports that the project is open in a batch Unity process uloop launch did not start. Such a
@@ -46,4 +47,19 @@ func refuseForeignBatchEditor(process *UnityProcess, err error) (*UnityProcess, 
 		return process, err
 	}
 	return nil, ForeignBatchEditorError{Pid: process.Pid}
+}
+
+// isProjectOpen reports whether some Editor holds the lockfile of the project at projectRoot. With no listed Editor that
+// names the project, a listed batch Editor of unknown project is then the likely owner; without a held lockfile, it works
+// on another project. Why the lockfile and not the process's working directory: no way to read that works on every
+// operating system.
+func isProjectOpen(projectRoot string) (bool, error) {
+	held, err := IsLockfileHeld(LockfilePath(projectRoot))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("could not check whether a Unity process has this project open: %w", err)
+	}
+	return held, nil
 }

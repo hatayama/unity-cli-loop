@@ -2,6 +2,7 @@ package unityprocess
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -112,28 +113,73 @@ func TestListedProcessesDoNotMarkOtherEditorsAsForeignBatch(t *testing.T) {
 	}
 }
 
-// Verifies which Editor the lookup picks beside a batch Editor of another tool, and that such a process counts as one
-// of unknown project when its command line gives no absolute project path, since a relative one belongs to the directory
-// its script ran in.
+// Verifies which Editor the lookup picks beside a batch Editor of another tool. One whose command line gives no absolute
+// project path is the project's while the project's lockfile is held, and does not count at all while it is not, since it
+// then works on another project. A relative path belongs to the directory its script ran in, not to the one read here.
 func TestSelectProjectProcessWithAForeignBatchEditor(t *testing.T) {
-	projectRoot := t.TempDir()
-	t.Chdir(projectRoot)
-	foreign := UnityProcess{Pid: 1, Batch: true, ForeignBatch: true, projectPath: projectRoot}
+	foreignBatch := func(pid int, projectPath string) UnityProcess {
+		return UnityProcess{Pid: pid, Batch: true, ForeignBatch: true, projectPath: projectPath}
+	}
 	cases := []struct {
-		name      string
-		processes []UnityProcess
-		wantPid   int
-		wantErr   error
+		name string
+		// processes gets the project's root and returns what is listed.
+		processes    func(string) []UnityProcess
+		lockfileHeld bool
+		wantPid      int
+		wantErr      error
 	}{
-		{name: "alone", processes: []UnityProcess{foreign}, wantPid: 1},
-		{name: "before the project's own Editor", processes: []UnityProcess{foreign, {Pid: 2, projectPath: projectRoot}}, wantPid: 2},
-		{name: "for another project", processes: []UnityProcess{{Pid: 1, Batch: true, ForeignBatch: true, projectPath: filepath.Join(projectRoot, "other")}}},
-		{name: "without a project path", processes: []UnityProcess{{Pid: 1, Batch: true, ForeignBatch: true}}, wantErr: ErrUnidentifiedUnityEditor},
-		{name: "with a relative project path", processes: []UnityProcess{{Pid: 1, Batch: true, ForeignBatch: true, projectPath: "."}}, wantErr: ErrUnidentifiedUnityEditor},
+		{name: "alone", processes: func(root string) []UnityProcess { return []UnityProcess{foreignBatch(1, root)} }, wantPid: 1},
+		{
+			name: "before the project's own Editor",
+			processes: func(root string) []UnityProcess {
+				return []UnityProcess{foreignBatch(1, root), {Pid: 2, projectPath: root}}
+			},
+			lockfileHeld: true, wantPid: 2,
+		},
+		{
+			name:         "for another project",
+			processes:    func(root string) []UnityProcess { return []UnityProcess{foreignBatch(1, filepath.Join(root, "other"))} },
+			lockfileHeld: true,
+		},
+		{
+			name:         "without a project path while the project is open",
+			processes:    func(string) []UnityProcess { return []UnityProcess{foreignBatch(1, "")} },
+			lockfileHeld: true, wantPid: 1,
+		},
+		{
+			name:         "with a relative project path while the project is open",
+			processes:    func(string) []UnityProcess { return []UnityProcess{foreignBatch(1, "client")} },
+			lockfileHeld: true, wantPid: 1,
+		},
+		{name: "without a project path while the project is not open", processes: func(string) []UnityProcess { return []UnityProcess{foreignBatch(1, "")} }},
+		{name: "with a relative project path while the project is not open", processes: func(string) []UnityProcess { return []UnityProcess{foreignBatch(1, ".")} }},
+		{
+			name: "of unknown project before the one that names the project",
+			processes: func(root string) []UnityProcess {
+				return []UnityProcess{foreignBatch(1, "."), foreignBatch(2, root)}
+			},
+			lockfileHeld: true, wantPid: 2,
+		},
+		{
+			name: "of unknown project before the project's own Editor",
+			processes: func(root string) []UnityProcess {
+				return []UnityProcess{foreignBatch(1, "."), {Pid: 2, projectPath: root}}
+			},
+			lockfileHeld: true, wantPid: 2,
+		},
+		{
+			name:      "beside a GUI Editor of unknown project while the project is not open",
+			processes: func(string) []UnityProcess { return []UnityProcess{foreignBatch(1, "."), {Pid: 2}} },
+			wantErr:   ErrUnidentifiedUnityEditor,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			process, err := selectProjectProcessDefinitively(testCase.processes, projectRoot)
+			projectRoot := t.TempDir()
+			t.Chdir(projectRoot)
+			writeProjectLockfile(t, projectRoot, testCase.lockfileHeld)
+
+			process, err := selectProjectProcessDefinitively(testCase.processes(projectRoot), projectRoot)
 
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("err = %v, want %v", err, testCase.wantErr)
@@ -146,5 +192,39 @@ func TestSelectProjectProcessWithAForeignBatchEditor(t *testing.T) {
 				t.Fatalf("pid = %d, want %d", gotPid, testCase.wantPid)
 			}
 		})
+	}
+}
+
+// Verifies a batch Editor of unknown project does not count for a project without a lockfile, which no Editor has open,
+// and that a lockfile that cannot be checked is an error instead of an answer that no Editor runs.
+func TestSelectProjectProcessWithAForeignBatchEditorAndNoReadableLockfile(t *testing.T) {
+	processes := []UnityProcess{{Pid: 1, Batch: true, ForeignBatch: true, projectPath: "."}}
+
+	projectRoot := t.TempDir()
+	process, err := selectProjectProcessDefinitively(processes, projectRoot)
+	if process != nil || err != nil {
+		t.Fatalf("without a lockfile: %+v, %v; want no Editor", process, err)
+	}
+
+	// A name with a NUL byte is refused by every operating system, whoever runs the test.
+	process, err = selectProjectProcessDefinitively(processes, projectRoot+"\x00")
+	if process != nil || err == nil {
+		t.Fatalf("with a lockfile that cannot be checked: %+v, %v; want an error", process, err)
+	}
+}
+
+// writeProjectLockfile leaves a lockfile in the project, held as by a running Editor or left over from one that is gone.
+func writeProjectLockfile(t *testing.T, projectRoot string, held bool) {
+	t.Helper()
+	lockfilePath := LockfilePath(projectRoot)
+	if err := os.MkdirAll(filepath.Dir(lockfilePath), 0o755); err != nil {
+		t.Fatalf("failed to create the Temp directory: %v", err)
+	}
+	if held {
+		holdLockfile(t, lockfilePath)
+		return
+	}
+	if err := os.WriteFile(lockfilePath, []byte{}, 0o644); err != nil {
+		t.Fatalf("failed to create the lockfile: %v", err)
 	}
 }

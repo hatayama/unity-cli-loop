@@ -9,11 +9,24 @@ import (
 )
 
 // Verifies the lookups that only talk to an Editor find a batch Editor of another tool, while the ones whose caller may
-// stop the Editor name it in an error instead of returning it or reporting that none runs.
+// stop the Editor name it in an error instead of returning it or reporting that none runs. This holds for one whose
+// command line gives a relative project path too, as long as the project is open.
 func TestFindRunningUnityProcessRefusesABatchEditorAnotherToolStarted(t *testing.T) {
-	projectRoot := t.TempDir()
-	editor, _ := startEditorWithForkedCopy(t, projectRoot, "-batchmode")
-	pid := editor.Process.Pid
+	t.Run("absolute project path", func(t *testing.T) {
+		projectRoot := t.TempDir()
+		editor, _ := startEditorWithForkedCopy(t, projectRoot, "-batchmode")
+		assertRefusedForeignBatchEditor(t, projectRoot, editor.Process.Pid)
+	})
+	t.Run("relative project path", func(t *testing.T) {
+		projectRoot := t.TempDir()
+		editor, _ := startEditorWithForkedCopy(t, ".", "-batchmode")
+		writeProjectLockfile(t, projectRoot, true)
+		assertRefusedForeignBatchEditor(t, projectRoot, editor.Process.Pid)
+	})
+}
+
+func assertRefusedForeignBatchEditor(t *testing.T, projectRoot string, pid int) {
+	t.Helper()
 	ctx := context.Background()
 
 	for name, find := range map[string]func(context.Context, string) (*UnityProcess, error){
