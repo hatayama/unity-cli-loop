@@ -55,6 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     originalCode,
                     parametersArray,
                     parameters.CompileOnly,
+                    parameters.Undoable,
                     parameters.YieldToForegroundRequests);
                 await WarmForegroundExecutionPathIfNeededAsync(parameters, cancellationToken)
                     .ConfigureAwait(false);
@@ -68,6 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             retryCode,
                             parametersArray,
                             parameters.CompileOnly,
+                            parameters.Undoable,
                             parameters.YieldToForegroundRequests),
                         ct),
                     cancellationToken).ConfigureAwait(false);
@@ -240,7 +242,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string code,
             object[] parameters,
             bool compileOnly,
-            bool yieldToForegroundRequests = false)
+            bool undoable,
+            bool yieldToForegroundRequests)
         {
             return new DynamicCodeExecutionRequest
             {
@@ -248,6 +251,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ClassName = "DynamicCommand",
                 Parameters = parameters,
                 CompileOnly = compileOnly,
+                Undoable = undoable,
                 YieldToForegroundRequests = yieldToForegroundRequests
             };
         }

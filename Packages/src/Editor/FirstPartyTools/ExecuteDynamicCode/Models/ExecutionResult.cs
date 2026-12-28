@@ -19,6 +19,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>What Result leaves out of the returned value. Null when Result holds all of it.</summary>
         public string ResultOmitted { get; set; }
 
+        /// <summary>What became of the changes the command made in the open scenes. Null when there is nothing to tell.</summary>
+        public string SceneChanges { get; set; }
+
         /// <summary>Error Message</summary>
         public string ErrorMessage { get; set; }
 
