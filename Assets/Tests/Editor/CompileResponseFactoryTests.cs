@@ -52,46 +52,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Errors[0].Message, Is.EqualTo("error"));
         }
 
+        /// <summary>
+        /// Verifies a compile that ended without Unity's finish event answers that its result is unknown: no
+        /// counts, because nothing was counted, plus the error code, the cause, and what to do next.
+        /// </summary>
         [Test]
-        public void CreateResponse_WhenIndeterminateCompileHasCounts_PreservesCountsWithoutIssues()
+        public void CreateResponse_WhenCompileEndedWithoutFinishEvent_AnswersUnknownResult()
         {
-            // Verifies indeterminate results keep observed counts while withholding unreliable issue lists.
-            CompilerMessage error = new CompilerMessage
-            {
-                type = CompilerMessageType.Error,
-                message = "error",
-                file = "Assets/Test.cs",
-                line = 12
-            };
-            CompilerMessage warning = new CompilerMessage
-            {
-                type = CompilerMessageType.Warning,
-                message = "warning",
-                file = "Assets/Test.cs",
-                line = 15
-            };
-            CompileResult result = new CompileResult(
-                success: null,
-                errorCount: 1,
-                warningCount: 1,
-                completedAt: DateTime.Now,
-                messages: new[] { error, warning },
-                errors: new[] { error },
-                warnings: new[] { warning },
-                isIndeterminate: true,
-                message: null);
+            CompileResult result = CompileResultFactory.CreateStoppedWithoutFinishResult(
+                new AssemblyDefinitionConsoleErrorResult(Array.Empty<AssemblyDefinitionConsoleError>()),
+                Array.Empty<CompilerMessage>(),
+                "Unity stopped compiling.");
 
             CompileResponse response =
                 CompileResponseFactory.CreateResponse(result, playModeStopWarning: null);
 
             Assert.That(response.Success, Is.False);
-            Assert.That(response.ErrorCount, Is.EqualTo(1));
-            Assert.That(response.WarningCount, Is.EqualTo(1));
+            Assert.That(response.ErrorCount, Is.Null);
+            Assert.That(response.WarningCount, Is.Null);
             Assert.That(response.Errors, Is.Null);
             Assert.That(response.Warnings, Is.Null);
-            Assert.That(
-                response.Message,
-                Is.EqualTo("Compilation status is unknown. Use get-logs to inspect the compiler output."));
+            Assert.That(response.Message, Is.EqualTo("Unity stopped compiling."));
+            Assert.That(response.ErrorCode, Is.EqualTo(CompileLifecycleErrorCodes.CompileResultUnknownErrorCodeText));
+            Assert.That(response.NextActions, Has.Length.EqualTo(1));
+            Assert.That(response.NextActions[0], Does.Contain("`uloop compile`"));
         }
 
         [Test]
@@ -202,6 +186,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.NextActions, Is.EqualTo(result.NextActions));
             Assert.That(response.Details, Is.Not.Null);
             Assert.That(response.Details["PendingSeconds"], Is.EqualTo(60d));
+            Assert.That(response.ErrorCount, Is.Null);
+            Assert.That(response.WarningCount, Is.Null);
             Assert.That(response.Errors, Is.Null);
             Assert.That(response.Warnings, Is.Null);
         }

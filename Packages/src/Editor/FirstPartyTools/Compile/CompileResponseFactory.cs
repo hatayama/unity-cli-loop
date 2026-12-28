@@ -25,6 +25,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "save the Scene to keep editor changes, or reload it to take the external content."
         };
 
+        private static readonly string[] UnknownResultNextActions =
+        {
+            "Fix the cause that Message names, if any (`uloop get-logs --log-type Error` lists more), then run `uloop compile` again."
+        };
+
         internal static CompileResponse CreateResponse(
             CompileResult result,
             string playModeStopWarning)
@@ -48,15 +53,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (result.IsIndeterminate)
             {
+                // Why no counts: Unity hands over all messages of a compile together with its finish event, so a
+                // compile without that event counted nothing, and 0 would read as "no errors".
                 CompileResponse indeterminateResponse = new CompileResponse(
                     success: result.Success == true,
-                    errorCount: result.ErrorCount,
-                    warningCount: result.WarningCount,
+                    errorCount: null,
+                    warningCount: null,
                     errors: null,
                     warnings: null,
                     message: result.Message ?? "Compilation status is unknown. Use get-logs to inspect the compiler output.");
-                indeterminateResponse.ErrorCode = result.ErrorCode;
-                indeterminateResponse.NextActions = result.NextActions;
+                indeterminateResponse.ErrorCode =
+                    result.ErrorCode ?? CompileLifecycleErrorCodes.CompileResultUnknownErrorCodeText;
+                indeterminateResponse.NextActions = result.NextActions ?? UnknownResultNextActions;
                 indeterminateResponse.Details = result.Details;
                 indeterminateResponse.Warning = playModeStopWarning;
                 return indeterminateResponse;
