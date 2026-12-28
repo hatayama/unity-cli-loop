@@ -12,8 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private delegate void GetLinesAndMode(int index, int lineCount, ref int mode, ref string lines);
 
-        private readonly Type _logEntryType;
-        private readonly MethodInfo _getEntryInternalMethod;
+        private readonly Func<int, object> _getEntry;
         private readonly GetLinesAndMode _getLinesAndMode;
         private readonly FieldInfo _messageField;
         private readonly FieldInfo _stackTraceStartField;
@@ -21,23 +20,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal ConsoleEntryReader(Type logEntriesType, Type logEntryType)
         {
-            _logEntryType = logEntryType;
             // The members are looked up once, because these methods run once per entry.
-            _getEntryInternalMethod = logEntriesType.GetMethod("GetEntryInternal", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo getEntryMethod = logEntriesType.GetMethod("GetEntryInternal", BindingFlags.Public | BindingFlags.Static);
             MethodInfo getLinesMethod = logEntriesType.GetMethod("GetLinesAndModeFromEntryInternal", BindingFlags.Public | BindingFlags.Static);
             _messageField = logEntryType.GetField("message", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             _stackTraceStartField = logEntryType.GetField("callstackTextStartUTF16", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
             // Missing members would otherwise surface as silently empty or zeroed log data,
             // so an internal Unity API change must fail here instead.
-            if (_getEntryInternalMethod == null || getLinesMethod == null || _messageField == null || _stackTraceStartField == null)
+            if (getEntryMethod == null || getLinesMethod == null || _messageField == null || _stackTraceStartField == null)
             {
                 throw new InvalidOperationException(
                     "Required LogEntries/LogEntry members not found. Unity version compatibility issue.");
             }
 
-            // Called through reflection, the read of a type takes three times as long.
+            // Called through reflection, the read of a type takes three times as long, and that of a short text almost twice as
+            // long.
             _getLinesAndMode = (GetLinesAndMode)Delegate.CreateDelegate(typeof(GetLinesAndMode), getLinesMethod);
+            // Unity's entry type is internal, so only a method made for it while the Editor runs can name it.
+            MethodInfo createEntryGetter = typeof(ConsoleEntryReader).GetMethod(
+                nameof(CreateEntryGetter), BindingFlags.NonPublic | BindingFlags.Static);
+            _getEntry = (Func<int, object>)createEntryGetter.MakeGenericMethod(logEntryType)
+                .Invoke(null, new object[] { getEntryMethod });
         }
 
         /// <summary>
@@ -66,8 +70,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal (string text, int stackTraceStart) ReadText(int index)
         {
-            object entry = Activator.CreateInstance(_logEntryType);
-            if (!(bool)_getEntryInternalMethod.Invoke(null, new object[] { index, entry }))
+            object entry = _getEntry(index);
+            if (entry == null)
             {
                 throw new InvalidOperationException($"The Console has no entry {index}.");
             }
@@ -99,6 +103,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string lines = string.Empty;
             _getLinesAndMode(index, lineCount, ref mode, ref lines);
             return (lines, mode);
+        }
+
+        /// <summary>
+        /// Returns a function that gets an entry as Unity's LogEntry, or null when the Console has none at that index. It is the
+        /// same object every time, filled anew, because a new one for each entry takes longer.
+        /// </summary>
+        private static Func<int, object> CreateEntryGetter<TLogEntry>(MethodInfo getEntryMethod) where TLogEntry : class, new()
+        {
+            Func<int, TLogEntry, bool> fillEntry = (Func<int, TLogEntry, bool>)Delegate.CreateDelegate(
+                typeof(Func<int, TLogEntry, bool>), getEntryMethod);
+            TLogEntry entry = new();
+            return index => fillEntry(index, entry) ? entry : null;
         }
     }
 }
