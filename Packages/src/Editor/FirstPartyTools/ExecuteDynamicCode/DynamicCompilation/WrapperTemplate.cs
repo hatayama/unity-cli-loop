@@ -53,14 +53,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             sb.AppendLine();
-            if (declaredTypes != null)
-            {
-                // Mono inlines small methods, and the stack trace of an exception then names the line of the
-                // call instead of the line in the declared type that failed. Mono only reads this
-                // constructor, with the disabled optimizer as its second argument.
-                sb.AppendLine("[assembly: System.Diagnostics.Debuggable(false, true)]");
-            }
-
             sb.AppendLine($"namespace {namespaceName}");
             sb.AppendLine("{");
             sb.AppendLine($"    public class {className}");

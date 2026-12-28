@@ -319,9 +319,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         });
             Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> previousStarter =
                 RoslynCompilerBackend.SwapOneShotProcessStarterForTests(_ => null);
-            Func<string, string, List<string>, CancellationToken, Action, Action, Action, Task<DynamicCompilationBackendResult>> previousFallback =
+            Func<IReadOnlyList<string>, string, List<string>, CancellationToken, Action, Action, Action, Task<DynamicCompilationBackendResult>> previousFallback =
                 AssemblyBuilderFallbackCompilerBackend.SwapCompilerForTests(
-                    (string _, string __, List<string> ___, CancellationToken ____, Action _____, Action ______, Action _______) =>
+                    (IReadOnlyList<string> _, string __, List<string> ___, CancellationToken ____, Action _____, Action ______, Action _______) =>
                     {
                         fallbackCalls++;
                         return Task.FromResult(

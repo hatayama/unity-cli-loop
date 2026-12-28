@@ -195,8 +195,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// Verifies a snippet with types gets what records need and what keeps Mono from inlining a method that
-        /// throws, which would move the reported line, and that a snippet of statements gets neither.
+        /// Verifies a snippet with types gets the type that records need, and that a snippet of statements does not.
         /// </summary>
         [TestCase("return 1;", false)]
         [TestCase("class A { }\nreturn 1;", true)]
@@ -205,7 +204,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             string prepared = Prepare(source).PreparedSource;
 
             Assert.That(prepared.Contains("class IsExternalInit"), Is.EqualTo(expected));
-            Assert.That(prepared.Contains("[assembly: System.Diagnostics.Debuggable(false, true)]"), Is.EqualTo(expected));
         }
 
         /// <summary>
