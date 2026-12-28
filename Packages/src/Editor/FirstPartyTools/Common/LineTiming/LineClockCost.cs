@@ -44,23 +44,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static LineClockCost Measure()
         {
-            Debug.Assert(LineClock.Times == null, "the cost must be measured while nothing else is");
-
             // The smallest of several rounds, because the first one includes compiling the methods, and the system can
             // interrupt any of them.
             double ticksPerStep = double.MaxValue;
             double ticksPerCall = double.MaxValue;
-            try
+            for (int round = 0; round < Rounds; round++)
             {
-                for (int round = 0; round < Rounds; round++)
-                {
-                    ticksPerStep = Math.Min(ticksPerStep, MeasureCaller(false));
-                    ticksPerCall = Math.Min(ticksPerCall, MeasureCaller(true));
-                }
-            }
-            finally
-            {
-                LineClock.Times = null;
+                ticksPerStep = Math.Min(ticksPerStep, MeasureCaller(false));
+                ticksPerCall = Math.Min(ticksPerCall, MeasureCaller(true));
             }
 
             return new LineClockCost(ticksPerStep, Math.Max(0d, ticksPerCall - ticksPerStep));
@@ -70,19 +61,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static double MeasureCaller(bool callsMeasuredMethod)
         {
             StatementTimes times = new StatementTimes(SlotCount);
-            LineClock.Times = times;
-            LineClock.Enter(out int entered);
-            LineClock.BeginNamedMethod();
-            for (int run = 0; run < RunsPerRound; run++)
+            LineClock.Start(times);
+            try
             {
-                LineClock.Step(CallerSlot);
-                if (callsMeasuredMethod)
+                LineClock.Enter(out int entered);
+                LineClock.BeginNamedMethod();
+                for (int run = 0; run < RunsPerRound; run++)
                 {
-                    CallMeasuredMethod();
+                    LineClock.Step(CallerSlot);
+                    if (callsMeasuredMethod)
+                    {
+                        CallMeasuredMethod();
+                    }
                 }
+
+                LineClock.Exit(entered);
+            }
+            finally
+            {
+                LineClock.Stop();
             }
 
-            LineClock.Exit(entered);
             return (double)times.TotalsOf(CallerSlot).Ticks / RunsPerRound;
         }
 

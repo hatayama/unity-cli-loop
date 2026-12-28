@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             LineClockCost.Measure();
 
-            Assert.That(LineClock.Times, Is.Null);
+            Assert.That(LineClock.IsRunning, Is.False);
         }
     }
 }

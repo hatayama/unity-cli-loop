@@ -42,7 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public static LineTimingStart Start(string methodName)
         {
             RequireMainThread();
-            if (LineClock.Times != null)
+            if (LineClock.IsRunning)
             {
                 return LineTimingStart.Refused("Another measurement of source lines is running. Wait until it has ended.");
             }
@@ -81,7 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return LineTimingStart.Refused($"{named.DisplayName} cannot be measured: {reasonsAgainstNamed[0]}.");
             }
 
-            LineClock.Times = times;
+            LineClock.Start(times);
             return LineTimingStart.Running(session);
         }
 
@@ -118,7 +118,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _hasEnded = true;
-            LineClock.Times = null;
+            LineClock.Stop();
             foreach (MeasuredMethod method in _methods)
             {
                 method.CheckForReload();

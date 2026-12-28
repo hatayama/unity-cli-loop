@@ -1,22 +1,20 @@
 using System;
-using System.Threading;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Adds up how long each statement of the measured methods runs: the time from its start to the start of the next one.
-    /// It only counts inside calls of the named method, and only on the thread that created it. The caller hands in the
-    /// timestamps, so that the bookkeeping itself stays out of them.
+    /// It only counts inside calls of the named method, all of them on one thread. The caller hands in the timestamps, so
+    /// that the bookkeeping itself stays out of them.
     /// </summary>
     internal sealed class StatementTimes
     {
-        /// <summary>What Enter returns on a thread that is not measured.</summary>
+        /// <summary>What stands for the result of Enter where nothing is measured.</summary>
         internal const int NotCounted = -1;
 
         /// <summary>The slot of the time between entering a method and its first statement. It belongs to no statement.</summary>
         internal const int EntrySlot = 0;
 
-        private readonly int _threadId;
         private readonly StatementTotals[] _totals;
 
         // The slot that runs in each active call, the outermost call first.
@@ -24,16 +22,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private int _depth;
         private long _resumedAt;
 
-        // Asking for the thread costs more than the rest of a step, and almost no measured code runs on two threads.
-        private volatile bool _isUsedByOtherThread;
-
         internal int SlotCount => _totals.Length;
 
         /// <summary>How often the named method ran.</summary>
         internal long Calls { get; private set; }
 
         /// <summary>Whether the named method also ran on another thread, where it is not measured.</summary>
-        internal bool HasRunOnOtherThread { get; private set; }
+        internal bool HasRunOnOtherThread { get; set; }
 
         /// <summary>Whether a call of the named method is running, so that time is counted.</summary>
         internal bool IsCounting => _depth > 0;
@@ -46,7 +41,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentOutOfRangeException(nameof(slotCount), slotCount, "At least the entry slot is needed.");
             }
 
-            _threadId = Thread.CurrentThread.ManagedThreadId;
             _totals = new StatementTotals[slotCount];
         }
 
@@ -60,23 +54,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal int Enter()
         {
-            return IsOnOwnThread() ? _depth : NotCounted;
+            return _depth;
         }
 
         /// <summary>
-        /// Notes that the body of the named method begins. Returns false when it is not counted.
+        /// Notes that the body of the named method begins.
         /// </summary>
-        internal bool BeginNamedMethod(long now)
+        internal void BeginNamedMethod(long now)
         {
-            if (IsOnUncountedThread())
-            {
-                HasRunOnOtherThread = true;
-                return false;
-            }
-
             Calls++;
             Push(now);
-            return true;
         }
 
         /// <summary>
@@ -85,7 +72,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal bool BeginCalledMethod(long now)
         {
-            if (!IsCounting || IsOnUncountedThread())
+            if (!IsCounting)
             {
                 return false;
             }
@@ -99,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal bool Step(int slot, long now)
         {
-            if (!IsCounting || IsOnUncountedThread())
+            if (!IsCounting)
             {
                 return false;
             }
@@ -156,22 +143,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             _runningSlots[_depth] = EntrySlot;
             _depth++;
-        }
-
-        private bool IsOnUncountedThread()
-        {
-            return _isUsedByOtherThread && !IsOnOwnThread();
-        }
-
-        private bool IsOnOwnThread()
-        {
-            if (Thread.CurrentThread.ManagedThreadId == _threadId)
-            {
-                return true;
-            }
-
-            _isUsedByOtherThread = true;
-            return false;
         }
     }
 

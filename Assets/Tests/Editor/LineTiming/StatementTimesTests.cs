@@ -1,5 +1,3 @@
-using System.Threading;
-
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -30,7 +28,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Step_GivesTheStatementTheTimeUntilTheNextOne()
         {
             int entered = _times.Enter();
-            Resume(_times.BeginNamedMethod(100), 100);
+            _times.BeginNamedMethod(100);
+            _times.Resume(100);
             Resume(_times.Step(First, 110), 110);
             Resume(_times.Step(Second, 150), 150);
             Resume(_times.Exit(entered, 170), 170);
@@ -50,7 +49,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Resume_LeavesOutTheTimeOfTheBookkeeping()
         {
             int entered = _times.Enter();
-            Resume(_times.BeginNamedMethod(100), 105);
+            _times.BeginNamedMethod(100);
+            _times.Resume(105);
             Resume(_times.Step(First, 110), 118);
             Resume(_times.Exit(entered, 120), 125);
 
@@ -65,7 +65,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void BeginCalledMethod_StopsTheTimeOfTheCallingStatement()
         {
             int entered = _times.Enter();
-            Resume(_times.BeginNamedMethod(0), 0);
+            _times.BeginNamedMethod(0);
+            _times.Resume(0);
             Resume(_times.Step(First, 0), 0);
 
             int enteredCalled = _times.Enter();
@@ -103,7 +104,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Exit_ForACallThatNeverBegan_KeepsTheCallerRunning()
         {
             int entered = _times.Enter();
-            Resume(_times.BeginNamedMethod(0), 0);
+            _times.BeginNamedMethod(0);
+            _times.Resume(0);
             Resume(_times.Step(First, 0), 0);
 
             int enteredCalled = _times.Enter();
@@ -124,7 +126,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             for (int i = 0; i < depth; i++)
             {
                 entered[i] = _times.Enter();
-                Resume(_times.BeginNamedMethod(i), i);
+                _times.BeginNamedMethod(i);
+                _times.Resume(i);
                 Resume(_times.Step(First, i), i);
             }
 
@@ -136,33 +139,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(_times.Calls, Is.EqualTo(depth));
             Assert.That(_times.TotalsOf(First).Runs, Is.EqualTo(depth));
             Assert.That(_times.IsCounting, Is.False);
-        }
-
-        /// <summary>
-        /// Verifies a call on another thread is noticed, but neither counted nor mixed with the running call of this thread.
-        /// </summary>
-        [Test]
-        public void BeginNamedMethod_OnAnotherThread_LeavesTheRunningCallAlone()
-        {
-            int entered = _times.Enter();
-            Resume(_times.BeginNamedMethod(0), 0);
-            Resume(_times.Step(First, 0), 0);
-
-            Thread thread = new Thread(() =>
-            {
-                int enteredOther = _times.Enter();
-                _times.BeginNamedMethod(5);
-                _times.Step(Second, 6);
-                _times.Exit(enteredOther, 7);
-            });
-            thread.Start();
-            thread.Join();
-
-            Resume(_times.Exit(entered, 50), 50);
-            Assert.That(_times.HasRunOnOtherThread, Is.True);
-            Assert.That(_times.Calls, Is.EqualTo(1));
-            Assert.That(_times.TotalsOf(First).Ticks, Is.EqualTo(50));
-            Assert.That(_times.TotalsOf(Second).Runs, Is.Zero);
         }
 
         // Everything these calls note is counted.

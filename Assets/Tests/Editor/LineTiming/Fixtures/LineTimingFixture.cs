@@ -40,7 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.LineTimingFixtures
             _steps++;
         }
 
-        private void SleepInHelper(int milliseconds)
+        internal void SleepInHelper(int milliseconds)
         {
             _steps += milliseconds;
             Thread.Sleep(milliseconds);
@@ -125,6 +125,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.LineTimingFixtures
         private static void Invoke(Action action)
         {
             action();
+        }
+
+        internal void WaitForAnotherThread(ThreadStart run)
+        {
+            Thread thread = new Thread(run);
+            thread.Start();
+            thread.Join();
         }
 
         internal IEnumerator WaitTwice()

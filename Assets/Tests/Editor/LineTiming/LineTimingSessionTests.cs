@@ -106,7 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Stop_WhenAUsedMethodRunsOnItsOwn_DoesNotCountIt()
         {
-            LineTimingReport report = Measure("LineTimingFixture.RunLambda", () => _fixture.CallHelper());
+            LineTimingReport report = Measure("LineTimingFixture.CallHelper", () => _fixture.SleepInHelper(1));
 
             Assert.That(report.Calls, Is.Zero);
             Assert.That(report.Lines, Is.Empty);
@@ -263,6 +263,50 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(report.Calls, Is.Zero);
             Assert.That(report.Lines, Is.Empty);
             Assert.That(report.Note, Does.Contain("only the main thread is measured"));
+        }
+
+        /// <summary>
+        /// Verifies a call on another thread during one of this thread is not mixed into it, and that the report says so.
+        /// </summary>
+        [Test]
+        public void Stop_AfterACallOnAnotherThreadDuringOne_CountsOnlyItsOwn()
+        {
+            LineTimingReport report = Measure(
+                "LineTimingFixture.WaitForAnotherThread",
+                () => _fixture.WaitForAnotherThread(() => _fixture.WaitForAnotherThread(() => { })));
+
+            Assert.That(report.Calls, Is.EqualTo(1));
+            Assert.That(LineOf(report, "thread.Join();").Runs, Is.EqualTo(1));
+            Assert.That(report.Note, Does.Contain("It also ran on other threads"));
+        }
+
+        /// <summary>
+        /// Verifies a thread that is still in the code of an earlier measurement gets no error, and is not counted.
+        /// </summary>
+        [Test]
+        public void Stop_WhileAnotherThreadIsInCodeOfAnEarlierMeasurement_LeavesItAlone()
+        {
+            const int statementOfTheEarlierOne = 1000;
+            Exception failure = null;
+            void GoOn()
+            {
+                try
+                {
+                    LineClock.Step(statementOfTheEarlierOne);
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            }
+
+            LineTimingReport report = Measure(
+                "LineTimingFixture.WaitForAnotherThread",
+                () => _fixture.WaitForAnotherThread(GoOn));
+
+            Assert.That(failure, Is.Null);
+            Assert.That(report.Calls, Is.EqualTo(1));
+            Assert.That(report.Note, Is.Null);
         }
 
         /// <summary>
