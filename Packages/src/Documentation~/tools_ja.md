@@ -166,6 +166,9 @@ Unity Editor内で動的にC#コードを実行します。
 - スニペット内で await が利用可能です（Task / ValueTask / UniTask など awaitable 全般）
 - CancellationToken をツールに渡すと、キャンセルが末端まで伝播します
 
+**実行をまとめて元に戻す（Edit Mode）**:
+- `--undoable` を付けると、コードが失敗したときは開いているシーンが実行前の状態に戻ります。成功したときは、シーンへの変更をすべて Undo 1 回で戻せます
+
 有効化されている場合、動的コード実行はUnity Editorプロセスの権限で実行され、Unity API、.NET API、プロジェクトのアセンブリを利用できます。AIエージェントに任意のC#コードを実行させたくない場合は、Tool Settingsのトグルでこのツールを無効化してください。
 ```text
 → execute-dynamic-code (Code: "GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube); return \"Cube created\";")
