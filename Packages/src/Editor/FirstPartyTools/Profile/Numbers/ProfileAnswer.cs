@@ -61,6 +61,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 MedianMs = ProfileNumberText.Round(numbers.MedianMs),
                 P95Ms = ProfileNumberText.Round(numbers.P95Ms),
                 WorstMs = ProfileNumberText.Round(numbers.WorstMs),
+                GarbageBytesPerFrame = WriteBytes(numbers.GarbageBytes),
                 Before = WriteBefore(before),
                 SlowFrames = WriteSlowFrames(numbers, before?.Numbers),
                 MostTimePerFrame = WriteTimes(numbers, before?.Numbers),
@@ -172,7 +173,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 SlowFrameCount = before.Numbers.SlowFrameCount,
                 MedianMs = ProfileNumberText.Round(before.Numbers.MedianMs),
                 P95Ms = ProfileNumberText.Round(before.Numbers.P95Ms),
-                WorstMs = ProfileNumberText.Round(before.Numbers.WorstMs)
+                WorstMs = ProfileNumberText.Round(before.Numbers.WorstMs),
+                GarbageBytesPerFrame = WriteBytes(before.Numbers.GarbageBytes)
             };
         }
 
@@ -270,12 +272,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Name = group.Key.Name,
                     At = group.Key.At,
-                    Bytes = (long)Math.Round(group.Sum(garbage => garbage.Bytes))
+                    Bytes = WriteBytes(group.Sum(garbage => garbage.Bytes))
                 })
                 .Where(entry => entry.Bytes > 0)
                 .OrderByDescending(entry => entry.Bytes)
                 .Take(MostGarbage)
                 .ToList();
+        }
+
+        private static long WriteBytes(double bytes)
+        {
+            return (long)Math.Round(bytes);
         }
     }
 
@@ -293,7 +300,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>The method, or null when only the place is known.</summary>
         internal string MethodName { get; }
 
-        /// <summary>Project-relative path and line, for example <c>Assets/Spawner.cs:20</c>.</summary>
+        /// <summary>
+        /// Project-relative path and line, for example <c>Assets/Spawner.cs:20</c>, or the path alone when no line is known.
+        /// </summary>
         internal string At { get; }
     }
 }

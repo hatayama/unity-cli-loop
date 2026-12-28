@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// The items of one frame with their game time: the recorded time without waits and without the Profiler's own work.
+    /// The items of one frame with their game time: the recorded time without waits and without the work of the tools.
     /// Reused from frame to frame, because a measurement has thousands of frames with thousands of items each.
     /// </summary>
     internal sealed class ProfileFrameTree

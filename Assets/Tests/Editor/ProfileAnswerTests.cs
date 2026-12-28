@@ -146,13 +146,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             ProfileMeasurement before = Measurement(
                 1000, Slow("Spiker.Update()", null, 22, 180.5, 204.9), Slow("Spawner.Update()", null, 4, 18.7, 21.2));
             before.Numbers.Times = new List<TimePerFrame> { Time("Spiker.Update()", 2.89) };
+            before.Numbers.GarbageBytes = 35091.4;
             ProfileMeasurement now = Measurement(1200, Slow("Spawner.Update()", null, 5, 18.0, 20.0));
             now.Numbers.Times = new List<TimePerFrame> { Time("Spawner.Update()", 0.1), Time("Spiker.Update()", 0.02) };
+            now.Numbers.GarbageBytes = 12.6;
 
             ProfileResponse answer = Compare(now, before);
 
             Assert.That(answer.Before.Frames, Is.EqualTo(1000));
             Assert.That(answer.Before.MeasuredAt, Is.EqualTo(before.MeasuredAt));
+            Assert.That(answer.GarbageBytesPerFrame, Is.EqualTo(13));
+            Assert.That(answer.Before.GarbageBytesPerFrame, Is.EqualTo(35091));
             Assert.That(
                 answer.SlowFrames.Select(entry => (entry.Cause, entry.Frames, entry.BeforeFrames, entry.BeforeWorstMs)),
                 Is.EqualTo(new (string, int, int?, double?)[]

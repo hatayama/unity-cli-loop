@@ -77,6 +77,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies uloop's own overlays, which show simulated input in the game, are neither frame time, nor a cause, nor
+        /// garbage, while a script that a hot reload runs through uloop still counts.
+        /// </summary>
+        [Test]
+        public void Complete_LeavesOutTheOverlaysOfUloop()
+        {
+            const string overlay =
+                "UnityCLILoop.Runtime.dll!Uloop::SimulateKeyboardOverlay.LateUpdate() [Invoke]";
+            const string reloaded =
+                "UnityCLILoop.FirstPartyTools.HotReload.Editor.dll!Uloop::HotReloadUpdateProxy.Update() [Invoke]";
+
+            ProfileNumbers numbers = Analyze(
+                Item("PlayerLoop", 112,
+                    Item("LateBehaviourUpdate", 108,
+                        Item(overlay, 107, Item("Font.CacheFontForText", 100, Allocation(500)))),
+                    Scripts(4, Item(Spiker, 1, Allocation(20)), Item(reloaded, 2))));
+
+            Assert.That(numbers.WorstMs, Is.EqualTo(5).Within(1e-9));
+            Assert.That(numbers.SlowFrameCount, Is.Zero);
+            Assert.That(numbers.Times.Select(time => time.Name), Has.None.Contains("Overlay").And.None.Contains("Font"));
+            Assert.That(numbers.Times.Select(time => time.Name), Has.Some.Contains("HotReloadUpdateProxy"));
+            Assert.That(numbers.GarbageBytes, Is.EqualTo(20).Within(1e-9));
+        }
+
+        /// <summary>
         /// Verifies the cause is the hot path without the engine's wrappers, that it stops at the engine call a script made
         /// instead of the parts of that call, and that it goes on when the call runs another script.
         /// </summary>
@@ -181,7 +206,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// Verifies garbage is counted to the method that allocated, also when the engine did it on its behalf, and averaged
-        /// over all frames.
+        /// over all frames, each method's and all of it.
         /// </summary>
         [Test]
         public void Garbage_BelongsToTheAllocatingMethod()
@@ -193,6 +218,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 numbers.Garbage.Select(garbage => (garbage.Name, garbage.Bytes)),
                 Is.EqualTo(new[] { ("Spiker.Update()", 500.0), ("Game.Spawner.Update()", 200.0) }));
+            Assert.That(numbers.GarbageBytes, Is.EqualTo(700).Within(1e-9));
         }
 
         private static ProfileNumbers Analyze(params Node[] frames)

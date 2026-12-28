@@ -36,6 +36,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies code that a hot reload put into a type of its own is named after the method the project has, and that a
+        /// method of the project that only looks like it keeps its name.
+        /// </summary>
+        [TestCase("UloopHotReloadGlobalShim::Spiker_UloopHotReloadShims_0.Rebuild__shim2()", "Spiker.Rebuild()")]
+        [TestCase("Game::Spiker_UloopHotReloadShims_12.Rebuild__shim0()", "Game.Spiker.Rebuild()")]
+        [TestCase("Game::Spiker.Rebuild__shim0()", "Game.Spiker.Rebuild__shim0()")]
+        public void FromMarker_NamesReloadedCodeAfterItsMethod(string marker, string expected)
+        {
+            ScriptMethodName name = ScriptMethodName.FromMarker(ThisAssembly + marker, new ProjectCode());
+
+            Assert.That(name.Display, Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// Verifies the body of an iterator or an async method, which Deep Profile records under a generated type, is named
         /// after the method in the source.
         /// </summary>
@@ -51,6 +65,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 $"{ThisAssembly}::{generatedType}.MoveNext()", new ProjectCode());
 
             Assert.That(name.Display, Is.EqualTo($"{ThisClass}.ProfileNested.{method}()"));
+        }
+
+        /// <summary>
+        /// Verifies a loaded method gets the name its marker gets, also the body of an iterator, and that a type whose name
+        /// two types share is named in full, because here it is known.
+        /// </summary>
+        [Test]
+        public void FromMethod_WritesTheNameOfTheMethodInTheSource()
+        {
+            const System.Reflection.BindingFlags members =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            System.Type iterator = System.Array.Find(
+                typeof(ProfileNested).GetNestedTypes(System.Reflection.BindingFlags.NonPublic),
+                type => type.Name.StartsWith("<" + nameof(ProfileNested.Walk) + ">"));
+
+            string[] names =
+            {
+                ScriptMethodName.FromMethod(typeof(ProfileInnerOfInt).GetMethod("Tick", members)).Display,
+                ScriptMethodName.FromMethod(iterator.GetMethod("MoveNext", members)).Display,
+                ScriptMethodName.FromMethod(typeof(FirstOwner.ProfileTwin).GetMethod("Tick", members)).Display
+            };
+
+            Assert.That(names, Is.EqualTo(new[]
+            {
+                ThisClass + ".ProfileInnerOfInt.Tick()",
+                ThisClass + ".ProfileNested.Walk()",
+                ThisClass + ".FirstOwner.ProfileTwin.Tick()"
+            }));
         }
 
         /// <summary>
@@ -105,6 +147,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 internal void Tick()
                 {
                 }
+            }
+        }
+
+        private sealed class ProfileInnerOfInt
+        {
+            internal void Tick()
+            {
             }
         }
 

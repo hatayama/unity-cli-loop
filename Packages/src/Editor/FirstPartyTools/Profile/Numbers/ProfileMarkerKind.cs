@@ -20,8 +20,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Waiting for the frame rate limit or the display.</summary>
         Wait,
 
-        /// <summary>Work of the Profiler itself.</summary>
-        ProfilerOverhead,
+        /// <summary>Work that is only there because the game is measured and driven: the Profiler's and uloop's.</summary>
+        ToolOverhead,
 
         /// <summary>A managed allocation.</summary>
         Allocation

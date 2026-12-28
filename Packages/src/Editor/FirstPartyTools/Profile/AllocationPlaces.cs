@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEditor.Profiling;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -59,6 +60,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private AllocationPlace FindPlace(FrameDataView.MethodInfo method, ulong address)
         {
+            MethodBase changedMethod = RebuiltCode.FindOriginal(ManagedCodeLine.FindCodeStart(address));
+            if (changedMethod != null)
+            {
+                return FindPlaceOfChangedMethod(changedMethod);
+            }
+
             // The Profiler does not know the source of generic code, and of other code only the first line of the method,
             // which would name a place that does not allocate.
             (string file, int line)? source = ManagedCodeLine.Find(address);
@@ -72,6 +79,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ? ScriptMethodName.FromMarker(method.methodName, _code).Display
                 : null;
             return new AllocationPlace(name, source.HasValue ? $"{path}:{source.Value.line}" : path);
+        }
+
+        // After a hot reload, or with a pause point in it, a method runs in a copy that knows neither its name nor its lines.
+        // The compiled lines would be wrong for it, so the file has to do.
+        private AllocationPlace FindPlaceOfChangedMethod(MethodBase method)
+        {
+            string path = ToProjectPath(ManagedCodeLine.FindSourceFile(method));
+            return path == null ? null : new AllocationPlace(ScriptMethodName.FromMethod(method).Display, path);
         }
 
         // Generated code, for example of a uloop snippet, is under Temp and is no project code either.

@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // The type of an inherited method can be the derived one, which does not declare it.
             List<Type> declaring = named.Where(type => type.GetMember(methodName, DeclaredMembers).Length > 0).ToList();
             List<Type> candidates = declaring.Count > 0 ? declaring : named;
-            return candidates.Count == 1 ? CSharpTypeName.Of(SourceType(candidates[0])) : null;
+            return candidates.Count == 1 ? CSharpTypeName.Of(candidates[0]) : null;
         }
 
         // The Profiler writes a nested type without its outer types and without a namespace.
@@ -50,17 +50,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return string.IsNullOrEmpty(namespaceName)
                 ? type.IsNested || string.IsNullOrEmpty(type.Namespace)
                 : !type.IsNested && type.Namespace == namespaceName;
-        }
-
-        private static Type SourceType(Type type)
-        {
-            Type source = type;
-            while (source.IsNested && source.Name.StartsWith("<", StringComparison.Ordinal))
-            {
-                source = source.DeclaringType;
-            }
-
-            return source;
         }
 
         private ILookup<string, Type> TypesOf(string assemblyName)

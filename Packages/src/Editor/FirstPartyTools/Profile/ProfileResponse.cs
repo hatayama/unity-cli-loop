@@ -25,6 +25,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public double? WorstMs { get; set; }
 
+        /// <summary>The average garbage per frame of the whole game, on the main thread.</summary>
+        public long? GarbageBytesPerFrame { get; set; }
+
         /// <summary>The previous measurement. Only with --compare.</summary>
         public ProfileBefore Before { get; set; }
 
@@ -54,6 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public double P95Ms { get; set; }
 
         public double WorstMs { get; set; }
+
+        public long GarbageBytesPerFrame { get; set; }
     }
 
     /// <summary>

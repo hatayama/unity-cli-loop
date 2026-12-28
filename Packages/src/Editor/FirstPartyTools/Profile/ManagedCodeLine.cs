@@ -1,11 +1,11 @@
 using System;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Finds the source line behind an address of compiled code, through the debug information the Mono runtime of the
-    /// Editor holds.
+    /// Finds the source behind compiled code, through the debug information the Mono runtime of the Editor holds.
     /// Why not the Profiler API: ResolveMethodInfo gives the first line of the method for every address in it, and
     /// ResolveItemCallstack returns the text of one stack for every item.
     /// </summary>
@@ -23,14 +23,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static (string file, int line)? Find(ulong returnAddress)
         {
+            return AskRuntime(() => FindInRuntime(returnAddress));
+        }
+
+        /// <summary>
+        /// Returns where the method starts that holds the call that returns to <paramref name="returnAddress"/>, or zero when
+        /// the address is not in compiled code.
+        /// </summary>
+        internal static long FindCodeStart(ulong returnAddress)
+        {
+            return AskRuntime(() =>
+            {
+                IntPtr code = mono_jit_info_table_find(mono_domain_get(), new IntPtr((long)returnAddress - 1));
+                return code == IntPtr.Zero ? 0L : mono_jit_info_get_code_start(code).ToInt64();
+            });
+        }
+
+        /// <summary>
+        /// Returns the source file of a method, or null when the runtime does not know it.
+        /// </summary>
+        internal static string FindSourceFile(MethodBase method)
+        {
+            return AskRuntime(() =>
+            {
+                // Asking for the pointer compiles a method that has not run yet. The end of the code always belongs to a line;
+                // what comes before the first statement does not.
+                IntPtr start = method.MethodHandle.GetFunctionPointer();
+                IntPtr code = mono_jit_info_table_find(mono_domain_get(), start);
+                return code == IntPtr.Zero
+                    ? null
+                    : FindInRuntime((ulong)(start.ToInt64() + mono_jit_info_get_code_size(code)))?.file;
+            });
+        }
+
+        private static T AskRuntime<T>(Func<T> ask)
+        {
             try
             {
-                return FindInRuntime(returnAddress);
+                return ask();
             }
             catch (Exception exception) when (exception is DllNotFoundException || exception is EntryPointNotFoundException)
             {
                 // Another runtime, or a platform that names it differently. The place is then shown without its line.
-                return null;
+                return default;
             }
         }
 
@@ -83,6 +118,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         [DllImport(MonoLibrary)]
         private static extern IntPtr mono_jit_info_get_code_start(IntPtr code);
+
+        [DllImport(MonoLibrary)]
+        private static extern int mono_jit_info_get_code_size(IntPtr code);
 
         [DllImport(MonoLibrary)]
         private static extern IntPtr mono_debug_lookup_source_location(IntPtr method, uint offset, IntPtr domain);

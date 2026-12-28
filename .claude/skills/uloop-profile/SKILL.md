@@ -25,7 +25,7 @@ Do not claim an improvement without step 6. Use the same `--seconds`, `--trigger
 ```json
 {
   "Message": "Recorded 5.0 s of Play Mode, 1364 frames. 26 frames took longer than 16.7 ms. To see which of its lines take the time: uloop profile --lines Spiker.Update",
-  "MedianMs": 0.05, "P95Ms": 0.17, "WorstMs": 204.9,
+  "MedianMs": 0.05, "P95Ms": 0.17, "WorstMs": 204.9, "GarbageBytesPerFrame": 35120,
   "SlowFrames": [
     {"Cause": "Spiker.Update()", "Frames": 22, "MedianMs": 180.5, "WorstMs": 204.9},
     {"Cause": "EnemySpawner.Update() > Instantiate", "Frames": 4, "MedianMs": 18.7, "WorstMs": 21.2}
@@ -35,16 +35,16 @@ Do not claim an improvement without step 6. Use the same `--seconds`, `--trigger
 }
 ```
 
-- A frame's time is the work of the game on the main thread. The Editor, and waiting for the frame rate limit or the display, are not in it; neither is the time the GPU needs.
+- A frame's time is the work of the game on the main thread. The Editor, the overlays that show simulated input, and waiting for the frame rate limit or the display are not in it; neither is the time the GPU needs.
 - `Cause` follows the call that takes at least 40 percent of the frame, `caller > callee`. `Several, most time in X` means that no single call does. The Profiler sees a script's message methods (`Update`, coroutines) and engine calls, not the plain C# methods they call; `--lines` does.
 - A game that runs faster than 800 frames per second, such as an almost empty scene, is held to that rate while it is measured.
-- `MostTimePerFrame` is the average time per frame an item takes itself, without what it calls.
+- `MostTimePerFrame` is the average time per frame an item takes itself, without what it calls. `GarbageBytesPerFrame` is the average of all garbage together, also what the list leaves out.
 - Read `Message` to the end. It says when the numbers cover only part of the time, when Code Optimization is Debug or Deep Profile is on (C# is then slower than in a build), and when a pause, a pause point, the end of Play Mode or a compile cut in.
 - The Editor is slower than a player on the target device. Compare measurements with each other, not with a device.
 
 ## Garbage with file and line
 
-`uloop profile --seconds 5 --allocations` adds `At` (`Assets/Spiker.cs:20`) to `MostGarbagePerFrame`. It slows the game down, so take the times from a run without it. An entry without `At` allocates outside the project's code.
+`uloop profile --seconds 5 --allocations` adds `At` (`Assets/Spiker.cs:20`) to `MostGarbagePerFrame`. It slows the game down, so take the times from a run without it. A method that a hot reload changed, or that has a pause point in it, has only the file until the next compile. An entry without `At` allocates outside the project's code.
 
 ## Around several commands
 
@@ -52,7 +52,7 @@ Do not claim an improvement without step 6. Use the same `--seconds`, `--trigger
 
 ## Comparing
 
-`--compare` compares with the last measurement of this project without `--lines`; every such measurement replaces it, also one without `--compare`. It is kept across a compile and an Editor restart. `Message` says when there is nothing to compare with or the conditions differ.
+`--compare` compares with the last measurement of this project without `--lines`; every such measurement replaces it, also one without `--compare`, but not one that a failed `--trigger` or an interrupt cut short. It is kept across a compile and an Editor restart. `Message` says when there is nothing to compare with or the conditions differ.
 
 ## Tool Reference
 

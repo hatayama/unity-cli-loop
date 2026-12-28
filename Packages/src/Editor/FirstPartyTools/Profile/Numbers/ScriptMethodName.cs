@@ -1,5 +1,7 @@
 using System;
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -13,12 +15,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string Constructor = ".ctor";
         private const string StaticConstructor = ".cctor";
 
+        // A hot reload runs added methods, and bodies such as lambdas, from a type of its own. Keep in sync with
+        // HotReload/TransformWorker~/ShimNameAllocator and ShimNamespaceNames: tools do not reference each other.
+        private static readonly Regex ReloadedType = new Regex(
+            @"^(?:UloopHotReloadGlobalShim\.)?(?<source>.+)_UloopHotReloadShims_\d+$", RegexOptions.CultureInvariant);
+
+        private static readonly Regex ReloadedMethodEnd = new Regex(@"__shim\d+$", RegexOptions.CultureInvariant);
+
         private ScriptMethodName(string assemblyName, string typeName, string methodName)
         {
+            Match reloaded = ReloadedType.Match(typeName);
+            string sourceType = reloaded.Success ? reloaded.Groups["source"].Value : typeName;
+            string sourceMethod = reloaded.Success ? ReloadedMethodEnd.Replace(methodName, string.Empty) : methodName;
+
             AssemblyName = assemblyName;
-            string separator = typeName.Length > 0 ? "." : string.Empty;
-            Display = $"{typeName}{separator}{methodName}()";
-            Target = $"{WithoutTypeArguments(typeName)}{separator}{methodName}";
+            string separator = sourceType.Length > 0 ? "." : string.Empty;
+            Display = $"{sourceType}{separator}{sourceMethod}()";
+            Target = $"{WithoutTypeArguments(sourceType)}{separator}{sourceMethod}";
         }
 
         internal string AssemblyName { get; }
@@ -63,6 +76,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string plainType = IsGenerated(typeName) ? string.Empty : WithoutArity(typeName);
             string prefix = namespaceName.Length > 0 && plainType.Length > 0 ? namespaceName + "." : string.Empty;
             return new ScriptMethodName(assemblyName, prefix + plainType, sourceMethod);
+        }
+
+        /// <summary>
+        /// Names a loaded method.
+        /// </summary>
+        internal static ScriptMethodName FromMethod(MethodBase method)
+        {
+            Type type = method.DeclaringType
+                ?? throw new ArgumentException("Only a method of a type has a name in the source.", nameof(method));
+            return new ScriptMethodName(
+                type.Assembly.GetName().Name, CSharpTypeName.Of(type), SourceMethod(type.Name, method.Name));
         }
 
         private static string WithoutArguments(string text)

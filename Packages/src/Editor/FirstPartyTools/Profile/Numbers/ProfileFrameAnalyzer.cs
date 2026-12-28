@@ -70,6 +70,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 MedianMs = sorted[sorted.Count / 2],
                 P95Ms = sorted[(int)(sorted.Count * P95)],
                 WorstMs = sorted[sorted.Count - 1],
+                GarbageBytes = (double)_bytes.Values.Sum() / sorted.Count,
                 SlowFrames = GroupSlowFrames(),
                 Times = _selfMs
                     .GroupBy(entry => entry.Key.Name)

@@ -18,6 +18,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public double WorstMs { get; set; }
 
+        /// <summary>The average garbage per frame of everything together.</summary>
+        public double GarbageBytes { get; set; }
+
         /// <summary>Most time first.</summary>
         public List<SlowFrameCause> SlowFrames { get; set; } = new List<SlowFrameCause>();
 

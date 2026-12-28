@@ -11,6 +11,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string PlayerLoopName = "PlayerLoop";
         private const string AllocationName = "GC.Alloc";
         private const string ProfilerPrefix = "Profiler.";
+
+        // Holds the overlays that show simulated input. The other assemblies of uloop also run code of the project, such as
+        // an Update that a hot reload added.
+        private const string UloopRuntimeAssembly = "UnityCLILoop.Runtime";
         private const string UpdateStage = "Update";
 
         private static readonly HashSet<string> WrapperNames = new HashSet<string>(StringComparer.Ordinal)
@@ -63,7 +67,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal bool IsGameUpdate { get; }
 
         /// <summary>Whether the time below this item is no work of the game.</summary>
-        internal bool IsExcluded => Kind == ProfileMarkerKind.Wait || Kind == ProfileMarkerKind.ProfilerOverhead;
+        internal bool IsExcluded => Kind == ProfileMarkerKind.Wait || Kind == ProfileMarkerKind.ToolOverhead;
 
         internal static ProfileMarker Read(string recordedName, IProfiledCode code)
         {
@@ -80,8 +84,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (ScriptMethodName.IsMethodMarker(recordedName))
             {
                 ScriptMethodName method = ScriptMethodName.FromMarker(recordedName, code);
+                ProfileMarkerKind kind = method.AssemblyName == UloopRuntimeAssembly
+                    ? ProfileMarkerKind.ToolOverhead
+                    : ProfileMarkerKind.Method;
                 string target = code.IsProjectAssembly(method.AssemblyName) ? method.Target : null;
-                return new ProfileMarker(ProfileMarkerKind.Method, method.Display, target, false);
+                return new ProfileMarker(kind, method.Display, target, false);
             }
 
             string stage = FrameStage(recordedName);
@@ -107,7 +114,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (name.StartsWith(ProfilerPrefix, StringComparison.Ordinal))
             {
-                return ProfileMarkerKind.ProfilerOverhead;
+                return ProfileMarkerKind.ToolOverhead;
             }
 
             return stage != null || WrapperNames.Contains(name) ? ProfileMarkerKind.Wrapper : ProfileMarkerKind.Engine;

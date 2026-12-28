@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -124,6 +125,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(report.Calls, Is.Zero);
             Assert.That(report.Note, Does.Contain("Start it again"));
+        }
+
+        /// <summary>
+        /// Verifies the profile command names reloaded code that lives beside its method after that method. The names are
+        /// made in the worker, which shares no code with that command, so only a real reload shows that they still fit.
+        /// </summary>
+        [TestCase(nameof(HotReloadLineTimingFixture.AddUpInLambda))]
+        [TestCase(nameof(HotReloadLineTimingFixture.AddUpInCoroutine))]
+        public async Task ScriptMethodName_OfReloadedCode_IsTheNameInTheSource(string methodName)
+        {
+            HashSet<Assembly> before = new HashSet<Assembly>(AppDomain.CurrentDomain.GetAssemblies());
+            await ReloadAsync(methodName, ReloadedStatement);
+
+            List<string> names = AppDomain.CurrentDomain.GetAssemblies()
+                .Where(assembly => !before.Contains(assembly))
+                .SelectMany(assembly => assembly.GetTypes())
+                .Where(type => type.FullName.Contains(nameof(HotReloadLineTimingFixture)))
+                .SelectMany(type => type.GetMethods(
+                    BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                .Where(method => method.Name.Contains(methodName) || method.DeclaringType.Name.Contains(methodName))
+                .Select(method => ScriptMethodName.FromMethod(method).Display)
+                .Distinct()
+                .ToList();
+
+            Assert.That(names, Is.EqualTo(new[] { $"{typeof(HotReloadLineTimingFixture).FullName}.{methodName}()" }));
         }
 
         private static LineTimingSession Start(string methodName)
