@@ -57,6 +57,10 @@ var cliOnlyParameterTableOptions = map[string]map[string]bool{
 		tooldocs.RecordVideoSheetFromFlagName: true,
 		tooldocs.RecordVideoSheetToFlagName:   true,
 	},
+	tooldocs.ProfileCommandName: {
+		tooldocs.ProfileSecondsFlagName: true,
+		tooldocs.ProfileTriggerFlagName: true,
+	},
 	tooldocs.ScreenshotCommandName: {
 		tooldocs.ScreenshotTriggerFlagName:      true,
 		tooldocs.ScreenshotDelaySecondsFlagName: true,

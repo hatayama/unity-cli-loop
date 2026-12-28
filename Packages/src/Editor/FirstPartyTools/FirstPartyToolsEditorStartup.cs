@@ -13,8 +13,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Initializes every first-party tool's Editor startup work. <paramref name="isToolEnabled"/>
         /// answers whether the user enabled a tool in the tool settings, by its settings name.
+        /// <paramref name="holdFullSpeed"/> keeps the operating system from slowing the Editor down until the
+        /// returned handle is disposed, for work that goes on after its command has answered.
         /// </summary>
-        public static void Initialize(Func<string, bool> isToolEnabled)
+        public static void Initialize(Func<string, bool> isToolEnabled, Func<IDisposable> holdFullSpeed)
         {
             DomainReloadDisableScopeRecovery.RestoreForEditorStartup();
             // Why every domain load: a Domain Reload can end a run before its finally runs, and a run
@@ -32,6 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             WindowlessPlayModeViewSize.InitializeForEditorStartup();
             BatchResumeGameViewGuard.InitializeForEditorStartup();
             RecordVideoEditorStartup.Initialize();
+            ProfileEditorStartup.Initialize(holdFullSpeed);
 #if ULOOP_HAS_TEST_FRAMEWORK
             RunTestsTestFrameworkStartup.Initialize();
 #endif

@@ -916,6 +916,43 @@
           }
         }
       }
+    },
+    {
+      "name": "profile",
+      "description": "Measure why a game in Play Mode stutters, drops frames, runs slowly or allocates too much garbage: names the methods behind the slow frames, the most time and the most garbage per frame, and with --lines the source lines of one method. Use before optimizing, and after a fix with --compare to see what got faster, instead of writing Profiler code.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop"
+            ],
+            "description": "start - measure until stop, stop - end the measurement and return it. Without it the command measures, waits and answers by itself.",
+            "default": "start"
+          },
+          "SlowFrameMs": {
+            "type": "number",
+            "description": "Frames that take longer than this many milliseconds are slow; 16.7 is 60 frames per second, 33.3 is 30. Default 16.7."
+          },
+          "Compare": {
+            "type": "boolean",
+            "description": "Show the previous measurement of this project beside this one, also after a compile or an Editor restart.",
+            "default": false
+          },
+          "Allocations": {
+            "type": "boolean",
+            "description": "Add the file and line of each entry in MostGarbagePerFrame. Slows the game down while it measures.",
+            "default": false
+          },
+          "Lines": {
+            "type": "string",
+            "description": "Measure the source lines of one method, given as Type.Method, instead of the frames. Not with --slow-frame-ms, --compare or --allocations.",
+            "default": ""
+          }
+        }
+      }
     }
   ]
 }

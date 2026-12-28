@@ -30,7 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
             ApplicationEditorStartup.Initialize(applicationServices.DomainReloadDetectionService);
             EditorRuntimeStateSnapshotSubscriber.InitializeForEditorStartup();
             Func<string, bool> isToolEnabled = applicationServices.ToolSettingsUseCase.IsToolEnabled;
-            FirstPartyToolsEditorStartup.Initialize(isToolEnabled);
+            FirstPartyToolsEditorStartup.Initialize(isToolEnabled, applicationServices.ExecutionActivity.Hold);
             InfrastructureEditorStartup.Initialize(applicationServices.EditorSettingsPort);
             PresentationEditorStartup.Initialize(
                 applicationServices.EditorSettingsPort,

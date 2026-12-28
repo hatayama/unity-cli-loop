@@ -35,6 +35,8 @@ func ToolCLIOnlyOptions(toolName string) []PausePointCLIOnlyOption {
 	switch toolName {
 	case RecordVideoCommandName:
 		return RecordVideoCLIOnlyOptions()
+	case ProfileCommandName:
+		return ProfileCLIOnlyOptions()
 	case ScreenshotCommandName:
 		return ScreenshotCLIOnlyOptions()
 	default:
