@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -12,6 +13,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class SnippetResultReader
     {
+        // What a collection says about its items; a dictionary's keys and values are its items.
+        private static readonly HashSet<string> SequenceMembers = new(StringComparer.Ordinal)
+        {
+            "Count", "Length", "Capacity", "IsReadOnly", "IsFixedSize", "IsSynchronized", "SyncRoot", "Keys", "Values"
+        };
+
         /// <summary>
         /// Stands for a part whose reading threw.
         /// </summary>
@@ -54,6 +61,87 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             bool isTask = value is Task
                 || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>));
             return isTask && !(bool)type.GetProperty(nameof(Task.IsCompleted)).GetValue(value);
+        }
+
+        /// <summary>
+        /// Whether the type is a dictionary of any kind.
+        /// </summary>
+        internal static bool IsDictionary(Type type)
+        {
+            return typeof(IDictionary).IsAssignableFrom(type)
+                || FindInterface(type, typeof(IDictionary<,>)) != null
+                || FindInterface(type, typeof(IReadOnlyDictionary<,>)) != null;
+        }
+
+        /// <summary>
+        /// Gives the key of a group, as GroupBy and ToLookup produce them, and returns false for any other sequence.
+        /// </summary>
+        internal static bool TryReadGroupKey(IEnumerable sequence, out object key)
+        {
+            Type grouping = FindInterface(sequence.GetType(), typeof(IGrouping<,>));
+            key = grouping == null
+                ? null
+                : ReadProperty(grouping.GetProperty(nameof(IGrouping<object, object>.Key)), sequence);
+            return grouping != null;
+        }
+
+        /// <summary>
+        /// Names the public members that a sequence class adds to its items, such as "Inventory.Gold". Members of the
+        /// framework's collections, and those that only describe the items or are shown with them, do not count.
+        /// </summary>
+        internal static IReadOnlyList<string> FindMembersBesideItems(Type sequenceType)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            bool isGroup = FindInterface(sequenceType, typeof(IGrouping<,>)) != null;
+            List<string> names = new();
+            for (Type type = sequenceType; type != null && !IsFrameworkType(type); type = type.BaseType)
+            {
+                foreach (MemberInfo member in type.GetMembers(flags))
+                {
+                    bool isShown = SequenceMembers.Contains(member.Name)
+                        || (isGroup && member.Name == nameof(IGrouping<object, object>.Key));
+                    string name = $"{sequenceType.Name}.{member.Name}";
+                    // An overridden or hidden member is found on every level that declares it.
+                    if (!isShown && IsReadableMember(member) && !names.Contains(name))
+                    {
+                        names.Add(name);
+                    }
+                }
+            }
+
+            return names;
+        }
+
+        private static bool IsFrameworkType(Type type)
+        {
+            string name = type.Namespace ?? string.Empty;
+            return name == "System"
+                || name.StartsWith("System.", StringComparison.Ordinal)
+                || name == "Unity.Collections"
+                || name.StartsWith("Unity.Collections.", StringComparison.Ordinal);
+        }
+
+        private static bool IsReadableMember(MemberInfo member)
+        {
+            return member is FieldInfo || (member is PropertyInfo property && IsReadableProperty(property));
+        }
+
+        private static bool IsReadableProperty(PropertyInfo property)
+        {
+            return property.GetGetMethod() != null && property.GetIndexParameters().Length == 0;
+        }
+
+        private static Type FindInterface(Type type, Type genericDefinition)
+        {
+            foreach (Type candidate in type.GetInterfaces())
+            {
+                if (candidate.IsGenericType && candidate.GetGenericTypeDefinition() == genericDefinition)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -115,8 +203,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
-                bool isReadable = property.GetGetMethod() != null && property.GetIndexParameters().Length == 0;
-                if (isReadable && names.Add(property.Name))
+                if (IsReadableProperty(property) && names.Add(property.Name))
                 {
                     yield return new Member(property.Name, ReadProperty(property, owner), true);
                 }

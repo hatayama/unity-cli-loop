@@ -14,6 +14,7 @@ using UnityEditor;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 using DynamicExecutionContext = io.github.hatayama.UnityCliLoop.FirstPartyTools.ExecutionContext;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
@@ -155,6 +156,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 "Plane",
                 new Plane(Vector3.up, 2f),
                 "{normal:{x:0.0,y:1.0,z:0.0},distance:2.0}");
+            yield return Structured(
+                "groups",
+                new[] { 1, 2, 3 }.GroupBy(i => i % 2 == 0 ? "even" : "odd"),
+                "[{Key:'odd',Items:[1,3]},{Key:'even',Items:[2]}]");
+            yield return Structured(
+                "lookup",
+                new[] { 1, 2 }.ToLookup(i => new Vector2Int(i, 0)),
+                "[{Key:{x:1,y:0},Items:[1]},{Key:{x:2,y:0},Items:[2]}]");
+            yield return Structured("sequence that also counts", new CountedBag(), "[1]");
             yield return Structured(
                 "nested",
                 new { items = new object[] { new Vector2Int(1, 2), new Dictionary<string, bool> { ["on"] = true } } },
@@ -305,6 +315,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies a list or dictionary of the caller's own class stays one, and its members that are not shown are
+        /// named.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithASequenceThatHasMembersOfItsOwn_NamesTheMissingMembers()
+        {
+            Inventory inventory = new() { "sword" };
+            Prices prices = new() { ["sword"] = 5 };
+
+            ExecutionResult result = await RunAsync(new { inventory, prices });
+
+            AssertJson(result, "{inventory:['sword'],prices:{sword:5}}");
+            Assert.That(result.ResultOmitted, Does.Contain("Inventory.Gold").And.Contain("Prices.Currency"));
+            Assert.That(result.ResultOmitted, Does.Not.Contain("Count").And.Not.Contain("Capacity"));
+        }
+
+        /// <summary>
+        /// Verifies a value is converted on the main thread even when the command ended on another thread, because
+        /// the conversion reads Unity objects.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenTheCommandEndsOffTheMainThread_ConvertsOnTheMainThread()
+        {
+            ThreadProbe probe = new();
+
+            Task<ExecutionResult> execution = RunCommandAsync(typeof(OffMainThreadCommand), probe);
+            // Nothing blocks the main thread here, and a run that never ends fails instead of hanging the Editor.
+            Task finished = await Task.WhenAny(execution, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            Assert.That(finished, Is.SameAs(execution), "The command did not finish in time.");
+            ExecutionResult result = await execution;
+            Assert.That(probe.CommandEndedOnMainThread, Is.False, "The command must end off the main thread.");
+            AssertJson(result, "{ReadOnMainThread:true}");
+        }
+
+        /// <summary>
         /// Verifies tasks that still run are named instead of waited for: a task that needs the main thread would
         /// never end then.
         /// </summary>
@@ -365,7 +411,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             return gameObject;
         }
 
-        private static async Task<ExecutionResult> RunAsync(object value)
+        private static Task<ExecutionResult> RunAsync(object value)
+        {
+            return RunCommandAsync(typeof(ReturnValueCommand), value);
+        }
+
+        private static async Task<ExecutionResult> RunCommandAsync(Type command, object value)
         {
             CommandRunnerUndoHooks hooks = new()
             {
@@ -376,7 +427,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             CommandRunner runner = new(new CompiledCommandEntryPointResolver(), hooks);
             return await runner.ExecuteAsync(new DynamicExecutionContext
             {
-                CompiledAssembly = new ReturnValueAssembly(),
+                CompiledAssembly = new SingleCommandAssembly(command),
                 Parameters = new Dictionary<string, object> { [ValueParameterName] = value },
                 CancellationToken = CancellationToken.None
             });
@@ -392,17 +443,69 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         // Offers only the command under test, so the resolver finds no other entry point.
-        private sealed class ReturnValueAssembly : Assembly
+        private sealed class SingleCommandAssembly : Assembly
         {
+            private readonly Type _command;
+
+            public SingleCommandAssembly(Type command)
+            {
+                _command = command;
+            }
+
             public override Type GetType(string name, bool throwOnError) => null;
 
-            public override Type[] GetTypes() => new[] { typeof(ReturnValueCommand) };
+            public override Type[] GetTypes() => new[] { _command };
         }
 
         private sealed class ReturnValueCommand
         {
             public Task<object> ExecuteAsync(Dictionary<string, object> parameters) =>
                 Task.FromResult(parameters[ValueParameterName]);
+        }
+
+        private sealed class OffMainThreadCommand
+        {
+            public async Task<object> ExecuteAsync(Dictionary<string, object> parameters)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+                ThreadProbe probe = (ThreadProbe)parameters[ValueParameterName];
+                probe.NoteEndOfCommand();
+                return probe;
+            }
+        }
+
+        /// <summary>
+        /// Tells which thread the command ended on and, as a property the conversion reads, which one reads it.
+        /// </summary>
+        private sealed class ThreadProbe
+        {
+            internal bool? CommandEndedOnMainThread { get; private set; }
+
+            public bool ReadOnMainThread => MainThreadSwitcher.IsMainThread;
+
+            internal void NoteEndOfCommand()
+            {
+                CommandEndedOnMainThread = MainThreadSwitcher.IsMainThread;
+            }
+        }
+
+        private sealed class Inventory : List<string>
+        {
+            public int Gold = 7;
+        }
+
+        private sealed class Prices : Dictionary<string, int>
+        {
+            public string Currency => "gold";
+        }
+
+        private sealed class CountedBag : IEnumerable<int>
+        {
+            public int Count => 1;
+
+            public IEnumerator<int> GetEnumerator() => Enumerable.Repeat(1, 1).GetEnumerator();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private class StatsBase

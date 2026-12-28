@@ -21,6 +21,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // The values being opened, outermost first.
         private readonly List<object> _openValues = new();
+        private readonly HashSet<Type> _sequenceTypes = new();
+        private readonly List<string> _skippedMembers = new();
         private int _valueCount;
         private bool _reachedMaxValues;
         private bool _reachedMaxDepth;
@@ -126,6 +128,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return ConvertJsonObject(json);
             }
 
+            if (value is JArray jsonArray)
+            {
+                return ConvertItems(jsonArray);
+            }
+
             if (value is Array { Rank: > 1 } array)
             {
                 return ConvertDimension(array, new int[array.Rank], 0);
@@ -133,10 +140,45 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (value is IEnumerable sequence)
             {
-                return IsDictionary(value) ? ConvertDictionary(sequence) : ConvertItems(SnippetResultReader.ReadItems(sequence));
+                return ConvertSequence(sequence);
             }
 
             return value is ITuple tuple ? ConvertTuple(tuple) : ConvertMembers(value);
+        }
+
+        private JToken ConvertSequence(IEnumerable sequence)
+        {
+            Type type = sequence.GetType();
+            // Once per type: a list can hold many sequences of the same one.
+            if (_sequenceTypes.Add(type))
+            {
+                _skippedMembers.AddRange(SnippetResultReader.FindMembersBesideItems(type));
+            }
+
+            if (SnippetResultReader.TryReadGroupKey(sequence, out object key))
+            {
+                return ConvertGroup(key, sequence);
+            }
+
+            return SnippetResultReader.IsDictionary(type)
+                ? ConvertDictionary(sequence)
+                : ConvertItems(SnippetResultReader.ReadItems(sequence));
+        }
+
+        private JObject ConvertGroup(object key, IEnumerable items)
+        {
+            JObject result = new();
+            if (TryTakeValue())
+            {
+                result["Key"] = ConvertValue(key);
+            }
+
+            if (TryTakeValue())
+            {
+                result["Items"] = ConvertItems(SnippetResultReader.ReadItems(items));
+            }
+
+            return result;
         }
 
         private JObject ConvertJsonObject(JObject source)
@@ -342,30 +384,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return false;
         }
 
-        private static bool IsDictionary(object value)
-        {
-            if (value is IDictionary)
-            {
-                return true;
-            }
-
-            foreach (Type type in value.GetType().GetInterfaces())
-            {
-                if (!type.IsGenericType)
-                {
-                    continue;
-                }
-
-                Type definition = type.GetGenericTypeDefinition();
-                if (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private bool TryTakeValue()
         {
             if (_valueCount == MaxValues)
@@ -394,6 +412,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (_skippedRepeatedStruct)
             {
                 parts.Add("properties that return their own struct type again, marked '<Type in Type: not opened>'");
+            }
+
+            if (_skippedMembers.Count > 0)
+            {
+                parts.Add($"members of a sequence besides its items: {string.Join(", ", _skippedMembers)}");
             }
 
             return parts.Count == 0

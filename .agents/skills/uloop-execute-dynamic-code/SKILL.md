@@ -69,9 +69,9 @@ Returns JSON:
 
 - `Success`: boolean — overall execution success
 - `Result`: value of the snippet's `return` statement (empty string when omitted), so return the data itself instead of building a string:
-  - JSON for lists, dictionaries, tuples, anonymous types, your own classes and structs (public fields and properties), and Unity values such as `Vector3`, at every level
+  - JSON for lists, dictionaries, groups (`{Key, Items}`), tuples, anonymous types, your own classes and structs (public fields and properties), and Unity values such as `Vector3`, at every level
   - a string for a single number, bool, enum, text, date, or a type with its own `ToString()`; a Unity object is `"Player (UnityEngine.GameObject)"`, so return the members you need
-- `ResultOmitted` (string, optional): what was left out of `Result` (limits: 10 levels, 10000 values)
+- `ResultOmitted` (string, optional): what was left out: beyond 10 levels or 10000 values, or members of a list class besides its items
 - `Logs`: string[] — execution messages from the dynamic-code tool; read Unity Console `Debug.Log` output with `get-logs`
 - `PartialResults` (object, optional): values that a snippet explicitly saves before it completes or fails
 - `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, `Context` (the line the error is on, with a ^ under the error; a line of the wrapped code when the error is outside your snippet), optional `Hint` and `Suggestions`
