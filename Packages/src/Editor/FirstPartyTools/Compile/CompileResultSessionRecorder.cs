@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(!string.IsNullOrWhiteSpace(requestId), "requestId must not be null or whitespace");
             Debug.Assert(result != null, "result must not be null");
 
-            CompileResponse response = CompileResponseFactory.CreateResponse(result, forceRecompile, playModeStopWarning);
+            CompileResponse response = CompileResponseFactory.CreateResponse(result, playModeStopWarning);
             return RecordCompileResponse(
                 compileResultSessionRepository,
                 pendingCompileSessionRepository,

@@ -158,13 +158,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Is.True);
         }
 
-        [Test]
-        public void BuildResponse_WhenUnityIsIdleAndPendingRequestObservedReload_ReturnsRecoveredResult()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BuildResponse_WhenUnityIsIdleAndPendingRequestObservedReload_ReturnsUnknownResult(bool forceRecompile)
         {
-            // Verifies reload recovery returns an indeterminate result after Unity actually started Domain Reload.
+            // Verifies a compile whose result a domain reload lost answers COMPILE_RESULT_UNKNOWN with the same
+            // explanation whether or not it was forced.
             _compileSessionLifecycleService.MarkPendingCompileRequest(
                 "compile_test_request",
-                forceRecompile: false,
+                forceRecompile,
                 markedAtUtc: System.DateTime.UtcNow);
             _pendingCompileSessionRepository.MarkPendingCompileRequestReloadObserved();
 
@@ -186,6 +188,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Result["ErrorCount"]?.Type, Is.EqualTo(JTokenType.Null));
             Assert.That(response.Result["Warnings"]?.Type, Is.EqualTo(JTokenType.Null));
             Assert.That(response.Result["Message"]?.ToString(), Does.Contain("reloaded scripts"));
+            Assert.That(response.Result["ErrorCode"]?.ToString(), Is.EqualTo("COMPILE_RESULT_UNKNOWN"));
+            Assert.That(response.Result["NextActions"]?[0]?.ToString(), Does.StartWith("Run `uloop compile`"));
             Assert.That(
                 UnityCliLoopEditorSessionStateTestFactory.GetSinglePendingCompileRequest(
                     _pendingCompileSessionRepository).HasRequest,
@@ -389,7 +393,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _compileResultSessionRepository.StoreCompileResult(
                 "compile_test_request",
                 forceRecompile: false,
-                resultJson: "{\"Success\":false,\"ErrorCode\":\"" + ForceCompileUnknownResult.ErrorCodeText + "\"}",
+                resultJson: "{\"Success\":false,\"ErrorCode\":\"" + CompileLifecycleErrorCodes.CompileResultUnknownErrorCodeText + "\"}",
                 completedAtUtc: System.DateTime.UtcNow,
                 isFollowedByReload: false);
 
@@ -426,39 +430,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(response.CompileStartPendingSeconds, Is.EqualTo(12.5));
             Assert.That(response.Ready, Is.False);
-        }
-
-        [Test]
-        public void BuildResponse_WhenForceCompilePendingRequestHasNoResult_ReturnsExplanationMessage()
-        {
-            // Verifies forced compile recovery explains why detailed result fields are null.
-            _compileSessionLifecycleService.MarkPendingCompileRequest(
-                "compile_test_request",
-                forceRecompile: true,
-                markedAtUtc: System.DateTime.UtcNow);
-            _pendingCompileSessionRepository.MarkPendingCompileRequestReloadObserved();
-
-            GetCompileStatusResponse response = CompileStatusBridgeCommand.BuildResponse(
-                "compile_test_request",
-                isCompiling: false,
-                isUpdating: false,
-                isDomainReloadInProgress: false,
-                isSnapshotCaptureHolding: false,
-                compileStartPendingSeconds: 0d,
-                _compileSessionLifecycleService,
-                _compileResultSessionRepository,
-                _pendingCompileSessionRepository,
-                _reloadDurationMonitor);
-
-            Assert.That(response.Ready, Is.True);
-            Assert.That(response.HasResult, Is.True);
-            Assert.That(response.Result["Success"]?.Value<bool>(), Is.False);
-            Assert.That(response.Result["ErrorCount"]?.Type, Is.EqualTo(JTokenType.Null));
-            Assert.That(
-                response.Result["Message"]?.ToString(),
-                Is.EqualTo(ForceCompileUnknownResult.MessageText));
-            Assert.That(response.Result["ErrorCode"]?.ToString(), Is.EqualTo(ForceCompileUnknownResult.ErrorCodeText));
-            Assert.That(response.Result["NextActions"]?.Type, Is.EqualTo(JTokenType.Array));
         }
 
         [Test]
@@ -547,23 +518,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StoreResult("{\"Success\":true}", completedAt, isFollowedByReload: true);
             RecordReload(completedAt.AddSeconds(1), 1.5d);
             RecordReload(completedAt.AddSeconds(10), 4d);
-
-            GetCompileStatusResponse response = BuildIdleResponse();
-
-            Assert.That(response.Result["DomainReloadSeconds"]?.Value<double>(), Is.EqualTo(1.5d));
-        }
-
-        [Test]
-        public void BuildResponse_WhenTheForcedCompileResultIsUnknown_AddsTheReloadSeconds()
-        {
-            // Verifies a forced recompile, whose result is stored as unknown even when it compiled and reloaded,
-            // still reports the reload it caused.
-            System.DateTime completedAt = System.DateTime.UtcNow;
-            StoreResult(
-                "{\"Success\":false,\"ErrorCount\":null,\"ErrorCode\":\"COMPILE_RESULT_UNKNOWN\"}",
-                completedAt,
-                isFollowedByReload: true);
-            RecordReload(completedAt.AddMilliseconds(10), 1.5d);
 
             GetCompileStatusResponse response = BuildIdleResponse();
 

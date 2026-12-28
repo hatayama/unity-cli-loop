@@ -55,11 +55,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string Message { get; }
 
         /// <summary>
-        /// Whether force-compile response shaping must keep detailed non-compiler preflight errors.
-        /// </summary>
-        internal bool PreserveDetailsWhenForceRecompile { get; }
-
-        /// <summary>
         /// Whether this compile declined Unity's Script Updating Consent dialog at least once.
         /// </summary>
         internal bool ApiUpdaterConsentDeclined { get; }
@@ -100,7 +95,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CompilerMessage[] warnings,
             bool isIndeterminate = false,
             string message = null,
-            bool preserveDetailsWhenForceRecompile = false,
             bool apiUpdaterConsentDeclined = false,
             string errorCode = null,
             string[] nextActions = null,
@@ -116,7 +110,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Warnings = warnings;
             IsIndeterminate = isIndeterminate;
             Message = message;
-            PreserveDetailsWhenForceRecompile = preserveDetailsWhenForceRecompile;
             ApiUpdaterConsentDeclined = apiUpdaterConsentDeclined;
             ErrorCode = errorCode;
             NextActions = nextActions;
@@ -138,7 +131,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Warnings,
                 IsIndeterminate,
                 Message,
-                PreserveDetailsWhenForceRecompile,
                 apiUpdaterConsentDeclined: true,
                 errorCode: ErrorCode,
                 nextActions: NextActions,

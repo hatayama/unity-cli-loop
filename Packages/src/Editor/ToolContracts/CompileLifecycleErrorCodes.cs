@@ -16,5 +16,11 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         /// After Finished Playing. A compile Unity already holds runs only after Play Mode ends.
         /// </summary>
         public const string CompileBlockedByPlayModeErrorCodeText = "COMPILE_BLOCKED_BY_PLAY_MODE";
+
+        /// <summary>
+        /// The result of the request is lost: a domain reload came before it was stored, or the compile ended
+        /// without Unity's finish event.
+        /// </summary>
+        public const string CompileResultUnknownErrorCodeText = "COMPILE_RESULT_UNKNOWN";
     }
 }

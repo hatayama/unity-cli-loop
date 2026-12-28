@@ -13,29 +13,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class CompileResultFactory
     {
+        private const string MissingWarningsMessage =
+            "This Unity version does not report the messages of assemblies whose output did not change, " +
+            "so warnings can be missing.";
+
+        /// <summary>
+        /// Creates the result of a compile that Unity finished.
+        /// </summary>
+        /// <param name="rawCompileMessages">The collected compiler messages, which can hold duplicates.</param>
+        /// <param name="canMissWarnings">True when Unity compiled assemblies whose messages it did not hand over,
+        /// so the result has to say that its warnings are not complete.</param>
         internal static CompileResult CreateCompileResult(
             CompilerMessage[] rawCompileMessages,
-            bool isForceCompile)
+            bool canMissWarnings)
         {
             CompilerMessage[] compileMessages = RemoveDuplicates(rawCompileMessages);
             int errorCount = compileMessages.Count(m => m.type == CompilerMessageType.Error);
             int warningCount = compileMessages.Count(m => m.type == CompilerMessageType.Warning);
-
-            // Why: Unity does not expose reliable detailed issue data for this clean compile path.
-            if (isForceCompile)
-            {
-                return new CompileResult(
-                    success: null,
-                    errorCount: errorCount,
-                    warningCount: warningCount,
-                    completedAt: DateTime.Now,
-                    messages: new CompilerMessage[0],
-                    errors: new CompilerMessage[0],
-                    warnings: new CompilerMessage[0],
-                    isIndeterminate: true,
-                    message: null
-                );
-            }
 
             CompilerMessage[] errors = compileMessages.Where(m => m.type == CompilerMessageType.Error).ToArray();
             CompilerMessage[] warnings = compileMessages.Where(m => m.type == CompilerMessageType.Warning).ToArray();
@@ -47,7 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 completedAt: DateTime.Now,
                 messages: compileMessages,
                 errors: errors,
-                warnings: warnings
+                warnings: warnings,
+                message: canMissWarnings ? MissingWarningsMessage : null
             );
         }
 
@@ -57,7 +52,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static CompileResult CreateStoppedWithoutFinishResult(
             AssemblyDefinitionConsoleErrorResult assemblyDefinitionErrors,
             CompilerMessage[] compileMessages,
-            bool isForceCompile,
             string message)
         {
             UnityEngine.Debug.Assert(assemblyDefinitionErrors != null, "assemblyDefinitionErrors must not be null");
@@ -68,7 +62,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateAssemblyDefinitionFailureResult(assemblyDefinitionErrors);
             }
 
-            return CreateIndeterminateCompileResultFromMessages(compileMessages, isForceCompile, message);
+            return CreateIndeterminateCompileResultFromMessages(compileMessages, message);
         }
 
         /// <summary>
@@ -76,7 +70,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         private static CompileResult CreateIndeterminateCompileResultFromMessages(
             CompilerMessage[] rawCompileMessages,
-            bool isForceCompile,
             string message)
         {
             UnityEngine.Debug.Assert(rawCompileMessages != null, "compileMessages must not be null");
@@ -84,17 +77,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             CompilerMessage[] errors = compileMessages.Where(m => m.type == CompilerMessageType.Error).ToArray();
             CompilerMessage[] warnings = compileMessages.Where(m => m.type == CompilerMessageType.Warning).ToArray();
-            CompilerMessage[] messages = isForceCompile ? Array.Empty<CompilerMessage>() : compileMessages;
-            CompilerMessage[] resultErrors = isForceCompile ? Array.Empty<CompilerMessage>() : errors;
-            CompilerMessage[] resultWarnings = isForceCompile ? Array.Empty<CompilerMessage>() : warnings;
             return new CompileResult(
                 success: null,
                 errorCount: errors.Length,
                 warningCount: warnings.Length,
                 completedAt: DateTime.Now,
-                messages: messages,
-                errors: resultErrors,
-                warnings: resultWarnings,
+                messages: compileMessages,
+                errors: errors,
+                warnings: warnings,
                 isIndeterminate: true,
                 message: message
             );
@@ -119,7 +109,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 warnings: Array.Empty<CompilerMessage>(),
                 isIndeterminate: true,
                 message: BuildNotStartedMessage(diagnostics),
-                preserveDetailsWhenForceRecompile: true,
                 errorCode: CompileLifecycleErrorCodes.CompileNotStartedErrorCodeText,
                 nextActions: CreateNotStartedNextActions(),
                 details: diagnostics.ToDetails()
@@ -242,8 +231,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 messages: errors,
                 errors: errors,
                 warnings: Array.Empty<CompilerMessage>(),
-                message: sceneChangeResult.Message,
-                preserveDetailsWhenForceRecompile: true
+                message: sceneChangeResult.Message
             );
         }
 
