@@ -129,6 +129,61 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a package load whose script compilation Unity did not start ends in the same answer as a
+        /// compile Unity did not start, which the status report hands over although Unity still holds the
+        /// compilation.
+        /// </summary>
+        [Test]
+        public async Task CompileAsync_WhenUnityDoesNotStartTheCompileOfTheLoad_AnswersCompileNotStarted()
+        {
+            _packageManager.Files = "edited";
+            _packageManager.CompileNotStarted = CompileStartPendingDiagnostics.Capture(60000);
+
+            CompileResponse response = await CompileAsync(waitForDomainReload: true);
+
+            Assert.That(_compileCount, Is.Zero);
+            Assert.That(response.ErrorCode, Is.EqualTo("COMPILE_NOT_STARTED"));
+            Assert.That(response.Details["PendingSeconds"], Is.EqualTo(60d));
+            JObject stored = JObject.Parse(_results.GetCompileResult(RequestId).ResultJson);
+            Assert.That(stored["ErrorCode"].Value<string>(), Is.EqualTo("COMPILE_NOT_STARTED"));
+        }
+
+        /// <summary>
+        /// Verifies a cancelled load no longer counts as loading, while one that a domain reload cancelled keeps
+        /// that state for the status report after the reload.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task CompileAsync_WhenTheLoadIsCancelled_KeepsTheLoadingStateOnlyForAReload(bool isReload)
+        {
+            _packageManager.Files = "edited";
+            _packageManager.OnLoad = () =>
+            {
+                if (isReload)
+                {
+                    _pending.MarkPendingCompileRequestReloadObserved();
+                }
+
+                throw new OperationCanceledException();
+            };
+            bool isCancelled = false;
+
+            try
+            {
+                await CompileAsync(waitForDomainReload: true);
+            }
+            catch (OperationCanceledException)
+            {
+                isCancelled = true;
+            }
+
+            Assert.That(isCancelled, Is.True);
+            Assert.That(
+                _pending.GetPendingCompileRequestForRequestId(RequestId).IsLoadingPackages,
+                Is.EqualTo(isReload));
+        }
+
+        /// <summary>
         /// Verifies a compile that does not wait for the domain reload leaves the packages alone and says that its
         /// result does not include them.
         /// </summary>

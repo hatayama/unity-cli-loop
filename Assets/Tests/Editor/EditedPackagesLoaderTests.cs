@@ -160,6 +160,125 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.Errors[0], Does.Contain("kept changing"));
         }
 
+        /// <summary>
+        /// Verifies packages Unity loaded by itself count as loaded, and that setting the files back to what the
+        /// Editor started with afterwards counts as an edit.
+        /// </summary>
+        [Test]
+        public void HasEditedPackages_AfterUnityLoadedAnEditByItself_ComparesWithThatEdit()
+        {
+            _packageManager.Files = "edited";
+            _loader.NoteRegistrationStarted();
+            EditedPackagesLoader loaderAfterReload = new(_packageManager, _state);
+            loaderAfterReload.RememberFilesLoadedAtEditorStart();
+            loaderAfterReload.RememberRegisteredFiles();
+
+            Assert.That(loaderAfterReload.MustLoad(), Is.False);
+            Assert.That(loaderAfterReload.HasEditedPackages(), Is.False);
+
+            _packageManager.Files = "original";
+
+            Assert.That(loaderAfterReload.HasEditedPackages(), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies the packages an Editor registers while it starts, which begins before any script runs, leave
+        /// nothing to load.
+        /// </summary>
+        [Test]
+        public void MustLoad_AfterTheRegistrationOfTheEditorStart_IsFalse()
+        {
+            _loader.RememberRegisteredFiles();
+
+            Assert.That(_loader.MustLoad(), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies the files do not count as loaded when Unity could load only some of the packages, neither as
+        /// they are nor after they are back to what the Editor started with, also after a domain reload.
+        /// </summary>
+        [Test]
+        public void HasEditedPackages_AfterUnityLoadedOnlySomePackagesByItself_IsTrueForAnyFiles()
+        {
+            _packageManager.Files = "edited";
+            _packageManager.AllLoaded = false;
+            _loader.NoteRegistrationStarted();
+            _loader.RememberRegisteredFiles();
+            _loader.RememberFilesLoadedAtEditorStart();
+
+            Assert.That(_loader.HasEditedPackages(), Is.True);
+
+            _packageManager.Files = "original";
+
+            Assert.That(_loader.HasEditedPackages(), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies an edit made while Unity was still importing the packages of an earlier one is not taken as
+        /// loaded.
+        /// </summary>
+        [Test]
+        public void HasEditedPackages_WhenTheFilesChangedWhileUnityLoadedThem_IsTrue()
+        {
+            _packageManager.Files = "edited";
+            _loader.NoteRegistrationStarted();
+            _packageManager.Files = "edited again";
+            _loader.RememberRegisteredFiles();
+
+            Assert.That(_loader.HasEditedPackages(), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies a load by compile that a domain reload ended is still confirmed and reported by the next
+        /// compile, although Unity has told by then that the packages are registered.
+        /// </summary>
+        [Test]
+        public async Task MustLoad_WhenUnityRegisteredThePackagesOfAnInterruptedLoad_IsTrueUntilItIsReported()
+        {
+            _packageManager.Files = "edited";
+            _packageManager.OnLoad = () =>
+            {
+                _loader.NoteRegistrationStarted();
+                _packageManager.Loaded["com.example.new"] = FakePackageManager.Package("2.0.0");
+                throw new OperationCanceledException();
+            };
+            await LoadInterruptedAsync(null);
+            _loader.RememberRegisteredFiles();
+            _packageManager.OnLoad = () => Array.Empty<string>();
+
+            Assert.That(_loader.HasEditedPackages(), Is.False);
+            Assert.That(_loader.MustLoad(), Is.True);
+            EditedPackagesLoadResult result = await _loader.LoadAsync(null, CancellationToken.None);
+
+            Assert.That(result.PackagesNote, Does.Contain("added com.example.new 2.0.0"));
+            Assert.That(_loader.MustLoad(), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies packages that could not be loaded without the network are loaded again with it, instead of
+        /// only being asked about again, and that the second answer decides.
+        /// </summary>
+        [Test]
+        public async Task LoadAsync_WhenTheRegistryIsBackForTheSecondTry_LoadsThePackagesThen()
+        {
+            _packageManager.Files = "edited";
+            _packageManager.OnLoad = () =>
+            {
+                if (_packageManager.LoadCount == 1)
+                {
+                    return new[] { "com.example.new: cannot be found" };
+                }
+
+                _packageManager.Loaded["com.example.new"] = FakePackageManager.Package("2.0.0");
+                return Array.Empty<string>();
+            };
+
+            EditedPackagesLoadResult result = await _loader.LoadAsync(null, CancellationToken.None);
+
+            Assert.That(_packageManager.OfflineLoads, Is.EqualTo(new[] { true, false }));
+            Assert.That(result.PackagesNote, Does.Contain("added com.example.new 2.0.0"));
+        }
+
         private async Task LoadInterruptedAsync(string warning)
         {
             try

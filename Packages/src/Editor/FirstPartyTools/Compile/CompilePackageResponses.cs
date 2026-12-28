@@ -21,10 +21,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "Correct the package that Errors names, in Packages/manifest.json or its folder in Packages/, then run 'uloop compile' again. " +
             "It loads the packages again even when no file changed, for example after a network failure.";
 
-        internal static CompileResponse CreateLoadFailed(EditedPackagesLoadResult load)
+        /// <summary>
+        /// Creates the answer of a compile that stopped because the packages are not loaded.
+        /// </summary>
+        internal static CompileResponse CreateNotLoaded(EditedPackagesLoadResult load)
         {
             Debug.Assert(load != null && !load.CanCompile, "load must be a failed load");
 
+            return load.NotStarted == null
+                ? CreateLoadFailed(load)
+                : CompileResponseFactory.CreateResponse(
+                    CompileResultFactory.CreateNotStartedResult(load.NotStarted),
+                    load.Warning);
+        }
+
+        private static CompileResponse CreateLoadFailed(EditedPackagesLoadResult load)
+        {
             return new CompileResponse(
                 success: false,
                 errorCount: load.Errors.Length,

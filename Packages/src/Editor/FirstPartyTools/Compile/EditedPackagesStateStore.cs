@@ -10,13 +10,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal interface IEditedPackagesStateStore
     {
         /// <summary>
-        /// Fingerprint of the package files Unity has loaded, or null while that is unknown: before the
-        /// first read of the session, and from the start of a load until it is known to have succeeded.
+        /// Fingerprint of the package files Unity has loaded, <see cref="EditedPackagesLoader.UnknownFiles"/>
+        /// when no files are known to match what it has loaded, or null before the first read of the session.
         /// </summary>
         string LoadedFingerprint { get; set; }
 
         /// <summary>
-        /// The packages that were loaded before the load in progress started, or null when no load is in progress.
+        /// Fingerprint of the package files when Unity last began to register packages, or null when it has not.
+        /// </summary>
+        string RegisteringFingerprint { get; set; }
+
+        /// <summary>
+        /// The packages that were loaded before a load by compile started, or null once such a load succeeded.
         /// </summary>
         Dictionary<string, LoadedPackage> PackagesBeforeLoad { get; set; }
 
@@ -37,6 +42,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             get => Read(nameof(LoadedFingerprint));
             set => Write(nameof(LoadedFingerprint), value);
+        }
+
+        public string RegisteringFingerprint
+        {
+            get => Read(nameof(RegisteringFingerprint));
+            set => Write(nameof(RegisteringFingerprint), value);
         }
 
         public Dictionary<string, LoadedPackage> PackagesBeforeLoad

@@ -24,7 +24,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// </summary>
         internal Func<string[]> OnLoad { get; set; } = () => Array.Empty<string>();
 
-        internal int LoadCount { get; private set; }
+        /// <summary>
+        /// Whether Unity could load every package Files asks for.
+        /// </summary>
+        internal bool AllLoaded { get; set; } = true;
+
+        /// <summary>
+        /// Set to make a load end because Unity did not start its script compilation.
+        /// </summary>
+        internal CompileStartPendingDiagnostics CompileNotStarted { get; set; }
+
+        /// <summary>
+        /// For each load, whether it asked for the errors without the network.
+        /// </summary>
+        internal List<bool> OfflineLoads { get; } = new();
+
+        internal int LoadCount => OfflineLoads.Count;
 
         public string ReadPackageFilesFingerprint()
         {
@@ -36,10 +51,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             return new Dictionary<string, LoadedPackage>(Loaded);
         }
 
-        public Task<string[]> LoadPackagesAsync(CancellationToken ct)
+        public bool AreAllPackagesLoaded()
         {
-            LoadCount++;
-            return Task.FromResult(OnLoad());
+            return AllLoaded;
+        }
+
+        public Task<PackageLoadOutcome> LoadPackagesAsync(bool offline, CancellationToken ct)
+        {
+            OfflineLoads.Add(offline);
+            string[] errors = OnLoad();
+            return Task.FromResult(CompileNotStarted == null
+                ? PackageLoadOutcome.Finished(errors)
+                : PackageLoadOutcome.WithoutCompileStart(CompileNotStarted));
         }
 
         internal static LoadedPackage Package(string version)
@@ -54,6 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     internal sealed class InMemoryEditedPackagesStateStore : IEditedPackagesStateStore
     {
         public string LoadedFingerprint { get; set; }
+        public string RegisteringFingerprint { get; set; }
         public Dictionary<string, LoadedPackage> PackagesBeforeLoad { get; set; }
         public string UnreportedWarning { get; set; }
     }

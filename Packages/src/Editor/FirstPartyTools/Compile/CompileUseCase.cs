@@ -259,7 +259,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             await MainThreadSwitcher.SwitchToMainThread(ct);
             if (!packages.CanCompile)
             {
-                CompileResponse response = CompilePackageResponses.CreateLoadFailed(packages);
+                CompileResponse response = CompilePackageResponses.CreateNotLoaded(packages);
                 LogPackagesNotLoaded(request, packages, correlationId);
                 return StorePreControllerResponseIfNeeded(request, response, correlationId);
             }
@@ -293,18 +293,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string playModeStopWarning,
             CancellationToken ct)
         {
-            if (!_editedPackagesLoader.HasEditedPackages())
-            {
-                return EditedPackagesLoadResult.ReadyToCompile(null, playModeStopWarning);
-            }
-
             if (!CompileResultRecordingContext.CanRecord(request))
             {
                 // Why not loaded: the domain reload that loading causes would drop the connection of a
                 // caller that asked to be answered before a reload.
                 return EditedPackagesLoadResult.ReadyToCompile(
-                    CompilePackageResponses.NotLoadedWithoutWaitNote,
+                    _editedPackagesLoader.HasEditedPackages() ? CompilePackageResponses.NotLoadedWithoutWaitNote : null,
                     playModeStopWarning);
+            }
+
+            if (!_editedPackagesLoader.MustLoad())
+            {
+                return EditedPackagesLoadResult.ReadyToCompile(null, playModeStopWarning);
             }
 
             // Why before the load: it refreshes assets, and a refresh that finds an open Scene changed on
@@ -316,12 +316,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, true);
-            EditedPackagesLoadResult result =
-                await _editedPackagesLoader.LoadAsync(playModeStopWarning, ct).ConfigureAwait(false);
-            // The pending request is kept in SessionState, which only the main thread may write.
-            await MainThreadSwitcher.SwitchToMainThread(ct);
-            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(request.RequestId, false);
-            return result;
+            try
+            {
+                return await _editedPackagesLoader.LoadAsync(playModeStopWarning, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The pending request is kept in SessionState, which only the main thread may write. Why without
+                // ct: a cancelled load must end the loading state too, or the CLI would keep waiting for it.
+                await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
+                EndLoadingPackages(request.RequestId);
+            }
+        }
+
+        private void EndLoadingPackages(string requestId)
+        {
+            // Why kept once a reload began: the reload is what cancelled the load, and the status report needs
+            // the state afterwards to tell the caller that the project was not compiled yet.
+            if (_pendingCompileSessionRepository.GetPendingCompileRequestForRequestId(requestId).ReloadObserved)
+            {
+                return;
+            }
+
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages(requestId, false);
         }
 
         private static void LogPackagesNotLoaded(
