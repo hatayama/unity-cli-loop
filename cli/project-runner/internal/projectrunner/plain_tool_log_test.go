@@ -3,6 +3,7 @@ package projectrunner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -26,7 +27,10 @@ const plainToolLogTestCommand = "get-logs"
 func TestRunPlainToolWritesRequestAndResponseVibeLogs(t *testing.T) {
 	// Both forms the CLI parses an array option into: a JSON array and a comma-separated list.
 	arrayForms := map[string]any{
-		"json array": []any{plainToolLogSentinel + "-first", plainToolLogSentinel + "-second"},
+		"json array": []json.RawMessage{
+			json.RawMessage(`"` + plainToolLogSentinel + `-first"`),
+			json.RawMessage(`"` + plainToolLogSentinel + `-second"`),
+		},
 		"comma list": []string{plainToolLogSentinel + "-first", plainToolLogSentinel + "-second"},
 	}
 	for name, files := range arrayForms {

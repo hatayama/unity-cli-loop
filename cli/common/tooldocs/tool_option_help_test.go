@@ -1,6 +1,7 @@
 package tooldocs
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -197,19 +198,24 @@ func TestVisibleOptionHelpEntriesForToolMarkRequiredOptions(t *testing.T) {
 	}
 }
 
-// Verifies a default is written the way it can be typed: a million is not 1e+06.
+// Verifies a default is written the way it can be typed: a million is not 1e+06, the largest long keeps its digits, and
+// the largest double is not written with three hundred zeros.
 func TestVisibleOptionHelpEntriesForToolWritesNumbersAsTyped(t *testing.T) {
-	for value, expected := range map[float64]string{
-		1000000: "default: 1000000",
-		0.1:     "default: 0.1",
-		-1:      "default: -1",
+	for written, expected := range map[string]string{
+		"1000000":                 "default: 1000000",
+		"0.1":                     "default: 0.1",
+		"-1":                      "default: -1",
+		"9223372036854775807":     "default: 9223372036854775807",
+		"1.7976931348623157E+308": "default: 1.7976931348623157e+308",
 	} {
-		tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{
-			"count": {Type: "number", DefaultValue: value},
-		})
+		var property tools.ToolProperty
+		if err := json.Unmarshal([]byte(`{"Type":"number","DefaultValue":`+written+`}`), &property); err != nil {
+			t.Fatalf("decode failed: %v", err)
+		}
+		tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{"count": property})
 
 		if actual := VisibleOptionHelpEntriesForTool(tool)[0].Description; actual != expected {
-			t.Errorf("description of %v = %q, want %q", value, actual, expected)
+			t.Errorf("description of %s = %q, want %q", written, actual, expected)
 		}
 	}
 }

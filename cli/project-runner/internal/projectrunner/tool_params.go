@@ -8,6 +8,7 @@ import (
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
+	"github.com/hatayama/unity-cli-loop/common/tools"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 )
@@ -153,14 +154,8 @@ func convertValue(value string, property clicore.ToolProperty, option string) (a
 }
 
 func convertNumberValue(value string, option string) (any, error) {
-	// A float64 rounds whole numbers from here on, and an id with other digits names something else.
-	const firstRoundedNumber = 1 << 53
-	whole, err := strconv.ParseInt(value, 10, 64)
-	if err == nil && (whole > firstRoundedNumber || whole < -firstRoundedNumber) {
-		return whole, nil
-	}
-
-	parsed, err := strconv.ParseFloat(value, 64)
+	// Not simply a float64: an id with other digits names something else.
+	parsed, err := tools.ParseNumber(value)
 	if err != nil {
 		return nil, clierrors.InvalidValueArgumentError(option, value, "number")
 	}
@@ -204,7 +199,8 @@ func convertBooleanValue(value string, option string) (bool, error) {
 
 func convertArrayValue(value string, option string) (any, error) {
 	if strings.HasPrefix(value, "[") {
-		var parsed []any
+		// The elements stay as they were typed, because decoding rounds large numbers.
+		var parsed []json.RawMessage
 		if err := json.Unmarshal([]byte(value), &parsed); err != nil {
 			return nil, clierrors.InvalidValueArgumentError(option, value, "array")
 		}
@@ -219,8 +215,9 @@ func convertArrayValue(value string, option string) (any, error) {
 	return result, nil
 }
 
-func convertObjectValue(value string, option string) (map[string]any, error) {
-	var parsed map[string]any
+func convertObjectValue(value string, option string) (map[string]json.RawMessage, error) {
+	// The values stay as they were typed, because decoding rounds large numbers.
+	var parsed map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(value), &parsed); err != nil {
 		return nil, clierrors.InvalidValueArgumentError(option, value, "object")
 	}

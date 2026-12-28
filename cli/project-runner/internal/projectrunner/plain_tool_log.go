@@ -173,7 +173,7 @@ func paramArrayLengths(params map[string]any) map[string]int {
 	lengths := map[string]int{}
 	for key, value := range params {
 		switch array := value.(type) {
-		case []any:
+		case []json.RawMessage:
 			lengths[key] = len(array)
 		case []string:
 			lengths[key] = len(array)

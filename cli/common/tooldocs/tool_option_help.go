@@ -2,6 +2,7 @@ package tooldocs
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,8 +128,10 @@ func defaultValueText(value any, enumValues []string) string {
 	if enumValue, ok := EnumValueForNumericDefault(value, enumValues); ok {
 		return enumValue
 	}
-	if number, ok := value.(float64); ok {
-		// Not with an exponent, which fmt writes from a million on: nobody types a number that way.
+	// Without the exponent that fmt writes from a million on, because nobody types a number that way. From here on JSON,
+	// which list prints, has one too.
+	const firstNumberWithExponent = 1e21
+	if number, ok := value.(float64); ok && math.Abs(number) < firstNumberWithExponent {
 		return strconv.FormatFloat(number, 'f', -1, 64)
 	}
 	return fmt.Sprint(value)

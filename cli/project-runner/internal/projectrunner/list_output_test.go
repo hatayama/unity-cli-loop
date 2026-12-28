@@ -369,6 +369,22 @@ func assertListOptionMissing(t *testing.T, tool listTool, name string) {
 	}
 }
 
+// Tests that list output gives a default with all its digits.
+func TestFormatToolListResultKeepsTheDigitsOfADefault(t *testing.T) {
+	result := formatToolListResult([]byte(`{
+  "Tools": [
+    {
+      "name": "place-enemies",
+      "parameterSchema": {"Properties": {"seed": {"Type": "number", "DefaultValue": 9223372036854775807}}}
+    }
+  ]
+}`), "")
+
+	if !strings.Contains(string(result), `"Default":9223372036854775807`) {
+		t.Fatalf("the default lost digits: %s", result)
+	}
+}
+
 // Tests that list output says which options a call needs, and says nothing about the others.
 func TestFormatToolListResultMarksRequiredOptions(t *testing.T) {
 	result := formatToolListResult([]byte(`{

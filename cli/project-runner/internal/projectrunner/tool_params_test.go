@@ -586,7 +586,7 @@ func TestBuildToolParamsConvertsValuesBySchemaType(t *testing.T) {
 		"Count":    3,
 		"Ratio":    0.5,
 		"Tags":     []string{"a", "b", "c"},
-		"Options":  map[string]any{"key": "value"},
+		"Options":  map[string]json.RawMessage{"key": json.RawMessage(`"value"`)},
 		"Verbose":  true,
 		"AutoSave": false,
 		"Payload":  "raw",
@@ -605,9 +605,8 @@ func TestBuildToolParamsDecodesJSONArrayValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolParams failed: %v", err)
 	}
-	want := []any{"x,y", float64(2)}
-	if !reflect.DeepEqual(params["Tags"], want) {
-		t.Fatalf("Tags mismatch:\nwant: %#v\ngot:  %#v", want, params["Tags"])
+	if sent := marshalParam(t, params["Tags"]); sent != `["x,y",2]` {
+		t.Fatalf("sent %s", sent)
 	}
 }
 
@@ -640,6 +639,8 @@ func TestBuildToolParamsRejectsMalformedArguments(t *testing.T) {
 		{name: "missing project path value", args: []string{"--project-path"}, wantOption: "--project-path", wantMessage: "--project-path requires a value"},
 		{name: "invalid integer", args: []string{"--count", "three"}, wantOption: "--count", wantMessage: "Invalid integer value", wantExpected: "integer"},
 		{name: "invalid number", args: []string{"--ratio", "half"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
+		{name: "infinite number", args: []string{"--ratio", "Infinity"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
+		{name: "no number", args: []string{"--ratio", "NaN"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
 		{name: "invalid json array", args: []string{"--tags", "[1,"}, wantOption: "--tags", wantMessage: "Invalid array value", wantExpected: "array"},
 		{name: "invalid json object", args: []string{"--options", "{"}, wantOption: "--options", wantMessage: "Invalid object value", wantExpected: "object"},
 		{name: "null json object", args: []string{"--options", "null"}, wantOption: "--options", wantMessage: "Invalid object value", wantExpected: "object"},
@@ -756,19 +757,35 @@ func TestBuildToolParamsAcceptsRequiredOptionsOnly(t *testing.T) {
 	}
 }
 
-// Verifies a whole number arrives with the digits that were typed, also beyond what a float64 can hold.
-func TestBuildToolParamsKeepsTheDigitsOfWholeNumbers(t *testing.T) {
-	for _, digits := range []string{"3", "-9007199254740993", "9007199254740993", "9223372036854775807"} {
-		params, _, err := buildToolParams([]string{"--ratio", digits}, toolParamsConversionTool())
+// Verifies a number arrives with the digits that were typed, also beyond what a float64 can hold and inside a list or an
+// object.
+func TestBuildToolParamsKeepsTheDigitsOfNumbers(t *testing.T) {
+	cases := []struct{ option, property, value string }{
+		{"--ratio", "Ratio", "3"},
+		{"--ratio", "Ratio", "0.1"},
+		{"--ratio", "Ratio", "-9007199254740993"},
+		{"--ratio", "Ratio", "9223372036854775807"},
+		{"--ratio", "Ratio", "79228162514264337593543950335"},
+		{"--tags", "Tags", "[9007199254740993,0.1234567890123456789]"},
+		{"--options", "Options", `{"id":9007199254740993,"more":{"id":9223372036854775807}}`},
+	}
+	for _, testCase := range cases {
+		params, _, err := buildToolParams([]string{testCase.option, testCase.value}, toolParamsConversionTool())
 		if err != nil {
 			t.Fatalf("buildToolParams failed: %v", err)
 		}
-		sent, err := json.Marshal(params["Ratio"])
-		if err != nil {
-			t.Fatalf("marshal failed: %v", err)
-		}
-		if string(sent) != digits {
-			t.Errorf("sent %s for %s", sent, digits)
+		if sent := marshalParam(t, params[testCase.property]); sent != testCase.value {
+			t.Errorf("sent %s for %s", sent, testCase.value)
 		}
 	}
+}
+
+// marshalParam is the parameter as it goes to Unity.
+func marshalParam(t *testing.T, value any) string {
+	t.Helper()
+	sent, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	return string(sent)
 }

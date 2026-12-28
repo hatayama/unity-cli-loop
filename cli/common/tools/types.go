@@ -1,6 +1,10 @@
 package tools
 
-import "slices"
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+)
 
 type ToolCatalog struct {
 	ServerVersion string           `json:"serverVersion,omitempty"`
@@ -38,6 +42,20 @@ type ToolProperty struct {
 	Items                   *struct {
 		Type string `json:"type"`
 	} `json:"items,omitempty"`
+}
+
+// UnmarshalJSON keeps the digits of a default value: decoded the usual way, a large whole number would be shown as another
+// one.
+func (property *ToolProperty) UnmarshalJSON(content []byte) error {
+	type plainProperty ToolProperty
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber()
+	if err := decoder.Decode((*plainProperty)(property)); err != nil {
+		return err
+	}
+	property.Default = exactNumber(property.Default)
+	property.DefaultValue = exactNumber(property.DefaultValue)
+	return nil
 }
 
 func (tool ToolDefinition) EffectiveInputSchema() ToolInputSchema {
