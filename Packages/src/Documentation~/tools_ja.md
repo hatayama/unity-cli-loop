@@ -131,7 +131,17 @@ uloop simulate-keyboard --key W --duration 2
 uloop record-video --action stop
 ```
 
-### 12. control-play-mode - Play Modeの制御
+### 12. profile - Play Modeが重い原因の特定
+`uloop profile` を使うと、Profilerのコードを書かずにPlay Modeを計測できます。上限を超えた遅いフレームの原因、1フレームあたりの時間が長い処理、ガベージの多いメソッドを返します。`--lines` で1つのメソッドのソース行ごとの時間を確認でき、`--compare` で前回の計測と並べて比較できるため、`hot-reload` で当てた修正の効果をPlay Modeを抜けずに確かめられます。
+```text
+uloop profile --seconds 5
+uloop profile --seconds 5 --lines Spiker.Update
+uloop hot-reload
+uloop profile --seconds 5 --compare
+```
+`--trigger "<uloop command>"` は計測中にコマンドを実行し、`--action start` / `--action stop` は複数のコマンドをはさんで計測します。`--allocations` はガベージが発生するファイルと行を加えます。Profilerの設定は計測後に元へ戻ります。
+
+### 13. control-play-mode - Play Modeの制御
 Unity EditorのPlay Modeを制御します。Play（再生開始/一時停止解除）、Stop（停止）、Pause（一時停止）の3つのアクションを実行できます。
 
 端末の枠の中でゲームを確認したいときは、再生の前に `uloop game-view-mode --to Simulator` を実行します。現在のGame Viewタブをその場でDevice Simulatorに置き換え（Game / Simulatorドロップダウンと同じ動き）、Player Settingsが許す範囲でGame Viewの向きに合わせて端末を回転させます。`--to GameView` で元に戻し、引数なしで実行すると現在どちらのビューかを報告します。`--device "iPhone 12"` でその端末を映し（`--to Simulator` を含意します）、`--list-devices` で選べる端末名を一覧できます。再生状態は変更しません。
@@ -142,7 +152,7 @@ Unity EditorのPlay Modeを制御します。Play（再生開始/一時停止解
 → 一時停止して状態を確認
 ```
 
-### 13. execute-dynamic-code - 動的C#コード実行
+### 14. execute-dynamic-code - 動的C#コード実行
 Unity Editor内で動的にC#コードを実行します。
 
 **Async対応**:
@@ -158,7 +168,7 @@ Unity Editor内で動的にC#コードを実行します。
 
 ## PlayMode 自動テスト系ツール
 
-### 14. simulate-mouse-ui - PlayMode UI要素のマウス操作シミュレーション
+### 15. simulate-mouse-ui - PlayMode UI要素のマウス操作シミュレーション
 PlayMode中のUI要素に対してマウスクリック・長押し・ドラッグをシミュレーションします。EventSystemとExecuteEventsを使ってポインタイベントを直接ディスパッチするため、旧Input System・新Input Systemの両方に依存せず動作します。ゲームロジックがInput Systemを直接読み取る場合（例：`Mouse.current.leftButton.wasPressedThisFrame`）は、`simulate-mouse-input` を使用してください。
 
 6つのアクションに対応: Click、LongPress、Drag（ワンショット）、DragStart/DragMove/DragEnd（分割ドラッグ）。Click・LongPress・ドラッグは、注釈の座標で UI Toolkit のコントロールにも届きます（EventSystem は不要）。
@@ -175,7 +185,7 @@ PlayMode中のUI要素に対してマウスクリック・長押し・ドラッ�
 ```
 https://github.com/user-attachments/assets/c7ee9103-c282-4f90-8b01-64bb17400f3e
 
-### 15. simulate-mouse-input - Input System経由のPlayModeマウス入力シミュレーション
+### 16. simulate-mouse-input - Input System経由のPlayModeマウス入力シミュレーション
 Input System経由でPlayMode中のマウス入力をシミュレーションします。ボタンクリック、マウスデルタ、スクロールホイールを`Mouse.current`に直接注入します。EventSystemのポインタイベントを発火する`simulate-mouse-ui`と異なり、`Mouse.current`を直接読み取るゲームロジック向けのツールです。このツールは Input System パッケージ導入時のみ利用可能で、Player SettingsのActive Input Handlingを`Input System Package (New)`または`Both`に設定する必要があります。
 
 5つのアクションに対応: Click、LongPress、MoveDelta、SmoothDelta、Scroll
@@ -192,7 +202,7 @@ Input System経由でPlayMode中のマウス入力をシミュレーションし
 → simulate-mouse-input (Action: SmoothDelta, DeltaX: 300, DeltaY: 0, Duration: 0.5)
 ```
 
-### 16. simulate-keyboard - PlayModeでのキーボード入力シミュレーション
+### 17. simulate-keyboard - PlayModeでのキーボード入力シミュレーション
 Input System経由でPlayMode中のキーボード入力をシミュレーションします。単発のキータップ、長押し、複数キーの同時押し（例：Shift+Wでスプリント）に対応しています。このツールは Input System パッケージ導入時のみ利用可能で、Player SettingsのActive Input Handlingを `Input System Package (New)` または `Both` に設定する必要があります。ゲームコードがInput System API（例: `Keyboard.current[Key.W].isPressed`）で入力を読み取っている必要があり、レガシーの `Input.GetKey()` には対応していません。
 
 3つのアクションに対応: Press（ワンショットタップまたは時間指定ホールド）、KeyDown（キーを押し続ける）、KeyUp（押下中のキーを解放）。`Keyboard.current.spaceKey.wasPressedThisFrame` のような立ち上がり検出には Press を使います。KeyDown は最初の押下エッジを1回だけ発行し、その後は押下状態を保つだけなので、意図的にキーを保持したい場合だけ KeyDown/KeyUp を使います。
@@ -207,7 +217,7 @@ Input System経由でPlayMode中のキーボード入力をシミュレーショ
 → simulate-keyboard (Action: KeyUp, Key: LeftShift)
 ```
 
-### 17. replay-input - 記録された入力のPlayMode再生
+### 18. replay-input - 記録された入力のPlayMode再生
 記録されたキーボード・マウス入力をPlayMode中に再生します。JSON記録を読み込み、Input System経由でフレーム単位で入力を注入します。ループ再生と進捗モニタリングに対応しています。このツールは Input System パッケージ導入時のみ利用可能です。記録ファイルは、まず Unity Editor の **Window > Unity CLI Loop > Recordings** で **Start Recording** と **Stop Recording** を使って作成します。CLI に記録コマンドはありません。
 
 ```text
@@ -228,7 +238,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-windows-e2e.ps
 
 ## Editor 状態確認ツール
 
-### 18. status - Editor がコマンドを受けられるか確認
+### 19. status - Editor がコマンドを受けられるか確認
 Unity が起動中・コンパイル中・処理中・終了している可能性があるときは、コマンドを送る前に `uloop status` を使います。副作用なしで応答し、`State` 欄に状態を 1 つだけ返します: `Busy`（uloop のコマンドが実行枠を持っている）、`Starting`、`MainThreadBlocked`（main thread が 5 秒以上動いていない。多くはモーダルダイアログ）、`Compiling`、`ImportingAssets`、`Ready`（exit code 0 になる唯一の状態）、`NotResponding`、`ServerUnavailable`、`NotRunning`、`Unreachable`。
 
 main thread がブロックされている間に送ったコマンドは、その解除を待ちます。コマンドのコードがまだ 1 行も動いていない状態で停止が 30 秒に達すると、Unity は待機をやめてコマンドの実行枠を解放し、コマンドは `MAIN_THREAD_BLOCKED` と停止秒数を返して失敗します。何も実行されていないので、ブロックが解けた後に送り直しても安全です。専用のエラーコードと案内を表示するのは project runner 3.12.3 以降で、このパッケージはそれを pin しています。古い runner では同じメッセージが `UNITY_RPC_ERROR` として表示されます。コマンド自身のコードが main thread をブロックしている場合は止めません。代わりに CLI が 60 秒ごとに stderr へ停止の通知を出し、5 分で `UNITY_EDITOR_UNRESPONSIVE` を返して諦めます。ただし `execute-dynamic-code` は例外で、スニペットが main thread を塞いでいる間は打ち切りません。

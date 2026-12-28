@@ -57,7 +57,9 @@ retains it before its own autorelease pool drains and releases it after `endActi
   ended token crashes the Editor with SIGTRAP, as a mutation test of the registry showed.
 - On a macOS whose native entry points are missing, the Editor logs one warning and runs
   commands without the activity until the next domain reload.
-- Work that continues after a command has responded is not covered. The commands known to leave
+- `profile` holds an activity of its own from start to stop, although `start` has responded by then: a suppressed
+  Editor runs the same code several times slower, and the measurement would report that as a slow game.
+- Other work that continues after a command has responded is not covered. The commands known to leave
   such work are `compile` (it responds when the compile finishes; the domain reload follows),
   `control-play-mode` (entering or leaving Play Mode and the reload that comes with it),
   `execute-dynamic-code` when it waits for a domain reload (the compile and the reload),

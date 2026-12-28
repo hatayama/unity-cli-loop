@@ -131,7 +131,17 @@ uloop simulate-keyboard --key W --duration 2
 uloop record-video --action stop
 ```
 
-### 12. control-play-mode - Control Play Mode
+### 12. profile - Find What Makes Play Mode Slow
+Use `uloop profile` to measure Play Mode without writing Profiler code. It names what made the frames over the limit slow, what takes the most time per frame, and which methods allocate the most garbage. `--lines` then shows the source lines of one method, and `--compare` puts the previous measurement beside the new one, so a fix applied with `hot-reload` can be checked without leaving Play Mode:
+```text
+uloop profile --seconds 5
+uloop profile --seconds 5 --lines Spiker.Update
+uloop hot-reload
+uloop profile --seconds 5 --compare
+```
+`--trigger "<uloop command>"` runs a command while it measures, and `--action start` / `--action stop` measure around several commands. `--allocations` adds the file and line of the garbage. The Profiler's settings are as before afterwards.
+
+### 13. control-play-mode - Control Play Mode
 Control Unity Editor's Play Mode. Supports three actions: Play (start/resume), Stop, and Pause.
 
 Use `uloop game-view-mode --to Simulator` before playing when the game must be checked in a device frame: it replaces the current Game view tab with the Device Simulator in place (the same as the Game / Simulator dropdown) and rotates the simulated device to match the Game view's orientation as far as Player Settings allow. `--to GameView` switches back, and running it without arguments reports which view is showing. `--device "iPhone 12"` shows that device (and implies `--to Simulator`); `--list-devices` lists the names the project offers. The play state is never changed.
@@ -142,7 +152,7 @@ Use `uloop game-view-mode --to Simulator` before playing when the game must be c
 → Pause to inspect state
 ```
 
-### 13. execute-dynamic-code - Dynamic C# Code Execution
+### 14. execute-dynamic-code - Dynamic C# Code Execution
 Execute C# code dynamically within Unity Editor.
 
 Async support:
@@ -158,7 +168,7 @@ When enabled, dynamic code execution runs with full Unity Editor process permiss
 
 ## PlayMode Automated Testing Tools
 
-### 14. simulate-mouse-ui - Simulate Mouse Input on PlayMode UI
+### 15. simulate-mouse-ui - Simulate Mouse Input on PlayMode UI
 Simulate mouse click, long-press, and drag on PlayMode UI elements. Uses EventSystem and ExecuteEvents to dispatch pointer events directly — works independently of both old and new Input System. For game logic that reads Input System (e.g. `Mouse.current.leftButton.wasPressedThisFrame`), use `simulate-mouse-input` instead.
 
 Supports 6 actions: Click, LongPress, Drag (one-shot), DragStart/DragMove/DragEnd (split drag). Click, LongPress, and drags also reach UI Toolkit controls at their annotated coordinates, without an EventSystem.
@@ -175,7 +185,7 @@ Supports 6 actions: Click, LongPress, Drag (one-shot), DragStart/DragMove/DragEn
 ```
 https://github.com/user-attachments/assets/c7ee9103-c282-4f90-8b01-64bb17400f3e
 
-### 15. simulate-mouse-input - Simulate Mouse Input in PlayMode via Input System
+### 16. simulate-mouse-input - Simulate Mouse Input in PlayMode via Input System
 Simulate mouse input in PlayMode via Input System. Injects button clicks, mouse delta, and scroll wheel directly into `Mouse.current`. Unlike `simulate-mouse-ui`, which fires EventSystem pointer events, this tool targets game logic that reads `Mouse.current` directly. It is available only when the Input System package is installed, and Active Input Handling must be set to `Input System Package (New)` or `Both` in Player Settings.
 
 Supports 5 actions: Click, LongPress, MoveDelta, SmoothDelta, Scroll.
@@ -192,7 +202,7 @@ Add `--dry-run` to check what a Game View coordinate hits in 3D physics (GameObj
 → simulate-mouse-input (Action: SmoothDelta, DeltaX: 300, DeltaY: 0, Duration: 0.5)
 ```
 
-### 16. simulate-keyboard - Simulate Keyboard Input in PlayMode
+### 17. simulate-keyboard - Simulate Keyboard Input in PlayMode
 Simulate keyboard key input in PlayMode via Input System. Supports single key taps, sustained holds, and multi-key combinations (e.g. Shift+W for sprinting). This tool is available only when the Input System package is installed, and Active Input Handling must be set to `Input System Package (New)` or `Both` in Player Settings. Game code must read input via Input System API (e.g. `Keyboard.current[Key.W].isPressed`), not legacy `Input.GetKey()`.
 
 Supports 3 actions: Press (one-shot tap or timed hold), KeyDown (hold key down), KeyUp (release held key). Use Press for edge-triggered gameplay such as `Keyboard.current.spaceKey.wasPressedThisFrame`; KeyDown emits only one initial press edge and then becomes held state, so use KeyDown/KeyUp only when the test intentionally needs a held key.
@@ -207,7 +217,7 @@ Supports 3 actions: Press (one-shot tap or timed hold), KeyDown (hold key down),
 → simulate-keyboard (Action: KeyUp, Key: LeftShift)
 ```
 
-### 17. replay-input - Replay Recorded Input During PlayMode
+### 18. replay-input - Replay Recorded Input During PlayMode
 Replay recorded keyboard and mouse input during PlayMode. Loads a JSON recording and injects input frame-by-frame via Input System. Supports looping and progress monitoring. This tool is available only when the Input System package is installed. Create recording files first in the Unity Editor from **Window > Unity CLI Loop > Recordings** using **Start Recording** and **Stop Recording**. There is no CLI command for recording input.
 
 ```text
@@ -228,7 +238,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-windows-e2e.ps
 
 ## Editor Readiness Tools
 
-### 18. status - Check Whether the Editor Can Take a Command
+### 19. status - Check Whether the Editor Can Take a Command
 Use `uloop status` before sending commands when Unity may be starting, compiling, busy, or closed. It answers without side effects and reports exactly one state in its `State` field: `Busy` (a uloop command holds the command slot), `Starting`, `MainThreadBlocked` (the main thread has not run for 5 seconds or more, usually a modal dialog), `Compiling`, `ImportingAssets`, `Ready` (the only state that exits 0), `NotResponding`, `ServerUnavailable`, `NotRunning`, or `Unreachable`.
 
 A command sent while the main thread is blocked waits for it. Once the stall reaches 30 seconds before any of the command's code has run, Unity stops the wait, releases the command slot, and the command fails with `MAIN_THREAD_BLOCKED` and the stall seconds; nothing ran, so sending it again after the block clears is safe. The dedicated error code and its guidance are rendered by project runner 3.12.3 or newer, which this package pins; an older runner shows the same message under `UNITY_RPC_ERROR`. A command whose own code blocks the main thread is not stopped; the CLI prints a stall notice on stderr every 60 seconds instead and gives up after 5 minutes with `UNITY_EDITOR_UNRESPONSIVE`, except for `execute-dynamic-code`, whose snippet may block the main thread for as long as it runs.

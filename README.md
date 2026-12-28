@@ -325,6 +325,7 @@ That's it! After installing Skills, LLM tools can automatically handle instructi
 - `/uloop-set-game-view-size` - Read and set the Game View custom resolution
 - `/uloop-game-view-mode` - Show or switch the Game view tab between Game view and Device Simulator, matching its orientation, or pick the simulated device
 - `/uloop-record-video` - Record the Game View or an Editor window and get back frame sheets and change numbers an agent can read; one command can record around an action
+- `/uloop-profile` - Find the methods and source lines that make Play Mode stutter or allocate garbage, and compare before and after a fix
 - `/uloop-simulate-mouse-ui` - Simulate mouse click, long-press, and drag on PlayMode UI elements
 - `/uloop-simulate-mouse-input` - Simulate mouse input in PlayMode via Input System
 - `/uloop-simulate-keyboard` - Simulate keyboard input in PlayMode via Input System
@@ -432,6 +433,7 @@ For detailed descriptions and usage examples of every tool, see the **[Tool Refe
 - `set-game-view-size` - Read and set the Game View custom resolution
 - `game-view-mode` - Show or switch the Game view tab between Game view and Device Simulator, matching its orientation, or pick the simulated device
 - `record-video` - Record the Game View or an Editor window to MP4 (WebM on Linux) and return frame sheets and per-frame change numbers; with ffmpeg, cut frames out afterward
+- `profile` - Measure Play Mode and name what makes frames slow, takes the most time and allocates the most garbage; `--lines` shows the source lines of one method, `--compare` the difference to the measurement before
 - `control-play-mode` - Play, stop, and pause Play Mode
 - `execute-dynamic-code` - Execute dynamic C# code
 

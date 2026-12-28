@@ -325,6 +325,7 @@ V2 のプロジェクトの Settings ウィンドウで **Update CLI** や **Dow
 - `/uloop-set-game-view-size` - Game Viewのカスタム解像度の取得・設定
 - `/uloop-game-view-mode` - Game ViewタブがGame / Simulatorのどちらかを確認し、切り替えて向きを合わせ、端末も選べる
 - `/uloop-record-video` - Game ViewやEditorウィンドウを録画し、agentが読めるフレームのシートと変化量を返す。操作をはさんだ録画も1コマンドで可能
+- `/uloop-profile` - Play Modeのカクつきやガベージの原因になっているメソッドとソース行を突き止め、修正の前後を比較
 - `/uloop-simulate-mouse-ui` - PlayMode UI要素のクリック・長押し・ドラッグシミュレーション
 - `/uloop-simulate-mouse-input` - Input System経由のPlayModeマウス入力シミュレーション
 - `/uloop-simulate-keyboard` - Input System経由のPlayModeキーボード入力シミュレーション
@@ -432,6 +433,7 @@ Unity CLI Loop はツールの数を追い求めません。C#コードの動的
 - `set-game-view-size` - Game Viewのカスタム解像度を取得・設定
 - `game-view-mode` - Game ViewタブがGame / Simulatorのどちらかを確認し、切り替えて向きを合わせ、端末も選べる
 - `record-video` - Game ViewやEditorウィンドウをMP4（LinuxではWebM）へ録画し、フレームのシートとフレームごとの変化量を返す。ffmpegがあれば後から切り出し可能
+- `profile` - Play Modeを計測し、遅いフレームの原因、時間のかかる処理、ガベージの多いメソッドを返す。`--lines` で1つのメソッドの行ごとの時間、`--compare` で前回の計測との差も分かる
 - `control-play-mode` - Play Modeの再生・停止・一時停止
 - `execute-dynamic-code` - 動的C#コード実行
 
