@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -138,22 +137,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
-        // The line timing creates its reports itself, so their constructors are not visible here.
         private static LineTimingReport Report(long calls, double totalMs, IReadOnlyList<LineTime> lines, string note)
         {
-            return Create<LineTimingReport>("Spiker.Update()", calls, totalMs, lines, note);
+            return new LineTimingReport("Spiker.Update()", calls, totalMs, lines, note);
         }
 
         private static LineTime Line(int line, double milliseconds)
         {
-            return Create<LineTime>("Assets/Spiker.cs", line, "Work();", "Spiker.Update()", milliseconds, 5L);
-        }
-
-        private static T Create<T>(params object[] arguments)
-        {
-            ConstructorInfo constructor =
-                typeof(T).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
-            return (T)constructor.Invoke(arguments);
+            return new LineTime("Assets/Spiker.cs", line, "Work();", milliseconds, 5L);
         }
 
         private sealed class UnusedEditor : IProfileEditor

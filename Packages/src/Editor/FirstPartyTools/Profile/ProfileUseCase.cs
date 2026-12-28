@@ -100,7 +100,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return start.Refusal;
             }
 
-            _host.Start(() => new LineRecording(start.Session));
+            try
+            {
+                _host.Start(() => new LineRecording(start.Session));
+            }
+            catch
+            {
+                // The host owns the session only once it has started, and the method would stay instrumented otherwise.
+                start.Session.Dispose();
+                throw;
+            }
+
             return null;
         }
 
