@@ -50,6 +50,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Logs = new List<string> { "Execution cancelled" },
                 CompilationErrors = new List<CompilationErrorDto>(),
                 ErrorMessage = UnityCliLoopConstants.ERROR_MESSAGE_EXECUTION_CANCELLED,
+                SceneChanges = executionResult?.SceneChanges,
                 PartialResults = executionResult?.PartialResults != null
                     ? new Dictionary<string, string>(executionResult.PartialResults)
                     : new Dictionary<string, string>()
@@ -93,6 +94,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Success = result.Success,
                 Result = result.Result is JToken ? result.Result : result.Result?.ToString() ?? string.Empty,
                 ResultOmitted = result.ResultOmitted,
+                SceneChanges = result.SceneChanges,
                 Logs = result.Logs ?? new List<string>(),
                 CompilationErrors = new List<CompilationErrorDto>(),
                 ErrorMessage = result.ErrorMessage ?? string.Empty,

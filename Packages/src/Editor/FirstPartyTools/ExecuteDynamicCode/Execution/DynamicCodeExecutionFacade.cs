@@ -76,7 +76,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 request.ClassName,
                 request.Parameters,
                 cancellationToken,
-                request.CompileOnly).ConfigureAwait(false);
+                request.CompileOnly,
+                request.Undoable).ConfigureAwait(false);
             executorTotalStopwatch.Stop();
 
             if (result.Timings == null)

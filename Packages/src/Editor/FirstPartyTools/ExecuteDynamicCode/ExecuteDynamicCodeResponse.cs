@@ -20,6 +20,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>What Result leaves out of the returned value.</summary>
         public string ResultOmitted { get; set; }
 
+        /// <summary>What became of the changes the snippet made in the open scenes.</summary>
+        public string SceneChanges { get; set; }
+
         /// <summary>Log messages</summary>
         public List<string> Logs { get; set; } = new();
 
@@ -107,6 +110,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public bool ShouldSerializeResultOmitted()
         {
             return !string.IsNullOrEmpty(ResultOmitted);
+        }
+
+        public bool ShouldSerializeSceneChanges()
+        {
+            return !string.IsNullOrEmpty(SceneChanges);
         }
 
         public bool ShouldSerializePartialResults()

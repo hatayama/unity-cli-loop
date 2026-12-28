@@ -20,6 +20,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Compile only (do not execute)</summary>
         public bool CompileOnly { get; set; } = false;
 
+        /// <summary>Take back the scene changes of a failed run, and make those of a successful one a single Undo step</summary>
+        public bool Undoable { get; set; } = false;
+
         public bool WaitForDomainReload { get; set; } = false;
 
         public bool YieldToForegroundRequests { get; set; } = false;

@@ -166,6 +166,9 @@ Async support:
 - You can write await in your snippet (Task/ValueTask/UniTask and any awaitable type)
 - Cancellation is propagated when you pass a CancellationToken to the tool
 
+Undoable runs (Edit Mode):
+- With `--undoable`, the open scenes go back to their state before the run when the code fails. When it succeeds, one Undo takes back everything it changed in them
+
 When enabled, dynamic code execution runs with full Unity Editor process permissions and can use Unity APIs, .NET APIs, and project assemblies. Disable this tool with the Tool Settings toggle when AI agents should not execute arbitrary C#.
 ```text
 → execute-dynamic-code (Code: "GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube); return \"Cube created\";")

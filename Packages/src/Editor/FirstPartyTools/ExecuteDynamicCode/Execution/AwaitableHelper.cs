@@ -258,7 +258,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (cancellationToken.IsCancellationRequested)
             {
                 _ = ObserveAbandonedTaskFaultAsync(task);
-                throw new OperationCanceledException(cancellationToken);
+                throw new AbandonedCommandException(task, cancellationToken);
             }
 
             if (!cancellationToken.CanBeCanceled)
@@ -277,7 +277,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (completedTask == cancellationCompletionSource.Task && !task.IsCompleted)
             {
                 _ = ObserveAbandonedTaskFaultAsync(task);
-                throw new OperationCanceledException(cancellationToken);
+                throw new AbandonedCommandException(task, cancellationToken);
             }
 
             await task.ConfigureAwait(false);
