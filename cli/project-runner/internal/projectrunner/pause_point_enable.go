@@ -230,9 +230,9 @@ func runEnablePausePointCommand(
 			connection,
 			stdout,
 			stderr,
-			func(writer io.Writer) int {
+			func(sendCtx context.Context, writer io.Writer) int {
 				return runDynamicProjectTool(
-					ctx, connection, pausePointEnableCommandName, remainingArgs, startPath, writer, stderr)
+					sendCtx, connection, pausePointEnableCommandName, remainingArgs, startPath, writer, stderr)
 			},
 		)
 	}
@@ -310,7 +310,8 @@ func runEnablePausePointAndAwait(
 			writeDebugTiming(stderr, pausePointEnableCommandName, time.Since(startedAt), outcome)
 			return recoverCode
 		}
-		enableResult, enableResponse, outcome, err = sendEnablePausePointAndDecode(ctx, connection, params, stderr)
+		enableResult, enableResponse, outcome, err = sendEnablePausePointAndDecode(
+			withEarlierWork(ctx, pausePointRecoveredWork), connection, params, stderr)
 		if err != nil {
 			writeDebugTiming(stderr, pausePointEnableCommandName, time.Since(startedAt), outcome)
 			return 1

@@ -116,8 +116,10 @@ now_ms() {
 # connection but never answers — must surface as one failed, finite sample so
 # the consecutive-failure recovery can fire, instead of blocking the
 # unattended soak forever. The bound sits well above the slowest legitimate
-# command observed under parallel load (forced recompile / run-tests, ~4 min).
-CMD_TIMEOUT_SECONDS=600
+# command observed under parallel load (forced recompile / run-tests, ~4 min),
+# and above the 10 minutes a command waits for the running one, so that the
+# UNITY_SERVER_BUSY that ends that wait is recorded instead of a bare kill.
+CMD_TIMEOUT_SECONDS=720
 run_uloop() {
     "$ULOOP_BIN" "$@" --project-path "$PROJECT_PATH" &
     _cmd_pid=$!

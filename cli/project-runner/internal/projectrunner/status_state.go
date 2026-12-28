@@ -69,7 +69,7 @@ func editorStateMessage(state string, response editorStatusResponse) string {
 	}
 }
 
-const busyCommandRejectedNextAction = "Another command sent now is rejected as busy."
+const busyCommandWaitsNextAction = "Another command sent now waits until this one has finished."
 
 // addRunningToolFields copies the command that holds the slot into the report.
 func addRunningToolFields(report *statusReport, response editorStatusResponse) {
@@ -98,7 +98,7 @@ func statusNextActions(state string) []string {
 	case statusStateBusy:
 		return []string{
 			"Wait for the running command to finish, then run uloop status again.",
-			busyCommandRejectedNextAction,
+			busyCommandWaitsNextAction,
 		}
 	case statusStateStarting, statusStateCompiling, statusStateImportingAssets:
 		return []string{runAgainShortly}

@@ -359,12 +359,8 @@ func serveReportedBusyThenNotRun(
 		fmt.Sprintf(commandDialogMainThreadData, commandDialogBlockCommand))
 	go func() {
 		for attempt := 1; attempt <= 2; attempt++ {
-			conn, acceptErr := listener.Accept()
+			conn, acceptErr := acceptCommandRequest(listener)
 			if acceptErr != nil {
-				return
-			}
-			if _, readErr := readScriptedIPCRequest(conn); readErr != nil {
-				_ = conn.Close()
 				return
 			}
 			if attempt == 2 {

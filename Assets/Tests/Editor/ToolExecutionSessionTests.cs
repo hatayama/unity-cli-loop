@@ -135,22 +135,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             firstResult.Lease.Dispose();
         }
 
+        /// <summary>
+        /// Verifies a snippet is refused as busy while another snippet runs, so the CLI waits for it as for any
+        /// other command.
+        /// </summary>
         [Test]
-        public void TryEnter_WhenExecuteDynamicCodeIsAlreadyRunning_ShouldAllowSecondExecuteDynamicCode()
+        public void TryEnter_WhenAnotherSnippetRuns_ShouldReturnBusy()
         {
-            // Tests that execute-dynamic-code keeps its existing shared execution slot behavior.
             ToolExecutionSession session = new ToolExecutionSession();
+            ToolExecutionLease runningLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
 
-            ToolExecutionSessionEnterResult firstResult =
-                session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
-            ToolExecutionSessionEnterResult secondResult =
-                session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
+            ToolExecutionSessionEnterResult secondResult = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
 
-            Assert.That(firstResult.IsEntered, Is.True);
-            Assert.That(secondResult.IsEntered, Is.True);
+            Assert.That(secondResult.IsEntered, Is.False);
+            Assert.That(secondResult.RunningToolName, Is.EqualTo(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE));
 
-            firstResult.Lease.Dispose();
-            secondResult.Lease.Dispose();
+            runningLease.Dispose();
+        }
+
+        /// <summary>
+        /// Verifies only a snippet that does not itself yield gets in beside a yielding snippet, because only that
+        /// one cancels it.
+        /// </summary>
+        [Test]
+        public void TryEnter_WhenRunningSnippetYields_ShouldAdmitOnlyAForegroundSnippet()
+        {
+            ToolExecutionSession session = new ToolExecutionSession();
+            ToolExecutionLease yieldingLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
+
+            ToolExecutionSessionEnterResult otherTool = session.TryEnter("other-tool");
+            ToolExecutionSessionEnterResult yieldingSnippet = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true);
+            ToolExecutionSessionEnterResult foregroundSnippet = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
+            ToolExecutionSessionEnterResult nextSnippet = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
+
+            Assert.That(otherTool.IsEntered, Is.False);
+            Assert.That(yieldingSnippet.IsEntered, Is.False);
+            Assert.That(foregroundSnippet.IsEntered, Is.True);
+            Assert.That(nextSnippet.IsEntered, Is.False);
+
+            yieldingLease.Dispose();
+            foregroundSnippet.Lease.Dispose();
+        }
+
+        /// <summary>
+        /// Verifies a snippet takes the slot back from a cancelled snippet that outlived its grace period, as every
+        /// other tool does.
+        /// </summary>
+        [Test]
+        public void TryEnter_WhenCancelledSnippetIsPastGrace_ShouldLetTheNextSnippetEnter()
+        {
+            long timestamp = 0;
+            ToolExecutionSession session = new ToolExecutionSession(() => timestamp);
+            using CancellationTokenSource holderCancellation = new CancellationTokenSource();
+            ToolExecutionLease holderLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, holderCancellation.Token).Lease;
+            holderCancellation.Cancel();
+
+            ToolExecutionSessionEnterResult firstAttempt = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
+            timestamp += GraceTicks;
+            ToolExecutionSessionEnterResult lateAttempt = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE);
+
+            Assert.That(firstAttempt.IsEntered, Is.False);
+            Assert.That(lateAttempt.IsEntered, Is.True);
+
+            holderLease.Dispose();
+            lateAttempt.Lease.Dispose();
         }
 
         [Test]
@@ -159,7 +207,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Tests that shared execute-dynamic-code entries keep the session busy until every entry exits.
             ToolExecutionSession session = new ToolExecutionSession();
 
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
 
             ToolExecutionSessionEnterResult busyBeforeExit = session.TryEnter("other-tool");
@@ -186,7 +234,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             long timestamp = 0;
             ToolExecutionSession session = new ToolExecutionSession(() => timestamp);
 
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             timestamp += 3 * Stopwatch.Frequency;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
             timestamp += 4 * Stopwatch.Frequency;
@@ -209,7 +257,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             long timestamp = 0;
             ToolExecutionSession session = new ToolExecutionSession(() => timestamp);
 
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
             timestamp += 5 * Stopwatch.Frequency;
             firstLease.Dispose();
@@ -294,7 +342,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void TryEnter_WhenSharedSlotLeasesWait_ShouldReportWaitingOnlyWhenAllWait()
         {
             ToolExecutionSession session = new ToolExecutionSession();
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
 
             firstLease.MarkMainThreadWaitStarted();
@@ -399,7 +447,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             ToolExecutionSession session = new ToolExecutionSession();
 
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
             firstLease.Dispose();
             firstLease.Dispose();
@@ -581,7 +629,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             using CancellationTokenSource staleCancellation = new CancellationTokenSource();
             ToolExecutionLease staleLease = session.TryEnter(
                 UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE,
-                staleCancellation.Token).Lease;
+                staleCancellation.Token,
+                yieldsToForeground: true).Lease;
             ToolExecutionLease liveLease = session.TryEnter(
                 UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE,
                 CancellationToken.None).Lease;
@@ -784,7 +833,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void CancelRunning_WithTwoSharedLeases_CancelsBoth()
         {
             ToolExecutionSession session = new ToolExecutionSession();
-            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
+            ToolExecutionLease firstLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, yieldsToForeground: true).Lease;
             ToolExecutionLease secondLease = session.TryEnter(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE).Lease;
 
             ToolCancelRequestResult result = session.CancelRunning();

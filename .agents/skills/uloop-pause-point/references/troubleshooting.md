@@ -26,7 +26,7 @@ If a `simulate-*` command instead returns a failure whose message says PlayMode 
 
 ## A Frame Wait While a Hit Holds the Pause
 
-A command that waits for a frame or a physics step cannot finish while the Editor is paused — no frame arrives — and `uloop` is single-flight, so every later command is rejected with `UNITY_SERVER_BUSY` (its `Error.Details.Data.isPaused` is `true`). `clear-pause-point` and `control-play-mode --action Resume` are rejected the same way, so no command releases the pause and waiting never ends. The usual way in: a marker is armed, its hit pauses the Editor, and an `execute-dynamic-code` snippet that awaits the next frame is running or is started afterwards.
+A command that waits for a frame or a physics step cannot finish while the Editor is paused — no frame arrives — and `uloop` is single-flight, so every later command waits 10 seconds for it and then fails with `UNITY_SERVER_BUSY` (its `Error.Details.Data.isPaused` is `true`). `clear-pause-point` and `control-play-mode --action Resume` fail the same way, so no command releases the pause and waiting never ends. The usual way in: a marker is armed, its hit pauses the Editor, and an `execute-dynamic-code` snippet that awaits the next frame is running or is started afterwards.
 
 `uloop pause-point-status` still answers while Unity is busy — use it to confirm a hit is holding the pause. Then recover either way:
 

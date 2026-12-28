@@ -39,9 +39,6 @@ type hotReloadEditorReadyWaitOptions struct {
 	pollInterval time.Duration
 	budget       time.Duration
 	probeTimeout time.Duration
-	// busyResendInterval is how often the busy wait sends the request again while a cancelled
-	// execute-dynamic-code request holds the Editor.
-	busyResendInterval time.Duration
 	// dialogWatch ends a wait that a modal dialog holds: the dialogs the Editor reports, or on an
 	// Editor older than Unity 6000.7 a look at Unity's windows once the main thread stalled.
 	dialogWatch dialogWatchDeps
@@ -53,9 +50,7 @@ var hotReloadEditorReadyWaitDefaults = hotReloadEditorReadyWaitOptions{
 	pollInterval: time.Second,
 	budget:       compileWaitTimeout,
 	probeTimeout: 5 * time.Second,
-	// The Editor's grace period before it takes back a cancelled request's slot.
-	busyResendInterval: 5 * time.Second,
-	dialogWatch:        defaultDialogWatchDeps(),
+	dialogWatch:  defaultDialogWatchDeps(),
 }
 
 // hotReloadEditorReadyRetryOutcome is what the retry leaves for the fallback decision.
@@ -217,7 +212,7 @@ func waitForEditorReady(
 	deadline := startedAt.Add(options.budget)
 	dialogWatch := newHotReloadDialogWatch(connection, options)
 	for {
-		status, probeErr := probeHotReloadEditorStatus(ctx, connection, options.probeTimeout)
+		status, probeErr := probeEditorStatusOnce(ctx, connection, options.probeTimeout)
 		if probeErr == nil && classifyEditorState(status) == statusStateReady {
 			return time.Since(startedAt), true, nil
 		}
@@ -238,9 +233,9 @@ func waitForEditorReady(
 	}
 }
 
-// probeHotReloadEditorStatus asks the Editor for its status once. The error is non-nil when the Editor
+// probeEditorStatusOnce asks the Editor for its status once. The error is non-nil when the Editor
 // did not answer or the answer was not readable.
-func probeHotReloadEditorStatus(
+func probeEditorStatusOnce(
 	ctx context.Context,
 	connection unityipc.Connection,
 	probeTimeout time.Duration,

@@ -35,6 +35,8 @@ type scriptedIPCStep struct {
 	rpcError string
 	// drop closes the connection after reading the request, without an answer.
 	drop bool
+	// answerDelay is how long Unity works on the request before it answers.
+	answerDelay time.Duration
 	// onServed runs after the answer was written, so a test can act at a known point of the run.
 	onServed func()
 }
@@ -75,6 +77,7 @@ func serveScriptedIPCResponses(
 			_ = conn.Close()
 			continue
 		}
+		time.Sleep(step.answerDelay)
 		response := []byte(fmt.Sprintf(`{"jsonrpc":"2.0","result":%s,"id":1}`, step.result))
 		if step.rpcError != "" {
 			response = []byte(fmt.Sprintf(`{"jsonrpc":"2.0","error":%s,"id":1}`, step.rpcError))
@@ -145,14 +148,20 @@ func (run editorReadyRetryRun) stdoutFields(t *testing.T) map[string]any {
 	return fields
 }
 
-// useFastEditorReadyWait shortens the wait for the Editor so a scripted run finishes in
-// milliseconds, and restores the defaults afterwards.
+// useFastEditorReadyWait shortens hot reload's own wait for the Editor and the wait every command has
+// for a running one, so a scripted run finishes in milliseconds, and restores the defaults afterwards.
 func useFastEditorReadyWait(t *testing.T, options hotReloadEditorReadyWaitOptions) {
 	t.Helper()
 	original := hotReloadEditorReadyWaitDefaults
 	hotReloadEditorReadyWaitDefaults = options
 	t.Cleanup(func() {
 		hotReloadEditorReadyWaitDefaults = original
+	})
+	useBusyWait(t, busyWaitOptions{
+		pollInterval: options.pollInterval,
+		budget:       options.budget,
+		probeTimeout: options.probeTimeout,
+		stuckLimit:   options.budget,
 	})
 }
 
@@ -197,7 +206,7 @@ func runScriptedHotReload(
 	}
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	code := runHotReloadWithCompileFallback(ctx, connection, params, &stdout, &stderr)
+	code := runHotReloadWithCompileFallback(withBusyWaitNotice(ctx, &stderr), connection, params, &stdout, &stderr)
 
 	// Why a short grace: the post-script Accept reports a third apply asynchronously.
 	time.Sleep(20 * time.Millisecond)

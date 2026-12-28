@@ -143,7 +143,7 @@ func isRecompilePending(
 }
 
 func probeSetCodeOptimizationEditorStatus(ctx context.Context, connection unityipc.Connection) (editorStatusResponse, error) {
-	return probeHotReloadEditorStatus(ctx, connection, hotReloadEditorReadyWaitDefaults.probeTimeout)
+	return probeEditorStatusOnce(ctx, connection, hotReloadEditorReadyWaitDefaults.probeTimeout)
 }
 
 // writeUnfinishedRecompile answers for a recompile that did not end in Debug. Output that is not a JSON

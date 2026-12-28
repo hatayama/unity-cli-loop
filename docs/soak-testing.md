@@ -71,7 +71,7 @@ PowerShell-only parameters:
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `-CommandTimeoutSeconds` | 600 | Kill bound for one uloop call. Raise it for large projects and parallel soaks (see below) |
+| `-CommandTimeoutSeconds` | 720 | Kill bound for one uloop call. Raise it for large projects and parallel soaks (see below) |
 | `-CompileWaitTimeoutSeconds` | 0 (runner default) | Passed to every compile as `--timeout-seconds` (`--compile-wait-timeout-seconds` on pre-rename runners) when the pinned runner accepts it |
 | `-KeepCodeOptimization` | off | Leave the editor's code optimization mode alone (see below) |
 
@@ -80,7 +80,7 @@ Environment: `ULOOP_BIN` selects the uloop binary (default: `uloop` from
 soak unreleased CLI code, per the Native Go CLI Validation rules in CLAUDE.md
 (`dist\windows-amd64\uloop.exe` on Windows).
 
-Every uloop call runs under a kill watchdog (10 minutes by default). A hung IPC
+Every uloop call runs under a kill watchdog (12 minutes by default). A hung IPC
 call — a frozen editor that accepted the connection but never answers — is
 recorded as one finite failure (exit code `124`) so the consecutive-failure
 recovery can fire instead of blocking an unattended soak forever. The default
@@ -98,11 +98,14 @@ pinned runner the request is logged and ignored. Values above 1200 exceed
 Unity's 20-minute result retention, which weakens the post-timeout recovery.
 
 uloop is single-flight, so a command issued while Unity still runs an earlier
-one is refused at dispatch with `UNITY_SERVER_BUSY` (`hot-reload` instead waits for the running
-command; see the hot-reload skill's scope-and-limits). That is back-pressure from
-the harness's own previous command, not a defect: the PowerShell variant waits
+one waits for it and then runs; after 10 minutes it is refused with
+`UNITY_SERVER_BUSY`. That is back-pressure from
+the harness's own previous command, not a defect: the PowerShell variant then waits
 (up to 20 tries, 30s apart) and records only the decisive attempt, so one slow
-compile no longer fails every command behind it.
+compile no longer fails every command behind it. The time a command waits counts
+toward `-CommandTimeoutSeconds`, so keep that above 600: a lower bound kills a
+waiting command before it can report `UNITY_SERVER_BUSY`, and a killed command is
+recorded as a failure and not retried.
 
 Busy is not the only transient state a soak crosses, so the wait is driven by
 uloop's own `SafeToRetry` classification rather than by one error code. An

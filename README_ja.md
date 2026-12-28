@@ -311,7 +311,7 @@ V2 のプロジェクトの Settings ウィンドウで **Update CLI** や **Dow
 <summary>バンドルされている全21個のSkills一覧</summary>
 
 - `/uloop-launch` - 正しいバージョンでUnityを起動
-- `/uloop-status` - Unityが今コマンドを受け付けられるかを確認し、BUSYでコマンドが拒否され続けるときは実行中のコマンドをキャンセル
+- `/uloop-status` - Unityが今コマンドを受け付けられるかを確認し、実行中のコマンドが終わらず他のコマンドが待たされ続けるときはキャンセル
 - `/uloop-compile` - コンパイルの実行
 - `/uloop-get-logs` - Consoleログの取得
 - `/uloop-run-tests` - テストの実行

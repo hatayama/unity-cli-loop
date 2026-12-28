@@ -31,6 +31,12 @@ const (
 		"Use --mode trace when recording."
 )
 
+// recordVideoStartedWork is what a one-shot did before its stop request.
+var recordVideoStartedWork = earlierWork{
+	done:       "The recording was started and goes on in Unity; only its stop did not run.",
+	nextAction: "Run `uloop record-video --action stop` to stop the recording and get its files.",
+}
+
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
 	sendRecordVideoStart      = sendRecordVideoStartDefault
@@ -129,13 +135,27 @@ func runRecordVideoOneShot(
 
 	spinner := clicore.NewToolSpinner(stderr, recordVideoOneShotSpinnerName)
 	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, requests, startPath, &report)
-	stopCtx, cancel := context.WithTimeout(context.Background(), recordVideoOneShotStopTimeout)
+	stopCtx, cancel := recordVideoStopContext(ctx)
 	defer cancel()
-	stopResult, stopErr := sendRecordVideoRequest(stopCtx, connection, requests.stop)
+	stopResult, stopErr := sendRecordVideoRequest(withEarlierWork(stopCtx, recordVideoStartedWork), connection, requests.stop)
 	stopErr = recordingStopBlockedByDialog(stopErr)
 	spinner.Stop()
 
 	return writeRecordVideoOneShotResult(connection, report, outcome, stopResult, stopErr, stdout, stderr)
+}
+
+// recordVideoStopContext outlives an interrupt by recordVideoOneShotStopTimeout, so an interrupted
+// one-shot still stops its recording. Why no limit before an interrupt: a command that got in between
+// may hold the Editor, and a stop that gave up on it would leave the recording running.
+func recordVideoStopContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	stopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stopWatching := context.AfterFunc(ctx, func() {
+		time.AfterFunc(recordVideoOneShotStopTimeout, cancel)
+	})
+	return stopCtx, func() {
+		stopWatching()
+		cancel()
+	}
 }
 
 func runRecordVideoOneShotBetweenStartAndStop(

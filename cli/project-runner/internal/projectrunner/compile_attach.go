@@ -77,7 +77,7 @@ func tryAttachToPendingCompile(
 	if probeErr != nil {
 		// Why wait: Unity acknowledged the query, so its server is alive and only the main thread
 		// that answers status queries stayed blocked. While the pending compile holds the
-		// single-flight slot a new compile request is rejected as busy, so polling its status is the
+		// single-flight slot a new compile request only waits behind it, so polling its status is the
 		// only way to reach its result. Why check ctx: the caller's own deadline passing after the
 		// ack ends the query the same way, and then there is no time left to wait.
 		if ctx.Err() == nil && isUnansweredStatusProbe(probeErr) {

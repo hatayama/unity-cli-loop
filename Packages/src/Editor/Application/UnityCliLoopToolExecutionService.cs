@@ -45,7 +45,12 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
             ct.ThrowIfCancellationRequested();
 
-            ToolExecutionSessionBeginResult beginResult = _executionSession.Begin(registry, toolName, ct, cancellableByUser);
+            ToolExecutionSessionBeginResult beginResult = _executionSession.Begin(
+                registry,
+                toolName,
+                ct,
+                cancellableByUser,
+                ForegroundYieldRequestReader.YieldsToForeground(toolName, paramsToken));
             if (!beginResult.IsEntered)
             {
                 throw CreateBusyException(

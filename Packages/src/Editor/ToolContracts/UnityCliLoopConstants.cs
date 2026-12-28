@@ -140,7 +140,9 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         
         public const string ERROR_MESSAGE_DUPLICATE_ASMDEF = "Duplicate asmdef assembly name detected. Unity may not start compilation until duplicates are removed.";
         public const string ERROR_MESSAGE_ASSEMBLY_DEFINITION_IMPORT_ERROR = "Assembly Definition or Assembly Reference import error detected. Unity may not start compilation until asmdef or asmref errors are removed.";
-        public const string ERROR_MESSAGE_EXECUTION_IN_PROGRESS = "Another execution is already in progress";
+        public const string ERROR_MESSAGE_EXECUTION_IN_PROGRESS = 
+            "An earlier snippet is still running inside Unity, so this one did not run. Run it again in a few seconds; " +
+            "if the answer repeats, `uloop compile --force-recompile` reloads the scripts and ends the earlier snippet.";
         public const string ERROR_MESSAGE_EXECUTION_CANCELLED = "Execution was cancelled or timed out";
         public const string ERROR_MESSAGE_DYNAMIC_CODE_RUNTIME_RESTARTING =
             "Dynamic-code runtime was disposed during a server reset or domain reload; retry the same command shortly.";

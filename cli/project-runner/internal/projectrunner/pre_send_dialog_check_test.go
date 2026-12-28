@@ -222,7 +222,7 @@ func TestRunProjectCommandRefusesEveryPathWhileADialogIsOpen(t *testing.T) {
 }
 
 // Verifies the check runs once per uloop run: hot-reload's resend after the busy wait goes to Unity
-// without another check.
+// without another check. stderr says what the command waited for.
 func TestRunProjectCommandChecksOnceWhenHotReloadResends(t *testing.T) {
 	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
 	useRunningUnityProcess(t)
@@ -256,6 +256,9 @@ func TestRunProjectCommandChecksOnceWhenHotReloadResends(t *testing.T) {
 	}
 	if applies != 2 || probe.calls != 1 {
 		t.Fatalf("hot-reload requests = %d, probe calls = %d, want 2 and 1", applies, probe.calls)
+	}
+	if !strings.Contains(run.stderr, busyWaitWaitingLine) {
+		t.Fatalf("stderr = %q, want the line that says what the command waits for", run.stderr)
 	}
 }
 

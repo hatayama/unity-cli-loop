@@ -60,8 +60,10 @@ param(
     [switch]$KeepCodeOptimization,
     # Kill bound for a single uloop call. Raise it for a large project, and
     # especially for parallel soaks: a full recompile of one large project took
-    # over 10 minutes with three editors compiling at once.
-    [int]$CommandTimeoutSeconds = 600,
+    # over 10 minutes with three editors compiling at once. The default has to stay
+    # above the 10 minutes a command waits for the running one, or the kill hides
+    # the UNITY_SERVER_BUSY that ends that wait and that this harness retries.
+    [int]$CommandTimeoutSeconds = 720,
     # Passed to every compile as --timeout-seconds, or --compile-wait-timeout-seconds
     # when the pinned runner predates the rename (0 = leave the runner's own default
     # alone). Raise it on a project whose forced recompile outlives the runner's
@@ -298,8 +300,8 @@ function Invoke-Uloop {
 # CSV stays the unfiltered record, the log and the summary stay signal.
 [hashtable]$ToleratedCounts = @{}
 
-# uloop is single-flight: while Unity runs one tool, every other command is
-# refused at dispatch with UNITY_SERVER_BUSY. That is back-pressure from work
+# uloop is single-flight: while Unity runs one tool, every other command waits
+# for it, and is refused with UNITY_SERVER_BUSY after 10 minutes. That is back-pressure from work
 # the harness itself started - a compile that outlived the runner's own wait
 # keeps the editor busy for minutes - not a defect, and counting it would fail
 # a whole iteration's worth of commands over one slow compile. Such attempts

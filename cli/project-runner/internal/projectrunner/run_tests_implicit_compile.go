@@ -22,6 +22,13 @@ const (
 // The note also goes on a --list-only answer, so it must not say that tests ran.
 const runTestsCompileNote = "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out."
 
+// runTestsAfterCompileWork is what run-tests did before its test request.
+var runTestsAfterCompileWork = earlierWork{
+	done:       "The compile before the tests ran; no test ran.",
+	nextAction: "Run `uloop run-tests` again when you need the test results; --skip-compile leaves out the compile that already ran.",
+	repeatable: true,
+}
+
 var runTestsImplicitCompile = runTestsImplicitCompileDefault
 
 // runTestsWithImplicitCompile asks Unity whether it would refuse the run, compiles, and then runs the
@@ -50,7 +57,7 @@ func runTestsWithImplicitCompile(
 	}
 
 	return runDynamicProjectToolWithCompileNote(
-		ctx,
+		withEarlierWork(ctx, runTestsAfterCompileWork),
 		connection,
 		clicore.RunTestsCommandName,
 		remainingArgs,

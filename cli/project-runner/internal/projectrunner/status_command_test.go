@@ -117,7 +117,7 @@ func TestRunStatusCommandReportsBusyBeforeMainThreadBlocked(t *testing.T) {
 func TestRunStatusCommandBusyNextActionsOfferCancelOnlyForCancellableTools(t *testing.T) {
 	waitSteps := []string{
 		"Wait for the running command to finish, then run uloop status again.",
-		"Another command sent now is rejected as busy.",
+		"Another command sent now waits until this one has finished.",
 	}
 	cases := []struct {
 		toolName string

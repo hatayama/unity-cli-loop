@@ -11,7 +11,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal sealed class DynamicCodeExecutionScheduler : IDisposable
     {
         private const int BusyHandoffWindowMilliseconds = 50;
-        private const int CancelledPrewarmHandoffWindowMilliseconds = 500;
+        // Long enough for a compile the prewarm is in the middle of, which cancelling does not cut short:
+        // a snippet that arrives right after a domain reload must run, not be refused.
+        private const int CancelledPrewarmHandoffWindowMilliseconds = 10000;
         private const int DefaultShutdownTimeoutMilliseconds = 5000;
 
         private readonly Action _disposeResources;
