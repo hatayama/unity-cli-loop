@@ -32,7 +32,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string className = DynamicCodeConstants.DEFAULT_CLASS_NAME,
             object[] parameters = null,
             CancellationToken cancellationToken = default,
-            bool compileOnly = false)
+            bool compileOnly = false,
+            bool undoable = false)
         {
             string correlationId = UnityCliLoopConstants.GenerateCorrelationId();
             Stopwatch totalStopwatch = Stopwatch.StartNew();
@@ -74,6 +75,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ExecutionContext context = new()                {
                     CompiledAssembly = compilationResult.CompiledAssembly,
                     Parameters = BuildExecutionParameters(parameters, preparedCode.HoistedLiteralBindings),
+                    Undoable = undoable,
                     CancellationToken = cancellationToken
                 };
 

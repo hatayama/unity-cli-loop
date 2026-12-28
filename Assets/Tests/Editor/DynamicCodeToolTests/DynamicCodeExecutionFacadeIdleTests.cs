@@ -76,7 +76,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 string className = DynamicCodeConstants.DEFAULT_CLASS_NAME,
                 object[] parameters = null,
                 CancellationToken cancellationToken = default,
-                bool compileOnly = false)
+                bool compileOnly = false,
+                bool undoable = false)
             {
                 return Task.FromResult(new ExecutionResult { Success = true, Result = code, Timings = null });
             }
