@@ -28,16 +28,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // An empty tree would read as "the object is there and has no children".
             if (!options.UseSelection && !string.IsNullOrEmpty(options.RootPath) && rootObjects.Length == 0)
             {
-                throw new UnityCliLoopToolParameterValidationException(
-                    $"--root-path '{options.RootPath}' matches no GameObject. Paths are case-sensitive. "
-                    + "Find the right path with `uloop find-game-objects --search-mode regex "
-                    + $"--name-pattern '{RootPathNamePattern.Build(options.RootPath)}' "
-                    + "--include-inactive`, which ignores letter case, and pass its Path.");
+                throw CreateRootPathNotFound(options);
             }
 
             foreach (GameObject root in rootObjects)
             {
-                if (!options.IncludeInactive && !root.activeInHierarchy)
+                if (!options.IncludeInactive && !IsActive(root, options))
                     continue;
 
                 TraverseHierarchy(root, null, 0, options, nodes);
@@ -46,20 +42,46 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return nodes;
         }
 
+        private static bool IsActive(GameObject root, HierarchyOptions options)
+        {
+            return options.PrefabAssetRoot == null
+                ? root.activeInHierarchy
+                : PrefabAssetReader.IsActiveWithParents(root);
+        }
+
+        private static UnityCliLoopToolParameterValidationException CreateRootPathNotFound(HierarchyOptions options)
+        {
+            string assetPath = GetPrefabAssetPath(options);
+            string place = assetPath == null ? string.Empty : $" in '{assetPath}'";
+            string prefabOption = assetPath == null ? string.Empty : $"--prefab-path '{assetPath}' ";
+            return new UnityCliLoopToolParameterValidationException(
+                $"--root-path '{options.RootPath}' matches no GameObject{place}. Paths are case-sensitive. "
+                + $"Find the right path with `uloop find-game-objects {prefabOption}--search-mode regex "
+                + $"--name-pattern '{RootPathNamePattern.Build(options.RootPath)}' "
+                + "--include-inactive`, which ignores letter case, and pass its Path.");
+        }
+
+        private static string GetPrefabAssetPath(HierarchyOptions options)
+        {
+            return options.PrefabAssetRoot == null ? null : AssetDatabase.GetAssetPath(options.PrefabAssetRoot);
+        }
+
         /// <summary>
-        /// Says which of the objects that the root path or the selection asks for are missing from the nodes
-        /// because they are inactive, or returns null when none is.
+        /// Says which of the objects that the root path, the selection or the prefab asks for are missing from the
+        /// nodes because they are inactive, or returns null when none is.
         /// </summary>
         public string DescribeInactiveRootsLeftOut(HierarchyOptions options)
         {
-            bool asksForObjects = options.UseSelection || !string.IsNullOrEmpty(options.RootPath);
+            bool asksForObjects = options.UseSelection
+                || !string.IsNullOrEmpty(options.RootPath)
+                || options.PrefabAssetRoot != null;
             if (options.IncludeInactive || !asksForObjects)
             {
                 return null;
             }
 
             GameObject[] rootObjects = GetRequestedRootGameObjects(options);
-            int inactiveCount = rootObjects.Count(root => !root.activeInHierarchy);
+            int inactiveCount = rootObjects.Count(root => !IsActive(root, options));
             if (inactiveCount == 0)
             {
                 return null;
@@ -77,8 +99,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return $"{inactiveCount} of {totalCount} GameObjects to start from are inactive";
             }
 
-            return options.UseSelection
-                ? "Every selected GameObject is inactive"
+            if (options.UseSelection)
+            {
+                return "Every selected GameObject is inactive";
+            }
+
+            return string.IsNullOrEmpty(options.RootPath)
+                ? $"The root of '{GetPrefabAssetPath(options)}' is inactive"
                 : $"--root-path '{options.RootPath}' is inactive";
         }
 
@@ -86,7 +113,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             return options.UseSelection
                 ? GetSelectedRootGameObjects()
-                : GetRootGameObjects(options.RootPath);
+                : GetRootGameObjects(options);
         }
 
         /// <summary>
@@ -142,10 +169,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
         
         /// <summary>
-        /// Get current scene context information
+        /// Get information about what the options make the service read: a prefab asset, the open prefab, or the scenes
         /// </summary>
-        public HierarchyContext GetCurrentContext()
+        public HierarchyContext GetContext(HierarchyOptions options)
         {
+            string assetPath = GetPrefabAssetPath(options);
+            if (assetPath != null)
+            {
+                return new HierarchyContext("prefabAsset", assetPath, 0, 0);
+            }
+
             string sceneType = "editor";
             string sceneName = "Unknown";
             
@@ -203,32 +236,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return $"Multiple({names.Count}): {joined}";
         }
         
-        private GameObject[] GetRootGameObjects(string rootPath)
+        private static GameObject[] GetRootGameObjects(HierarchyOptions options)
         {
+            string rootPath = options.RootPath;
+            if (options.PrefabAssetRoot != null)
+            {
+                return GetRootInPrefab(options.PrefabAssetRoot, rootPath);
+            }
+
             // Check if in Prefab Edit Mode
             PrefabStage prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
             if (prefabStage != null)
             {
-                GameObject prefabRoot = prefabStage.prefabContentsRoot;
-                if (!string.IsNullOrEmpty(rootPath))
-                {
-                    if (prefabRoot.name == rootPath)
-                    {
-                        return new[] { prefabRoot };
-                    }
-
-                    string localPath = NormalizeRootRelativePath(rootPath, prefabRoot.name);
-                    Transform found = string.IsNullOrEmpty(localPath)
-                        ? prefabRoot.transform
-                        : prefabRoot.transform.Find(localPath);
-                    if (found != null)
-                    {
-                        return new[] { found.gameObject };
-                    }
-
-                    return System.Array.Empty<GameObject>();
-                }
-                return new[] { prefabRoot };
+                return GetRootInPrefab(prefabStage.prefabContentsRoot, rootPath);
             }
             
             // Normal scene mode: iterate all loaded scenes (additive included)
@@ -276,6 +296,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return results.ToArray();
+        }
+
+        /// <summary>
+        /// Resolves the root path inside one prefab: its root without a path, nothing when the path matches no object.
+        /// </summary>
+        private static GameObject[] GetRootInPrefab(GameObject prefabRoot, string rootPath)
+        {
+            string localPath = NormalizeRootRelativePath(rootPath, prefabRoot.name);
+            if (string.IsNullOrEmpty(localPath) || prefabRoot.name == rootPath)
+            {
+                return new[] { prefabRoot };
+            }
+
+            Transform found = prefabRoot.transform.Find(localPath);
+            return found == null ? System.Array.Empty<GameObject>() : new[] { found.gameObject };
         }
 
         private static string NormalizeRootRelativePath(string rootPath, string rootName)
@@ -366,7 +401,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 depth: depth,
                 isActive: obj.activeSelf,
                 components: componentNames,
-                sceneName: obj.scene.name,
+                // An asset is in no scene, so its path takes the place of the scene name.
+                sceneName: GetPrefabAssetPath(options) ?? obj.scene.name,
                 siblingIndex: obj.transform.GetSiblingIndex(),
                 // Unity's defaults are left out to save tokens; a missing tag means Untagged and a missing layer means 0.
                 tag: obj.tag == "Untagged" ? null : obj.tag,
@@ -378,7 +414,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Traverse children
             foreach (Transform child in obj.transform)
             {
-                if (!options.IncludeInactive && !child.gameObject.activeInHierarchy)
+                // The parents were checked on the way down, so the child's own switch decides.
+                if (!options.IncludeInactive && !child.gameObject.activeSelf)
                     continue;
                     
                 TraverseHierarchy(child.gameObject, currentId, depth + 1, options, nodes);

@@ -17,7 +17,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public class GetHierarchyResponse : UnityCliLoopToolResponse
     {
         /// <summary>
-        /// Human-readable guidance: how to read the JSON file, that nothing is selected, or that inactive objects were left out
+        /// Human-readable guidance: how to read the JSON file, that nothing is selected, or which part of what was
+        /// asked for is missing
         /// </summary>
         [JsonProperty(Order = -2)]
         public string Message { get; }
@@ -51,8 +52,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Creates a response that carries the hierarchy itself, with a message when it lacks requested
-        /// objects (null otherwise).
+        /// Creates a response that carries the hierarchy itself, with a message when parts of it could not be
+        /// read or requested objects were left out (null otherwise).
         /// </summary>
         public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups, string missingContent)
         {

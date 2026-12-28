@@ -14,7 +14,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public readonly string sceneType;
         
         /// <summary>
-        /// Name of the current scene or prefab
+        /// Name of the current scene, or path of the open or read prefab
         /// </summary>
         public readonly string sceneName;
         

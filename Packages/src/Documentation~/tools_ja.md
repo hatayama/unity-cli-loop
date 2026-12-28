@@ -91,12 +91,16 @@ log検索時、ノイズのとなるlogをクリアする事ができます。
 
 → find-game-objects (SearchMode: "selected")
 → Unity Editorで選択中のGameObjectの詳細情報を取得（複数選択対応）
+
+→ find-game-objects (PrefabPath: "Assets/UI/Panel.prefab", RequiredComponents: ["Button"])
+→ Prefabを開かずに、Prefabアセットの中のコンポーネントを調査
 ```
 
 ### 8. get-hierarchy - シーン構造の解析
 現在アクティブなHierarchyの情報をネストされたJSON形式で取得します。ランタイムでも動作します。
 **レスポンスかファイルで出力**: 1 行の JSON にして 16 KB 以下のHierarchyは、`Context` と `Hierarchy` としてレスポンスにそのまま入ります。それより大きい場合は`{project_root}/.uloop/outputs/HierarchyResults/`ディレクトリにJSONとして保存され、レスポンスにはファイルパスのみが返るため、大きなシーンでもトークン消費を抑えられます。
 **選択モード**: `uloop get-hierarchy --use-selection` を指定すると、Unity Editorで選択中のGameObjectから階層を取得できます。複数選択にも対応 - 親子両方が選択されている場合、重複を避けるため親のみがルートとして使用されます。
+**Prefabアセット**: `uloop get-hierarchy --prefab-path Assets/UI/Panel.prefab` を指定すると、Prefabやモデルのアセットを開かずに、その中の階層を取得できます。
 ```text
 → GameObject間の親子関係を理解。構造的な問題を発見・修正
 → 小さいHierarchyはレスポンスにそのまま入り、大きい場合はファイルに保存されてパスだけが返されます

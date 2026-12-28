@@ -157,13 +157,18 @@
     },
     {
       "name": "get-hierarchy",
-      "description": "Get the Unity scene hierarchy as a structured tree. Use for parent-child structure, descendants, roots, or subtrees under objects the user currently selected.",
+      "description": "Get the Unity scene hierarchy, or the tree inside a prefab asset without opening it, as a structured tree. Use for parent-child structure, descendants, roots, or subtrees under objects the user currently selected.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "RootPath": {
             "type": "string",
             "description": "Root GameObject path to start from (case-sensitive); a path that matches no object is an error"
+          },
+          "PrefabPath": {
+            "type": "string",
+            "description": "Prefab or model asset path to read instead of the open scene, in Edit or Play Mode. Open scenes, Prefab Mode, and the asset stay untouched. Cannot be combined with --use-selection",
+            "default": ""
           },
           "MaxDepth": {
             "type": "integer",
@@ -199,7 +204,7 @@
     },
     {
       "name": "find-game-objects",
-      "description": "Find or inspect Unity GameObjects, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches.",
+      "description": "Find or inspect Unity GameObjects in the scene or inside a prefab asset without opening it, especially objects the user currently selected in the Hierarchy. Use for details, components, tags, layers, or name/path searches.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -242,6 +247,11 @@
           "IncludeInactive": {
             "type": "boolean",
             "description": "Include inactive GameObjects"
+          },
+          "PrefabPath": {
+            "type": "string",
+            "description": "Prefab or model asset path to search instead of the open scene, in Edit or Play Mode. Open scenes, Prefab Mode, and the asset stay untouched. Cannot be combined with --search-mode selected",
+            "default": ""
           },
           "IncludeInheritedProperties": {
             "type": "boolean",

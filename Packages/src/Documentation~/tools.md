@@ -91,12 +91,16 @@ Retrieve objects and examine component parameters. Also retrieve information abo
 
 → find-game-objects (SearchMode: "selected")
 → Get detailed information about currently selected GameObjects in Unity Editor (supports multiple selection)
+
+→ find-game-objects (PrefabPath: "Assets/UI/Panel.prefab", RequiredComponents: ["Button"])
+→ Read the components inside a prefab asset without opening it
 ```
 
 ### 8. get-hierarchy - Analyze Scene Structure
 Retrieve information about the currently active Hierarchy in nested JSON format. Works at runtime as well.
 **Inline or File Output**: A hierarchy of 16 KB or less as one-line JSON comes back in the response as `Context` and `Hierarchy`. A larger one is saved as JSON in the `{project_root}/.uloop/outputs/HierarchyResults/` directory and the response returns only the file path, keeping token use low for large scenes.
 **Selection Mode**: Use `uloop get-hierarchy --use-selection` to get hierarchy starting from currently selected GameObject(s) in Unity Editor. Supports multiple selection - when parent and child are both selected, only the parent is used as root to avoid duplicate traversal.
+**Prefab Assets**: Use `uloop get-hierarchy --prefab-path Assets/UI/Panel.prefab` to get the tree inside a prefab or model asset without opening it.
 ```text
 → Understand parent-child relationships between GameObjects, discover and fix structural issues
 → A small hierarchy comes back in the response; a large one is saved to a file and only its path is returned

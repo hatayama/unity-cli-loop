@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Threading;
+using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -35,6 +36,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Handle Selected mode separately
             if (parameters.SearchMode == SearchMode.selected)
             {
+                if (!string.IsNullOrEmpty(parameters.PrefabPath))
+                {
+                    return Task.FromResult(CreateErrorResponse(
+                        "--search-mode selected cannot be combined with --prefab-path: the selection is not part of the prefab asset. "
+                        + "Search the prefab with another --search-mode."));
+                }
+
                 return Task.FromResult(ExecuteSelectedMode(parameters, ct));
             }
 
@@ -63,7 +71,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // 2. GameObject search execution
             ct.ThrowIfCancellationRequested();
-            
+
+            GameObject prefabAssetRoot;
+            try
+            {
+                prefabAssetRoot = string.IsNullOrEmpty(parameters.PrefabPath) ? null : PrefabAssetReader.Load(parameters.PrefabPath);
+            }
+            catch (UnityCliLoopToolParameterValidationException ex)
+            {
+                // This tool answers every search that did not run with an ErrorMessage.
+                return Task.FromResult(CreateErrorResponse(ex.Message));
+            }
+
             try
             {
                 GameObjectSearchOptions options = new()                {
@@ -73,7 +92,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Tag = parameters.Tag,
                     Layer = parameters.Layer,
                     IncludeInactive = parameters.IncludeInactive,
-                    MaxCount = parameters.MaxCount
+                    MaxCount = parameters.MaxCount,
+                    PrefabAssetRoot = prefabAssetRoot
                 };
                 
                 GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
@@ -84,11 +104,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ConvertedResults converted = ConvertResults(searchResult.Matches, ct);
 
                 FindGameObjectsResponse response = new()                {
+                    PrefabPath = prefabAssetRoot == null ? null : parameters.PrefabPath,
                     Results = converted.Results,
                     TotalFound = converted.Results.Length,
                     HasMore = searchResult.HasMore,
                     ProcessingErrors = converted.Errors,
-                    Message = FindGameObjectsSearchMessage.Build(parameters, searchResult, converted.Results.Length)
+                    Message = AddMissingContent(
+                        FindGameObjectsSearchMessage.Build(parameters, searchResult, converted.Results.Length),
+                        prefabAssetRoot)
                 };
 
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
@@ -112,6 +135,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Task.FromResult(CreateErrorResponse(
                     "Search execution failed. Please check the logs for details."));
             }
+        }
+
+        // A match inside a nested prefab that could not be loaded would otherwise look like an object that does not exist.
+        private static string AddMissingContent(string message, GameObject prefabAssetRoot)
+        {
+            string missingContent = prefabAssetRoot == null ? null : PrefabAssetReader.DescribeMissingContent(prefabAssetRoot);
+            if (missingContent == null)
+            {
+                return message;
+            }
+
+            return message == null ? missingContent : $"{message} {missingContent}";
         }
 
         // The only place that sets ErrorMessage, so a search that did not run can never be answered as a success.
