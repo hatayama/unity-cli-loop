@@ -2,6 +2,7 @@ package projectrunner
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -96,12 +97,16 @@ type sendAttempt struct {
 // never reached Unity. A probe that found the process keeps the loop waiting for its server, and a
 // probe that answered without one reports that no Editor is running. A probe that failed observed
 // nothing, so it can claim neither: it reports the dial error the caller can act on, and the probe
-// failure goes to the CLI vibe log instead of replacing that error.
+// failure goes to the CLI vibe log instead of replacing that error. The exception is a probe the end of
+// the window cut short, as happens when a probe takes longer than the poll interval: the Editor an
+// earlier probe found was running moments ago, so the error names that one.
 func finishUndispatchedRetryProbe(
+	retryContext context.Context,
 	connection unityipc.Connection,
 	currentAttempt sendAttempt,
 	processErr error,
 	runningProcess *unityprocess.UnityProcess,
+	lastRunningProcess *unityprocess.UnityProcess,
 ) (bool, unityipc.UnitySendOutcome, error) {
 	if processErr != nil {
 		logUnityProcessProbeFailure(connection, currentAttempt.err, processErr)
@@ -116,6 +121,11 @@ func finishUndispatchedRetryProbe(
 			currentAttempt.err,
 			false,
 		)
+	}
+	// Why only the deadline: a cancelled command must not be told that Unity does not respond.
+	if errors.Is(retryContext.Err(), context.DeadlineExceeded) && lastRunningProcess != nil {
+		return true, currentAttempt.outcome, clicore.NewUnityServerNotRespondingError(
+			connection.ProjectRoot, connection.Endpoint.Address, currentAttempt.err, *lastRunningProcess)
 	}
 	return true, currentAttempt.outcome, currentAttempt.err
 }

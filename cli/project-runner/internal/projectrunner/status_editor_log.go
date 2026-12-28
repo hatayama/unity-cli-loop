@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
@@ -45,14 +46,30 @@ func withEditorLogSilence(
 	silentSeconds := int(activity.SecondsSinceWrite)
 	report.EditorLogSilentSeconds = &silentSeconds
 	report.EditorLogLastLine = activity.LastLine
+	if process.ForeignBatch {
+		return withForeignBatchEditorLogSilence(report, process.Pid, silentSeconds)
+	}
 	report.Message = fmt.Sprintf("Unity is running for this project, but its uloop server is not accepting "+
 		"connections, and Unity has not written to its Editor log for %ds. Unity is likely waiting before it "+
 		"loads C#, for example on a package registry it cannot reach.", silentSeconds)
 	report.NextActions = []string{
-		"Read EditorLogLastLine for what Unity was doing when the log stopped.",
+		readLastLogLineNextAction,
 		"Fix what it waits for (for example the network or the registry), then restart the Editor with uloop launch -r.",
 		sampleNextAction(process.Pid),
 	}
+	return report
+}
+
+const readLastLogLineNextAction = "Read EditorLogLastLine for what Unity was doing when the log stopped."
+
+// withForeignBatchEditorLogSilence words the silence for a batch Unity uloop did not start. Why no restart: launch
+// refuses it. Why a build is named too: a long build step writes nothing either, and waiting is right for that one.
+func withForeignBatchEditorLogSilence(report statusReport, pid int, silentSeconds int) statusReport {
+	report.Message = fmt.Sprintf("%s, but its uloop server is not accepting connections, and Unity has not written to its "+
+		"Editor log for %ds. It is waiting, for example on a package registry it cannot reach, or it is a build or a test "+
+		"run in a long step.", clierrors.ForeignBatchEditorRunningText(pid), silentSeconds)
+	report.NextActions = append([]string{readLastLogLineNextAction}, report.NextActions...)
+	report.NextActions = append(report.NextActions, sampleNextAction(pid))
 	return report
 }
 

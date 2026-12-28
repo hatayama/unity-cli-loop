@@ -338,6 +338,7 @@ func reportFromUnreachableServer(
 	case running && process.ForeignBatch:
 		report = foreignBatchServerUnavailableReport(process.Pid)
 		report.UnityProcessRunning = &running
+		report = withEditorLogSilence(report, projectRoot, *process, deps)
 	case running:
 		report = newStatusReport(statusStateServerUnavailable,
 			"Unity is running for this project, but its uloop server is not accepting connections. "+
@@ -355,8 +356,7 @@ func reportFromUnreachableServer(
 }
 
 // foreignBatchServerUnavailableReport describes a batch Unity uloop did not start whose server does not answer. Why
-// without the Editor log and the look for a dialog: it has no window that could show one, and what they advise, a
-// restart with uloop launch, is refused for a process that may be a build.
+// no look for a dialog: it has no window that could show one.
 func foreignBatchServerUnavailableReport(pid int) statusReport {
 	report := newStatusReport(statusStateServerUnavailable, clierrors.ForeignBatchEditorRunningText(pid)+
 		", but its uloop server is not accepting connections. It is starting or reloading scripts, or it is a build or "+

@@ -79,22 +79,28 @@ func selectProjectProcessDefinitively(processes []UnityProcess, projectRoot stri
 // selectProjectProcess picks projectRoot's Editor from the listed Editors, and reports whether an Editor
 // whose project is unknown was listed. An Editor uloop may stop wins over a batch Editor another tool started: a batch
 // run that finds the project already open exits on its own, and must not hide the Editor that has it open.
+// A batch Editor of another tool whose project is unknown is not reported as such: the lockfile settles whether it is the
+// project's.
 func selectProjectProcess(processes []UnityProcess, projectRoot string) (*UnityProcess, bool, error) {
 	if _, err := normalizeComparablePath(projectRoot); err != nil {
 		return nil, false, err
 	}
 
 	unidentifiedRunning := false
-	var foreignBatchEditor *UnityProcess
+	var foreignBatchEditor, unidentifiedForeignBatchEditor *UnityProcess
 	for _, candidate := range processes {
-		if !namesItsProject(candidate) {
-			unidentifiedRunning = true
-			continue
-		}
-		if !isProjectPath(candidate.projectPath, projectRoot) {
-			continue
-		}
 		process := candidate
+		if !namesItsProject(process) {
+			if !process.ForeignBatch {
+				unidentifiedRunning = true
+			} else if unidentifiedForeignBatchEditor == nil {
+				unidentifiedForeignBatchEditor = &process
+			}
+			continue
+		}
+		if !isProjectPath(process.projectPath, projectRoot) {
+			continue
+		}
 		if !process.ForeignBatch {
 			return &process, unidentifiedRunning, nil
 		}
@@ -102,7 +108,14 @@ func selectProjectProcess(processes []UnityProcess, projectRoot string) (*UnityP
 			foreignBatchEditor = &process
 		}
 	}
-	return foreignBatchEditor, unidentifiedRunning, nil
+	if foreignBatchEditor != nil || unidentifiedForeignBatchEditor == nil {
+		return foreignBatchEditor, unidentifiedRunning, nil
+	}
+	projectOpen, err := isProjectOpen(projectRoot)
+	if err != nil || !projectOpen {
+		return nil, unidentifiedRunning, err
+	}
+	return unidentifiedForeignBatchEditor, unidentifiedRunning, nil
 }
 
 // namesItsProject reports whether the Editor's command line says which project it has open. An empty path does not:

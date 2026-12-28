@@ -312,6 +312,8 @@ func sendWithTransientConnectionRetryAttempts(
 	retryContext, cancel := context.WithTimeout(ctx, unityAliveRetryWindow(deps))
 	defer cancel()
 
+	// lastRunningProcess is what the last finished lookup found, for a window that ends while the next one still runs.
+	var lastRunningProcess *unityprocess.UnityProcess
 	focusController := newConnectionRetryFocusController(connection, method, deps)
 	defer func() {
 		restoreContext, cancel := context.WithTimeout(context.Background(), focusRestoreTimeout)
@@ -375,6 +377,7 @@ func sendWithTransientConnectionRetryAttempts(
 		}
 		runningProcess, processErr := deps.findRunningUnityProcess(retryContext, connection.ProjectRoot)
 		if finished, finalOutcome, finalErr := finishUndispatchedRetryProbe(
+			retryContext,
 			connection,
 			sendAttempt{
 				outcome: outcome,
@@ -382,9 +385,11 @@ func sendWithTransientConnectionRetryAttempts(
 			},
 			processErr,
 			runningProcess,
+			lastRunningProcess,
 		); finished {
 			return finalOutcome, finalErr
 		}
+		lastRunningProcess = runningProcess
 		focusController.focusRunningProcess(
 			retryContext,
 			runningProcess,

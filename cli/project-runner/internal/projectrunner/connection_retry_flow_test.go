@@ -50,9 +50,11 @@ func TestFinishUndispatchedRetryProbeDoesNotClaimUnityIsRunningWhenTheProbeFaile
 	currentAttempt := refusedDialAttempt()
 
 	finished, _, err := finishUndispatchedRetryProbe(
+		context.Background(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		currentAttempt,
 		errors.New("sysctl kern.proc.all: operation not permitted"),
+		nil,
 		nil,
 	)
 
@@ -75,9 +77,11 @@ func TestFinishUndispatchedRetryProbeReportsTheDialErrorWhileTheWindowIsAlive(t 
 	probeErr := errors.New("listing Unity processes timed out")
 
 	finished, _, err := finishUndispatchedRetryProbe(
+		context.Background(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		currentAttempt,
 		probeErr,
+		nil,
 		nil,
 	)
 
@@ -92,10 +96,12 @@ func TestFinishUndispatchedRetryProbeReportsTheDialErrorWhileTheWindowIsAlive(t 
 // Verifies a probe that found a running process still lets the retry loop continue.
 func TestFinishUndispatchedRetryProbeContinuesWhenUnityIsRunning(t *testing.T) {
 	finished, _, err := finishUndispatchedRetryProbe(
+		context.Background(),
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		refusedDialAttempt(),
 		nil,
 		&unityprocess.UnityProcess{Pid: 4321},
+		nil,
 	)
 
 	if finished {
@@ -116,8 +122,10 @@ func TestFinishUndispatchedRetryProbeReportsUnityNotRunningWhenNoProcessIsFound(
 	currentAttempt := refusedDialAttempt()
 
 	finished, _, err := finishUndispatchedRetryProbe(
+		context.Background(),
 		connection,
 		currentAttempt,
+		nil,
 		nil,
 		nil,
 	)
@@ -144,9 +152,11 @@ func TestFinishUndispatchedRetryProbeRecordsTheProbeFailureInTheVibeLog(t *testi
 	t.Setenv(vibelog.CLIVibeLogEnvName, "1")
 
 	_, _, _ = finishUndispatchedRetryProbe(
+		context.Background(),
 		unityipc.Connection{ProjectRoot: projectRoot},
 		refusedDialAttempt(),
 		errors.New("sysctl kern.proc.all: operation not permitted"),
+		nil,
 		nil,
 	)
 
