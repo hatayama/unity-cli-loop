@@ -46,6 +46,42 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return nodes;
         }
 
+        /// <summary>
+        /// Says which of the objects that the root path or the selection asks for are missing from the nodes
+        /// because they are inactive, or returns null when none is.
+        /// </summary>
+        public string DescribeInactiveRootsLeftOut(HierarchyOptions options)
+        {
+            bool asksForObjects = options.UseSelection || !string.IsNullOrEmpty(options.RootPath);
+            if (options.IncludeInactive || !asksForObjects)
+            {
+                return null;
+            }
+
+            GameObject[] rootObjects = GetRequestedRootGameObjects(options);
+            int inactiveCount = rootObjects.Count(root => !root.activeInHierarchy);
+            if (inactiveCount == 0)
+            {
+                return null;
+            }
+
+            return $"{DescribeInactiveRoots(options, inactiveCount, rootObjects.Length)} in the hierarchy (switched off, "
+                + "or below a switched-off parent) and left out because of --no-include-inactive. "
+                + "Run again without that option to include inactive objects.";
+        }
+
+        private static string DescribeInactiveRoots(HierarchyOptions options, int inactiveCount, int totalCount)
+        {
+            if (inactiveCount < totalCount)
+            {
+                return $"{inactiveCount} of {totalCount} GameObjects to start from are inactive";
+            }
+
+            return options.UseSelection
+                ? "Every selected GameObject is inactive"
+                : $"--root-path '{options.RootPath}' is inactive";
+        }
+
         private GameObject[] GetRequestedRootGameObjects(HierarchyOptions options)
         {
             return options.UseSelection

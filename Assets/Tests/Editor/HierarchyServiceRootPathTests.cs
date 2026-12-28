@@ -131,6 +131,58 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies an inactive object named by the root path, left out on request, is not answered with an
+        /// unexplained empty tree.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnInactiveRootPathLeftOut_SaysThatItIsInactive()
+        {
+            _root.SetActive(false);
+            string childPath = $"{RootName}/{ChildName}";
+
+            GetHierarchyResponse response = Execute(
+                new GetHierarchySchema { RootPath = childPath, IncludeInactive = false });
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Hierarchy, Is.Empty);
+            Assert.That(response.Message, Does.Contain($"'{childPath}' is inactive"));
+            Assert.That(response.Message, Does.Contain("--no-include-inactive"));
+        }
+
+        /// <summary>
+        /// Verifies the selection mode says when inactive objects were left out, both when that leaves nothing
+        /// and when active ones remain, and stays silent when they are included.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithInactiveSelectedObjectsLeftOut_SaysSo()
+        {
+            GameObject inactive = new GameObject("HierarchyRootPathFixtureInactive");
+            inactive.SetActive(false);
+            Object[] previousSelection = Selection.objects;
+            try
+            {
+                Selection.objects = new Object[] { inactive };
+                GetHierarchyResponse nothingLeft = Execute(
+                    new GetHierarchySchema { UseSelection = true, IncludeInactive = false });
+                Selection.objects = new Object[] { inactive, _root };
+                GetHierarchyResponse oneLeft = Execute(
+                    new GetHierarchySchema { UseSelection = true, IncludeInactive = false });
+                GetHierarchyResponse all = Execute(new GetHierarchySchema { UseSelection = true });
+
+                Assert.That(nothingLeft.Hierarchy, Is.Empty);
+                Assert.That(nothingLeft.Message, Does.Contain("Every selected GameObject is inactive"));
+                Assert.That(oneLeft.Hierarchy, Is.Not.Empty);
+                Assert.That(oneLeft.Message, Does.Contain("1 of 2"));
+                Assert.That(all.Message, Is.Null.Or.Empty);
+            }
+            finally
+            {
+                Selection.objects = previousSelection;
+                Object.DestroyImmediate(inactive);
+            }
+        }
+
+        /// <summary>
         /// Verifies the selection mode without a selection succeeds with an empty tree and says that nothing
         /// is selected.
         /// </summary>

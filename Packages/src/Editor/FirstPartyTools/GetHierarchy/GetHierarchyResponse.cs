@@ -10,13 +10,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// Response structure for GetHierarchy tool.
     /// Carries the hierarchy either inline (Context and Hierarchy) or as the path of a JSON file
     /// holding it (HierarchyFilePath and Message), never both and never neither. An inline hierarchy
-    /// that is empty because nothing is selected comes with a Message that says so.
+    /// that is empty because nothing is selected, or that lacks requested objects because they are
+    /// inactive, comes with a Message that says so.
     /// </summary>
     [Serializable]
     public class GetHierarchyResponse : UnityCliLoopToolResponse
     {
         /// <summary>
-        /// Human-readable guidance: how to read the JSON file, or that nothing is selected
+        /// Human-readable guidance: how to read the JSON file, that nothing is selected, or that inactive objects were left out
         /// </summary>
         [JsonProperty(Order = -2)]
         public string Message { get; }
@@ -50,9 +51,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Creates a response that carries the hierarchy itself.
+        /// Creates a response that carries the hierarchy itself, with a message when it lacks requested
+        /// objects (null otherwise).
         /// </summary>
-        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups)
+        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups, string missingContent)
         {
             if (context == null)
             {
@@ -64,7 +66,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(groups));
             }
 
-            return new GetHierarchyResponse(string.Empty, string.Empty, context, groups);
+            return new GetHierarchyResponse(missingContent, string.Empty, context, groups);
         }
 
         /// <summary>

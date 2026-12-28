@@ -257,6 +257,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Whether at least one GameObject, active or inactive, is selected in the Editor.
+        /// </summary>
+        public bool HasSelectedGameObjects()
+        {
+            return Selection.gameObjects.Length > 0;
+        }
+
+        /// <summary>
         /// Get currently selected GameObjects in Unity Editor
         /// </summary>
         /// <param name="includeInactive">Whether to include inactive GameObjects in results</param>

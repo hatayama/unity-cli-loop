@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -57,6 +58,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(
                 response.Results.Single(result => result.Name == GrandChildName).Path,
                 Is.EqualTo($"{RootName}/{ChildName}/{GrandChildName}"));
+        }
+
+        /// <summary>
+        /// Verifies the selected mode does not claim an empty selection when the selected object is inactive.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithOnlyAnInactiveObjectSelected_SaysThatItIsInactive()
+        {
+            _root.SetActive(false);
+            Object[] previousSelection = Selection.objects;
+            Selection.objects = new Object[] { _root };
+            try
+            {
+                FindGameObjectsResponse response = Execute(new FindGameObjectsSchema { SearchMode = SearchMode.selected });
+
+                Assert.That(response.Results, Is.Empty);
+                Assert.That(response.Message, Does.Contain("inactive"));
+                Assert.That(response.Message, Does.Contain("--include-inactive"));
+            }
+            finally
+            {
+                Selection.objects = previousSelection;
+            }
         }
 
         /// <summary>
