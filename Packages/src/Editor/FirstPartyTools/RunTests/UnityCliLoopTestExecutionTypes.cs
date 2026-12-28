@@ -44,5 +44,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public const string NoTestsFound = "NoTestsFound";
         public const string ExecutionFailed = "ExecutionFailed";
         public const string NothingToRerun = "NothingToRerun";
+        // The answer to a CheckOnly request that nothing refuses. The CLI compares this value.
+        public const string ReadyToRun = "ReadyToRun";
     }
 }

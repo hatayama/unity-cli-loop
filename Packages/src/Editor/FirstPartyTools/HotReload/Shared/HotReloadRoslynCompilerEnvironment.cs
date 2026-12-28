@@ -35,10 +35,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 emitDebugCode: true);
             List<string> references = new List<string>(request.ReferencePaths);
 
-            // Why two backend entry points rather than one plus a flag: the fallback is selected
-            // inside the backend by which entry point is called, and the single-source one is the
-            // only one that allows it. The request already rejects a multi-source compile that
-            // asks for the fallback, so Sources[0] is the whole request here.
+            // The single-source entry point of the backend allows the fallback, and the other one does
+            // not unless asked to. The request already rejects a multi-source compile that asks for
+            // the fallback, so Sources[0] is the whole request here.
             if (request.AllowAssemblyBuilderFallback)
             {
                 return RoslynCompilerBackend.CompileAsync(

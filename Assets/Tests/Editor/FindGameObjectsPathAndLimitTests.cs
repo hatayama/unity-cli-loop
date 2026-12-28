@@ -205,7 +205,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void PathSearch_ObjectThatFailsToSerialize_ReportsTheFailure()
         {
-            _leaf.AddComponent<FindGameObjectsUnreadableFixture>().Kind = (FindGameObjectsUnreadableKind)99;
+            _useCase = new FindGameObjectsUseCase(new GameObjectFinderService(), new ThrowingComponentSerializer());
             LogAssert.Expect(LogType.Warning, new Regex(LeafName));
 
             FindGameObjectsResponse response = Execute(PathSearch(FullPath, includeInactive: false));
@@ -221,7 +221,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void NameSearch_ObjectThatFailsToSerialize_ReportsTheFailure()
         {
-            _leaf.AddComponent<FindGameObjectsUnreadableFixture>().Kind = (FindGameObjectsUnreadableKind)99;
+            _useCase = new FindGameObjectsUseCase(new GameObjectFinderService(), new ThrowingComponentSerializer());
             LogAssert.Expect(LogType.Warning, new Regex(LeafName));
 
             FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
@@ -336,22 +336,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(task.IsCompletedSuccessfully, Is.True);
             return task.Result;
         }
-    }
 
-    /// <summary>
-    /// Kind values for the unreadable fixture; a value outside them makes the serializer throw.
-    /// </summary>
-    internal enum FindGameObjectsUnreadableKind
-    {
-        First,
-        Second
-    }
-
-    /// <summary>
-    /// Component whose serialized enum holds an undefined value, so reading its properties fails.
-    /// </summary>
-    internal sealed class FindGameObjectsUnreadableFixture : MonoBehaviour
-    {
-        public FindGameObjectsUnreadableKind Kind;
+        /// <summary>
+        /// Fails for every object, as Unity does when it cannot read a component.
+        /// </summary>
+        private sealed class ThrowingComponentSerializer : ComponentSerializer
+        {
+            public override ComponentInfo[] SerializeComponents(GameObject gameObject)
+            {
+                throw new System.InvalidOperationException("The component cannot be read.");
+            }
+        }
     }
 }

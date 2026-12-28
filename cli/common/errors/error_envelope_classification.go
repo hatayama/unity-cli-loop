@@ -74,23 +74,24 @@ func classifyUnityConnectionError(err error, context ErrorContext) (CLIError, bo
 }
 
 func unityServerNotRespondingCLIError(err UnityServerNotRespondingError, context ErrorContext) CLIError {
+	nextActions := []string{
+		"Wait and retry; Unity may be starting, importing assets, compiling, or reloading scripts.",
+		"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
+		"Confirm that the command targets the intended Unity project and the Editor package is installed.",
+	}
+	if err.ForeignBatchPid != 0 {
+		nextActions = ForeignBatchEditorWaitActions()
+	}
 	return CLIError{
 		ErrorCode:   ErrorCodeUnityNotReachable,
 		Phase:       ErrorPhaseConnection,
-		Message:     "Unity is running for this project, but the " + product.DisplayName + " server is not responding.",
+		Message:     err.runningClause() + ", but the " + product.DisplayName + " server is not responding.",
 		Retryable:   true,
 		SafeToRetry: true,
 		ProjectRoot: firstNonEmpty(context.ProjectRoot, err.ProjectRoot),
 		Command:     context.Command,
-		NextActions: []string{
-			"Wait and retry; Unity may be starting, importing assets, compiling, or reloading scripts.",
-			"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
-			"Confirm that the command targets the intended Unity project and the Editor package is installed.",
-		},
-		Details: map[string]any{
-			"Endpoint": err.Endpoint,
-			"Cause":    err.causeText(),
-		},
+		NextActions: nextActions,
+		Details:     err.details(),
 	}
 }
 

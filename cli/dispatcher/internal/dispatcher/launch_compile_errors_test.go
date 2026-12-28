@@ -14,7 +14,7 @@ import (
 // Verifies a launch that became ready reads the Editor's compile error count into the readiness it returns.
 func TestWaitForLaunchReadinessReadsTheCompileErrorCount(t *testing.T) {
 	deps := defaultLaunchDeps()
-	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error {
+	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error {
 		return nil
 	}
 	deps.readCompileErrorCount = func(context.Context, string) int { return 2 }

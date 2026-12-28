@@ -1,0 +1,16 @@
+{
+    "name": "UnityCLILoop.Tests.SerializedFieldFixtures",
+    "rootNamespace": "io.github.hatayama.UnityCliLoop.Tests.SerializedFieldFixtures",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

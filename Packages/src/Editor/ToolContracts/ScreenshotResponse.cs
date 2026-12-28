@@ -28,7 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public List<RaycastLayerSummaryInfo> RaycastLayerSummaries { get; set; } = new List<RaycastLayerSummaryInfo>();
         public List<string> RaycastLayerNamesChecked { get; set; } = new List<string>();
 
-        // Time.time and Time.frameCount when a rendering capture read its image; null for other captures.
+        // Time.time and Time.frameCount when a rendering capture in Play Mode read its image; null for other captures.
         public float? CapturedAtGameTime { get; set; }
         public int? CapturedAtFrame { get; set; }
         // Time.time when the Editor started the rendering capture, so CapturedAtGameTime minus this is the
@@ -58,19 +58,19 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             return AnnotatedElements != null && AnnotatedElements.Count > 0;
         }
 
-        // Why omit when unknown: only a rendering capture reads a game frame.
+        // Why omit when unknown: only a rendering capture in Play Mode reads a game frame.
         public bool ShouldSerializeCapturedAtGameTime()
         {
             return CapturedAtGameTime.HasValue;
         }
 
-        // Why omit when unknown: only a rendering capture reads a game frame.
+        // Why omit when unknown: only a rendering capture in Play Mode reads a game frame.
         public bool ShouldSerializeRequestedAtGameTime()
         {
             return RequestedAtGameTime.HasValue;
         }
 
-        // Why omit when unknown: only a rendering capture reads a game frame.
+        // Why omit when unknown: only a rendering capture in Play Mode reads a game frame.
         public bool ShouldSerializeCapturedAtFrame()
         {
             return CapturedAtFrame.HasValue;

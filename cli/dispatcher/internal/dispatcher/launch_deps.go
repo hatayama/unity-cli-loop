@@ -30,7 +30,9 @@ type launchDeps struct {
 	waitForUnityStartupMarker           func(context.Context, string, time.Duration, time.Duration) error
 	waitForFreshUnityLockfile           func(context.Context, string, time.Time, time.Duration, time.Duration) error
 	waitForV2ServerReady                func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
-	waitForToolReadiness                func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule) error
+	// findAwaitedEditor is the lookup from which a readiness wait concludes that the Editor it waits for has exited.
+	findAwaitedEditor    clicore.EditorLookup
+	waitForToolReadiness func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error
 	// readMainThreadStall asks the Editor how long its main thread has been still while launch waits.
 	readMainThreadStall mainThreadStallReader
 	// readCompileErrorCount asks the ready Editor how many C# compile errors it has; 0 when it cannot say.
@@ -83,6 +85,7 @@ func defaultLaunchDeps() launchDeps {
 		lookForDialogs:           lookForLaunchDialogs,
 		answerDialog:             answerLaunchDialog,
 		canPressDialogs:          unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
+		findAwaitedEditor:        unityprocess.FindAnyRunningUnityProcessDefinitively,
 		waitForToolReadiness:     clicore.WaitForToolReadinessWithTimeout,
 		readMainThreadStall:      readEditorMainThreadStall,
 		readCompileErrorCount:    readEditorCompileErrorCount,

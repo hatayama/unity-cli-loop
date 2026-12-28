@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -36,6 +37,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(response.CompilationErrors, Is.Empty);
             Assert.That(response.ErrorMessage, Is.Empty);
             Assert.That(response.Timings, Is.EqualTo(new[] { "compile_ms=1" }));
+        }
+
+        /// <summary>
+        /// Verifies a JSON result is written into the answer as JSON together with what was left out of it.
+        /// </summary>
+        [Test]
+        public void ConvertExecutionResultToResponse_WhenTheResultIsJson_KeepsItAsJson()
+        {
+            DynamicCodeExecutionResponseFactory factory = new();
+            ExecutionResult result = new()
+            {
+                Success = true,
+                Result = new JArray(1, 2),
+                ResultOmitted = "the rest"
+            };
+
+            JObject response = JObject.FromObject(factory.ConvertExecutionResultToResponse(result));
+
+            Assert.That(response["Result"], Is.EqualTo(new JArray(1, 2)));
+            Assert.That((string)response["ResultOmitted"], Is.EqualTo("the rest"));
         }
 
         /// <summary>
@@ -184,7 +205,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         ErrorCode = "CS1525",
                         Message = "Invalid expression term ';'",
                         Line = 5,
-                        Column = 20
+                        Column = 8
                     }
                 }
             };
@@ -220,21 +241,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 {
                     new CompilationError
                     {
-                        ErrorCode = "CS8803",
-                        Message = "Top-level statements must precede namespace and type declarations."
+                        ErrorCode = "CS0104",
+                        Message = "'Object' is an ambiguous reference between 'UnityEngine.Object' and 'object'"
                     }
                 }
             };
 
             ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
-            Assert.That(response.ErrorMessage, Is.EqualTo("There is an issue with the code structure"));
+            Assert.That(response.ErrorMessage, Is.EqualTo("Object class reference is ambiguous"));
             Assert.That(
                 response.Logs,
                 Contains.Item(
-                    "Explanation: In the Dynamic Tool, class and namespace declarations are not required. Write Unity API processing directly."));
+                    "Explanation: UnityEngine.Object and System.Object are mixed. Please specify explicitly."));
             Assert.That(response.Logs, Contains.Item("Solutions:"));
-            Assert.That(response.Logs, Contains.Item("- Remove class definition and write only the code inside the method"));
+            Assert.That(response.Logs, Contains.Item("- Explicitly specify UnityEngine.Object"));
         }
 
         /// <summary>

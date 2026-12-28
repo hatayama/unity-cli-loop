@@ -26,8 +26,11 @@ const (
 
 const executeDynamicCodeReadinessProbe = `return "` + product.DisplayName + ` dynamic code prewarm";`
 
+// EditorLookup finds the running Editor of the project at a root, nil when none runs.
+type EditorLookup = func(ctx context.Context, projectRoot string) (*unityprocess.UnityProcess, error)
+
 type toolReadinessDeps struct {
-	findRunningUnityProcess    func(context.Context, string) (*unityprocess.UnityProcess, error)
+	findRunningUnityProcess    EditorLookup
 	probeToolReadinessSequence func(context.Context, string) error
 	// now is the clock the Unity exit watch and the dialog lookout space their looks with; nil uses
 	// time.Now.
@@ -44,18 +47,22 @@ type toolReadinessDeps struct {
 // findDialogs, it stops early with ToolReadinessBlockedByDialogError when a dialog holds the Editor,
 // looking on DefaultDialogLookSchedule.
 func WaitForToolReadiness(ctx context.Context, projectRoot string, findDialogs DialogFinder) error {
-	return WaitForToolReadinessWithTimeout(ctx, projectRoot, ToolReadinessTimeout, findDialogs, DefaultDialogLookSchedule())
+	return WaitForToolReadinessWithTimeout(ctx, projectRoot, ToolReadinessTimeout, findDialogs, DefaultDialogLookSchedule(),
+		unityprocess.FindAnyRunningUnityProcessDefinitively)
 }
 
-// WaitForToolReadinessWithTimeout is WaitForToolReadiness with its own timeout and dialog look schedule.
+// WaitForToolReadinessWithTimeout is WaitForToolReadiness with its own timeout and dialog look schedule. The wait ends
+// early when findEditor keeps answering that no Editor runs, so findEditor must answer nil only when that is certain.
 func WaitForToolReadinessWithTimeout(
 	ctx context.Context,
 	projectRoot string,
 	timeout time.Duration,
 	findDialogs DialogFinder,
 	lookSchedule DialogLookSchedule,
+	findEditor EditorLookup,
 ) error {
 	deps := defaultToolReadinessDeps()
+	deps.findRunningUnityProcess = findEditor
 	deps.probeToolReadinessSequence = newCatalogCachingReadinessProbe(projectRoot)
 	deps.findDialogs = findDialogs
 	deps.lookSchedule = lookSchedule
@@ -64,7 +71,7 @@ func WaitForToolReadinessWithTimeout(
 
 func defaultToolReadinessDeps() toolReadinessDeps {
 	return toolReadinessDeps{
-		findRunningUnityProcess:    unityprocess.FindRunningUnityProcessDefinitively,
+		findRunningUnityProcess:    unityprocess.FindAnyRunningUnityProcessDefinitively,
 		probeToolReadinessSequence: ProbeToolReadinessSequence,
 	}
 }
@@ -129,11 +136,7 @@ func toolReadinessDoneErrorWithDeps(ctx context.Context, projectRoot string, cau
 	defer cancel()
 	runningProcess, err := deps.findRunningUnityProcess(processLookupContext, projectRoot)
 	if err == nil && runningProcess != nil {
-		return clierrors.UnityServerNotRespondingError{
-			ProjectRoot: projectRoot,
-			Endpoint:    resolveProjectEndpointAddress(projectRoot),
-			Cause:       cause,
-		}
+		return NewUnityServerNotRespondingError(projectRoot, resolveProjectEndpointAddress(projectRoot), cause, *runningProcess)
 	}
 	if cause != nil {
 		return fmt.Errorf("timed out waiting for Unity tool readiness: %w", cause)

@@ -5,7 +5,7 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 {
     /// <summary>
-    /// Characterization tests that lock current SourceShaper Analyze/WrapIfNeeded outputs before god-class splits.
+    /// Characterization tests that lock current outputs of the source shaper and the source preparer.
     /// </summary>
     [TestFixture]
     public class SourceShaperCharacterizationTests
@@ -26,35 +26,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// Verifies CRLF input to a multi-line top-level statement is emitted with LF only,
-        /// so the shaped body is identical across Windows and macOS clients.
+        /// Verifies the body keeps the line breaks of the snippet, whichever kind it uses: they can be part of
+        /// a string, and every kind counts as one line for the compiler.
         /// </summary>
-        [Test]
-        public void Analyze_WhenMultiLineStatementUsesCrlf_ShouldEmitLfOnlyBody()
+        [TestCase("int total = 1 +\r\n    2;\r\n\r\nreturn total;")]
+        [TestCase("\r\rreturn 1;")]
+        [TestCase("int total = 1;\n\r\nreturn total;")]
+        public void Analyze_WithAnyLineBreaks_KeepsThem(string source)
         {
-            string source = "int total = 1 +\r\n    2;\r\nreturn total;";
-
             SourceShapeResult result = SourceShaper.Analyze(source);
 
-            string body = result.TopLevelBodyBuilder.ToString();
-            Assert.That(body, Does.Not.Contain("\r"));
-            Assert.That(body, Does.Contain("int total = 1 +\n    2;"));
-        }
-
-        /// <summary>
-        /// Verifies CR-only line breaks are counted when padding the body to original line numbers,
-        /// so diagnostics keep pointing at the right source line for CR-only input.
-        /// </summary>
-        [Test]
-        public void Analyze_WhenCrOnlyBlankLinePrecedesStatement_ShouldPadToOriginalLine()
-        {
-            string source = "\r\rreturn 1;";
-
-            SourceShapeResult result = SourceShaper.Analyze(source);
-
-            string body = result.TopLevelBodyBuilder.ToString();
-            Assert.That(body, Does.Not.Contain("\r"));
-            Assert.That(body, Does.StartWith("\n\nreturn 1;"));
+            Assert.That(result.TopLevelBodyBuilder.ToString(), Is.EqualTo(source));
         }
 
         /// <summary>
@@ -69,8 +51,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(result.HasTopLevelStatements, Is.True);
             Assert.That(result.UsingDirectives, Has.Count.EqualTo(1));
             Assert.That(result.UsingDirectives[0], Is.EqualTo("using System.Text;"));
-            // why: Analyze keeps the newline that followed the using directive in TopLevelBodyBuilder
-            Assert.That(result.TopLevelBodyBuilder.ToString().TrimEnd(), Is.EqualTo("\nreturn Encoding.UTF8;"));
+            // The directive leaves blanks behind, so that the statement keeps its line and column.
+            Assert.That(
+                result.TopLevelBodyBuilder.ToString(),
+                Is.EqualTo(new string(' ', "using System.Text;".Length) + "\nreturn Encoding.UTF8;"));
         }
 
         /// <summary>
@@ -101,100 +85,86 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// Pins WrapIfNeeded passthrough for raw type declarations.
+        /// Pins Prepare passthrough for raw type declarations.
         /// </summary>
         [Test]
-        public void WrapIfNeeded_WhenTypeDeclarationOnly_ShouldReturnOriginalSource()
+        public void Prepare_WhenTypeDeclarationOnly_ShouldReturnOriginalSource()
         {
             string source = "public class Example { }";
 
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 source,
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.EqualTo(source));
         }
 
         /// <summary>
-        /// Pins WrapIfNeeded rejecting mixed type + top-level statement sources.
+        /// Pins Prepare wrapping a script that already returns a value.
         /// </summary>
         [Test]
-        public void WrapIfNeeded_WhenMixedTypeAndTopLevel_ShouldReturnNull()
+        public void Prepare_WhenTopLevelReturn_ShouldWrapWithUserBodyIntact()
         {
-            string wrapped = SourceShaper.WrapIfNeeded(
-                "class Example { }\nreturn 1;",
-                DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
-
-            Assert.That(wrapped, Is.Null);
-        }
-
-        /// <summary>
-        /// Pins WrapIfNeeded wrapping a script that already returns a value.
-        /// </summary>
-        [Test]
-        public void WrapIfNeeded_WhenTopLevelReturn_ShouldWrapWithUserBodyIntact()
-        {
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 "return 1;",
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
             Assert.That(wrapped, Does.Contain("namespace " + DynamicCodeConstants.DEFAULT_NAMESPACE));
             Assert.That(wrapped, Does.Contain("public class " + DynamicCodeConstants.DEFAULT_CLASS_NAME));
             Assert.That(wrapped, Does.Contain(WrapperTemplate.UserCodeStartMarker));
-            Assert.That(wrapped, Does.Contain("            return 1;"));
+            Assert.That(wrapped, Does.Contain("\nreturn 1;"));
             Assert.That(wrapped, Does.Contain(WrapperTemplate.UserCodeEndMarker));
             Assert.That(wrapped, Does.Not.Contain("return null;"));
         }
 
         /// <summary>
-        /// Pins WrapIfNeeded injecting a trailing return null for scripts without an explicit return.
+        /// Pins Prepare injecting a trailing return null for scripts without an explicit return.
         /// </summary>
         [Test]
-        public void WrapIfNeeded_WhenNoReturn_ShouldAppendReturnNull()
+        public void Prepare_WhenNoReturn_ShouldAppendReturnNull()
         {
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 "var x = 1;",
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
-            Assert.That(wrapped, Does.Contain("            var x = 1;"));
-            Assert.That(wrapped, Does.Contain("            return null;"));
+            Assert.That(wrapped, Does.Contain("\nvar x = 1;"));
+            Assert.That(wrapped, Does.Contain("\nreturn null;"));
         }
 
         /// <summary>
-        /// Pins WrapIfNeeded wrapping an empty script as a null-returning method body.
+        /// Pins Prepare wrapping an empty script as a null-returning method body.
         /// </summary>
         [Test]
-        public void WrapIfNeeded_WhenEmptySource_ShouldWrapReturnNullOnly()
+        public void Prepare_WhenEmptySource_ShouldWrapReturnNullOnly()
         {
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 "",
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
-            Assert.That(wrapped, Does.Contain("            return null;"));
+            Assert.That(wrapped, Does.Contain("\nreturn null;"));
         }
 
         /// <summary>
-        /// Pins using-alias detection flowing into WrapIfNeeded alias tracking.
+        /// Pins using-alias detection flowing into Prepare alias tracking.
         /// </summary>
         [Test]
-        public void WrapIfNeeded_WhenUsingAlias_ShouldPreserveAliasDirectiveInWrapper()
+        public void Prepare_WhenUsingAlias_ShouldPreserveAliasDirectiveInWrapper()
         {
-            string wrapped = SourceShaper.WrapIfNeeded(
+            string wrapped = DynamicCodeSourcePreparer.PrepareWithoutLiteralHoisting(
                 "using Object = System.Object;\nreturn new Object();",
                 DynamicCodeConstants.DEFAULT_NAMESPACE,
-                DynamicCodeConstants.DEFAULT_CLASS_NAME);
+                DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
             Assert.That(wrapped, Does.Contain("using Object = System.Object;"));
-            Assert.That(wrapped, Does.Contain("            return new Object();"));
+            Assert.That(wrapped, Does.Contain("\nreturn new Object();"));
         }
     }
 }

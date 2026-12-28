@@ -26,4 +26,4 @@ Returns JSON with:
 
 ## Notes
 
-- A batch Editor (`uloop launch --batch`) is not supported: the command fails there and focuses nothing, even after a Game window was opened in it. A batch Editor is not throttled while unfocused, so captures, recordings, and Play Mode do not need the focus
+- A batch Editor (`uloop launch --batch`, or one another tool started with `-batchmode`) is not supported: the command fails there and focuses nothing, even after a Game window was opened in it. A batch Editor is not throttled while unfocused, so captures, recordings, and Play Mode do not need the focus

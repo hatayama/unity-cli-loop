@@ -124,7 +124,8 @@ func TestToolReadinessDoneErrorReportsTimeoutWhenParentIsActive(t *testing.T) {
 	}
 }
 
-// Verifies that readiness timeout reports a live Unity process whose IPC server does not respond.
+// Verifies that readiness timeout reports a live Unity process whose IPC server does not respond, and
+// names it when another tool started it in batch mode.
 func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testing.T) {
 	deps := toolReadinessDeps{
 		findRunningUnityProcess: func(ctx context.Context, projectRoot string) (*UnityProcess, error) {
@@ -136,7 +137,7 @@ func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testin
 			if remaining < unityprocess.ProcessListCommandTimeout-time.Second || remaining > unityprocess.ProcessListCommandTimeout {
 				t.Fatalf("process lookup timeout mismatch: %s", remaining)
 			}
-			return &UnityProcess{Pid: 123}, nil
+			return &UnityProcess{Pid: 123, Batch: true, ForeignBatch: true}, nil
 		},
 	}
 
@@ -145,6 +146,9 @@ func TestToolReadinessDoneErrorReportsServerNotRespondingWhenUnityRuns(t *testin
 	var notRespondingErr clierrors.UnityServerNotRespondingError
 	if !errors.As(err, &notRespondingErr) {
 		t.Fatalf("expected Unity server not responding error, got %v", err)
+	}
+	if notRespondingErr.ForeignBatchPid != 123 {
+		t.Fatalf("ForeignBatchPid = %d, want the batch Editor another tool started", notRespondingErr.ForeignBatchPid)
 	}
 }
 
@@ -292,12 +296,28 @@ func TestWaitForToolReadinessStopsOnceUnityHasExited(t *testing.T) {
 	}
 }
 
+// Verifies the public readiness wait asks the lookup its caller hands it, by the Editor its timeout error names: launch
+// hands one that counts an Editor it started before that Editor is listed.
+func TestWaitForToolReadinessWithTimeoutUsesTheLookupOfItsCaller(t *testing.T) {
+	findEditor := func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: 77, Batch: true, ForeignBatch: true}, nil
+	}
+
+	err := WaitForToolReadinessWithTimeout(
+		context.Background(), createReadinessUnityProject(t), 50*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
+
+	var notResponding clierrors.UnityServerNotRespondingError
+	if !errors.As(err, &notResponding) || notResponding.ForeignBatchPid != 77 {
+		t.Fatalf("err = %v, want an error naming the Editor the caller's lookup found", err)
+	}
+}
+
 // Verifies the readiness wait's default lookup is the one that reports an Editor of unknown project
 // instead of "none", since its exit watch concludes from "none" that Unity is not running.
 func TestDefaultToolReadinessLookupDoesNotTakeAnUnidentifiedEditorAsNone(t *testing.T) {
 	lookup := defaultToolReadinessDeps().findRunningUnityProcess
 
-	if reflect.ValueOf(lookup).Pointer() != reflect.ValueOf(unityprocess.FindRunningUnityProcessDefinitively).Pointer() {
-		t.Fatal("the default lookup must be unityprocess.FindRunningUnityProcessDefinitively")
+	if reflect.ValueOf(lookup).Pointer() != reflect.ValueOf(unityprocess.FindAnyRunningUnityProcessDefinitively).Pointer() {
+		t.Fatal("the default lookup must be unityprocess.FindAnyRunningUnityProcessDefinitively")
 	}
 }

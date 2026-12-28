@@ -19,9 +19,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Wire-visible fragment of the paused preflight message; tests pin the composed string.
         public const string PausedActionDescription = "simulating keyboard input";
         private readonly IEditorFocusStateProvider _editorFocusStateProvider;
+        private readonly bool _isInputSystemEnabled;
 
-        public SimulateKeyboardUseCase(IEditorFocusStateProvider? editorFocusStateProvider = null)
+        public SimulateKeyboardUseCase(
+            IEditorFocusStateProvider? editorFocusStateProvider = null,
+            bool isInputSystemEnabled = ActiveInputHandlingRequirement.IsInputSystemEnabled)
         {
+            _isInputSystemEnabled = isInputSystemEnabled;
             _editorFocusStateProvider = editorFocusStateProvider ?? new EditorFocusStateProvider();
         }
 
@@ -50,6 +54,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Action = parameters.Action.ToString()
             };
 #else
+            if (!_isInputSystemEnabled)
+            {
+                return KeyboardInputSimulationResponseFactory.PreflightRejectedResult(
+                    parameters.Action,
+                    PlayModeToolPreflightResult.Failure(ActiveInputHandlingRequirement.Format("simulate-keyboard")));
+            }
+
             string correlationId = UnityCliLoopConstants.GenerateCorrelationId();
 
             // ReleaseAll must work while paused so agents can recover stuck device state after a
@@ -80,25 +91,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             (bool resolved, Key key) = KeyNameResolver.Resolve(parameters.Key);
             if (!resolved)
             {
-                // Suggest from the normalized form so padding does not degrade the candidates,
-                // while the message below still reports the raw input verbatim.
-                string normalizedKey = KeyNameResolver.NormalizeKeyName(parameters.Key);
-                IReadOnlyList<string> suggestions = KeyboardKeyNameSuggester.Suggest(normalizedKey);
-                string suggestionText = suggestions.Count == 0
-                    ? string.Empty
-                    : $" Did you mean: {string.Join(", ", suggestions)}?";
-                // Why: digits used to resolve silently to unrelated keys, so earlier runs that
-                // reported success may have pressed something else and need to be re-checked.
-                string ordinalHistoryText = LooksLikeNumericKeyInput(parameters.Key)
-                    ? " Digits are not key names: bare digits were previously parsed as enum ordinals (e.g. \"3\" pressed Tab), so re-check any earlier results or scripts that passed digits."
-                    : string.Empty;
-                return new SimulateKeyboardResponse
-                {
-                    Success = false,
-                    Message =
-                        $"Invalid key name: \"{parameters.Key}\". Use Input System Key enum names (e.g. \"W\", \"Space\", \"LeftShift\", \"A\", \"Enter\", \"Digit3\").{suggestionText}{ordinalHistoryText}",
-                    Action = parameters.Action.ToString()
-                };
+                return InvalidKeyNameResult(parameters);
             }
 
             // Why here too: a batch Editor uloop did not launch gets no devices at startup, and a game can remove them.
@@ -263,6 +256,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 await InputSystemUpdateHelper.SwitchToMainThreadIfNeeded(CancellationToken.None);
                 runInBackgroundScope.Dispose();
             }
+        }
+
+        private static SimulateKeyboardResponse InvalidKeyNameResult(SimulateKeyboardSchema parameters)
+        {
+            // Suggest from the normalized form so padding does not degrade the candidates,
+            // while the message below still reports the raw input verbatim.
+            string normalizedKey = KeyNameResolver.NormalizeKeyName(parameters.Key);
+            IReadOnlyList<string> suggestions = KeyboardKeyNameSuggester.Suggest(normalizedKey);
+            string suggestionText = suggestions.Count == 0
+                ? string.Empty
+                : $" Did you mean: {string.Join(", ", suggestions)}?";
+            // Why: digits used to resolve silently to unrelated keys, so earlier runs that
+            // reported success may have pressed something else and need to be re-checked.
+            string ordinalHistoryText = LooksLikeNumericKeyInput(parameters.Key)
+                ? " Digits are not key names: bare digits were previously parsed as enum ordinals (e.g. \"3\" pressed Tab), so re-check any earlier results or scripts that passed digits."
+                : string.Empty;
+            return new SimulateKeyboardResponse
+            {
+                Success = false,
+                Message =
+                    $"Invalid key name: \"{parameters.Key}\". Use Input System Key enum names (e.g. \"W\", \"Space\", \"LeftShift\", \"A\", \"Enter\", \"Digit3\").{suggestionText}{ordinalHistoryText}",
+                Action = parameters.Action.ToString()
+            };
         }
 
         private static void EnsureOverlayExists()

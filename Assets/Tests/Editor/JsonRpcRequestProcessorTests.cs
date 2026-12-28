@@ -100,6 +100,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a refused parameter is answered with the reason, and leaves no error in the project's Console.
+        /// </summary>
+        [Test]
+        public async Task ProcessRequest_WhenToolRefusesAParameter_AnswersTheReasonWithoutLogging()
+        {
+            UnityCliLoopToolRegistrarService registrarService = CreateRegistrarService(new ParameterRefusingTool());
+            JsonRpcRequestProcessor processor = CreateProcessor(registrarService);
+
+            string response = await processor.ProcessRequest(
+                BuildToolRequest(ParameterRefusingTool.Name, "{}", false),
+                CancellationToken.None);
+
+            JObject error = (JObject)JObject.Parse(response)["error"];
+            Assert.That(error, Is.Not.Null);
+            Assert.That(error.Value<string>("message"), Is.EqualTo(ParameterRefusingTool.Reason));
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
         /// Verifies a request's heartbeats say its tool code has not started while it is being accepted,
         /// and has started once the tool runs.
         /// </summary>
@@ -197,6 +216,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public void Complete()
             {
                 _completion.TrySetResult(new PendingCancellableResponse());
+            }
+        }
+
+        // Refuses every call the way a tool does for a wrong parameter value.
+        private sealed class ParameterRefusingTool : IUnityCliLoopTool
+        {
+            public const string Name = "parameter-refusing-tool";
+            public const string Reason = "--size must be 1 or greater, but was 0.";
+
+            public string ToolName => Name;
+
+            public ToolParameterSchema ParameterSchema => new();
+
+            public Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
+            {
+                throw new UnityCliLoopToolParameterValidationException(Reason);
             }
         }
 
