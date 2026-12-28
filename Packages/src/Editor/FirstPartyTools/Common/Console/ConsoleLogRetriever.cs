@@ -105,18 +105,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 finally
                 {
                     // Always restore original mask, even if an exception occurred
-                    RestoreOriginalMask(originalMask);
+                    RestoreMask(originalMask);
                 }
             }
         }
 
         /// <summary>
-        /// Restores the original mask by converting Unity mask back to simple mask format
+        /// Puts back the console settings read with GetCurrentMask.
         /// </summary>
-        private void RestoreOriginalMask(int originalUnityMask)
+        public void RestoreMask(int maskFromGetCurrentMask)
         {
-            // Use consoleFlags property to restore the exact Unity mask
-            _consoleFlagsProperty.SetValue(null, originalUnityMask);
+            _consoleFlagsProperty.SetValue(null, maskFromGetCurrentMask);
         }
 
         /// <summary>
@@ -177,7 +176,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 finally
                 {
                     // Always restore original mask
-                    RestoreOriginalMask(originalMask);
+                    RestoreMask(originalMask);
                 }
             }
         }
@@ -218,7 +217,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Gets the current console mask settings using reflection
+        /// Gets the console settings as Unity's own flag bits. RestoreMask takes them back; SetMask reads its numbers differently.
         /// </summary>
         public int GetCurrentMask()
         {
@@ -228,7 +227,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Sets the console mask settings using reflection
+        /// Shows only the given log types (1 = error, 2 = warning, 4 = log, added up) and keeps every other console setting.
         /// </summary>
         public void SetMask(int mask)
         {
@@ -300,7 +299,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
                 finally
                 {
-                    RestoreOriginalMask(originalMask);
+                    RestoreMask(originalMask);
                 }
             }
         }

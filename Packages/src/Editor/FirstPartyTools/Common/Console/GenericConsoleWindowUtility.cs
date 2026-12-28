@@ -82,7 +82,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 finally
                 {
                     // Always restore original mask
-                    logRetriever.SetMask(GetSimpleMaskFromUnityMask(originalMask));
+                    logRetriever.RestoreMask(originalMask);
                 }
             }
             catch (Exception ex)
@@ -118,27 +118,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Don't suppress this exception - caller needs to know clear failed
                 throw new InvalidOperationException("Failed to clear Unity console. Console operations may be compromised.", ex);
             }
-        }
-
-        /// <summary>
-        /// Converts Unity internal mask back to simple mask format
-        /// </summary>
-        /// <param name="unityMask">Unity's internal mask value</param>
-        /// <returns>Simple mask (1=Error, 2=Warning, 4=Log)</returns>
-        private static int GetSimpleMaskFromUnityMask(int unityMask)
-        {
-            int simpleMask = 0;
-            
-            if ((unityMask & 0x200) != 0) // Error bit
-                simpleMask |= 1;
-            
-            if ((unityMask & 0x100) != 0) // Warning bit
-                simpleMask |= 2;
-                
-            if ((unityMask & 0x80) != 0) // Log bit
-                simpleMask |= 4;
-            
-            return simpleMask;
         }
     }
 }
