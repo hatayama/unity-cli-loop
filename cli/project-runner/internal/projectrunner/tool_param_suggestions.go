@@ -50,6 +50,39 @@ func unknownToolOptionError(tool clicore.ToolDefinition, flagName string) *clier
 	}
 }
 
+// missingRequiredOptionsError names every required option that is missing, so that one correction is enough.
+// It is nil when none is.
+func missingRequiredOptionsError(tool clicore.ToolDefinition, params map[string]any) error {
+	schema := tool.EffectiveInputSchema()
+	names := []string{}
+	usages := []string{}
+	for _, propertyName := range schema.Required {
+		if _, given := params[propertyName]; given {
+			continue
+		}
+		property := schema.Properties[propertyName]
+		names = append(names, "--"+tooldocs.OptionNameForProperty(tool.Name, propertyName, property))
+		usages = append(usages, "`"+tooldocs.OptionUsageForProperty(tool.Name, propertyName, property)+"`")
+	}
+	if len(names) == 0 {
+		return nil
+	}
+
+	label := "option"
+	if len(names) > 1 {
+		label = "options"
+	}
+	return &clierrors.ArgumentError{
+		Message: fmt.Sprintf("Missing required %s: %s", label, strings.Join(names, ", ")),
+		Option:  names[0],
+		Command: tool.Name,
+		NextActions: []string{
+			"Pass " + strings.Join(usages, " and ") + ".",
+			"Run `uloop " + tool.Name + " --help` to inspect supported options.",
+		},
+	}
+}
+
 func unknownOptionSuggestions(tool clicore.ToolDefinition, flagName string) []string {
 	// Why enum first: `--status` is the enum value itself, not a misspelled option name.
 	// A name-similarity suggestion would hide the option+value form the caller actually needs.

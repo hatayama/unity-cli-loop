@@ -3,6 +3,7 @@ package tooldocs
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/hatayama/unity-cli-loop/common/tools"
@@ -51,11 +52,10 @@ func VisibleOptionHelpEntriesForTool(tool tools.ToolDefinition) []OptionHelpEntr
 			continue
 		}
 
-		optionName := "--" + OptionNameForProperty(tool.Name, propertyName, property)
 		entries = append(entries, OptionHelpEntry{
-			Name:        optionName,
-			Usage:       optionUsage(optionName, property),
-			Description: optionDescription(tool.Name, propertyName, property),
+			Name:        "--" + OptionNameForProperty(tool.Name, propertyName, property),
+			Usage:       OptionUsageForProperty(tool.Name, propertyName, property),
+			Description: optionDescription(tool, propertyName, property),
 		})
 	}
 
@@ -70,7 +70,9 @@ func VisibleOptionHelpEntriesForTool(tool tools.ToolDefinition) []OptionHelpEntr
 	return entries
 }
 
-func optionUsage(optionName string, property tools.ToolProperty) string {
+// OptionUsageForProperty is the option as it is typed, with a placeholder for its value.
+func OptionUsageForProperty(toolName string, propertyName string, property tools.ToolProperty) string {
+	optionName := "--" + OptionNameForProperty(toolName, propertyName, property)
 	if IsBooleanProperty(property) {
 		return optionName
 	}
@@ -92,14 +94,17 @@ func optionValueName(property tools.ToolProperty) string {
 	}
 }
 
-func optionDescription(toolName string, propertyName string, property tools.ToolProperty) string {
-	if isCompileReloadExternalSceneChangesOption(toolName, propertyName, property) {
-		return OptionSummary(toolName, propertyName, property) + "; default: auto-reload enabled"
+func optionDescription(tool tools.ToolDefinition, propertyName string, property tools.ToolProperty) string {
+	if isCompileReloadExternalSceneChangesOption(tool.Name, propertyName, property) {
+		return OptionSummary(tool.Name, propertyName, property) + "; default: auto-reload enabled"
 	}
 
 	parts := []string{}
-	if description := OptionSummary(toolName, propertyName, property); description != "" {
+	if description := OptionSummary(tool.Name, propertyName, property); description != "" {
 		parts = append(parts, description)
+	}
+	if tool.EffectiveInputSchema().Requires(propertyName) {
+		parts = append(parts, "required")
 	}
 	// An empty-string default is what Unity reports for any unset string parameter, so rendering it
 	// would print a bare "default: " with nothing after it.
@@ -121,6 +126,10 @@ func defaultValueText(value any, enumValues []string) string {
 	}
 	if enumValue, ok := EnumValueForNumericDefault(value, enumValues); ok {
 		return enumValue
+	}
+	if number, ok := value.(float64); ok {
+		// Not with an exponent, which fmt writes from a million on: nobody types a number that way.
+		return strconv.FormatFloat(number, 'f', -1, 64)
 	}
 	return fmt.Sprint(value)
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
@@ -365,5 +366,31 @@ func assertListOptionMissing(t *testing.T, tool listTool, name string) {
 		if option.Name == name {
 			t.Fatalf("option %q should not be listed: %#v", name, tool.Options)
 		}
+	}
+}
+
+// Tests that list output says which options a call needs, and says nothing about the others.
+func TestFormatToolListResultMarksRequiredOptions(t *testing.T) {
+	result := formatToolListResult([]byte(`{
+  "Tools": [
+    {
+      "name": "place-enemies",
+      "parameterSchema": {
+        "Properties": {
+          "count": {"Type": "number"},
+          "scale": {"Type": "number", "DefaultValue": 1}
+        },
+        "Required": ["count"]
+      }
+    }
+  ]
+}`), "")
+
+	tool := findListTool(t, decodeListCatalog(t, result), "place-enemies")
+	if !findListOption(t, tool, "--count").Required {
+		t.Fatalf("--count must be marked as required: %s", result)
+	}
+	if strings.Count(string(result), `"Required"`) != 1 {
+		t.Fatalf("only the required option may carry the mark: %s", result)
 	}
 }

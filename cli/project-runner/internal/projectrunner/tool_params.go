@@ -48,11 +48,8 @@ func buildToolParams(args []string, tool clicore.ToolDefinition) (map[string]any
 
 		option := "--" + flag.name
 		if tooldocs.IsBooleanProperty(property) {
-			if flag.hasValue {
-				return nil, "", booleanValueArgumentError(option, flag.value)
-			}
-			if index+1 < len(args) && !clicore.IsNextOptionToken(args[index+1]) {
-				return nil, "", booleanValueArgumentError(option, args[index+1])
+			if err := checkBooleanFlag(flag, args, index); err != nil {
+				return nil, "", err
 			}
 			params[propertyName] = !negated
 			lastConsumedArrayOption = ""
@@ -75,6 +72,9 @@ func buildToolParams(args []string, tool clicore.ToolDefinition) (map[string]any
 		lastConsumedArrayOption = consumedArrayOptionName(option, property)
 	}
 
+	if err := missingRequiredOptionsError(tool, params); err != nil {
+		return nil, "", err
+	}
 	return params, projectPath, nil
 }
 
@@ -103,6 +103,18 @@ func parseToolFlag(arg string) (parsedToolFlag, error) {
 	}
 
 	return parsedToolFlag{name: trimmed}, nil
+}
+
+// checkBooleanFlag refuses a value given to a flag, inline or as the next argument.
+func checkBooleanFlag(flag parsedToolFlag, args []string, index int) error {
+	option := "--" + flag.name
+	if flag.hasValue {
+		return booleanValueArgumentError(option, flag.value)
+	}
+	if index+1 < len(args) && !clicore.IsNextOptionToken(args[index+1]) {
+		return booleanValueArgumentError(option, args[index+1])
+	}
+	return nil
 }
 
 func flagValue(flag parsedToolFlag, args []string, index int) (string, bool, error) {

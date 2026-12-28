@@ -1,5 +1,7 @@
 package tools
 
+import "slices"
+
 type ToolCatalog struct {
 	ServerVersion string           `json:"serverVersion,omitempty"`
 	UpdatedAt     string           `json:"updatedAt,omitempty"`
@@ -47,6 +49,11 @@ func (tool ToolDefinition) EffectiveInputSchema() ToolInputSchema {
 
 func (schema ToolInputSchema) HasValues() bool {
 	return schema.Type != "" || len(schema.Properties) > 0 || len(schema.Required) > 0
+}
+
+// Requires reports whether the tool refuses a call without the property.
+func (schema ToolInputSchema) Requires(propertyName string) bool {
+	return slices.Contains(schema.Required, propertyName)
 }
 
 func (property ToolProperty) EffectiveDefault() any {

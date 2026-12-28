@@ -29,6 +29,7 @@ type listOption struct {
 	Name        string   `json:"Name"`
 	Type        string   `json:"Type,omitempty"`
 	Description string   `json:"Description,omitempty"`
+	Required    bool     `json:"Required,omitempty"`
 	Default     any      `json:"Default,omitempty"`
 	Values      []string `json:"Values,omitempty"`
 }
@@ -123,6 +124,7 @@ func newListOption(tool clicore.ToolDefinition, propertyName string, property cl
 		Name:        "--" + tooldocs.OptionNameForProperty(tool.Name, propertyName, property),
 		Type:        property.Type,
 		Description: tooldocs.OptionSummary(tool.Name, propertyName, property),
+		Required:    tool.EffectiveInputSchema().Requires(propertyName),
 		Default:     listOptionDefault(property),
 		Values:      property.Enum,
 	}

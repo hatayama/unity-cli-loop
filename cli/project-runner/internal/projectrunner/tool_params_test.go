@@ -684,3 +684,73 @@ func TestConvertValueBoolean(t *testing.T) {
 		t.Fatalf("unexpected argument error: %#v", argumentError)
 	}
 }
+
+func toolParamsRequiredTool() clicore.ToolDefinition {
+	return clicore.ToolDefinition{
+		Name: "place-enemies",
+		ParameterSchema: clicore.InputSchema{
+			Properties: map[string]clicore.ToolProperty{
+				"maxCount": {Type: "number"},
+				"name":     {Type: "string"},
+				"scale":    {Type: "number", DefaultValue: float64(1)},
+			},
+			Required: []string{"maxCount", "name"},
+		},
+	}
+}
+
+// Verifies a call without its required options is refused with all of them named at once, in the order of
+// the schema and in the form they are typed.
+func TestBuildToolParamsRejectsMissingRequiredOptions(t *testing.T) {
+	cases := []struct {
+		name        string
+		args        []string
+		wantOption  string
+		wantMessage string
+		wantAction  string
+	}{
+		{
+			name:        "one",
+			args:        []string{"--max-count", "3"},
+			wantOption:  "--name",
+			wantMessage: "Missing required option: --name",
+			wantAction:  "Pass `--name <value>`.",
+		},
+		{
+			name:        "several",
+			args:        []string{"--scale", "2"},
+			wantOption:  "--max-count",
+			wantMessage: "Missing required options: --max-count, --name",
+			wantAction:  "Pass `--max-count <number>` and `--name <value>`.",
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			params, _, err := buildToolParams(testCase.args, toolParamsRequiredTool())
+
+			if params != nil {
+				t.Fatalf("expected nil params on error, got %#v", params)
+			}
+			argumentError := requireArgumentError(t, err)
+			if argumentError.Message != testCase.wantMessage || argumentError.Option != testCase.wantOption {
+				t.Fatalf("unexpected error: %#v", argumentError)
+			}
+			requireNextActions(t, err, []string{
+				testCase.wantAction,
+				"Run `uloop place-enemies --help` to inspect supported options.",
+			})
+		})
+	}
+}
+
+// Verifies a call with its required options is accepted without the optional ones.
+func TestBuildToolParamsAcceptsRequiredOptionsOnly(t *testing.T) {
+	params, _, err := buildToolParams([]string{"--name", "a", "--max-count", "3"}, toolParamsRequiredTool())
+	if err != nil {
+		t.Fatalf("buildToolParams failed: %v", err)
+	}
+	want := map[string]any{"name": "a", "maxCount": float64(3)}
+	if !reflect.DeepEqual(params, want) {
+		t.Fatalf("params mismatch:\nwant: %#v\ngot:  %#v", want, params)
+	}
+}

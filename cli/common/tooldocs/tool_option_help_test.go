@@ -170,3 +170,46 @@ func TestVisibleOptionHelpEntriesForToolAddsCLIOnlyRowsOnce(t *testing.T) {
 		})
 	}
 }
+
+// Verifies an option without a default says that it is required, where the others name their default.
+func TestVisibleOptionHelpEntriesForToolMarkRequiredOptions(t *testing.T) {
+	tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{
+		"count": {Type: "number", Description: "How many"},
+		"name":  {Type: "string"},
+		"pace":  {Type: "string", Description: "How fast", Enum: []string{"Slow", "Fast"}},
+		"scale": {Type: "number", Description: "How big"},
+	})
+	tool.InputSchema.Required = []string{"count", "name", "pace"}
+
+	descriptions := map[string]string{}
+	for _, entry := range VisibleOptionHelpEntriesForTool(tool) {
+		descriptions[entry.Name] = entry.Description
+	}
+
+	expected := map[string]string{
+		"--count": "How many; required",
+		"--name":  "required",
+		"--pace":  "How fast; required; values: Slow|Fast",
+		"--scale": "How big",
+	}
+	if !reflect.DeepEqual(descriptions, expected) {
+		t.Fatalf("descriptions mismatch:\nactual:   %#v\nexpected: %#v", descriptions, expected)
+	}
+}
+
+// Verifies a default is written the way it can be typed: a million is not 1e+06.
+func TestVisibleOptionHelpEntriesForToolWritesNumbersAsTyped(t *testing.T) {
+	for value, expected := range map[float64]string{
+		1000000: "default: 1000000",
+		0.1:     "default: 0.1",
+		-1:      "default: -1",
+	} {
+		tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{
+			"count": {Type: "number", DefaultValue: value},
+		})
+
+		if actual := VisibleOptionHelpEntriesForTool(tool)[0].Description; actual != expected {
+			t.Errorf("description of %v = %q, want %q", value, actual, expected)
+		}
+	}
+}
