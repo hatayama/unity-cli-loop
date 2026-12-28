@@ -25,6 +25,21 @@ The uloop server is not up yet, and Unity has not written to its Editor log for 
 
 `uloop status` reports the same as `ServerUnavailable` with `EditorLogSilentSeconds` and `EditorLogLastLine`.
 
+## Unity opened the project without uloop
+
+When Unity is done opening the project and uloop's code is not in it, no server can come up. Launch then stops with `ULOOP_NOT_LOADED` instead of waiting out its 10 minutes, and the Editor keeps running. It makes sure first: 10 seconds without uloop, or 30 for an Editor with a window that was running already, because Unity may be about to compile changed files.
+
+| `Message` says | What to do |
+|---|---|
+| Compile errors | Fix them, then launch again as `NextActions` say. They are in code that uloop needs, or in an assembly definition, which keeps Unity from compiling anything. For a file under `Library/PackageCache`, choose another version of that package |
+| Unity is in Safe Mode | Fix the errors and run `uloop launch`: Unity compiles and leaves Safe Mode by itself. Or, on macOS and Windows, run `uloop launch --restart` to open the project with its errors |
+| The project does not contain the uloop package | `uloop package install`, then launch again. In Safe Mode, fix the errors too |
+| The log names no compile error | Read `Details.EditorLog` |
+
+- `Details.CompileErrors` holds the first 5 errors of the last compile, those in scripts under `Assets` last because uloop needs none of them. `Details.CompileErrorCount` says how many there are, and `Details.EditorLog` has them all.
+- Errors in code that uloop does not need do not stop launch: it returns ready, with `CompileErrorCount`.
+- After a repair, Unity looks for changed files when `uloop launch` brings its window to the front. A window that was in front already does not look, and launch then shows the old errors again: run `uloop launch --restart`, which discards unsaved scene changes. On Linux uloop cannot bring the window to the front, so `NextActions` say `--restart` at once. An Editor without a window never looks by itself, so it needs `--restart --batch`.
+
 ## When the wait runs out
 
 The error is `UNITY_STARTUP_TIMEOUT`. When the main thread was still for 30 seconds or more at that point, `Details.MainThreadStalledSeconds` gives the seconds; when the server never came up and the log was silent for 60 seconds or more, `Details.EditorLogSilentSeconds` and `Details.EditorLogLastLine` do. Either way the first next action names the `sample` command with the Editor's process ID. On macOS, `sample <pid> 5` prints every thread's native stack; C# methods appear as `???` in it, so it shows where Unity waits but not which package's code.
