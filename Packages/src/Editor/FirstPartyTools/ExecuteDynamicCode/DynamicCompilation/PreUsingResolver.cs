@@ -103,23 +103,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                // Handle "global using Ns;" — advance past "global" to reach "using"
-                int usingPos = GetUsingKeywordPosition(source, pos);
-                if (!SourceShaper.StartsWithKeyword(source, usingPos, "using"))
+                TopLevelUsing topLevelUsing = TopLevelUsingParser.Parse(source, pos);
+                if (!IsUsingDirective(topLevelUsing.Kind))
                 {
                     break;
                 }
 
-                int afterUsing = SourceShaper.SkipWhitespace(source, usingPos + 5);
-                if (ShouldSkipUsingDirective(source, afterUsing, length))
+                int semicolonPosition = SourceTokenScanner.FindSemicolon(source, topLevelUsing.OperandPosition);
+                if (topLevelUsing.Kind != TopLevelUsingKind.StaticDirective)
                 {
-                    pos = SkipToSemicolon(source, pos);
-                    continue;
+                    namespaces.Add(TopLevelUsingParser.ReadDirectiveTarget(source, topLevelUsing, semicolonPosition));
                 }
 
-                int semiPos = source.IndexOf(';', afterUsing);
-                AddExistingNamespaceFromUsing(source, afterUsing, semiPos, namespaces);
-                pos = semiPos >= 0 ? semiPos + 1 : length;
+                pos = semicolonPosition + 1;
             }
 
             return namespaces;
@@ -139,41 +135,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : pos;
         }
 
-        private static int GetUsingKeywordPosition(string source, int pos)
+        private static bool IsUsingDirective(TopLevelUsingKind kind)
         {
-            return SourceShaper.StartsWithKeyword(source, pos, "global")
-                ? SourceShaper.SkipWhitespace(source, pos + 6)
-                : pos;
-        }
-
-        private static bool ShouldSkipUsingDirective(string source, int afterUsing, int length)
-        {
-            return SourceShaper.StartsWithKeyword(source, afterUsing, "static") ||
-                SourceShaper.StartsWithKeyword(source, afterUsing, "var") ||
-                (afterUsing < length && source[afterUsing] == '(');
-        }
-
-        private static void AddExistingNamespaceFromUsing(
-            string source,
-            int afterUsing,
-            int semiPos,
-            HashSet<string> namespaces)
-        {
-            if (semiPos <= afterUsing)
-            {
-                return;
-            }
-
-            string ns = source.Substring(afterUsing, semiPos - afterUsing).Trim();
-            int eqIdx = ns.IndexOf('=');
-            if (eqIdx >= 0)
-            {
-                ns = ns.Substring(eqIdx + 1).Trim();
-            }
-            if (ns.Length > 0)
-            {
-                namespaces.Add(ns);
-            }
+            return kind == TopLevelUsingKind.NamespaceDirective
+                || kind == TopLevelUsingKind.StaticDirective
+                || kind == TopLevelUsingKind.AliasDirective;
         }
 
         internal static IReadOnlyList<string> ExtractTypeIdentifiers(string source)
@@ -367,12 +333,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             while (pos < s.Length && s[pos] != '\n') pos++;
             if (pos < s.Length) pos++;
             return pos;
-        }
-
-        private static int SkipToSemicolon(string s, int pos)
-        {
-            int semi = s.IndexOf(';', pos);
-            return semi >= 0 ? semi + 1 : s.Length;
         }
 
         private static void AddAssemblyReferenceIfMissing(
