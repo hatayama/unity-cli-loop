@@ -233,6 +233,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Result["ErrorCode"].Value<string>(), Is.EqualTo(expectedErrorCode));
         }
 
+        /// <summary>
+        /// Verifies a request that is loading packages is not ready although Unity reports neither compiling nor
+        /// updating while it resolves them: a ready answer without a result means that the request is gone.
+        /// </summary>
+        [Test]
+        public void BuildResponse_WhileTheRequestLoadsPackages_IsNotReady()
+        {
+            _compileSessionLifecycleService.MarkPendingCompileRequest(
+                "compile_test_request",
+                forceRecompile: false,
+                markedAtUtc: System.DateTime.UtcNow);
+            _pendingCompileSessionRepository.SetPendingCompileRequestLoadingPackages("compile_test_request", true);
+
+            GetCompileStatusResponse response = CompileStatusBridgeCommand.BuildResponse(
+                "compile_test_request",
+                isCompiling: false,
+                isUpdating: false,
+                isDomainReloadInProgress: false,
+                isSnapshotCaptureHolding: false,
+                compileStartPendingSeconds: 0d,
+                _compileSessionLifecycleService,
+                _compileResultSessionRepository,
+                _pendingCompileSessionRepository,
+                _reloadDurationMonitor);
+
+            Assert.That(response.Ready, Is.False);
+            Assert.That(response.HasResult, Is.False);
+        }
+
         [Test]
         public void BuildResponse_WhenUnityIsBusyAndPendingRequestHasNoResult_WaitsForReadiness()
         {

@@ -53,7 +53,8 @@ func TestReattachedCompileCompilesWhenTheEarlierRequestOnlyLoadedPackages(t *tes
 			{Ready: true, HasResult: true, Result: json.RawMessage(interruptedByPackageLoadResult)},
 		},
 		"still loading at the probe": {
-			{Ready: false, IsCompiling: true},
+			// Unity is neither compiling nor updating while it resolves packages.
+			{Ready: false},
 			{Ready: true, HasResult: true, Result: json.RawMessage(interruptedByPackageLoadResult)},
 		},
 	}
