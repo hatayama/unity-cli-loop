@@ -38,9 +38,10 @@ func forkedCopyTestDeps(t *testing.T, editor *clicore.UnityProcess, copyPids ...
 		record("wait for %d", pid)
 		return nil
 	}
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
+	// Launch waits for the lockfile right after it started an Editor.
+	deps.waitForUnityStartupMarker = func(context.Context, string, time.Duration, time.Duration) error {
 		record("start an Editor")
-		return fakeUnityExecutablePath(t), nil
+		return nil
 	}
 	return deps, &events
 }

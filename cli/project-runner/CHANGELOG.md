@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.22.0...uloop-project-runner-v3.23.0) (2026-12-28)
+
+
+### Features
+
+* a command waits for the running one instead of being refused ([#3889](https://github.com/hatayama/unity-cli-loop/issues/3889)) ([f13c1c4](https://github.com/hatayama/unity-cli-loop/commit/f13c1c4ebff8c5857f35155996fc408f67fd0bce))
+* compile loads packages that were edited on disk ([#3888](https://github.com/hatayama/unity-cli-loop/issues/3888)) ([faacda2](https://github.com/hatayama/unity-cli-loop/commit/faacda28666d93df2b873ffb6ed252a2fe23679f))
+* execute-dynamic-code returns lists, dictionaries and objects as JSON ([#3885](https://github.com/hatayama/unity-cli-loop/issues/3885)) ([8d45ff9](https://github.com/hatayama/unity-cli-loop/commit/8d45ff94fff2af8afa765c5e6d41806791a47873))
+* get-hierarchy and find-game-objects can read inside a prefab asset ([#3883](https://github.com/hatayama/unity-cli-loop/issues/3883)) ([57f63ae](https://github.com/hatayama/unity-cli-loop/commit/57f63aeb7ec7cbcd4bef5c2b1b68a255ac047912))
+* get-logs joins repeated logs and prints each stack trace once ([#3870](https://github.com/hatayama/unity-cli-loop/issues/3870)) ([4500f4a](https://github.com/hatayama/unity-cli-loop/commit/4500f4a5484f6dd1d58b7b9fb6d2e1e93b0a95ff))
+* pause-point answers name a file for the history and keep counts-only answers short ([#3867](https://github.com/hatayama/unity-cli-loop/issues/3867)) ([63215c1](https://github.com/hatayama/unity-cli-loop/commit/63215c1b6204483cfd0f88a1ed8203d1c926eadb))
+* profile measures what makes Play Mode slow, down to the source line ([#3893](https://github.com/hatayama/unity-cli-loop/issues/3893)) ([5339b77](https://github.com/hatayama/unity-cli-loop/commit/5339b772516374887c454ba145bfb21fdc0d4618))
+* run-tests can select a category and list the tests without running them ([#3884](https://github.com/hatayama/unity-cli-loop/issues/3884)) ([554c285](https://github.com/hatayama/unity-cli-loop/commit/554c28528d97777110d00394254870bc9388095a))
+
+
+### Bug Fixes
+
+* commands that did nothing no longer report success ([#3876](https://github.com/hatayama/unity-cli-loop/issues/3876)) ([5b0a27a](https://github.com/hatayama/unity-cli-loop/commit/5b0a27aec21ec4d91f9dd4991c254073fe7fe947))
+* commands work on a batch Editor that another tool opened, and launch never stops it ([#3880](https://github.com/hatayama/unity-cli-loop/issues/3880)) ([d9f3869](https://github.com/hatayama/unity-cli-loop/commit/d9f386965df94ed71d8820452c7ad007e9eda204))
+* compile --force-recompile returns the real result ([#3887](https://github.com/hatayama/unity-cli-loop/issues/3887)) ([35605b0](https://github.com/hatayama/unity-cli-loop/commit/35605b0f7eebd2b26c2bae6ec5a64dc7498e3f10))
+* run-tests refuses what cannot run instead of waiting or running everything ([#3879](https://github.com/hatayama/unity-cli-loop/issues/3879)) ([8920559](https://github.com/hatayama/unity-cli-loop/commit/892055931fad45d46e830549748ad6485ee038c6))
+
 ## [3.22.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.21.0...uloop-project-runner-v3.22.0) (2026-12-27)
 
 

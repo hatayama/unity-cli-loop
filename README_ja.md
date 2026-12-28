@@ -66,7 +66,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
 | ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる。何もしていないときの CPU 使用率は 25 % だった | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する**。何もしていないときの CPU 使用率は **1.5 %** だった |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
-| Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：文だけでも、型やメソッドの宣言を含むコードでも実行できる。JSON のパラメーターを渡せ、`await` も使え、リストや辞書は JSON で返る。`--code-file` で `.cs` ファイルを実行する。**コードが起こしたドメインリロードの完了まで待てる** |
+| Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run`。途中で失敗したコードの変更はシーンに残り、普通の C# で加えた変更は Undo 1 回では戻らない | `execute-dynamic-code`：文だけでも、型やメソッドの宣言を含むコードでも実行できる。JSON のパラメーターを渡せ、`await` も使え、リストや辞書は JSON で返る。`--code-file` で `.cs` ファイルを実行する。**コードが起こしたドメインリロードの完了まで待てる**。**`--undoable` を付けると、失敗したときは開いているシーンが実行前に戻り、成功したときはシーンへの変更をすべて Undo 1 回で戻せる** |
 | Play Mode が重い原因を探す | `diagnostics profiler_record` で記録し、`profiler_summary`、`profiler_frame`、`profiler_sample` などで重いフレームの中身を順に調べる。分かるのはメソッドまで | `profile`：**1 つのコマンドで、遅いフレームの原因になったメソッドが分かる**。`--lines` で**そのメソッドの行ごとの時間**、`--compare` で修正の前後の差も分かる |
 | Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
@@ -91,7 +91,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | 起動中のプレイヤービルドを操作する | `unity command --runtime` |
-| シーンやアセットを専用のコマンドで編集する | `gameobject`、`component`、`prefab`、`material`、`animation` など。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す（uloop では `execute-dynamic-code` の C# で編集する） |
+| シーンやアセットを専用のコマンドで編集する | `gameobject`、`component`、`prefab`、`material`、`animation` など。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す（uloop では `execute-dynamic-code --undoable` の C# で編集する） |
 
 `unity` が付いていないコマンドは `com.unity.pipeline` パッケージの Editor 側のコマンドで、`unity command` で実行します。
 

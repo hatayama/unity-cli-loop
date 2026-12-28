@@ -50,8 +50,6 @@ func launchStartsEditor(options launchOptions, runningProcess *clicore.UnityProc
 }
 
 // prepareLaunchLogFile makes sure the Editor can write logFile, creating it and its missing directories.
-// Why before the running Editor is stopped: stopping it cannot be undone, and a log path found to be unusable
-// afterwards would leave the project with no Editor at all.
 func prepareLaunchLogFile(logFile string) error {
 	if logFile == "" {
 		return nil

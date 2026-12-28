@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -446,14 +445,14 @@ func TestRunCompileCheckReportsResolutionFailures(t *testing.T) {
 				writeDispatcherTestFile(t, filepath.Join(projectRoot, projectVersionFilePath), "m_EditorVersion: "+bogusCompileCheckEditorVersion+"\n")
 				return projectRoot, compileCheckOptions{}
 			},
-			wantMessage: "unity " + bogusCompileCheckEditorVersion + " executable not found",
+			wantMessage: `"UNITY_EDITOR_NOT_INSTALLED","Phase":"execution","Message":"This project needs Unity ` + bogusCompileCheckEditorVersion + `, which is not installed."`,
 		},
 		{
 			name: "explicit editor version not installed",
 			setup: func(t *testing.T) (string, compileCheckOptions) {
 				return createDispatcherUnityProject(t), compileCheckOptions{editorVersion: bogusCompileCheckEditorVersion}
 			},
-			wantMessage: "unity " + bogusCompileCheckEditorVersion + " executable not found",
+			wantMessage: `"UNITY_EDITOR_NOT_INSTALLED","Phase":"execution","Message":"Unity ` + bogusCompileCheckEditorVersion + `, which --editor-version asks for, is not installed."`,
 		},
 	}
 	for _, testCase := range cases {
@@ -475,12 +474,12 @@ func TestRunCompileCheckReportsResolutionFailures(t *testing.T) {
 	}
 }
 
-// isolateCompileCheckEditorLookup keeps Editor lookups away from the real home directory:
-// on Linux the candidates live under HOME, so the test points HOME at an empty directory.
+// isolateCompileCheckEditorLookup keeps the Editor lookup away from the Editors and the Unity Hub files of the user who
+// runs the tests, by pointing it at an empty directory on every platform.
 func isolateCompileCheckEditorLookup(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS == "linux" {
-		t.Setenv("HOME", t.TempDir())
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "APPDATA"} {
+		t.Setenv(name, t.TempDir())
 	}
 }
 
@@ -495,7 +494,7 @@ func TestTryHandleCompileCheckRequestRunsWithParsedOptions(t *testing.T) {
 	args := []string{clicore.CompileCheckCommandName, compileCheckEditorFlag, bogusCompileCheckEditorVersion}
 	handled, code := tryHandleCompileCheckRequest(context.Background(), args, projectRoot, "", &stdout, &stderr)
 
-	if !handled || code != 1 || !strings.Contains(stderr.String(), "unity "+bogusCompileCheckEditorVersion+" executable not found") {
+	if !handled || code != 1 || !strings.Contains(stderr.String(), "Unity "+bogusCompileCheckEditorVersion+", which --editor-version asks for, is not installed.") {
 		t.Fatalf("unexpected result: handled=%t code=%d stderr=%s", handled, code, stderr.String())
 	}
 }

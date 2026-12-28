@@ -369,6 +369,10 @@
             "description": "Compile only without execution",
             "hidden": true
           },
+          "Undoable": {
+            "type": "boolean",
+            "description": "Edit Mode only. Put the open scenes back when the snippet fails, and make its changes one Undo step when it succeeds. Marks the scenes as changed, so omit it for snippets that only read."
+          },
           "WaitForDomainReload": {
             "type": "boolean",
             "description": "Wait for Domain Reload recovery after snippets that intentionally trigger Unity script reload or import work. Omit for normal inspection and editor-state workflows.",

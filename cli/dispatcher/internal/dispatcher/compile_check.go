@@ -12,6 +12,7 @@ import (
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/compilecheck"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
 )
 
 const (
@@ -148,7 +149,7 @@ func runCompileCheck(
 	}
 	logRun := startCompileCheckVibeLog(projectRoot, options)
 
-	editorPath, err := resolveCompileCheckEditorPath(projectRoot, options)
+	editor, err := findRequestedEditor(projectRoot, options.editorVersion, editorinstall.Find)
 	if err != nil {
 		logRun.failed(err)
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
@@ -157,7 +158,7 @@ func runCompileCheck(
 		return 1
 	}
 
-	result, err := compilecheck.Run(ctx, newCompileCheckRunOptions(options, projectRoot, editorPath))
+	result, err := compilecheck.Run(ctx, newCompileCheckRunOptions(options, projectRoot, editor.executablePath))
 	if err != nil {
 		logRun.failed(err)
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
@@ -205,20 +206,6 @@ func resolveCompileCheckProjectRoot(startPath string, options compileCheckOption
 	}
 
 	return project.FindUnityProjectRootWithin(startPath, options.maxDepth)
-}
-
-// resolveCompileCheckEditorPath finds the Editor whose bundled compiler this run has to use.
-func resolveCompileCheckEditorPath(projectRoot string, options compileCheckOptions) (string, error) {
-	version := options.editorVersion
-	if version == "" {
-		readVersion, err := readUnityEditorVersion(projectRoot)
-		if err != nil {
-			return "", err
-		}
-		version = readVersion
-	}
-
-	return resolveUnityExecutablePath(version)
 }
 
 // buildCompileCheckResponse turns one run's results into the JSON envelope, split out so the
