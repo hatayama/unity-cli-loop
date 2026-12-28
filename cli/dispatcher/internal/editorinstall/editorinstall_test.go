@@ -304,6 +304,33 @@ func TestFindWithoutAHomeDirectoryLooksForNoRelativePath(t *testing.T) {
 	}
 }
 
+func TestFindTakesNoVersionThatLeadsOutOfTheInstallFolder(t *testing.T) {
+	// Verifies a version that is no plain folder name finds no Editor, also when the program it leads to exists. It comes
+	// from a project file, and the program would be started.
+	cases := []struct {
+		goos    string
+		version string
+		program string
+	}{
+		{goos: "darwin", version: "../../Other", program: "/Applications/Unity/Other/Unity.app/Contents/MacOS/Unity"},
+		{goos: "darwin", version: "..", program: "/Applications/Unity/Hub/Unity.app/Contents/MacOS/Unity"},
+		{goos: "darwin", version: ".", program: "/Applications/Unity/Hub/Editor/Unity.app/Contents/MacOS/Unity"},
+		{goos: "windows", version: `..\..\Other`, program: `C:\Program Files\Unity\Hub\Editor\..\..\Other\Editor\Unity.exe`},
+		{goos: "windows", version: "../../Other", program: `C:\Program Files\Unity\Hub\Editor\../../Other\Editor\Unity.exe`},
+		{goos: "linux", version: "../../../Other", program: "/home/<USER_NAME>/Other/Editor/Unity"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.goos+" "+testCase.version, func(t *testing.T) {
+			executable, err := fakeMachine(testCase.goos, map[string]string{testCase.program: ""}).find(testCase.version)
+
+			var notFound NotFoundError
+			if !errors.As(err, &notFound) || executable != "" || len(notFound.SearchedPaths) != 0 {
+				t.Fatalf("got %q err=%v, want no Editor and no place looked at", executable, err)
+			}
+		})
+	}
+}
+
 func TestFindRejectsAPlatformWithoutUnityEditors(t *testing.T) {
 	// Verifies a platform Unity has no Editor for is named as the reason, instead of a version that is not installed.
 	_, err := fakeMachine("plan9", nil).find(testVersion)

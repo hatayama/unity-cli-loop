@@ -70,6 +70,9 @@ func (m machine) find(version string) (string, error) {
 		return "", fmt.Errorf("unity Editors are not supported on %s", m.goos)
 	}
 	searchedPaths := []string{}
+	if !isFolderName(version) {
+		return "", NotFoundError{Version: version, SearchedPaths: searchedPaths}
+	}
 	// Why each place is read only after the one before it had nothing: an Editor added by hand can be on a network share
 	// that takes long to answer, and a project whose Editor is in the default folder must not wait for it.
 	for _, executablesIn := range []func(string) []string{m.defaultExecutables, m.chosenFolderExecutables, m.handAddedExecutables} {
@@ -84,6 +87,12 @@ func (m machine) find(version string) (string, error) {
 		}
 	}
 	return "", NotFoundError{Version: version, SearchedPaths: searchedPaths}
+}
+
+// isFolderName reports whether version names a folder and leads nowhere else. Why it is checked: the version comes from
+// a project file or the command line, and what is found in its folder gets started.
+func isFolderName(version string) bool {
+	return version != "" && version != "." && version != ".." && !strings.ContainsAny(version, `/\`)
 }
 
 // defaultExecutables returns where an Editor of version is when Unity Hub installed it to its default folder.

@@ -2,8 +2,11 @@ package dispatcher
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
@@ -97,6 +100,37 @@ func TestFindRequestedEditorReportsAMissingEditor(t *testing.T) {
 			}
 			if !reflect.DeepEqual(cliErr.Details, wantDetails) {
 				t.Fatalf("details mismatch: got %#v want %#v", cliErr.Details, wantDetails)
+			}
+		})
+	}
+}
+
+func TestFindRequestedEditorSaysHowToInstallAMissingEditor(t *testing.T) {
+	// Verifies the steps in the error come from this machine and this project: `unity install` comes first only when the
+	// official CLI is on PATH, and Unity Hub's link has the revision of ProjectVersion.txt.
+	programName := "unity"
+	if runtime.GOOS == "windows" {
+		programName = "unity.exe"
+	}
+	projectRoot := createProjectWithVersionFile(t, "m_EditorVersion: 6000.0.1f1\nm_EditorVersionWithRevision: 6000.0.1f1 (0123456789ab)\n")
+	for name, hasOfficialCLI := range map[string]bool{"with the official CLI": true, "without it": false} {
+		t.Run(name, func(t *testing.T) {
+			programFolder := t.TempDir()
+			if hasOfficialCLI {
+				if err := os.WriteFile(filepath.Join(programFolder, programName), nil, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("PATH", programFolder)
+
+			_, err := findRequestedEditor(projectRoot, "", noEditorInstalled)
+
+			actions := clierrors.ClassifyError(err, clierrors.ErrorContext{}).NextActions
+			if len(actions) == 0 || (actions[0] == "Run `unity install 6000.0.1f1` (a download of several GB).") != hasOfficialCLI {
+				t.Fatalf("official CLI on PATH: %t, but the steps are %q", hasOfficialCLI, actions)
+			}
+			if !strings.Contains(strings.Join(actions, "\n"), "unityhub://6000.0.1f1/0123456789ab") {
+				t.Fatalf("the steps lack the link with the revision of the project: %q", actions)
 			}
 		})
 	}
