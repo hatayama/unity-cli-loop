@@ -136,6 +136,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return target.EarlyResponse;
             }
 
+            if (parameters.CheckOnly)
+            {
+                ValidationResult check =
+                    _validationService.ValidateWithoutChanges(parameters.TestMode, parameters.UnsavedChanges);
+                return check.IsValid
+                    ? RunTestsResponse.CreateReadyToRun()
+                    : CreateFailureResponse(check.ErrorMessage, NoHotReloadChangesObserved);
+            }
+
             ValidationResult validation = _validationService.Validate(parameters.TestMode, parameters.UnsavedChanges);
             if (!validation.IsValid)
             {

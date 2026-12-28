@@ -76,6 +76,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return ValidationResult.Success();
         }
 
+        /// <summary>
+        /// Refuses what a run would refuse because of the Editor state, without saving or discarding anything.
+        /// </summary>
+        public virtual ValidationResult ValidateWithoutChanges(UnityCliLoopTestMode testMode, RunTestsUnsavedChangesMode unsavedChanges)
+        {
+            // Why a running compile or update passes: both end on their own, and the CLI's compile waits for them.
+            ValidationResult playState = ValidatePlayState(testMode);
+            if (!playState.IsValid || unsavedChanges != RunTestsUnsavedChangesMode.fail)
+            {
+                return playState;
+            }
+
+            return ValidateNoUnsavedChanges();
+        }
+
+        /// <summary>
+        /// Decides whether a run can start, after it saved or discarded unsaved changes as requested.
+        /// </summary>
         public virtual ValidationResult Validate(UnityCliLoopTestMode testMode, RunTestsUnsavedChangesMode unsavedChanges)
         {
             if (IsCompiling)
@@ -88,6 +106,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return ValidationResult.Failure("Tests cannot run while the editor is updating");
             }
 
+            ValidationResult playState = ValidatePlayState(testMode);
+            if (!playState.IsValid)
+            {
+                return playState;
+            }
+
+            ValidationResult applyResult = ApplyUnsavedChangesMode(unsavedChanges);
+            if (!applyResult.IsValid)
+            {
+                return applyResult;
+            }
+
+            return ValidateNoUnsavedChanges();
+        }
+
+        private ValidationResult ValidatePlayState(UnityCliLoopTestMode testMode)
+        {
             // Why PlayMode tests too: the Test Runner cannot enter Play Mode from Play Mode and never
             // reports the run as finished, which would block the Editor until the timeout.
             if (IsPlaying)
@@ -100,12 +135,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return ValidationResult.Failure(PausedOutsidePlayModeMessage);
             }
 
-            ValidationResult applyResult = ApplyUnsavedChangesMode(unsavedChanges);
-            if (!applyResult.IsValid)
-            {
-                return applyResult;
-            }
+            return ValidationResult.Success();
+        }
 
+        private ValidationResult ValidateNoUnsavedChanges()
+        {
             string[] unsavedEditorChanges = DetectUnsavedEditorChanges();
             Debug.Assert(unsavedEditorChanges != null, "Unsaved editor change detection must return an array");
             if (unsavedEditorChanges.Length > 0)

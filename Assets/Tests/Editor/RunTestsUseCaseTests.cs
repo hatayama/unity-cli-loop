@@ -2056,6 +2056,62 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(executionService.LastFilter.FilterValue, Is.EqualTo("!Foo"));
         }
 
+        /// <summary>
+        /// What: a check-only request that nothing refuses says so and changes nothing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWithNothingToRefuse_AnswersReadyWithoutTraces()
+        {
+            await AssertCheckOnlyAnswerAsync(
+                ValidationResult.Success(),
+                true,
+                RunTestsExecutionStatus.ReadyToRun,
+                string.Empty);
+        }
+
+        /// <summary>
+        /// What: a check-only request in an Editor state that blocks tests answers with the refusal and changes nothing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWhenTheEditorStateBlocksTests_AnswersTheRefusalWithoutTraces()
+        {
+            await AssertCheckOnlyAnswerAsync(
+                ValidationResult.Failure("blocked by the Editor state"),
+                false,
+                RunTestsExecutionStatus.ExecutionFailed,
+                "blocked by the Editor state");
+        }
+
+        private async Task AssertCheckOnlyAnswerAsync(
+            ValidationResult editorState,
+            bool expectedSuccess,
+            string expectedStatus,
+            string expectedMessagePart)
+        {
+            SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
+            bool pausePointsCleared = false;
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            StubTestExecutionStateValidationService validationService = new StubTestExecutionStateValidationService(editorState);
+            RunTestsUseCase useCase = CreateRecordingUseCase(
+                executionService,
+                validationService: validationService,
+                clearActivePausePoints: () =>
+                {
+                    pausePointsCleared = true;
+                    return null;
+                });
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(useCase, new RunTestsSchema { CheckOnly = true });
+
+            Assert.That(response.Success, Is.EqualTo(expectedSuccess));
+            Assert.That(response.Status, Is.EqualTo(expectedStatus));
+            Assert.That(response.Message, Does.Contain(expectedMessagePart));
+            Assert.That(executionService.WasCalled, Is.False);
+            Assert.That(validationService.WasCalled, Is.False, "Validate saves or discards unsaved changes");
+            Assert.That(pausePointsCleared, Is.False);
+            AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
+        }
+
         private async Task AssertRerunFilterConflictAsync(TestFilterType filterType, string filterValue)
         {
             SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
@@ -2451,6 +2507,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 WasCalled = true;
                 UnsavedChanges = unsavedChanges;
+                return _result;
+            }
+
+            public override ValidationResult ValidateWithoutChanges(
+                UnityCliLoopTestMode testMode,
+                RunTestsUnsavedChangesMode unsavedChanges)
+            {
                 return _result;
             }
         }
