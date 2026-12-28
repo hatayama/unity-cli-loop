@@ -44,8 +44,8 @@ func noUnityProcessLookup(context.Context, string) (*unityprocess.UnityProcess, 
 // Editor of unknown project instead of "none", since those callers conclude from "none" that Unity is
 // not running.
 func TestDefaultUnityProcessLookupDoesNotTakeAnUnidentifiedEditorAsNone(t *testing.T) {
-	if reflect.ValueOf(unityProcessLookup).Pointer() != reflect.ValueOf(unityprocess.FindRunningUnityProcessDefinitively).Pointer() {
-		t.Fatal("the default lookup must be unityprocess.FindRunningUnityProcessDefinitively")
+	if reflect.ValueOf(unityProcessLookup).Pointer() != reflect.ValueOf(unityprocess.FindAnyRunningUnityProcessDefinitively).Pointer() {
+		t.Fatal("the default lookup must be unityprocess.FindAnyRunningUnityProcessDefinitively")
 	}
 	useUnityProcessLookup(t, func(context.Context, string) (*unityprocess.UnityProcess, error) {
 		return nil, unityprocess.ErrUnidentifiedUnityEditor

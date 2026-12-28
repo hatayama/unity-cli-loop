@@ -104,6 +104,13 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		return 1
 	}
 
+	foundProcess, lookupErr := launchRunningProcessLookup(options, deps)(ctx, projectRoot)
+	// Why before everything else: nothing of a project that a build may be using can be deleted, the recovery folder
+	// included.
+	if refusal := launchForeignBatchEditorRefusal(lookupErr); refusal != nil {
+		clierrors.WriteClassifiedError(stderr, refusal, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+		return 1
+	}
 	if !deleteLaunchRecoveryIfRequested(options, projectRoot, stderr) {
 		return 1
 	}
@@ -114,7 +121,7 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		previousV2ServerSessionID = readPreviousV2ServerSessionID(projectRoot)
 	}
 
-	runningProcess, handled, code := findLaunchRunningProcess(ctx, options, projectRoot, stdout, stderr, deps)
+	runningProcess, handled, code := resolveLaunchRunningProcess(ctx, options, projectRoot, foundProcess, lookupErr, stdout, stderr, deps)
 	if handled {
 		return code
 	}
@@ -172,15 +179,17 @@ func deleteLaunchRecoveryIfRequested(options launchOptions, projectRoot string, 
 	return true
 }
 
-func findLaunchRunningProcess(
+// resolveLaunchRunningProcess passes the process lookup's answer on, and ends the launch when the lookup failed.
+func resolveLaunchRunningProcess(
 	ctx context.Context,
 	options launchOptions,
 	projectRoot string,
+	runningProcess *unityprocess.UnityProcess,
+	err error,
 	stdout io.Writer,
 	stderr io.Writer,
 	deps launchDeps,
 ) (*unityprocess.UnityProcess, bool, int) {
-	runningProcess, err := launchRunningProcessLookup(options, deps)(ctx, projectRoot)
 	if err == nil {
 		return runningProcess, false, 0
 	}
@@ -409,49 +418,6 @@ func writeStaleUnityTempCleanupMessage(stdout io.Writer, projectRoot string, tem
 	}
 	clicore.WriteLine(stdout, "Deleted UnityLockfile.")
 	clicore.WriteLine(stdout, "")
-}
-
-func waitForUnityProcessExit(ctx context.Context, projectRoot string, pid int, pollInterval time.Duration, timeout time.Duration) error {
-	return waitForUnityProcessExitWithDeps(ctx, projectRoot, pid, pollInterval, timeout, defaultLaunchDeps())
-}
-
-func waitForUnityProcessExitWithDeps(ctx context.Context, projectRoot string, pid int, pollInterval time.Duration, timeout time.Duration, deps launchDeps) error {
-	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	timeoutError := func() error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return launchProcessExitTimeoutError{
-			projectRoot: projectRoot,
-			pid:         pid,
-			timeout:     timeout,
-		}
-	}
-
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
-
-	for {
-		runningProcess, err := deps.findRunningUnityProcess(timeoutContext, projectRoot)
-		if err != nil {
-			if timeoutContext.Err() != nil {
-				return timeoutError()
-			}
-			return err
-		}
-		// Why the pid check too: on macOS the scan skips a process whose arguments it cannot read, which an
-		// exiting Editor turns into before it is gone, and a launch right after would then meet the old Editor.
-		if (runningProcess == nil || runningProcess.Pid != pid) && !deps.isProcessAlive(pid) {
-			return nil
-		}
-
-		select {
-		case <-timeoutContext.Done():
-			return timeoutError()
-		case <-ticker.C:
-		}
-	}
 }
 
 func waitForUnityStartupMarkerOrTimeout(ctx context.Context, lockfilePath string, pollInterval time.Duration, timeout time.Duration) error {

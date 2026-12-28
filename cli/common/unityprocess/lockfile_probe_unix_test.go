@@ -1,6 +1,6 @@
 //go:build !windows
 
-package dispatcher
+package unityprocess
 
 import (
 	"bufio"
@@ -13,10 +13,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestIsUnityLockfileHeldReportsALockAnotherHolderKeeps(t *testing.T) {
-	// Verifies the probe sees an exclusive lock kept through another open of the lockfile, which is how
-	// a running Editor holds it.
-	lockfilePath := filepath.Join(t.TempDir(), unityLockfileName)
+// holdLockfile creates the lockfile and keeps it locked until the test ends, as a running Editor does.
+func holdLockfile(t *testing.T, lockfilePath string) {
+	t.Helper()
 	holder, err := os.OpenFile(lockfilePath, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		t.Fatalf("failed to create the lockfile: %v", err)
@@ -25,8 +24,15 @@ func TestIsUnityLockfileHeldReportsALockAnotherHolderKeeps(t *testing.T) {
 	if err := unix.Flock(int(holder.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		t.Fatalf("failed to lock the lockfile: %v", err)
 	}
+}
 
-	held, err := isUnityLockfileHeld(lockfilePath)
+func TestIsLockfileHeldReportsALockAnotherHolderKeeps(t *testing.T) {
+	// Verifies the probe sees an exclusive lock kept through another open of the lockfile, which is how
+	// a running Editor holds it.
+	lockfilePath := filepath.Join(t.TempDir(), LockfileName)
+	holdLockfile(t, lockfilePath)
+
+	held, err := IsLockfileHeld(lockfilePath)
 	if err != nil {
 		t.Fatalf("probe failed: %v", err)
 	}
@@ -35,14 +41,14 @@ func TestIsUnityLockfileHeldReportsALockAnotherHolderKeeps(t *testing.T) {
 	}
 }
 
-func TestIsUnityLockfileHeldLeavesAnUnlockedLockfileAvailable(t *testing.T) {
+func TestIsLockfileHeldLeavesAnUnlockedLockfileAvailable(t *testing.T) {
 	// Verifies a lockfile nobody locks is reported as free, and that the probe keeps no lock of its own.
-	lockfilePath := filepath.Join(t.TempDir(), unityLockfileName)
+	lockfilePath := filepath.Join(t.TempDir(), LockfileName)
 	if err := os.WriteFile(lockfilePath, []byte{}, 0o644); err != nil {
 		t.Fatalf("failed to create the lockfile: %v", err)
 	}
 
-	held, err := isUnityLockfileHeld(lockfilePath)
+	held, err := IsLockfileHeld(lockfilePath)
 	if err != nil {
 		t.Fatalf("probe failed: %v", err)
 	}
@@ -61,10 +67,10 @@ func TestIsUnityLockfileHeldLeavesAnUnlockedLockfileAvailable(t *testing.T) {
 
 const recordLockHolderLockfileEnv = "ULOOP_TEST_RECORD_LOCK_HOLDER_LOCKFILE"
 
-func TestIsUnityLockfileHeldReportsARecordLockAnotherProcessKeeps(t *testing.T) {
+func TestIsLockfileHeldReportsARecordLockAnotherProcessKeeps(t *testing.T) {
 	// Verifies the probe sees an fcntl record lock, which flock does not conflict with on Linux.
 	// Why a second process holds it: fcntl never reports a lock the asking process owns itself.
-	lockfilePath := filepath.Join(t.TempDir(), unityLockfileName)
+	lockfilePath := filepath.Join(t.TempDir(), LockfileName)
 	if err := os.WriteFile(lockfilePath, []byte{}, 0o644); err != nil {
 		t.Fatalf("failed to create the lockfile: %v", err)
 	}
@@ -90,7 +96,7 @@ func TestIsUnityLockfileHeldReportsARecordLockAnotherProcessKeeps(t *testing.T) 
 		t.Fatalf("the holder process did not take the lock: line=%q err=%v", lockedLine, err)
 	}
 
-	held, err := isUnityLockfileHeld(lockfilePath)
+	held, err := IsLockfileHeld(lockfilePath)
 	if err != nil {
 		t.Fatalf("probe failed: %v", err)
 	}

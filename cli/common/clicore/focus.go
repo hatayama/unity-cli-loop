@@ -49,7 +49,7 @@ func FocusUnityProcessWithRestore(ctx context.Context, pid int) (RestoreFocusFun
 
 func defaultFocusWindowDeps() focusWindowDeps {
 	return focusWindowDeps{
-		findRunningUnityProcess: unityprocess.FindRunningUnityProcess,
+		findRunningUnityProcess: unityprocess.FindAnyRunningUnityProcess,
 		focusUnityProcess:       unityprocess.FocusUnityProcess,
 	}
 }

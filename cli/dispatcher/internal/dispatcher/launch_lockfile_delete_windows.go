@@ -9,10 +9,9 @@ import (
 )
 
 // isUnityLockfileHeld always reports the lockfile as free on Windows.
-// Why no probe: a running Editor keeps its lockfile open without delete sharing, so deleting it fails
-// with a sharing violation, and isLockfileDeleteRefusedForOpenHandle turns that failure into the
-// held-lockfile report. This was observed with an Editor started as administrator, whose command line a
-// standard user cannot read.
+// Why it does not look: the delete fails while a running Editor has the lockfile open, and
+// isLockfileDeleteRefusedForOpenHandle turns that into the held-lockfile report at once. Looking first would wait for a
+// release that does not come.
 func isUnityLockfileHeld(string) (bool, error) {
 	return false, nil
 }
