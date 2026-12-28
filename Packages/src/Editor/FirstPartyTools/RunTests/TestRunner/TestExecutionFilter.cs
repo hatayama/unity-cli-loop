@@ -35,7 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         TestNames,
 
         /// <summary>
-        /// Filter by category; FilterValue is a regex that matches the category name.
+        /// Filter by category; FilterValue is the whole category name, and FilterValues are tests to run besides.
         /// </summary>
         Category
     }
@@ -61,7 +61,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string FilterValue { get; }
 
         /// <summary>
-        /// The full names to run when FilterType is TestNames; empty for every other filter type.
+        /// The full names to run when FilterType is TestNames, or besides the category when it is Category;
+        /// empty for every other filter type.
         /// </summary>
         public string[] FilterValues { get; }
         
@@ -121,15 +122,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
         
         /// <summary>
-        /// Creates a filter that runs every test of one category, matching the whole name literally.
+        /// Creates a filter that selects every test of one category, matching the whole name literally, plus the
+        /// tests with these full names.
         /// </summary>
-        public static TestExecutionFilter ByCategory(string category)
+        public static TestExecutionFilter ByCategory(string category, string[] additionalTestNames)
         {
             Debug.Assert(!string.IsNullOrWhiteSpace(category), "category must not be null or whitespace");
+            Debug.Assert(additionalTestNames != null, "additionalTestNames must not be null");
 
-            // Why a pattern: Unity's Filter reads a category as an unanchored regex, so the bare name "UI"
-            // would also run "UIToolkit", and a leading "!" would run every other category.
-            return new TestExecutionFilter(TestExecutionFilterType.Category, "^" + Regex.Escape(category) + "$");
+            return new TestExecutionFilter(TestExecutionFilterType.Category, category, additionalTestNames);
         }
 
         /// <summary>

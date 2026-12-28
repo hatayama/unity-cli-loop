@@ -75,7 +75,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 case TestFilterType.@class:
                     return TestExecutionFilter.ByTestClass(filterValue);
                 case TestFilterType.category:
-                    return TestExecutionFilter.ByCategory(filterValue);
+                    return TestExecutionFilter.ByCategory(filterValue, Array.Empty<string>());
                 default:
                     throw new ArgumentOutOfRangeException(nameof(filterType), filterType, "Not a name filter.");
             }

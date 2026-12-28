@@ -18,7 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     public sealed class RunTestsTestTreeReaderTests
     {
         /// <summary>
-        /// What: a test reports its assembly by name, its categories, and every suite around it.
+        /// What: a test reports its assembly by name, its categories and those of its fixture, and every suite around it.
         /// </summary>
         [Test]
         public void ReadTests_ReportsAssemblyCategoriesAndSuitesOfATest()
@@ -31,6 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(listed.Assembly, Is.EqualTo("Game.Tests"));
             Assert.That(listed.Categories, Is.EqualTo(new[] { "Smoke" }));
             // The Test Framework's filters read the root as an empty name, not as the product name it has.
+            Assert.That(listed.SuiteCategories, Is.EqualTo(new[] { "Player" }));
             Assert.That(listed.SuiteNames, Is.EqualTo(new[] { string.Empty, "Game.Tests.dll", "Game.Tests.Player" }));
             Assert.That(listed.IsExplicit, Is.False);
             Assert.That(listed.IsIgnored, Is.False);
@@ -86,7 +87,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static FakeTestNode CreateTree(TestRunState fixtureState, params FakeTestNode[] tests)
         {
-            FakeTestNode fixture = new FakeTestNode("Game.Tests.Player", tests) { RunState = fixtureState };
+            FakeTestNode fixture = new FakeTestNode("Game.Tests.Player", tests)
+            {
+                RunState = fixtureState,
+                Categories = new[] { "Player" }
+            };
             FakeTestNode assembly = new FakeTestNode("/build/Game.Tests.dll", new[] { fixture })
             {
                 Name = "Game.Tests.dll",

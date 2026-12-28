@@ -49,17 +49,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why an empty name: the tree gives the root the product name, but the Test Framework's filters read
             // its name as empty, and a pattern that matches the empty name selects every test.
             internal static readonly RunTestsSuiteContext Root =
-                new RunTestsSuiteContext(string.Empty, new[] { string.Empty }, false, false);
+                new RunTestsSuiteContext(string.Empty, new[] { string.Empty }, Array.Empty<string>(), false, false);
 
             private readonly string _assembly;
             private readonly string[] _suiteNames;
+            private readonly string[] _suiteCategories;
             private readonly bool _isExplicit;
             private readonly bool _isIgnored;
 
-            private RunTestsSuiteContext(string assembly, string[] suiteNames, bool isExplicit, bool isIgnored)
+            private RunTestsSuiteContext(
+                string assembly,
+                string[] suiteNames,
+                string[] suiteCategories,
+                bool isExplicit,
+                bool isIgnored)
             {
                 _assembly = assembly;
                 _suiteNames = suiteNames;
+                _suiteCategories = suiteCategories;
                 _isExplicit = isExplicit;
                 _isIgnored = isIgnored;
             }
@@ -74,6 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return new RunTestsSuiteContext(
                     suite.IsTestAssembly ? Path.GetFileNameWithoutExtension(suiteName) : _assembly,
                     _suiteNames.Append(suiteName).ToArray(),
+                    suite.Categories,
                     _isExplicit || suite.RunState == RunState.Explicit,
                     _isIgnored || suite.RunState == RunState.Ignored);
             }
@@ -84,6 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     SerializableTestResultConverter.ToFilterName(test),
                     _assembly,
                     test.Categories,
+                    _suiteCategories,
                     _isExplicit || test.RunState == RunState.Explicit,
                     _isIgnored || test.RunState == RunState.Ignored,
                     _suiteNames);

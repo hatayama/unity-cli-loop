@@ -2018,6 +2018,119 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a category run names the tests whose category some Test Framework versions overlook: those whose
+        /// fixture has other categories, and explicit tests without a category.
+        /// </summary>
+        [TestCase("Smoke", "Ns.C.SmokeInPlayerFixture")]
+        [TestCase("Player", "")]
+        [TestCase("Uncategorized", "Ns.C.Manual")]
+        public async Task ExecuteAsync_WithCategoryFilter_NamesTheTestsTheFrameworkMayOverlook(
+            string category,
+            string expectedNames)
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.Smoke", new[] { "Smoke" }, Array.Empty<string>()),
+                    CreateListedTest("Ns.C.SmokeInPlayerFixture", new[] { "Smoke", "Player" }, new[] { "Player" }),
+                    CreateListedTest("Ns.C.Plain", new[] { "Uncategorized" }, Array.Empty<string>()),
+                    CreateListedTest("Ns.C.Manual", new[] { "Uncategorized" }, Array.Empty<string>(), isExplicit: true)
+                })
+            };
+
+            await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = category });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.Category));
+            Assert.That(executionService.LastFilter.FilterValue, Is.EqualTo(category));
+            Assert.That(string.Join(",", executionService.LastFilter.FilterValues), Is.EqualTo(expectedNames));
+        }
+
+        /// <summary>
+        /// What: a category that no test has is answered with the existing categories, and nothing is run, saved,
+        /// or forgotten.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithUnknownCategory_NamesTheCategoriesWithoutTraces()
+        {
+            SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.M", new[] { "Smoke" }, Array.Empty<string>())
+                })
+            };
+            StubTestExecutionStateValidationService validationService = CreatePassingValidationService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService, validationService: validationService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = "Smok" });
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NoTestsFound));
+            Assert.That(response.NoTestsFound, Is.True);
+            Assert.That(response.NoTestsFoundExplanation, Is.Not.Empty);
+            Assert.That(response.UnfilteredCategories.Single().Name, Is.EqualTo("Smoke"));
+            Assert.That(response.Message, Does.Contain("No tests matched FilterType 'category' with FilterValue 'Smok'."));
+            Assert.That(executionService.WasCalled, Is.False);
+            Assert.That(validationService.WasCalled, Is.False);
+            AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
+        }
+
+        /// <summary>
+        /// What: when Unity gives no test list, a category run fails instead of running other tests.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithCategoryFilterAndNoList_FailsWithoutRunning()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = "Smoke" });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ExecutionFailed));
+            Assert.That(response.Message, Does.Contain("did not return the EditMode test list"));
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        /// <summary>
+        /// What: a request for a list that reaches the run by mistake fails instead of running every test.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithListOnly_ThrowsWithoutRunning()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            RunTestsUseCase useCase = CreateRecordingUseCase(executionService);
+            Exception thrown = null;
+
+            try
+            {
+                await useCase.ExecuteAsync(new RunTestsSchema { ListOnly = true }, CancellationToken.None);
+            }
+            catch (ArgumentException exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.That(thrown, Is.Not.Null);
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        private static RunTestsListedTest CreateListedTest(
+            string fullName,
+            string[] categories,
+            string[] suiteCategories,
+            bool isExplicit = false)
+        {
+            return new RunTestsListedTest(
+                fullName, "Game.Tests", categories, suiteCategories, isExplicit, false, Array.Empty<string>());
+        }
+
+        /// <summary>
         /// What: a blank filter value without a filter type names no test, so it still runs every test.
         /// </summary>
         [Test]

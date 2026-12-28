@@ -18,7 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         internal static RunTestsListedTest InCategories(string fullName, params string[] categories)
         {
-            return new RunTestsListedTest(fullName, "Example.Tests", categories, false, false, Array.Empty<string>());
+            return new RunTestsListedTest(fullName, "Example.Tests", categories, Array.Empty<string>(), false, false, Array.Empty<string>());
         }
     }
 }

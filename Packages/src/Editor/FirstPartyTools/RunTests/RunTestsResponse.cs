@@ -256,6 +256,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// The response of a request that stopped because no test matched its filter.
+        /// </summary>
+        internal static RunTestsResponse CreateNoTestsFound()
+        {
+            return new RunTestsResponse(
+                success: false,
+                message: NoTestsFoundMessage,
+                completedAt: DateTime.UtcNow.ToString("o"),
+                testCount: 0,
+                passedCount: 0,
+                failedCount: 0,
+                skippedCount: 0,
+                inconclusiveCount: 0,
+                xmlPath: null,
+                status: RunTestsExecutionStatus.NoTestsFound,
+                hasFailures: false,
+                noTestsFound: true,
+                noTestsFoundExplanation: NoTestsFoundExplanationText);
+        }
+
+        /// <summary>
         /// The response of a --rerun-failed run that stopped because the recorded run had no failures.
         /// </summary>
         internal static RunTestsResponse CreateNothingToRerun(UnityCliLoopTestMode testMode, string sourceCompletedAt)

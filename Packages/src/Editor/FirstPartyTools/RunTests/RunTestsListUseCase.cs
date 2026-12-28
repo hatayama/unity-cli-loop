@@ -15,10 +15,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string RunOptionsConflictMessageFormat =
             "--list-only runs no tests, so it cannot be combined with options that only affect a run: {0}. Drop them to list the tests, or drop --list-only to run the tests.";
 
-        // Format: TestMode, seconds.
-        private const string ListNotRetrievedMessageFormat =
-            "Unity did not return the {0} test list within {1} seconds. Pass a larger --timeout-seconds, or restart with `uloop launch -r` if Unity is stuck.";
-
         // Format: directory, the reason.
         private const string WriteListFailedMessageFormat =
             "Could not write the test list to {0} ({1}). Make that directory writable and run the command again.";
@@ -77,7 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 return RunTestsListResponse.CreateFailure(string.Format(
                     CultureInfo.InvariantCulture,
-                    ListNotRetrievedMessageFormat,
+                    RunTestsConstants.TestListNotRetrievedMessageFormat,
                     parameters.TestMode,
                     parameters.TimeoutSeconds));
             }

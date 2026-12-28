@@ -14,6 +14,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public const int CategoriesLimit = 50;
 
+        // The category that the Test Framework gives a test without any.
+        public const string UncategorizedName = "Uncategorized";
+
         public const int PredefinedAssemblyTestSampleLimit = 5;
 
         // Why these four names: Unity compiles scripts with no .asmdef into these
@@ -49,6 +52,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // listed cap so the truncation is never silent.
         public const string FailedTestDetailsTruncatedMessageFormat =
             "first {0} of {1} failures listed; see XmlPath for full results.";
+
+        // Format: TestMode, seconds.
+        public const string TestListNotRetrievedMessageFormat =
+            "Unity did not return the {0} test list within {1} seconds. Pass a larger --timeout-seconds, or restart with `uloop launch -r` if Unity is stuck.";
 
         // Format: FilterType, FilterValue, UnfilteredTestCount, what to compare the value against.
         public const string NoTestsMatchedFilterMessageFormat =

@@ -21,6 +21,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return tests;
             }
 
+            if (filter.FilterType == TestExecutionFilterType.Category)
+            {
+                return RunTestsCategorySelection.Create(tests, filter.FilterValue).Tests;
+            }
+
             // The Test Framework reads a leading "!" as "every test but these".
             bool excludesMatches = filter.FilterValue.StartsWith("!", StringComparison.Ordinal);
             string value = excludesMatches ? filter.FilterValue.Substring(1) : filter.FilterValue;
@@ -33,24 +38,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             switch (filterType)
             {
                 case TestExecutionFilterType.Exact:
-                    return test => AnyNameMatches(test, name => string.Equals(name, value, StringComparison.Ordinal));
+                    return test => test.AnyNameMatches(name => string.Equals(name, value, StringComparison.Ordinal));
                 case TestExecutionFilterType.Regex:
                     Regex namePattern = new Regex(value);
-                    return test => AnyNameMatches(test, namePattern.IsMatch);
+                    return test => test.AnyNameMatches(namePattern.IsMatch);
                 case TestExecutionFilterType.AssemblyName:
                     return test => string.Equals(test.Assembly, value, StringComparison.OrdinalIgnoreCase);
-                case TestExecutionFilterType.Category:
-                    Regex categoryPattern = new Regex(value);
-                    return test => test.Categories.Any(categoryPattern.IsMatch);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(filterType), filterType, "Cannot select listed tests.");
             }
-        }
-
-        // Why the suites too: a run whose filter matches a fixture or a namespace runs every test inside it.
-        private static bool AnyNameMatches(RunTestsListedTest test, Func<string, bool> matches)
-        {
-            return matches(test.FullName) || test.SuiteNames.Any(matches);
         }
     }
 }

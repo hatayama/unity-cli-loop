@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -24,6 +25,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public IReadOnlyList<string> Categories { get; }
 
         /// <summary>
+        /// Categories that the test takes over from the suites around it.
+        /// </summary>
+        public IReadOnlyList<string> SuiteCategories { get; }
+
+        /// <summary>
         /// Whether the test, or a suite that contains it, runs only when a filter names it.
         /// </summary>
         public bool IsExplicit { get; }
@@ -43,6 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string fullName,
             string assembly,
             IReadOnlyList<string> categories,
+            IReadOnlyList<string> suiteCategories,
             bool isExplicit,
             bool isIgnored,
             IReadOnlyList<string> suiteNames)
@@ -55,9 +62,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             FullName = fullName;
             Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
             Categories = categories ?? throw new ArgumentNullException(nameof(categories));
+            SuiteCategories = suiteCategories ?? throw new ArgumentNullException(nameof(suiteCategories));
             IsExplicit = isExplicit;
             IsIgnored = isIgnored;
             SuiteNames = suiteNames ?? throw new ArgumentNullException(nameof(suiteNames));
+        }
+
+        /// <summary>
+        /// Whether a filter on names selects the test.
+        /// </summary>
+        // Why the suites too: a run whose filter matches a fixture or a namespace runs every test inside it.
+        public bool AnyNameMatches(Func<string, bool> matches)
+        {
+            return matches(FullName) || SuiteNames.Any(matches);
         }
     }
 }

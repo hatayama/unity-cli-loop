@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             "Game.Tests.PlayerTests.Land(1,\"a.b\")", "Game.Tests", new[] { "Player" });
         private static readonly RunTestsListedTest Spawn = CreateTest(
             "Game.Enemies.EnemyTests.Spawn", "Game.Enemies.Tests", new[] { "SmokeSlow" });
+        private static readonly RunTestsListedTest Mark = CreateTest(
+            "Game.Marks.MarkTests.Mark", "Game.Marks.Tests", new[] { "!Slow" });
 
         private string _directory;
 
@@ -120,14 +122,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// </summary>
         [TestCase(TestFilterType.exact, "Game.Tests.PlayerTests.Jump", "Jump")]
         [TestCase(TestFilterType.exact, "Game.Tests.PlayerTests", "Jump,Land")]
-        [TestCase(TestFilterType.exact, "!Game.Tests.PlayerTests.Jump", "Land,Spawn")]
+        [TestCase(TestFilterType.exact, "!Game.Tests.PlayerTests.Jump", "Land,Spawn,MarkTests")]
         [TestCase(TestFilterType.regex, @"^Game\.Enemies\.", "Spawn")]
         [TestCase(TestFilterType.regex, "PlayerTests$", "Jump,Land")]
-        [TestCase(TestFilterType.regex, "!PlayerTests", "Spawn")]
+        [TestCase(TestFilterType.regex, "!PlayerTests", "Spawn,MarkTests")]
         [TestCase(TestFilterType.assembly, "game.tests", "Jump,Land")]
         [TestCase(TestFilterType.@class, "PlayerTests", "Jump,Land")]
         [TestCase(TestFilterType.category, "Smoke", "Jump")]
         [TestCase(TestFilterType.category, "Player", "Jump,Land")]
+        [TestCase(TestFilterType.category, "!Slow", "Mark")]
         public async Task ExecuteAsync_WithFilter_ListsTheTestsARunWouldSelect(
             TestFilterType filterType,
             string filterValue,
@@ -137,14 +140,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new RunTestsSchema { FilterType = filterType, FilterValue = filterValue },
                 Jump,
                 Land,
-                Spawn);
+                Spawn,
+                Mark);
 
-            string[] expected = new[] { Jump, Land, Spawn }
+            string[] expected = new[] { Jump, Land, Spawn, Mark }
                 .Select(test => test.FullName)
                 .Where(name => expectedMethods.Split(',').Any(method => name.Contains("." + method)))
                 .ToArray();
             Assert.That(Values(answer["TestNames"]), Is.EqualTo(expected));
             Assert.That((int)answer["TestCount"], Is.EqualTo(expected.Length));
+        }
+
+        /// <summary>
+        /// Verifies a test that shares its full name with one that a run has to name is listed too, because the
+        /// name runs both.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithCategoryOfOneOfTwoSameNamedTests_ListsBoth()
+        {
+            JObject answer = await ListAsync(
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = "Fast" },
+                CreateTest("Game.Tests.A.M(1)", "Game.Tests", new[] { "Fast", "Data" }, suiteCategories: new[] { "Data" }),
+                CreateTest("Game.Tests.A.M(1)", "Game.Tests", new[] { "Data" }, suiteCategories: new[] { "Data" }),
+                CreateTest("Game.Tests.A.M(2)", "Game.Tests", new[] { "Data" }, suiteCategories: new[] { "Data" }));
+
+            Assert.That(Values(answer["TestNames"]), Is.EqualTo(new[] { "Game.Tests.A.M(1)", "Game.Tests.A.M(1)" }));
         }
 
         /// <summary>
@@ -322,12 +342,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string assembly,
             string[] categories,
             bool isExplicit = false,
-            bool isIgnored = false)
+            bool isIgnored = false,
+            string[] suiteCategories = null)
         {
             string fixture = fullName.Split('(')[0];
             fixture = fixture.Substring(0, fixture.LastIndexOf('.'));
             return new RunTestsListedTest(
-                fullName, assembly, categories, isExplicit, isIgnored, new[] { assembly + ".dll", fixture });
+                fullName,
+                assembly,
+                categories,
+                suiteCategories ?? Array.Empty<string>(),
+                isExplicit,
+                isIgnored,
+                new[] { assembly + ".dll", fixture });
         }
 
         /// <summary>
