@@ -60,8 +60,10 @@ param(
     [switch]$KeepCodeOptimization,
     # Kill bound for a single uloop call. Raise it for a large project, and
     # especially for parallel soaks: a full recompile of one large project took
-    # over 10 minutes with three editors compiling at once.
-    [int]$CommandTimeoutSeconds = 600,
+    # over 10 minutes with three editors compiling at once. The default has to stay
+    # above the 10 minutes a command waits for the running one, or the kill hides
+    # the UNITY_SERVER_BUSY that ends that wait and that this harness retries.
+    [int]$CommandTimeoutSeconds = 720,
     # Passed to every compile as --timeout-seconds, or --compile-wait-timeout-seconds
     # when the pinned runner predates the rename (0 = leave the runner's own default
     # alone). Raise it on a project whose forced recompile outlives the runner's
