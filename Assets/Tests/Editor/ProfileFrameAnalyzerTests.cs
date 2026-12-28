@@ -62,17 +62,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// </summary>
         [TestCase("WaitForTargetFPS")]
         [TestCase("Gfx.WaitForPresentOnGfxThread")]
+        [TestCase("WaitForLastPresentation")]
         public void Complete_LeavesOutWaiting(string wait)
         {
             ProfileNumbers numbers = Analyze(
                 Item("PlayerLoop", 33,
                     Item("TimeUpdate.WaitForLastPresentationAndUpdateTime", 10),
-                    Item("PostLateUpdate.FinishFrameRendering", 21, Item(wait, 20)),
+                    Item("PostLateUpdate.FinishFrameRendering", 21, Item(wait, 20, Item("Semaphore.WaitForSignal", 20))),
                     Scripts(2, Item(Spiker, 2))));
 
             Assert.That(numbers.WorstMs, Is.EqualTo(3).Within(1e-9));
             Assert.That(numbers.SlowFrameCount, Is.Zero);
-            Assert.That(numbers.Times.Select(time => time.Name), Has.None.EqualTo(wait));
+            Assert.That(numbers.Times.Select(time => time.Name), Has.None.EqualTo(wait).And.None.Contains("Semaphore"));
             Assert.That(numbers.Times.Sum(time => time.Milliseconds), Is.EqualTo(3).Within(1e-9));
         }
 

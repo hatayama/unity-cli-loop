@@ -43,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             "WaitForTargetFPS",
             "TimeUpdate.WaitForLastPresentationAndUpdateTime",
+            "WaitForLastPresentation",
             "Gfx.WaitForPresent",
             "Gfx.WaitForPresentOnGfxThread",
             "Gfx.PresentFrame"
