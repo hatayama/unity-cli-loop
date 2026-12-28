@@ -21,22 +21,19 @@ const (
 	recordVideoDefaultLeadSeconds        = 0.2
 	recordVideoMaxLeadSeconds            = 5
 	recordVideoDefaultMaxDurationSeconds = 60
-	recordVideoActionFlagName            = "action"
 	recordVideoMaxDurationFlagName       = "max-duration-seconds"
-	recordVideoStartAction               = "start"
-	pausePointModeFlagName               = "mode"
-	pausePointTraceMode                  = "trace"
-	pausePointEnableAwaitFlag            = "--" + tooldocs.PausePointEnableAwaitFlagName
 )
+
+var validateRecordVideoTrigger = oneShotTriggerValidator(
+	"a one-shot recording", "the recording keeps showing the same frame")
 
 // recordVideoOneShotOptions is what the one-shot needs from the CLI-only flags. oneShot is false
 // when neither --seconds nor --trigger was given, and the command then passes through untouched.
 type recordVideoOneShotOptions struct {
-	oneShot        bool
-	seconds        int
-	hasTrigger     bool
-	triggerCommand string
-	triggerArgs    []string
+	oneShot    bool
+	seconds    int
+	hasTrigger bool
+	trigger    oneShotTrigger
 	// leadSeconds is how long to record before the trigger runs; zero without a trigger.
 	leadSeconds float64
 }
@@ -45,7 +42,8 @@ type recordVideoOneShotOptions struct {
 // returns the rest for Unity. Without either flag it checks nothing, so a plain record-video call
 // keeps reporting its own argument errors exactly as before.
 func parseRecordVideoOneShotOptions(args []string) (recordVideoOneShotOptions, []string, error) {
-	rest, values, err := extractRecordVideoOneShotFlags(args)
+	rest, values, err := extractOneShotFlags(args,
+		tooldocs.RecordVideoSecondsFlagName, tooldocs.RecordVideoTriggerFlagName, tooldocs.RecordVideoLeadFlagName)
 	if err != nil {
 		return recordVideoOneShotOptions{}, nil, err
 	}
@@ -57,20 +55,21 @@ func parseRecordVideoOneShotOptions(args []string) (recordVideoOneShotOptions, [
 
 	options := recordVideoOneShotOptions{oneShot: true, seconds: recordVideoTriggerDefaultSeconds}
 	if secondsValue != "" {
-		seconds, err := parseRecordVideoOneShotSeconds(secondsValue)
+		seconds, err := parseOneShotSeconds(tooldocs.RecordVideoCommandName, tooldocs.RecordVideoSecondsFlagName, secondsValue,
+			[2]int{recordVideoOneShotMinSeconds, recordVideoOneShotMaxSeconds})
 		if err != nil {
 			return recordVideoOneShotOptions{}, nil, err
 		}
 		options.seconds = seconds
 	}
 	if triggerValue != "" {
-		triggerCommand, triggerArgs, err := parseRecordVideoTriggerCommand(triggerValue)
+		triggerCommand, triggerArgs, err := parseTriggerCommandValue(
+			tooldocs.RecordVideoCommandName, triggerValue, validateRecordVideoTrigger)
 		if err != nil {
 			return recordVideoOneShotOptions{}, nil, err
 		}
 		options.hasTrigger = true
-		options.triggerCommand = triggerCommand
-		options.triggerArgs = triggerArgs
+		options.trigger = oneShotTrigger{command: triggerCommand, args: triggerArgs}
 	}
 	leadSeconds, err := parseRecordVideoLeadSeconds(values[tooldocs.RecordVideoLeadFlagName], options.hasTrigger)
 	if err != nil {
@@ -81,36 +80,6 @@ func parseRecordVideoOneShotOptions(args []string) (recordVideoOneShotOptions, [
 		return recordVideoOneShotOptions{}, nil, err
 	}
 	return options, rest, nil
-}
-
-// extractRecordVideoOneShotFlags takes the one-shot flags out of args and returns the rest for Unity with
-// the value of each flag found, keyed by flag name.
-func extractRecordVideoOneShotFlags(args []string) ([]string, map[string]string, error) {
-	rest := make([]string, 0, len(args))
-	values := map[string]string{}
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		if !isPausePointFlag(arg, tooldocs.RecordVideoSecondsFlagName) &&
-			!isPausePointFlag(arg, tooldocs.RecordVideoTriggerFlagName) &&
-			!isPausePointFlag(arg, tooldocs.RecordVideoLeadFlagName) {
-			rest = append(rest, arg)
-			continue
-		}
-		name, value, consumedNext, err := clicore.ParseFlagValue(arg, args, index)
-		if err != nil {
-			return nil, nil, err
-		}
-		// An empty value usually comes from an unset shell variable. Reading it as an absent flag
-		// would silently drop the trigger or pass the flag on to Unity as an unknown option.
-		if value == "" {
-			return nil, nil, clierrors.MissingValueArgumentError("--" + name)
-		}
-		values[name] = value
-		if consumedNext {
-			index++
-		}
-	}
-	return rest, values, nil
 }
 
 // parseRecordVideoLeadSeconds reads --lead-seconds, which only a triggered one-shot uses, and returns the
@@ -136,19 +105,6 @@ func parseRecordVideoLeadSeconds(value string, hasTrigger bool) (float64, error)
 	return seconds, nil
 }
 
-func parseRecordVideoOneShotSeconds(value string) (int, error) {
-	seconds, err := strconv.Atoi(value)
-	if err != nil || seconds < recordVideoOneShotMinSeconds || seconds > recordVideoOneShotMaxSeconds {
-		return 0, recordVideoArgumentError(
-			"--"+tooldocs.RecordVideoSecondsFlagName,
-			fmt.Sprintf("--seconds must be an integer from %d to %d, got %q.",
-				recordVideoOneShotMinSeconds, recordVideoOneShotMaxSeconds, value),
-			"Pass whole seconds, for example --seconds 3.",
-		)
-	}
-	return seconds, nil
-}
-
 // validateRecordVideoOneShotAgainstRest checks the one-shot against the options Unity will see:
 // only a start can be a one-shot, and the recording's own safety limit must outlast the wait.
 func validateRecordVideoOneShotAgainstRest(seconds int, rest []string) error {
@@ -156,9 +112,9 @@ func validateRecordVideoOneShotAgainstRest(seconds int, rest []string) error {
 	if err != nil {
 		return err
 	}
-	if action != "" && !strings.EqualFold(action, recordVideoStartAction) {
+	if action != "" && !strings.EqualFold(action, oneShotStartAction) {
 		return recordVideoArgumentError(
-			"--"+recordVideoActionFlagName,
+			"--"+oneShotActionFlagName,
 			"--seconds/--trigger apply only to --action start.",
 			"Drop --action, or run stop/status/mark without --seconds and --trigger.",
 		)
@@ -187,14 +143,14 @@ func findRecordVideoActionAndMaxDuration(rest []string) (string, string, error) 
 	maxDuration := ""
 	for index := 0; index < len(rest); index++ {
 		arg := rest[index]
-		if !isPausePointFlag(arg, recordVideoActionFlagName) && !isPausePointFlag(arg, recordVideoMaxDurationFlagName) {
+		if !isPausePointFlag(arg, oneShotActionFlagName) && !isPausePointFlag(arg, recordVideoMaxDurationFlagName) {
 			continue
 		}
 		name, value, consumedNext, err := clicore.ParseFlagValue(arg, rest, index)
 		if err != nil {
 			return "", "", err
 		}
-		if name == recordVideoActionFlagName {
+		if name == oneShotActionFlagName {
 			action = value
 		} else {
 			maxDuration = value
@@ -206,71 +162,6 @@ func findRecordVideoActionAndMaxDuration(rest []string) (string, string, error) 
 	return action, maxDuration, nil
 }
 
-// parseRecordVideoTriggerCommand splits a one-shot --trigger value with the checks every trigger
-// shares, then applies record-video's own rules.
-func parseRecordVideoTriggerCommand(value string) (string, []string, error) {
-	return parseTriggerCommandValue(tooldocs.RecordVideoCommandName, value, validateRecordVideoTrigger)
-}
-
-// validateRecordVideoTrigger rejects triggers that cannot produce anything worth recording. Unlike
-// pause-point, a pause-point wait is a legitimate trigger here: the recording runs on Editor
-// updates, independent of the wait.
-func validateRecordVideoTrigger(command string, triggerCommand string, triggerArgs []string) error {
-	if triggerCommand == tooldocs.RecordVideoCommandName {
-		return recordVideoArgumentError(
-			"--"+tooldocs.RecordVideoTriggerFlagName,
-			"--trigger cannot run record-video inside a one-shot recording.",
-			"Pass a command that performs an action, for example simulate-keyboard.",
-		)
-	}
-	if triggerCommand != pausePointEnableCommandName {
-		return nil
-	}
-	if !containsToken(triggerArgs, pausePointEnableAwaitFlag) {
-		return recordVideoArgumentError(
-			"--"+tooldocs.RecordVideoTriggerFlagName,
-			"--trigger with enable-pause-point must include --await; without it the command returns before anything happens.",
-			"Add --await to the enable-pause-point trigger.",
-		)
-	}
-	if !strings.EqualFold(findTokenFlagValue(triggerArgs, pausePointModeFlagName), pausePointTraceMode) {
-		return recordVideoArgumentError(
-			"--"+tooldocs.RecordVideoTriggerFlagName,
-			"--trigger with enable-pause-point --await must use --mode trace; other modes pause Play Mode and the recording keeps showing the same frame. Add --mode trace.",
-			"Add --mode trace to the enable-pause-point trigger.",
-		)
-	}
-	return nil
-}
-
-func containsToken(tokens []string, want string) bool {
-	for _, token := range tokens {
-		if token == want {
-			return true
-		}
-	}
-	return false
-}
-
-// findTokenFlagValue reads `--name value` or `--name=value` from trigger tokens, or "" when absent.
-func findTokenFlagValue(tokens []string, name string) string {
-	flag := "--" + name
-	for index, token := range tokens {
-		if strings.HasPrefix(token, flag+"=") {
-			return strings.TrimPrefix(token, flag+"=")
-		}
-		if token == flag && index+1 < len(tokens) {
-			return tokens[index+1]
-		}
-	}
-	return ""
-}
-
 func recordVideoArgumentError(option string, message string, nextAction string) *clierrors.ArgumentError {
-	return &clierrors.ArgumentError{
-		Message:     message,
-		Option:      option,
-		Command:     tooldocs.RecordVideoCommandName,
-		NextActions: []string{nextAction},
-	}
+	return oneShotArgumentError(tooldocs.RecordVideoCommandName, option, message, nextAction)
 }

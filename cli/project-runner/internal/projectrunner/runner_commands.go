@@ -53,7 +53,7 @@ func runResolvedProjectCommand(
 	}
 }
 
-// runSchemaToolCommand runs a tool the Unity schema describes. record-video and screenshot first take
+// runSchemaToolCommand runs a tool the Unity schema describes. record-video, profile and screenshot first take
 // out their CLI-only flags, which drive what happens around the plain tool call.
 func runSchemaToolCommand(
 	ctx context.Context,
@@ -67,6 +67,8 @@ func runSchemaToolCommand(
 	switch command {
 	case tooldocs.RecordVideoCommandName:
 		return runRecordVideoCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
+	case tooldocs.ProfileCommandName:
+		return runProfileCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
 	case tooldocs.ScreenshotCommandName:
 		return runScreenshotCommand(ctx, connection, commandArgs, startPath, stdout, stderr)
 	default:

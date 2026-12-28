@@ -183,7 +183,7 @@ func TestTriggerWithEarlierWorkIsNotCalledOff(t *testing.T) {
 
 func useInstantRecordVideoWait(t *testing.T) {
 	t.Helper()
-	original := waitForRecordVideo
-	t.Cleanup(func() { waitForRecordVideo = original })
-	waitForRecordVideo = func(context.Context, time.Duration) error { return nil }
+	original := waitForOneShot
+	t.Cleanup(func() { waitForOneShot = original })
+	waitForOneShot = func(context.Context, time.Duration) error { return nil }
 }

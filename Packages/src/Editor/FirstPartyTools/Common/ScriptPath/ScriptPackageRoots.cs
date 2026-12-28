@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 
 using UnityEngine;
 
@@ -52,14 +50,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             ScriptPackageRoot root = new ScriptPackageRoot(package.resolvedPath, package.assetPath);
-            StringComparison comparison = Path.DirectorySeparatorChar == '\\'
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
             return ScriptPathNormalizer.ToPhysicalProjectRelative(
                 slashNormalizedAssetPath,
                 projectRoot,
                 new[] { root },
-                comparison);
+                ScriptPathNormalizer.PathComparison);
         }
     }
 }

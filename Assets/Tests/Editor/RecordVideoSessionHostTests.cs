@@ -340,7 +340,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Action timerCallback = null;
             FakeEditorWaker timer = new FakeEditorWaker(frameRate);
 
-            IDisposable started = RecordingEditorWaker.Start(
+            IDisposable started = EditorWaker.Start(
                 frameRate,
                 () => wakeCount++,
                 (callback, milliseconds) =>

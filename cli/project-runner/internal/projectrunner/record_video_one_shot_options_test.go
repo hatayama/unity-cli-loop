@@ -121,8 +121,8 @@ func TestParseRecordVideoOneShot_TriggerImpliesThreeSeconds(t *testing.T) {
 	if !options.oneShot || options.seconds != 3 || !options.hasTrigger {
 		t.Fatalf("options = %+v", options)
 	}
-	if options.triggerCommand != "simulate-keyboard" || strings.Join(options.triggerArgs, " ") != "--action Press --key C" {
-		t.Fatalf("trigger = %q %q", options.triggerCommand, options.triggerArgs)
+	if options.trigger.command != "simulate-keyboard" || strings.Join(options.trigger.args, " ") != "--action Press --key C" {
+		t.Fatalf("trigger = %q %q", options.trigger.command, options.trigger.args)
 	}
 	if len(rest) != 0 {
 		t.Fatalf("rest = %q, want empty", rest)
@@ -182,8 +182,8 @@ func TestParseRecordVideoOneShot_AcceptsTraceModeInAnyForm(t *testing.T) {
 		"enable-pause-point --file A.cs --line 3 --mode Trace --await",
 	} {
 		options, _ := requireRecordVideoOneShotParsed(t, []string{"--trigger", trigger})
-		if options.triggerCommand != pausePointEnableCommandName {
-			t.Fatalf("trigger %q: command = %q", trigger, options.triggerCommand)
+		if options.trigger.command != pausePointEnableCommandName {
+			t.Fatalf("trigger %q: command = %q", trigger, options.trigger.command)
 		}
 	}
 }
@@ -199,8 +199,8 @@ func TestParseRecordVideoOneShot_RejectsEnableWithoutAwait(t *testing.T) {
 func TestParseRecordVideoOneShot_AcceptsAwaitPausePointTrigger(t *testing.T) {
 	options, _ := requireRecordVideoOneShotParsed(t, []string{"--trigger", "await-pause-point --id marker"})
 
-	if options.triggerCommand != "await-pause-point" {
-		t.Fatalf("command = %q", options.triggerCommand)
+	if options.trigger.command != "await-pause-point" {
+		t.Fatalf("command = %q", options.trigger.command)
 	}
 }
 
@@ -211,7 +211,7 @@ func TestParseRecordVideoOneShot_NestedTriggerKeepsInnerQuotes(t *testing.T) {
 
 	options, _ := requireRecordVideoOneShotParsed(t, []string{"--trigger", trigger})
 
-	args := options.triggerArgs
+	args := options.trigger.args
 	if args[len(args)-2] != "--trigger" || args[len(args)-1] != "simulate-keyboard --action Press --key C" {
 		t.Fatalf("trigger args = %q", args)
 	}

@@ -222,6 +222,13 @@ only fields and a fixed allowlist of engine properties are read, so no project c
 values are drawn in a band below the game image in the video and reported per frame
 (`Values`, `ValueIssues`) and per recording (`Tracks`).
 
+### Slow frame
+
+A frame of Play Mode whose game work on the main thread took longer than `profile --slow-frame-ms`. The work is
+the time of Unity's `PlayerLoop` without waits for the frame rate limit or the display, so neither the Editor nor
+an idle game makes a frame slow. `profile` groups slow frames by their **cause**: the path of calls that take most of
+the frame, without the engine's names for the stages of a frame.
+
 ### Compile check
 
 The dispatcher-owned native command `compile-check`. It compiles the project's C# offline by

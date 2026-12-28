@@ -1,0 +1,19 @@
+{
+    "name": "UnityCLILoop.FirstPartyTools.Common.EditorWaking.Editor",
+    "rootNamespace": "io.github.hatayama.UnityCliLoop.FirstPartyTools",
+    "references": [
+        "GUID:d427b32aad9cb44fc8e962437c9dbcd8",
+        "GUID:5079a8d3a72924a81aa1cbc25f65ed1b"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

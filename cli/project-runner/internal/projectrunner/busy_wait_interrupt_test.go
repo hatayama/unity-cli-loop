@@ -71,15 +71,28 @@ func TestInterruptedTestRequestSaysThatTheCompileRan(t *testing.T) {
 // stop it.
 func TestInterruptedRecordingStopSaysThatTheRecordingGoesOn(t *testing.T) {
 	newRecordVideoOneShotFake().install(t)
-	sendRecordVideoRequest = func(ctx context.Context, _ unityipc.Connection, _ recordVideoRequest) (toolExecutionResult, error) {
-		interrupted, cancel := context.WithCancel(ctx)
-		cancel()
-		return toolExecutionResult{exitCode: 1}, endedBeforeItRan(interrupted)
-	}
+	sendOneShotRequest = interruptedOneShotRequest
 
 	run := runRecordVideoOneShotForTest(context.Background(), []string{"--seconds", "3"})
 
 	assertReportsEarlierWork(t, hotReloadErrorEnvelope(t, run.stderr).Error, "goes on in Unity", "uloop record-video --action stop")
+}
+
+// Verifies a one-shot measurement interrupted while its stop waits says that the measurement goes on and how to
+// end it.
+func TestInterruptedMeasurementStopSaysThatTheMeasurementGoesOn(t *testing.T) {
+	newProfileFake(t)
+	sendOneShotRequest = interruptedOneShotRequest
+
+	run := runProfileForTest(context.Background())
+
+	assertReportsEarlierWork(t, hotReloadErrorEnvelope(t, run.stderr).Error, "goes on in Unity", "uloop profile --action stop")
+}
+
+func interruptedOneShotRequest(ctx context.Context, _ unityipc.Connection, _ oneShotRequest) (toolExecutionResult, error) {
+	interrupted, cancel := context.WithCancel(ctx)
+	cancel()
+	return toolExecutionResult{exitCode: 1}, endedBeforeItRan(interrupted)
 }
 
 // Verifies a one-shot recording whose stop waited until the limit says that the recording goes on, and is

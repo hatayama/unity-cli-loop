@@ -1,0 +1,24 @@
+{
+    "name": "UnityCLILoop.Tests.Editor.LineTiming",
+    "rootNamespace": "io.github.hatayama.UnityCliLoop.Tests.Editor",
+    "references": [
+        "GUID:0acc523941302664db1f4e527237feb3",
+        "GUID:27619889b8ba8c24980f49ee34dbb44a",
+        "GUID:fc3fd32eddbee40e39c2d76dc184957b",
+        "GUID:24d448abf7c10486d9578018b3a3c54b",
+        "GUID:670a53e31ca16423187984cfb31e6f51"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "UnityCliLoop.0Harmony.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

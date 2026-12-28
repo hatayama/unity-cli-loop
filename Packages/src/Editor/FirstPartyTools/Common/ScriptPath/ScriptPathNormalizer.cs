@@ -13,6 +13,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal static class ScriptPathNormalizer
     {
         /// <summary>
+        /// Gets how the file system of this machine compares paths.
+        /// </summary>
+        internal static StringComparison PathComparison => Path.DirectorySeparatorChar == '\\'
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        /// <summary>
         /// Turns a script path given in any form (relative to the project root or absolute, with
         /// either separator, naming the package's folder or its virtual path) into the asset path
         /// Unity's script APIs use. A path outside the project and every package comes back absolute.
@@ -34,10 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // A name no package registers stays under the project root and comes back unchanged once
             // the root is stripped.
             string fullPath = Path.GetFullPath(Path.Combine(projectRoot, path.Replace('\\', '/')));
-            StringComparison comparison = Path.DirectorySeparatorChar == '\\'
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            return ToProjectRelative(fullPath, projectRoot, packageRoots, comparison);
+            return ToProjectRelative(fullPath, projectRoot, packageRoots, PathComparison);
         }
 
         internal static string ToProjectRelative(
