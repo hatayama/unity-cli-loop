@@ -44,6 +44,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 - **直したコードでテストが走る**：`run-tests` は実行前にコンパイルします。公式の `test run` はコンパイルしないので、直す前のコードで走った結果を「合格」と返すことがあります。
 - **Play Mode を止めずに、属性なしでコードを直せる**：`hot-reload` は、書き換えたメソッドをそのまま反映します。公式で直せるのは、あらかじめ `[MethodReload]` を付けておいたメソッドだけです。ほかのメソッドを書き換えても反映されず、そのことは知らされません。
 - **原因を突き止める道具がある**：コードを書き換えずに好きな行で止めて変数を読む `pause-point`、1 フレームだけのちらつきも読み取れる `record-video`、記録した操作をもう一度流す `replay-input` は、公式にはありません。
+- **重いフレームの原因を、2 つのコマンドで行まで突き止められる**：`profile` が原因のメソッドを、`profile --lines` がそのメソッドの行ごとの時間を返します。直したあとに `--compare` を付ければ、速くなったかどうかも分かります。公式では Profiler のコマンドをいくつも使って順に調べ、分かるのはメソッドまでです。
 - **旧 Input Manager のプロジェクトでも UI を操作できる**：`simulate-mouse-ui` は、クリックも長押しもドラッグもできます。公式の入力コマンドには Input System が必要です（キー入力は uloop でも Input System が必要です）。
 - **待つ間も結果も軽い**：ウィンドウのない Editor が何もしていないときの CPU 使用率は 1.5 %（公式は 25 %）、直近 20 件のログは 1,184 バイト（公式は 6,111 バイト）でした。
 
@@ -66,7 +67,8 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる。何もしていないときの CPU 使用率は 25 % だった | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する**。何もしていないときの CPU 使用率は **1.5 %** だった |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：文だけでも、型やメソッドの宣言を含むコードでも実行できる。JSON のパラメーターを渡せ、`await` も使え、リストや辞書は JSON で返る。`--code-file` で `.cs` ファイルを実行する。**コードが起こしたドメインリロードの完了まで待てる** |
-| Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record` で記録し、`profiler_summary`、`profiler_frame`、`profiler_sample` などで重いフレームの中身を順に調べる。スナップショットは `diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ。短い C# で済むので専用のコマンドは置かず、Unity の API をそのまま使う |
+| Play Mode が重い原因を探す | `diagnostics profiler_record` で記録し、`profiler_summary`、`profiler_frame`、`profiler_sample` などで重いフレームの中身を順に調べる。分かるのはメソッドまで | `profile`：**1 つのコマンドで、遅いフレームの原因になったメソッドが分かる**。`--lines` で**そのメソッドの行ごとの時間**、`--compare` で修正の前後の差も分かる |
+| Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
 | パッケージを追加する | `package add <名前> --confirm true`。`--wait` を付ければ、追加が終わるまで待つ | `Packages/manifest.json` を書き換えて `compile`：パッケージを読み込んでからコンパイルし、読み込めなかったときはその理由を返す |
 
