@@ -53,10 +53,12 @@ type busyWait struct {
 	// it twice.
 	send func() (unityipc.UnitySendOutcome, error)
 
-	correlationID   string
-	startedAt       time.Time
-	lastSendAt      time.Time
-	stuckSince      time.Time
+	correlationID string
+	startedAt     time.Time
+	lastSendAt    time.Time
+	stuckSince    time.Time
+	// takenAt is when the request that got in was sent, and zero while none did.
+	takenAt         time.Time
 	outcome         unityipc.UnitySendOutcome
 	refusal         error
 	runningToolName string
@@ -85,7 +87,7 @@ func (wait *busyWait) run(ctx context.Context, outcome unityipc.UnitySendOutcome
 	signal.waitFor(wait.runningToolName)
 
 	outcome, err := wait.poll(ctx, signal)
-	waited := time.Since(wait.startedAt)
+	waited := wait.waitedUntilTaken()
 	wait.logComplete(waited, err)
 	if wait.deps.onBusyWaitEnd != nil {
 		wait.deps.onBusyWaitEnd(endedBusyWait{runningToolName: wait.runningToolName, waited: waited})
@@ -120,6 +122,7 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 			}
 			outcome, err := wait.resend()
 			if !isRefusedByRunningCommand(err, wait.method) {
+				wait.takenAt = wait.lastSendAt
 				return outcome, preferCancellation(ctx, err)
 			}
 			wait.outcome, wait.refusal = outcome, err
@@ -132,6 +135,15 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 			return wait.outcome, endedBeforeItRan(ctx.Err())
 		}
 	}
+}
+
+// waitedUntilTaken is how long the command waited. Why not the time until the answer: that holds the
+// command's own run too, which is not waiting.
+func (wait *busyWait) waitedUntilTaken() time.Duration {
+	if wait.takenAt.IsZero() {
+		return time.Since(wait.startedAt)
+	}
+	return wait.takenAt.Sub(wait.startedAt)
 }
 
 func (wait *busyWait) resend() (unityipc.UnitySendOutcome, error) {

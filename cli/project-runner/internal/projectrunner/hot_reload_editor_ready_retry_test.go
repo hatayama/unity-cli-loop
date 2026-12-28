@@ -35,6 +35,8 @@ type scriptedIPCStep struct {
 	rpcError string
 	// drop closes the connection after reading the request, without an answer.
 	drop bool
+	// answerDelay is how long Unity works on the request before it answers.
+	answerDelay time.Duration
 	// onServed runs after the answer was written, so a test can act at a known point of the run.
 	onServed func()
 }
@@ -75,6 +77,7 @@ func serveScriptedIPCResponses(
 			_ = conn.Close()
 			continue
 		}
+		time.Sleep(step.answerDelay)
 		response := []byte(fmt.Sprintf(`{"jsonrpc":"2.0","result":%s,"id":1}`, step.result))
 		if step.rpcError != "" {
 			response = []byte(fmt.Sprintf(`{"jsonrpc":"2.0","error":%s,"id":1}`, step.rpcError))

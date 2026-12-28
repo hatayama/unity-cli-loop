@@ -94,6 +94,23 @@ func assertFailedWithEmptyStdout(t *testing.T, run editorReadyRetryRun, stderrFr
 	}
 }
 
+// Verifies the reported wait ends when the request that got in is sent: the time the reload itself took is
+// in neither the note nor EditorReadyWaitMs.
+func TestRunHotReloadDoesNotCountItsOwnRunAsWaiting(t *testing.T) {
+	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
+	const ownRun = 1100 * time.Millisecond
+	steps := busyWaitT1Steps()
+	steps[len(steps)-1].answerDelay = ownRun
+
+	run := runScriptedHotReload(t, context.Background(), t.TempDir(), busyWaitParams(), steps, editorReadyRetryNoCompile())
+
+	fields := run.stdoutFields(t)
+	assertBusyWaitNote(t, fields, "waited 0s")
+	if waited := editorReadyWaitMs(t, fields); waited >= float64(ownRun.Milliseconds()) {
+		t.Fatalf("Timing.EditorReadyWaitMs = %v, want less than the %v the reload itself took", waited, ownRun)
+	}
+}
+
 // Verifies a request refused because another uloop command holds the Editor waits for the Editor
 // to be ready through a domain reload, then is sent once more, unchanged, and that answer is reported.
 func TestRunHotReloadWaitsForTheRunningCommandAndAppliesOnce(t *testing.T) {
