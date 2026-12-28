@@ -23,16 +23,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public List<HierarchyNode> GetHierarchyNodes(HierarchyOptions options)
         {
             List<HierarchyNode> nodes = new();
-            GameObject[] rootObjects = options.UseSelection
-                ? GetSelectedRootGameObjects()
-                : GetRootGameObjects(options.RootPath);
+            GameObject[] rootObjects = GetRequestedRootGameObjects(options);
 
             // An empty tree would read as "the object is there and has no children".
             if (!options.UseSelection && !string.IsNullOrEmpty(options.RootPath) && rootObjects.Length == 0)
             {
                 throw new UnityCliLoopToolParameterValidationException(
                     $"--root-path '{options.RootPath}' matches no GameObject. Paths are case-sensitive. "
-                    + "Find the right path with `uloop find-game-objects --search-mode regex --name-pattern '(?i)<name>' "
+                    + "Find the right path with `uloop find-game-objects --search-mode regex "
+                    + $"--name-pattern '{RootPathNamePattern.Build(options.RootPath)}' "
                     + "--include-inactive`, which ignores letter case, and pass its Path.");
             }
 
@@ -45,6 +44,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return nodes;
+        }
+
+        private GameObject[] GetRequestedRootGameObjects(HierarchyOptions options)
+        {
+            return options.UseSelection
+                ? GetSelectedRootGameObjects()
+                : GetRootGameObjects(options.RootPath);
         }
 
         /// <summary>
@@ -146,7 +152,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            GameObject[] ddolRoots = GetDontDestroyOnLoadRootObjects();
+            GameObject[] ddolRoots = DontDestroyOnLoadScene.GetRootGameObjects();
             if (ddolRoots.Length > 0 && !names.Contains("DontDestroyOnLoad"))
             {
                 names.Add("DontDestroyOnLoad");
@@ -191,7 +197,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             
             // Normal scene mode: iterate all loaded scenes (additive included)
             List<GameObject> results = new();
-            GameObject[] ddolRoots = GetDontDestroyOnLoadRootObjects();
+            GameObject[] ddolRoots = DontDestroyOnLoadScene.GetRootGameObjects();
 
             int sceneCount = SceneManager.sceneCount;
             if (!string.IsNullOrEmpty(rootPath))
@@ -295,63 +301,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     results.Add(found.gameObject);
                 }
-            }
-        }
-
-        private static GameObject[] GetDontDestroyOnLoadRootObjects()
-        {
-            if (!UnityEngine.Application.isPlaying)
-            {
-                return System.Array.Empty<GameObject>();
-            }
-
-            GameObject probe = null;
-            try
-            {
-                probe = new GameObject("__uloop_ddol_probe__");
-                UnityEngine.Object.DontDestroyOnLoad(probe);
-
-                Scene ddolScene = probe.scene;
-                if (!ddolScene.IsValid())
-                {
-                    return System.Array.Empty<GameObject>();
-                }
-
-                GameObject[] roots = ddolScene.GetRootGameObjects();
-                if (roots == null || roots.Length == 0)
-                {
-                    return System.Array.Empty<GameObject>();
-                }
-
-                System.Collections.Generic.List<GameObject> filtered = new();
-                for (int i = 0; i < roots.Length; i++)
-                {
-                    GameObject root = roots[i];
-                    if (root == null || root == probe)
-                    {
-                        continue;
-                    }
-
-                    filtered.Add(root);
-                }
-
-                return filtered.ToArray();
-            }
-            finally
-            {
-#if UNITY_EDITOR
-                if (probe != null)
-                {
-                    if (UnityEngine.Application.isPlaying)
-                    {
-                        UnityEngine.Object.Destroy(probe);
-                    }
-                    else
-                    {
-                        UnityEngine.Object.DestroyImmediate(probe);
-                    }
-                }
-#endif
             }
         }
 

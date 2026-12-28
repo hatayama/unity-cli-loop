@@ -31,6 +31,8 @@ uloop find-game-objects [options]
 
 Pass at least one of `--name-pattern`, `--required-components`, `--tag`, or `--layer`, unless `--search-mode` is `selected`.
 
+In Play Mode every search also covers the objects in the `DontDestroyOnLoad` scene.
+
 ## Search Modes
 
 | Mode | Description |

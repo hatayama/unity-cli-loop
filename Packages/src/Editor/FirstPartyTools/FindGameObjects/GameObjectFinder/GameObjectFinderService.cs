@@ -212,6 +212,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
+            foreach (GameObject root in DontDestroyOnLoadScene.GetRootGameObjects())
+            {
+                AddGameObjectAndChildren(root, allGameObjects, includeInactive);
+            }
+
             return allGameObjects;
         }
         

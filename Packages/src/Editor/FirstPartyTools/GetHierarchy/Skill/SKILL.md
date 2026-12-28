@@ -37,6 +37,6 @@ Returns JSON in one of two forms, decided by size:
 
 With `--use-selection` and nothing selected, the response is a success with an empty `Hierarchy` and a `Message` that says so.
 
-When `--root-path` matches no object, find the right path with `uloop find-game-objects --search-mode regex --name-pattern '(?i)<name>' --include-inactive`, which ignores letter case, and use its `Path`.
+When `--root-path` matches no object, the error contains a `find-game-objects` command that searches for the last name of the path and ignores letter case; run it and use the `Path` it returns.
 
 Each node leaves out `tag` when it is `Untagged` and `layer` when it is 0.

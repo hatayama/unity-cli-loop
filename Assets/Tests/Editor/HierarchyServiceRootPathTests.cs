@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 using NUnit.Framework;
@@ -102,6 +103,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(exception.Message, Does.Contain($"'{rootPath}'"));
             Assert.That(exception.Message, Does.Contain("find-game-objects"));
+        }
+
+        /// <summary>
+        /// Verifies the search that the refusal suggests is spelled out for the last name of the path, with
+        /// its special characters escaped, and matches the object whose letter case differs.
+        /// </summary>
+        [TestCase("Fixture Cube (1)", "Parent/fixture cube (1)")]
+        [TestCase("Fixture.Cube[2]+$|?*{3}#", "fixture.cube[2]+$|?*{3}#/")]
+        [TestCase("Fixture's \\ ^ \"<Cube>\" & `x`", "FIXTURE's \\ ^ \"<Cube>\" & `x`")]
+        public void ExecuteAsync_WithARootPathThatMatchesNothing_SuggestsASearchThatFindsTheObject(
+            string objectName,
+            string wrongPath)
+        {
+            _root.name = objectName;
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.Throws<UnityCliLoopToolParameterValidationException>(
+                    () => Execute(new GetHierarchySchema { RootPath = wrongPath }));
+
+            Match suggestion = Regex.Match(exception.Message, "--name-pattern '([^']*)' --include-inactive`");
+            Assert.That(suggestion.Success, Is.True, exception.Message);
+            string pattern = suggestion.Groups[1].Value;
+            Assert.That(
+                GameObjectSearchFilters.MatchesNamePattern(_root, pattern, SearchMode.regex), Is.True, pattern);
+            // The answer is JSON inside a shell command, and these characters read differently in one of the two.
+            Assert.That(pattern.IndexOfAny("\\\"`<>&".ToCharArray()), Is.EqualTo(-1), pattern);
         }
 
         /// <summary>
