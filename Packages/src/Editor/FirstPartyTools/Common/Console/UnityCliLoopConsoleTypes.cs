@@ -8,15 +8,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         UnityCliLoopConsoleLogResult GetLogs(string logType);
 
         /// <summary>
-        /// Reads the logs of a type that came after a position and contain a text; empty text finds every log. Without a
-        /// position, or when the Console no longer holds the logs in front of it, it goes through all logs of the Console.
+        /// Finds the logs of a type that came after a position and contain a text, and reads the newest of them, at most
+        /// maxCount; empty text finds every log. Without a position, or when the Console no longer holds the logs in front of
+        /// it, it goes through all logs of the Console.
         /// </summary>
         UnityCliLoopConsoleLogReading GetLogsAfter(
             ConsoleLogPosition position,
             string logType,
             string searchText,
             bool useRegex,
-            bool searchInStackTrace);
+            bool searchInStackTrace,
+            int maxCount);
     }
 
     /// <summary>
@@ -78,6 +80,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public readonly UnityCliLoopConsoleLogEntry[] LogEntries;
 
         /// <summary>
+        /// How many logs were found, also those that are not in LogEntries because it only holds the newest ones.
+        /// </summary>
+        public readonly int TotalCount;
+
+        /// <summary>
         /// Position behind the newest log of the Console, also when the read left that log out.
         /// </summary>
         public readonly ConsoleLogPosition Next;
@@ -89,10 +96,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public UnityCliLoopConsoleLogReading(
             UnityCliLoopConsoleLogEntry[] logEntries,
+            int totalCount,
             ConsoleLogPosition next,
             bool isPositionLost)
         {
             LogEntries = logEntries;
+            TotalCount = totalCount;
             Next = next;
             IsPositionLost = isPositionLost;
         }
