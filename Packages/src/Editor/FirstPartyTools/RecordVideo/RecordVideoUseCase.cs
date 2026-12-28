@@ -255,7 +255,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             try
             {
-                return await RecordingBackgroundThrottle.IsThrottledAsync(
+                return await EditorBackgroundThrottle.IsThrottledAsync(
                     new EditorFocusStateProvider(),
                     frameRate,
                     EditorApplication.isPlaying ? Application.targetFrameRate : 0,

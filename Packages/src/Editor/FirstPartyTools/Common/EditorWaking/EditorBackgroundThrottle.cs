@@ -8,12 +8,12 @@ using Debug = UnityEngine.Debug;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Tells whether a recording that has just started will miss frames because Unity updates too slowly behind other
-    /// windows. The caller can then bring Unity to the front for that recording only.
-    /// Why measured on every recording: the wake-ups of RecordingEditorWaker are enough on some Unity versions and have
+    /// Tells whether a recording or a measurement that has just started will miss frames because Unity updates too slowly
+    /// behind other windows. The caller can then bring Unity to the front for that time only.
+    /// Why measured every time: the wake-ups of EditorWaker are enough on some Unity versions and have
     /// no effect on others, and Run In Background can be on while the game still runs slowly.
     /// </summary>
-    internal static class RecordingBackgroundThrottle
+    internal static class EditorBackgroundThrottle
     {
         /// <summary>
         /// Must be called on the main thread. <paramref name="gameFrameRateLimit"/> is the limit the running game set for
@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             int reachableFrameRate = gameFrameRateLimit > 0 ? Math.Min(frameRate, gameFrameRateLimit) : frameRate;
-            RecordingPaceMeter meter = new RecordingPaceMeter(reachableFrameRate, clock());
+            EditorPaceMeter meter = new EditorPaceMeter(reachableFrameRate, clock());
             TaskCompletionSource<bool> keepsPace =
                 new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Why the updates are watched and not awaited one by one: each wait would ask the Editor for an extra update

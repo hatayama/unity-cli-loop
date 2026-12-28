@@ -11,7 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// <summary>
     /// Verifies when a starting recording is measured, against which rate, and that the measuring always ends.
     /// </summary>
-    public class RecordingBackgroundThrottleTests
+    public class EditorBackgroundThrottleTests
     {
         private const int NoGameLimit = -1;
         private EditorApplication.CallbackFunction _update;
@@ -67,7 +67,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         // Verifies a caller that goes away ends the measuring, and that the next update removes the callback.
         [Test]
-        public void IsThrottledAsync_WhenCancelled_EndsAndUnsubscribes()
+        public async Task IsThrottledAsync_WhenCancelled_EndsAndUnsubscribes()
         {
             using CancellationTokenSource cancellation = new CancellationTokenSource();
             Task<bool> measuring = Measure(BehindOtherWindows(), 30, NoGameLimit, cancellation.Token);
@@ -75,13 +75,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             cancellation.Cancel();
             RunUpdatesUntilUnsubscribed(10.0);
 
-            Assert.That(async () => await measuring, Throws.InstanceOf<OperationCanceledException>());
+            // Not Assert.That(async ...): it blocks the main thread, which the end of the measuring may still need.
+            bool wasCancelled = false;
+            try
+            {
+                await measuring;
+            }
+            catch (OperationCanceledException)
+            {
+                wasCancelled = true;
+            }
+
+            Assert.That(wasCancelled, Is.True);
         }
 
         private Task<bool> Measure(
             IEditorFocusStateProvider focusState, int frameRate, int gameFrameRateLimit, CancellationToken ct)
         {
-            return RecordingBackgroundThrottle.IsThrottledAsync(
+            return EditorBackgroundThrottle.IsThrottledAsync(
                 focusState,
                 frameRate,
                 gameFrameRateLimit,

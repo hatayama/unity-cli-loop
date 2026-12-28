@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// It keeps pace as soon as some run of consecutive updates was fast enough, and does not when none was within the
     /// time limit. A single slow moment, such as the encoder's first frame, therefore does not decide.
     /// </summary>
-    internal sealed class RecordingPaceMeter
+    internal sealed class EditorPaceMeter
     {
         // Between what was measured on real Editors behind other windows: one that is woken once per frame reaches 97 to
         // 98 percent of the frame rate, one that Unity slows down about 10 updates a second.
@@ -29,7 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly double _longestFastRunSeconds;
         private readonly double _limitSeconds;
 
-        internal RecordingPaceMeter(int frameRate, double startSeconds)
+        internal EditorPaceMeter(int frameRate, double startSeconds)
         {
             Debug.Assert(frameRate > 0, "frameRate must be positive");
 

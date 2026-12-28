@@ -7,7 +7,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// <summary>
     /// Verifies which update rates are enough for a recording's frame rate, with simulated Editors.
     /// </summary>
-    public class RecordingPaceMeterTests
+    public class EditorPaceMeterTests
     {
         private const double StartSeconds = 100.0;
 
@@ -79,7 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private static Decision Simulate(
             int frameRate, double updateInterval, double firstUpdateSeconds, int quickUpdates)
         {
-            RecordingPaceMeter meter = new RecordingPaceMeter(frameRate, StartSeconds);
+            EditorPaceMeter meter = new EditorPaceMeter(frameRate, StartSeconds);
             double elapsedSeconds = firstUpdateSeconds;
             for (int update = 0; update < 10000; update++)
             {
