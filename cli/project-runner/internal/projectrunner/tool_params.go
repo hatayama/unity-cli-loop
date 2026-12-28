@@ -140,11 +140,7 @@ func convertValue(value string, property clicore.ToolProperty, option string) (a
 		}
 		return parsed, nil
 	case "number":
-		parsed, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			return nil, clierrors.InvalidValueArgumentError(option, value, "number")
-		}
-		return parsed, nil
+		return convertNumberValue(value, option)
 	case "array":
 		return convertArrayValue(value, option)
 	case "object":
@@ -154,6 +150,21 @@ func convertValue(value string, property clicore.ToolProperty, option string) (a
 	default:
 		return value, nil
 	}
+}
+
+func convertNumberValue(value string, option string) (any, error) {
+	// A float64 rounds whole numbers from here on, and an id with other digits names something else.
+	const firstRoundedNumber = 1 << 53
+	whole, err := strconv.ParseInt(value, 10, 64)
+	if err == nil && (whole > firstRoundedNumber || whole < -firstRoundedNumber) {
+		return whole, nil
+	}
+
+	parsed, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return nil, clierrors.InvalidValueArgumentError(option, value, "number")
+	}
+	return parsed, nil
 }
 
 // The C# side matches enum values case-insensitively (CaseInsensitiveStringEnumConverter),

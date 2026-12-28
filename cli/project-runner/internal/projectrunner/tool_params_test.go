@@ -1,6 +1,7 @@
 package projectrunner
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -752,5 +753,22 @@ func TestBuildToolParamsAcceptsRequiredOptionsOnly(t *testing.T) {
 	want := map[string]any{"name": "a", "maxCount": float64(3)}
 	if !reflect.DeepEqual(params, want) {
 		t.Fatalf("params mismatch:\nwant: %#v\ngot:  %#v", want, params)
+	}
+}
+
+// Verifies a whole number arrives with the digits that were typed, also beyond what a float64 can hold.
+func TestBuildToolParamsKeepsTheDigitsOfWholeNumbers(t *testing.T) {
+	for _, digits := range []string{"3", "-9007199254740993", "9007199254740993", "9223372036854775807"} {
+		params, _, err := buildToolParams([]string{"--ratio", digits}, toolParamsConversionTool())
+		if err != nil {
+			t.Fatalf("buildToolParams failed: %v", err)
+		}
+		sent, err := json.Marshal(params["Ratio"])
+		if err != nil {
+			t.Fatalf("marshal failed: %v", err)
+		}
+		if string(sent) != digits {
+			t.Errorf("sent %s for %s", sent, digits)
+		}
 	}
 }
