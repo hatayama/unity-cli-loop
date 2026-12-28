@@ -50,6 +50,10 @@
             "description": "Maximum number of logs to retrieve, 1 or more",
             "default": 100
           },
+          "After": {
+            "type": "string",
+            "description": "Read only logs newer than this position: the Next of an earlier answer"
+          },
           "SearchText": {
             "type": "string",
             "description": "Text to search within logs"

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -27,38 +28,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Retrieve logs with search conditions
+        /// Retrieve logs behind a position with search conditions
         /// </summary>
-        /// <param name="logType">Log type to retrieve</param>
-        /// <param name="searchText">Search text</param>
-        /// <param name="useRegex">Whether to use regular expressions</param>
-        /// <param name="searchInStackTrace">Whether to search within stack trace</param>
-        /// <returns>Log data</returns>
-        public LogDisplayDto GetLogsWithSearch(string logType, string searchText, bool useRegex, bool searchInStackTrace)
-        {
-            return LogGetter.SearchConsoleLogs(logType, searchText, useRegex, searchInStackTrace);
-        }
-
-        UnityCliLoopConsoleLogResult IUnityCliLoopConsoleLogService.GetLogs(string logType)
-        {
-            return ToConsoleLogResult(GetLogs(logType));
-        }
-
-        UnityCliLoopConsoleLogResult IUnityCliLoopConsoleLogService.GetLogsWithSearch(
+        public UnityCliLoopConsoleLogReading GetLogsAfter(
+            ConsoleLogPosition position,
             string logType,
             string searchText,
             bool useRegex,
             bool searchInStackTrace)
         {
-            return ToConsoleLogResult(GetLogsWithSearch(logType, searchText, useRegex, searchInStackTrace));
+            (List<LogEntryDto> logs, ConsoleLogPosition next, bool isPositionLost) =
+                LogGetter.GetConsoleLogsAfter(position, logType, searchText, useRegex, searchInStackTrace);
+            return new UnityCliLoopConsoleLogReading(ToSnapshots(logs), next, isPositionLost);
         }
 
-        private static UnityCliLoopConsoleLogResult ToConsoleLogResult(LogDisplayDto logData)
+        UnityCliLoopConsoleLogResult IUnityCliLoopConsoleLogService.GetLogs(string logType)
         {
-            LogEntryDto[] entries = logData?.LogEntries ?? Array.Empty<LogEntryDto>();
-            UnityCliLoopConsoleLogEntry[] snapshots = new UnityCliLoopConsoleLogEntry[entries.Length];
+            LogDisplayDto logData = GetLogs(logType);
+            return new UnityCliLoopConsoleLogResult(ToSnapshots(logData.LogEntries), logData.TotalCount);
+        }
 
-            for (int i = 0; i < entries.Length; i++)
+        private static UnityCliLoopConsoleLogEntry[] ToSnapshots(IReadOnlyList<LogEntryDto> entries)
+        {
+            UnityCliLoopConsoleLogEntry[] snapshots = new UnityCliLoopConsoleLogEntry[entries.Count];
+
+            for (int i = 0; i < entries.Count; i++)
             {
                 LogEntryDto entry = entries[i];
                 snapshots[i] = new UnityCliLoopConsoleLogEntry(
@@ -67,7 +61,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     entry.StackTrace);
             }
 
-            return new UnityCliLoopConsoleLogResult(snapshots, logData?.TotalCount ?? 0);
+            return snapshots;
         }
     }
 }

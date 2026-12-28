@@ -14,6 +14,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private static readonly ConsoleLogRetriever LogRetriever;
 
+        // One for the whole domain, because the count has to go on between two reads.
+        private static readonly ConsoleLogCounter ReportedLogs = new();
+
         // Unity classifies csc.rsp compiler diagnostics as LogType.Log internally,
         // so without message-based detection they would be invisible to Error/Warning filters.
         // Note: Debug.Log messages matching ": error CSxxxx" / ": warning CSxxxx" will also
@@ -37,6 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static void InitializeForEditorStartup()
         {
             Debug.Assert(LogRetriever != null, "LogRetriever must be initialized");
+            ReportedLogs.ResumeAfterDomainReload();
         }
 
         private static string NormalizeUnityCliLoopLogType(string unityCliLoopLogType)
@@ -175,28 +179,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return familyEntries;
         }
 
-        private static List<LogEntryDto> GetLogsByUnityCliLoopLogType(string logType)
+        private static List<LogEntryDto> SelectByType(List<LogEntryDto> allEntries, string logType)
         {
             string normalizedLogType = NormalizeUnityCliLoopLogType(logType);
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.All, StringComparison.Ordinal))
             {
-                return LogRetriever.GetAllLogs();
+                return allEntries;
             }
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.Error, StringComparison.Ordinal))
             {
-                List<LogEntryDto> allEntries = LogRetriever.GetAllLogs();
                 return GetFamilyEntries(allEntries, IsErrorFamilyEntry, UnityCliLoopLogType.Error);
             }
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.Warning, StringComparison.Ordinal))
             {
-                List<LogEntryDto> allEntries = LogRetriever.GetAllLogs();
                 return GetFamilyEntries(allEntries, IsWarningFamilyEntry, UnityCliLoopLogType.Warning);
             }
 
-            return LogRetriever.GetLogsByType(LogType.Log);
+            return allEntries.FindAll(entry => entry.LogType == UnityCliLoopLogType.Log);
         }
 
         /// <summary>
@@ -225,49 +227,62 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <returns>The filtered log data.</returns>
         public static LogDisplayDto GetConsoleLogsByType(string logType)
         {
-            List<LogEntryDto> allEntries = GetLogsByUnityCliLoopLogType(logType);
-            return new LogDisplayDto(allEntries.ToArray(), allEntries.Count);
+            List<LogEntryDto> entries = SelectByType(LogRetriever.GetAllLogs(), logType);
+            return new LogDisplayDto(entries.ToArray(), entries.Count);
         }
 
         /// <summary>
-        /// Filters and retrieves console logs by log type and searches within message content.
+        /// Retrieves the console logs behind a position, filters them by log type, and searches within message content.
         /// </summary>
+        /// <param name="position">The position to read on from (if null, all logs are read).</param>
         /// <param name="logType">The log type to filter by (if "All", all types are included).</param>
         /// <param name="searchText">The text to search for within messages (if null or empty, no search is performed).</param>
         /// <param name="useRegex">Whether to use regular expression for search.</param>
         /// <param name="searchInStackTrace">Whether to search within stack trace as well.</param>
-        /// <returns>The filtered log data.</returns>
-        public static LogDisplayDto SearchConsoleLogs(string logType, string searchText, bool useRegex, bool searchInStackTrace)
+        /// <returns>The filtered logs, the position behind the newest log of the Console, and whether the given position was
+        /// lost, so that all logs were read.</returns>
+        internal static (List<LogEntryDto> logs, ConsoleLogPosition next, bool isPositionLost) GetConsoleLogsAfter(
+            ConsoleLogPosition position,
+            string logType,
+            string searchText,
+            bool useRegex,
+            bool searchInStackTrace)
         {
-            // Get logs based on type
-            List<LogEntryDto> allEntries = GetLogsByUnityCliLoopLogType(logType);
-            
-            // Filter by search text if provided
-            if (!string.IsNullOrEmpty(searchText))
+            (List<LogEntryDto> allEntries, ConsoleLogPosition next, bool isPositionLost) =
+                LogRetriever.GetLogsAfter(position, ReportedLogs.GetCount);
+            List<LogEntryDto> entriesOfType = SelectByType(allEntries, logType);
+            return (SelectByText(entriesOfType, searchText, useRegex, searchInStackTrace), next, isPositionLost);
+        }
+
+        private static List<LogEntryDto> SelectByText(
+            List<LogEntryDto> entries,
+            string searchText,
+            bool useRegex,
+            bool searchInStackTrace)
+        {
+            if (string.IsNullOrEmpty(searchText))
             {
-                if (useRegex)
-                {
-                    Regex regex = GetOrCreateSearchRegex(searchText);
-                    allEntries = allEntries.FindAll(entry =>
-                    {
-                        bool messageMatch = regex.IsMatch(entry.Message);
-                        bool stackTraceMatch = searchInStackTrace && !string.IsNullOrEmpty(entry.StackTrace) && regex.IsMatch(entry.StackTrace);
-                        return messageMatch || stackTraceMatch;
-                    });
-                }
-                else
-                {
-                    allEntries = allEntries.FindAll(entry => 
-                    {
-                        bool messageMatch = entry.Message.IndexOf(searchText, System.StringComparison.OrdinalIgnoreCase) >= 0;
-                        bool stackTraceMatch = searchInStackTrace && !string.IsNullOrEmpty(entry.StackTrace) && 
-                                             entry.StackTrace.IndexOf(searchText, System.StringComparison.OrdinalIgnoreCase) >= 0;
-                        return messageMatch || stackTraceMatch;
-                    });
-                }
+                return entries;
             }
-            
-            return new LogDisplayDto(allEntries.ToArray(), allEntries.Count);
+
+            if (useRegex)
+            {
+                Regex regex = GetOrCreateSearchRegex(searchText);
+                return entries.FindAll(entry =>
+                {
+                    bool messageMatch = regex.IsMatch(entry.Message);
+                    bool stackTraceMatch = searchInStackTrace && !string.IsNullOrEmpty(entry.StackTrace) && regex.IsMatch(entry.StackTrace);
+                    return messageMatch || stackTraceMatch;
+                });
+            }
+
+            return entries.FindAll(entry =>
+            {
+                bool messageMatch = entry.Message.IndexOf(searchText, System.StringComparison.OrdinalIgnoreCase) >= 0;
+                bool stackTraceMatch = searchInStackTrace && !string.IsNullOrEmpty(entry.StackTrace) &&
+                                     entry.StackTrace.IndexOf(searchText, System.StringComparison.OrdinalIgnoreCase) >= 0;
+                return messageMatch || stackTraceMatch;
+            });
         }
 
         /// <summary>

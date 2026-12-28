@@ -133,8 +133,10 @@ func pausePointAllExpectationsPassedPointer(results []pausePointExpectationResul
 
 type pausePointGetLogsResponse struct {
 	Success           bool                    `json:"Success"`
+	Message           string                  `json:"Message,omitempty"`
 	TotalCount        int                     `json:"TotalCount"`
 	DisplayedCount    int                     `json:"DisplayedCount"`
+	Next              string                  `json:"Next"`
 	LogType           string                  `json:"LogType"`
 	MaxCount          int                     `json:"MaxCount"`
 	SearchText        string                  `json:"SearchText"`

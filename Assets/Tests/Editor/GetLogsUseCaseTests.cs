@@ -463,6 +463,101 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         #endregion
 
+        #region Reading On From A Position
+
+        /// <summary>
+        /// Verifies the position of an answer leads to later logs only, and that older ones are not counted
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithThePositionOfAnEarlierAnswer_ReturnsOnlyLaterLogs()
+        {
+            Debug.Log("before");
+            GetLogsResponse earlier = await _useCase.ExecuteAsync(new GetLogsSchema(), _cancellationTokenSource.Token);
+
+            Debug.Log("after 1");
+            Debug.Log("after 2");
+            GetLogsResponse later = await _useCase.ExecuteAsync(
+                new GetLogsSchema { After = earlier.Next }, _cancellationTokenSource.Token);
+
+            Assert.That(later.Logs.Select(log => log.Message), Is.EqualTo(new[] { "after 2", "after 1" }));
+            Assert.That(later.TotalCount, Is.EqualTo(2));
+            Assert.That(later.Message, Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies the position lies behind the newest log also when the answer left that log out
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithThePositionOfAFilteredAnswer_DoesNotReturnTheLogsItLeftOut()
+        {
+            Debug.LogWarning("found");
+            Debug.Log("left out");
+            GetLogsResponse earlier = await _useCase.ExecuteAsync(
+                new GetLogsSchema { LogType = ConsoleLogTypeFilter.Warning, MaxCount = 1 }, _cancellationTokenSource.Token);
+
+            GetLogsResponse later = await _useCase.ExecuteAsync(
+                new GetLogsSchema { After = earlier.Next }, _cancellationTokenSource.Token);
+
+            Assert.That(later.Logs, Is.Empty);
+            Assert.That(later.Message, Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies the other options choose among the later logs
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAPositionAndFilters_ReturnsTheLaterLogsThatFit()
+        {
+            Debug.LogWarning("wanted before");
+            GetLogsResponse earlier = await _useCase.ExecuteAsync(new GetLogsSchema(), _cancellationTokenSource.Token);
+
+            Debug.LogWarning("wanted after");
+            Debug.LogWarning("other text");
+            Debug.Log("wanted, but of another type");
+            GetLogsResponse later = await _useCase.ExecuteAsync(
+                new GetLogsSchema { After = earlier.Next, LogType = ConsoleLogTypeFilter.Warning, SearchText = "wanted" },
+                _cancellationTokenSource.Token);
+
+            Assert.That(later.Logs.Select(log => log.Message), Is.EqualTo(new[] { "wanted after" }));
+        }
+
+        /// <summary>
+        /// Verifies a log that comes again right after a clear is returned, and that the answer says the Console was cleared
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAPositionFromBeforeAClear_ReturnsAllLogsAndSaysSo()
+        {
+            GetLogsResponse answer = null;
+            // One line for both logs, because its number would tell them apart.
+            for (int i = 0; i < 2; i++)
+            {
+                ConsoleUtility.ClearConsole();
+                Debug.Log("the same log");
+                answer = await _useCase.ExecuteAsync(
+                    new GetLogsSchema { After = answer?.Next }, _cancellationTokenSource.Token);
+            }
+
+            Assert.That(answer.Logs.Select(log => log.Message), Is.EqualTo(new[] { "the same log" }));
+            Assert.That(answer.Message, Does.Contain("no longer holds the logs up to that position"));
+        }
+
+        /// <summary>
+        /// Verifies text that is no position is refused with the place it has to come from
+        /// </summary>
+        [TestCase("")]
+        [TestCase("5")]
+        public void ExecuteAsync_WithTextThatIsNoPosition_RefusesIt(string after)
+        {
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => _useCase.ExecuteAsync(new GetLogsSchema { After = after }, _cancellationTokenSource.Token));
+
+            Assert.That(exception.Message, Does.Contain("--after must be the Next value of an earlier get-logs answer"));
+            Assert.That(exception.Message, Does.Contain($"but was '{after}'"));
+        }
+
+        #endregion
+
         #region Boundary Value Tests
 
         /// <summary>
@@ -755,13 +850,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 return new UnityCliLoopConsoleLogResult(_entries, _entries.Length);
             }
 
-            public UnityCliLoopConsoleLogResult GetLogsWithSearch(
+            public UnityCliLoopConsoleLogReading GetLogsAfter(
+                ConsoleLogPosition position,
                 string logType,
                 string searchText,
                 bool useRegex,
                 bool searchInStackTrace)
             {
-                return GetLogs(logType);
+                ConsoleLogPosition next = ConsoleLogPosition.AtEndOf(_entries.Length, 0, _ => string.Empty);
+                return new UnityCliLoopConsoleLogReading(_entries, next, isPositionLost: false);
             }
         }
     }

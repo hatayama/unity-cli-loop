@@ -22,6 +22,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public class GetLogsSchema : UnityCliLoopToolSchema
     {
         /// <summary>
+        /// Position to read on from, given as Next by an earlier answer (read all logs if not given)
+        /// </summary>
+        public string After { get; set; }
+
+        /// <summary>
         /// Log type to filter. Error includes exceptions and asserts
         /// </summary>
         public ConsoleLogTypeFilter LogType { get; set; } = ConsoleLogTypeFilter.All;
