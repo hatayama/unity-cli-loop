@@ -35,13 +35,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (GameObject root in rootObjects)
             {
-                if (!options.IncludeInactive && !PrefabAssetReader.IsActiveWithParents(root))
+                if (!options.IncludeInactive && !IsActive(root, options))
                     continue;
 
                 TraverseHierarchy(root, null, 0, options, nodes);
             }
 
             return nodes;
+        }
+
+        private static bool IsActive(GameObject root, HierarchyOptions options)
+        {
+            return options.PrefabAssetRoot == null
+                ? root.activeInHierarchy
+                : PrefabAssetReader.IsActiveWithParents(root);
         }
 
         private static UnityCliLoopToolParameterValidationException CreateRootPathNotFound(HierarchyOptions options)

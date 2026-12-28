@@ -52,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     break;
                 }
 
-                results.Add(CreateDetails(gameObject));
+                results.Add(CreateDetails(gameObject, options.PrefabAssetRoot));
             }
 
             return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null, false, new string[0]);
@@ -70,7 +70,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null, false, new string[0]);
             }
 
-            GameObjectDetails details = CreateDetails(found);
+            GameObjectDetails details = CreateDetails(found, options.PrefabAssetRoot);
             bool heldBackAsInactive = !options.IncludeInactive && !details.ActiveInHierarchy;
             string[] mismatchedFilters = GetMismatchedFilters(found, options);
             if (heldBackAsInactive || mismatchedFilters.Length > 0)
@@ -107,7 +107,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return mismatched.ToArray();
         }
 
-        private GameObjectDetails CreateDetails(GameObject gameObject)
+        private GameObjectDetails CreateDetails(GameObject gameObject, GameObject prefabAssetRoot)
         {
             return new GameObjectDetails
             {
@@ -116,7 +116,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Name = gameObject.name,
                 Path = GetFullPath(gameObject),
                 ActiveSelf = gameObject.activeSelf,
-                ActiveInHierarchy = PrefabAssetReader.IsActiveWithParents(gameObject)
+                ActiveInHierarchy = prefabAssetRoot == null
+                    ? gameObject.activeInHierarchy
+                    : PrefabAssetReader.IsActiveWithParents(gameObject)
             };
         }
 
@@ -281,12 +283,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (!includeInactive && !PrefabAssetReader.IsActiveWithParents(gameObject))
+                if (!includeInactive && !gameObject.activeInHierarchy)
                 {
                     continue;
                 }
 
-                results.Add(CreateDetails(gameObject));
+                results.Add(CreateDetails(gameObject, null));
             }
 
             return results.ToArray();
