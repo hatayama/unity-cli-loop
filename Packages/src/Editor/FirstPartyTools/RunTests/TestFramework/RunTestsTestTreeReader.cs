@@ -15,7 +15,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static IReadOnlyList<RunTestsListedTest> ReadTests(ITestAdaptor root)
         {
             List<RunTestsListedTest> tests = new List<RunTestsListedTest>();
-            CollectLeafTests(root, RunTestsSuiteContext.Root, tests);
+            foreach (ITestAdaptor child in root.Children ?? Enumerable.Empty<ITestAdaptor>())
+            {
+                CollectLeafTests(child, RunTestsSuiteContext.Root, tests);
+            }
+
             return tests;
         }
 
@@ -42,8 +46,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         private sealed class RunTestsSuiteContext
         {
+            // Why an empty name: the tree gives the root the product name, but the Test Framework's filters read
+            // its name as empty, and a pattern that matches the empty name selects every test.
             internal static readonly RunTestsSuiteContext Root =
-                new RunTestsSuiteContext(string.Empty, Array.Empty<string>(), false, false);
+                new RunTestsSuiteContext(string.Empty, new[] { string.Empty }, false, false);
 
             private readonly string _assembly;
             private readonly string[] _suiteNames;

@@ -30,8 +30,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(listed.FullName, Is.EqualTo("Game.Tests.Player.Jump"));
             Assert.That(listed.Assembly, Is.EqualTo("Game.Tests"));
             Assert.That(listed.Categories, Is.EqualTo(new[] { "Smoke" }));
-            Assert.That(listed.SuiteNames, Does.Contain("Game.Tests.dll"));
-            Assert.That(listed.SuiteNames, Does.Contain("Game.Tests.Player"));
+            // The Test Framework's filters read the root as an empty name, not as the product name it has.
+            Assert.That(listed.SuiteNames, Is.EqualTo(new[] { string.Empty, "Game.Tests.dll", "Game.Tests.Player" }));
             Assert.That(listed.IsExplicit, Is.False);
             Assert.That(listed.IsIgnored, Is.False);
         }
@@ -92,7 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Name = "Game.Tests.dll",
                 IsTestAssembly = true
             };
-            return new FakeTestNode("Game", new[] { assembly });
+            return new FakeTestNode("ProductName", new[] { assembly });
         }
 
         /// <summary>
