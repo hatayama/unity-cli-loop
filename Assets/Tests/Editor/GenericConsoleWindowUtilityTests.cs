@@ -49,8 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a filter that shows errors and logs but hides warnings is put back exactly, so each type's
-        /// flag is mapped back on its own.
+        /// Verifies counting puts back a filter that shows errors and logs but hides warnings.
         /// </summary>
         [Test]
         public void GetConsoleLogCounts_WithOnlyWarningsHidden_KeepsWarningsHidden()
