@@ -154,7 +154,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return HasCharacterAt(source, position, ':') && HasCharacterAt(source, position + 1, ':') ? 2 : 0;
         }
 
-        private static int SkipTypeArguments(string source, int position)
+        internal static int SkipTypeArguments(string source, int position)
         {
             int depth = 0;
             int current = position;
@@ -200,7 +200,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : position;
         }
 
-        private static bool TrySkipIdentifier(string source, int position, out int end)
+        internal static bool TrySkipIdentifier(string source, int position, out int end)
         {
             end = position;
             int current = HasCharacterAt(source, position, '@') ? position + 1 : position;
@@ -250,6 +250,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         public TopLevelUsingKind Kind { get; }
+
+        public bool IsDirective =>
+            Kind == TopLevelUsingKind.NamespaceDirective
+            || Kind == TopLevelUsingKind.StaticDirective
+            || Kind == TopLevelUsingKind.AliasDirective;
 
         // Where the text after the keyword starts; for an alias, the text after its equals sign.
         public int OperandPosition { get; }

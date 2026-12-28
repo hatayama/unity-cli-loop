@@ -8,7 +8,7 @@ description: "Execute C# with Unity APIs when existing uloop tools cannot inspec
 
 Run focused C# snippets in the active Unity Editor with `uloop execute-dynamic-code`.
 
-For basic selected GameObject discovery or property inspection, use `find-game-objects --search-mode selected` first. Use this tool when the built-in inspection tools are not enough or when you need to modify Unity state.
+For basic selected GameObject discovery or property inspection, use `find-game-objects --search-mode selected` first.
 
 This tool can inspect reachable Unity state — GameObjects, components, public properties, static values, method results — but it cannot read local variables or intermediate calculations inside an already-running method. When those values matter, follow the `uloop-pause-point` skill: a pause point's `CapturedVariables` carries the locals, parameters, and instance fields at that line with no code edit or recompile, and while Unity stays paused `UloopPausePoint.TryGetCapturedValue(name)` gives this tool live captured references (it returns `(bool Found, object Value)`; see its `references/captured-variables.md`). That skill also covers the reverse combination — registering an `EditorApplication.update` watcher from this tool that freezes Unity on the first frame a runtime condition holds. Never poll or sleep inside a snippet: the body runs on the main thread, and a long await keeps other tool commands BUSY — pass `ct` (see [references/cancellation.md](references/cancellation.md)).
 
@@ -18,7 +18,7 @@ Live state injection: when a running PlayMode session is merely in the wrong sta
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `--code` | string | - | Inline C# statements to execute. Direct statements only; `return` is optional, and `using` directives may appear at the top of the snippet. |
+| `--code` | string | - | Inline C# statements to execute, with any types they need declared next to them. `return` is optional, and `using` directives may appear at the top of the snippet. |
 | `--parameters` | object | - | Shell-quoted JSON object literal for reusing a snippet with varying data or keeping values outside the code. Values are exposed as `parameters["param0"]`, `parameters["param1"]`, and so on. Omit for most snippets; never pass a JSON string value. |
 | `--wait-for-domain-reload` | flag | - | Wait for Domain Reload recovery after snippets that intentionally trigger Unity script reload or import work. Omit for normal inspection and editor-state workflows. |
 | `--yield-to-foreground-requests` | flag | - | Allow foreground requests to preempt this execution |
@@ -29,13 +29,15 @@ CLI-only flag, accepted instead of a schema parameter:
 
 ## Code Rules
 
-Write direct statements from your own Unity API knowledge — no class/namespace/method wrappers. Return is optional. `await` works, and a returned `Task` is awaited: its value becomes `Result`, its exception a failure.
+Write direct statements from your own Unity API knowledge — no class or method around them. `await` works, and a returned `Task` is awaited: its value becomes `Result`, its exception a failure.
 
 ```csharp
 using UnityEngine;
 float x = Mathf.PI;
 return x;
 ```
+
+Types may stand next to the statements: `class`, `struct`, `interface`, `enum`, `delegate`, `record`. They cannot see the snippet's locals, and a namespace is refused. A declared `MonoBehaviour` or `ScriptableObject` works until the next domain reload but cannot be saved: [references/declared-types.md](references/declared-types.md).
 
 Prefer terminal commands for file operations.
 
@@ -62,7 +64,6 @@ Calling UI handlers or runtime methods directly from a snippet is the better cho
 | Verify that a uGUI element responds through the real EventSystem pointer path | `simulate-mouse-ui` | Fires `PointerDown` / `PointerUp` / `PointerClick` / drag events through EventSystem raycasts instead of bypassing the UI input route. |
 | Test gameplay that reads `Mouse.current`, button state, delta, or scroll | `simulate-mouse-input` | Injects Input System mouse state into `Mouse.current` so game code observes it like player input. Requires the New Input System (`Input System Package (New)` or `Both`); when that is unavailable, prefer an execute-dynamic-code workaround instead of changing project settings just to use the tool. |
 | Jump straight to a known callback, invoke a method, inspect state, or set up a test precondition | `execute-dynamic-code` | Direct automation without reproducing the full input pipeline. |
-| Drive custom runtime behavior that does not map cleanly to the built-in input tools | `execute-dynamic-code` | Calls project-specific methods and prototypes one-off flows immediately. |
 
 ## Output
 

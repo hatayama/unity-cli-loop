@@ -85,6 +85,56 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return false;
         }
 
+        /// <summary>
+        /// Matches a preprocessor directive: a "#" that is the first character of its line apart from white
+        /// space. Any other "#" is text, also where the scanner lost track of the string around it.
+        /// </summary>
+        internal static bool TryMatchDirective(string s, int pos, out int afterDirective)
+        {
+            afterDirective = pos;
+            if (pos >= s.Length || s[pos] != '#' || !IsFirstOnLine(s, pos))
+            {
+                return false;
+            }
+
+            while (afterDirective < s.Length && s[afterDirective] != '\n') afterDirective++;
+            if (afterDirective < s.Length) afterDirective++; // skip \n
+            return true;
+        }
+
+        /// <summary>
+        /// Whether a directive that selects code starts at a position: #if, #elif, #else or #endif.
+        /// </summary>
+        internal static bool IsConditionDirective(string s, int pos)
+        {
+            return IsDirectiveNamed(s, pos, "if")
+                || IsDirectiveNamed(s, pos, "elif")
+                || IsDirectiveNamed(s, pos, "else")
+                || IsDirectiveNamed(s, pos, "endif");
+        }
+
+        internal static bool IsDirectiveNamed(string s, int pos, string name)
+        {
+            // C# allows white space between the "#" and the name.
+            return TryMatchDirective(s, pos, out int _) && StartsWithKeyword(s, SkipWhitespace(s, pos + 1), name);
+        }
+
+        private static bool IsFirstOnLine(string s, int pos)
+        {
+            int previous = pos - 1;
+            while (previous >= 0 && s[previous] != '\n' && s[previous] != '\r')
+            {
+                if (!char.IsWhiteSpace(s[previous]))
+                {
+                    return false;
+                }
+
+                previous--;
+            }
+
+            return true;
+        }
+
         internal static int FindSemicolon(string s, int pos)
         {
             while (pos < s.Length)
@@ -165,6 +215,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             (bool matched, int nextPosition) = TryAdvanceLineComment(s, pos);
             if (matched) return nextPosition;
+            // The text of a #region is free: an apostrophe in it does not open a character literal.
+            if (TryMatchDirective(s, pos, out nextPosition)) return nextPosition;
             (matched, nextPosition) = TryAdvanceBlockComment(s, pos);
             if (matched) return nextPosition;
             (matched, nextPosition) = TryAdvanceVerbatimString(s, pos);
@@ -250,6 +302,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (pos + 1 >= s.Length || s[pos] != '$' || s[pos + 1] != '"')
             {
                 return (false, pos);
+            }
+
+            // The quotes inside a raw string do not end it, so it must not be read as a regular one.
+            (bool isRaw, int rawEnd) = TryAdvanceRawString(s, pos + 1);
+            if (isRaw)
+            {
+                return (true, rawEnd);
             }
 
             return (true, SkipInterpolatedString(s, pos + 2));

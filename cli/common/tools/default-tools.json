@@ -338,7 +338,7 @@
         "properties": {
           "Code": {
             "type": "string",
-            "description": "Inline C# statements to execute. Direct statements only; return is optional, and using directives may appear at the top of the snippet."
+            "description": "Inline C# statements to execute, with any types they need declared next to them. return is optional, and using directives may appear at the top of the snippet."
           },
           "Parameters": {
             "type": "object",
