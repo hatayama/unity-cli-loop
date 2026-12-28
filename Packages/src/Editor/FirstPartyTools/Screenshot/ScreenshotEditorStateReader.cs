@@ -1,5 +1,7 @@
 using UnityEditor;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -10,15 +12,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         bool IsPlaying { get; }
         bool IsPaused { get; }
         bool IsBatchMode { get; }
+        bool HasPlayModeView { get; }
     }
 
     /// <summary>
-    /// Forwards Play Mode reads to EditorApplication.
+    /// Reads the state of the running Editor.
     /// </summary>
     internal sealed class ScreenshotEditorStateReader : IScreenshotEditorStateReader
     {
         public bool IsPlaying => EditorApplication.isPlaying;
         public bool IsPaused => EditorApplication.isPaused;
         public bool IsBatchMode => UnityEngine.Application.isBatchMode;
+        public bool HasPlayModeView => PlayModeViewSwitchBridge.GetMainViewKind() != PlayModeViewKind.None;
     }
 }

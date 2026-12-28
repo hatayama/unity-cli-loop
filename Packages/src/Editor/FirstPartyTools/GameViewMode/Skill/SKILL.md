@@ -19,7 +19,7 @@ uloop game-view-mode [--to <GameView|Simulator|None>] [--device <name>] [--list-
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `--to` | string | unset | `Simulator` switches the current Game view tab to the Device Simulator in place and rotates the device to match the Game view (landscape or portrait) when Player Settings allow that orientation; `GameView` switches back; `None` closes the view, so a batch Editor renders at its windowless size again. Omit to report the current view without changing it. |
-| `--device` | string | unset | Shows the named device in the Device Simulator and implies `--to Simulator` when `--to` is omitted. Case-insensitive: a whole name wins, then a name ending in the given words (`iPhone 12` picks `Apple iPhone 12`, not `Apple iPhone 12 mini`), then any name containing them. Several matches or none: nothing changes, `Success` is `false`, and `AvailableDevices` lists the candidates or every device. |
+| `--device` | string | unset | Shows the named device in the Device Simulator and implies `--to Simulator` when `--to` is omitted. Case-insensitive: a whole name wins, then a whole name without its trailing size (`iOS Notch Device` picks `iOS Notch Device (1170x2532)`), then a name ending in the given words, with or without the size (`iPhone 12` picks `Apple iPhone 12`, not `Apple iPhone 12 mini`), then any name containing them. Several matches or none: nothing changes, `Success` is `false`, and `AvailableDevices` lists the candidates or every device. |
 | `--list-devices` | flag | - | Adds `AvailableDevices`, the names of every device the Simulator can show, to the response. |
 
 ## Output

@@ -205,43 +205,33 @@ func TestCleanStaleUnityTempKeepsTheDeleteErrorForAPermissionFailure(t *testing.
 	}
 }
 
-func TestHeldUnityLockfileNextActionsNameWindowsTools(t *testing.T) {
-	// Verifies the next actions point a Windows user at Windows tools instead of ps and lsof.
-	actions := strings.Join(heldUnityLockfileNextActions("windows"), "\n")
-
-	for _, expected := range []string{"Get-CimInstance", "Task Manager", "Resource Monitor"} {
-		if !strings.Contains(actions, expected) {
-			t.Fatalf("Windows next actions should mention %s: %s", expected, actions)
-		}
+func TestHeldUnityLockfileNextActionsNamePlatformToolsWithoutCommandLines(t *testing.T) {
+	// Verifies the next actions name each platform's own tools for finding the lockfile's holder, and never ask for a
+	// whole command line, which can contain access tokens.
+	cases := []struct {
+		goos       string
+		expected   []string
+		unexpected []string
+	}{
+		{"windows", []string{"Resource Monitor", "Get-CimInstance", "ProcessId, CreationDate, ExecutablePath"}, []string{"lsof", "`ps "}},
+		{"darwin", []string{"lsof", "ps -o pid,lstart,comm -p"}, []string{"Get-CimInstance"}},
+		{"linux", []string{"lsof", "ps -o pid,lstart,comm -p"}, []string{"Get-CimInstance"}},
 	}
-	for _, unexpected := range []string{"ps -axo", "lsof"} {
-		if strings.Contains(actions, unexpected) {
-			t.Fatalf("Windows next actions should not mention %s: %s", unexpected, actions)
-		}
-	}
-}
+	for _, testCase := range cases {
+		t.Run(testCase.goos, func(t *testing.T) {
+			actions := strings.Join(heldUnityLockfileNextActions(testCase.goos), "\n")
 
-func TestHeldUnityLockfileNextActionsKeepUnixTools(t *testing.T) {
-	// Verifies the next actions on macOS keep pointing at ps filtered to the macOS Editor binary, and lsof.
-	actions := strings.Join(heldUnityLockfileNextActions("darwin"), "\n")
-
-	for _, expected := range []string{"ps -axo", "MacOS/Unity", "lsof"} {
-		if !strings.Contains(actions, expected) {
-			t.Fatalf("next actions should mention %s: %s", expected, actions)
-		}
-	}
-}
-
-func TestHeldUnityLockfileNextActionsFilterLinuxEditors(t *testing.T) {
-	// Verifies the process list suggested on Linux filters for the Linux Editor binary instead of the
-	// macOS one, which would match no Linux Editor.
-	actions := strings.Join(heldUnityLockfileNextActions("linux"), "\n")
-
-	if !strings.Contains(actions, "grep Editor/Unity") || !strings.Contains(actions, "lsof") {
-		t.Fatalf("Linux next actions should filter for Editor/Unity and mention lsof: %s", actions)
-	}
-	if strings.Contains(actions, "MacOS/Unity") {
-		t.Fatalf("Linux next actions should not filter for the macOS Editor: %s", actions)
+			for _, expected := range testCase.expected {
+				if !strings.Contains(actions, expected) {
+					t.Errorf("next actions should mention %q: %s", expected, actions)
+				}
+			}
+			for _, unexpected := range append(testCase.unexpected, "args", "command=", "CommandLine", "Task Manager") {
+				if strings.Contains(actions, unexpected) {
+					t.Errorf("next actions should not mention %q: %s", unexpected, actions)
+				}
+			}
+		})
 	}
 }
 

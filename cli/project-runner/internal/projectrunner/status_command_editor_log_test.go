@@ -47,6 +47,66 @@ func TestRunStatusCommandServerUnavailableReportsASilentEditorLog(t *testing.T) 
 	}
 }
 
+// Verifies the Editor log of a batch Editor another tool started is reported as for any other Editor, silent or not found,
+// while the report still names who started it and advises no restart with uloop, which launch refuses for it.
+func TestRunStatusCommandReportsTheEditorLogOfAForeignBatchEditor(t *testing.T) {
+	const packageLine = "[Package Manager] Resolving packages"
+	cases := []struct {
+		name        string
+		activity    unityprocess.EditorLogActivity
+		found       bool
+		wantMessage string
+		wantFields  []string
+	}{
+		{
+			name:        "silent",
+			activity:    unityprocess.EditorLogActivity{SecondsSinceWrite: 272, LastLine: packageLine},
+			found:       true,
+			wantMessage: "has not written to its Editor log for 272s",
+			wantFields:  []string{"ConnectionError", "UnityProcessRunning", "EditorLogSilentSeconds", "EditorLogLastLine"},
+		},
+		{
+			name:        "not found",
+			wantMessage: "could not find this Editor's log",
+			wantFields:  []string{"ConnectionError", "UnityProcessRunning"},
+		},
+		{
+			name:       "growing",
+			activity:   unityprocess.EditorLogActivity{SecondsSinceWrite: 3, LastLine: "Importing"},
+			found:      true,
+			wantFields: []string{"ConnectionError", "UnityProcessRunning"},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			projectRoot := writeFakeUnityProject(t)
+			deps := statusDepsWithEditorLog(t, projectRoot, testCase.activity, testCase.found)
+			deps.findUnityProcess = func(context.Context, string) (*unityprocess.UnityProcess, error) {
+				return &unityprocess.UnityProcess{Pid: 4321, Batch: true, ForeignBatch: true}, nil
+			}
+
+			run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
+
+			report := assertStatusReport(t, run, "ServerUnavailable")
+			assertStatusFields(t, report, testCase.wantFields...)
+			if testCase.activity.LastLine == packageLine {
+				assertStatusValue(t, report, "EditorLogSilentSeconds", 272.0)
+				assertStatusValue(t, report, "EditorLogLastLine", packageLine)
+			}
+			message, _ := report["Message"].(string)
+			if !strings.Contains(message, "started by another tool (PID 4321)") || !strings.Contains(message, testCase.wantMessage) {
+				t.Fatalf("Message = %q", message)
+			}
+			if strings.Contains(run.stdout, "launch -r") || strings.Contains(run.stdout, "Safe Mode") {
+				t.Fatalf("the report advises what does not apply to this process:\n%s", run.stdout)
+			}
+			if !strings.Contains(run.stdout, "To close it, use the tool that started it") {
+				t.Fatalf("the report must still say how to close this process:\n%s", run.stdout)
+			}
+		})
+	}
+}
+
 // Verifies a log that is still being written keeps the usual ServerUnavailable report.
 func TestRunStatusCommandServerUnavailableKeepsTheUsualReportWhileTheLogGrows(t *testing.T) {
 	projectRoot := writeFakeUnityProject(t)

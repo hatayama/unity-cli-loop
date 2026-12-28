@@ -21,6 +21,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             "Google Pixel 5",
         };
 
+        // Unity 6 names its own devices with the screen size at the end.
+        private static readonly string[] SizedDevices =
+        {
+            "Foldable Device (960x2658)",
+            "Punch Hole Center (1440x3088)",
+            "Punch Hole Left (1080x2340)",
+            "Punch Hole Right (1080x2280)",
+            "Tablet Large (2048x2732)",
+            "Tablet Small (1536x2048)",
+            "Wide Pill Cutout (1200x2640)",
+            "iOS Classic (750x1334)",
+            "iOS Notch Device (1170x2532)",
+            "iOS Notch Device Large (1284x2778)",
+            "iOS Notch Device Small (1080x2338)",
+        };
+
         private static SimulatorDeviceSelectionResult Resolve(string query, IReadOnlyList<string> names)
         {
             return SimulatorDeviceSelection.Resolve(query, names);
@@ -106,6 +122,64 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 "Apple iPhone 12 mini",
                 "Apple iPhone SE (2nd generation)",
             }));
+        }
+
+        [TestCase("ios notch device", "iOS Notch Device (1170x2532)")]
+        [TestCase("notch device", "iOS Notch Device (1170x2532)")]
+        [TestCase("iOS Notch Device (1170x2532)", "iOS Notch Device (1170x2532)")]
+        [TestCase("Notch Device (1170x2532)", "iOS Notch Device (1170x2532)")]
+        [TestCase("1284x2778", "iOS Notch Device Large (1284x2778)")]
+        public void Resolve_NameWithTrailingSize_MatchesWithAndWithoutTheSize(string query, string expected)
+        {
+            // Verifies a whole name or its last words pick the device in any letter case, whether or not
+            // the query includes the size, although longer names contain the same words.
+            SimulatorDeviceSelectionResult result = Resolve(query, SizedDevices);
+
+            Assert.That(result.Kind, Is.EqualTo(SimulatorDeviceMatchKind.Selected));
+            Assert.That(result.DeviceName, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void Resolve_NamesDifferingOnlyInSize_ListsTheirFullNames()
+        {
+            // Verifies devices that share a name without the size stay ambiguous, and that the
+            // candidates keep the size the caller needs to tell them apart.
+            SimulatorDeviceSelectionResult result =
+                Resolve("Tablet", new[] { "Tablet (1536x2048)", "Tablet (2048x2732)", "Tablet Small (800x1280)" });
+
+            Assert.That(result.Kind, Is.EqualTo(SimulatorDeviceMatchKind.Ambiguous));
+            Assert.That(result.Candidates, Is.EqualTo(new[] { "Tablet (1536x2048)", "Tablet (2048x2732)" }));
+        }
+
+        [TestCase("Tablet", "Tablet (1536x2048)", "Tablet", "Tablet")]
+        [TestCase("Tablet", "Acme Tablet", "Tablet (1536x2048)", "Tablet (1536x2048)")]
+        public void Resolve_CloserMatch_WinsOverLooserOne(string query, string first, string second, string expected)
+        {
+            // Verifies a whole name beats a name that is whole only without its size, which in turn
+            // beats a name that merely ends with the query.
+            SimulatorDeviceSelectionResult result = Resolve(query, new[] { first, second });
+
+            Assert.That(result.Kind, Is.EqualTo(SimulatorDeviceMatchKind.Selected));
+            Assert.That(result.DeviceName, Is.EqualTo(expected));
+        }
+
+        [TestCase("iPhone SE", "Apple iPhone SE (750x1334)")]
+        [TestCase("iPhone SE (2nd generation)", "Apple iPhone SE (2nd generation) (750x1334)")]
+        public void Resolve_OtherParentheses_ArePartOfTheName(string query, string expected)
+        {
+            // Verifies only a trailing size is optional: "(2nd generation)" still has to be typed.
+            string[] names =
+            {
+                "Apple iPhone SE (2nd generation) (750x1334)",
+                "Apple iPhone SE (2nd generation) Plus (828x1792)",
+                "Apple iPhone SE (3rd generation)",
+                "Apple iPhone SE (750x1334)",
+            };
+
+            SimulatorDeviceSelectionResult result = Resolve(query, names);
+
+            Assert.That(result.Kind, Is.EqualTo(SimulatorDeviceMatchKind.Selected));
+            Assert.That(result.DeviceName, Is.EqualTo(expected));
         }
 
         [Test]

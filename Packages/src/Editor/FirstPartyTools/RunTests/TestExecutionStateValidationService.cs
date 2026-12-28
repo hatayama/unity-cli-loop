@@ -10,14 +10,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     public class TestExecutionStateValidationService
     {
-        private const string PlayModePausedMessage =
-            "PlayMode is paused. Tests cannot run while paused because tool continuations " +
-            "are not executed during pause, which would hang the test runner. " +
-            "Use control-play-mode --action Play to resume, " +
-            "or clear-pause-point --all if a pause point caused the pause.";
+        private const string PlayModeBlockedMessage =
+            "Tests cannot run while Unity is in Play Mode. Run uloop control-play-mode --action Stop, then run the tests again.";
 
-        private const string EditModePlayModeBlockedMessage =
-            "EditMode tests cannot run during play mode. Use control-play-mode --action Stop to exit play mode, then rerun the tests.";
+        // Why Stop and not Play: Play would enter Play Mode, where no tests can run, while Stop outside
+        // Play Mode only turns the pause off.
+        private const string PausedOutsidePlayModeMessage =
+            "PlayMode tests cannot run while the Editor is paused, because the paused game would never advance. " +
+            "Run uloop control-play-mode --action Stop to turn the pause off, then run the tests again.";
 
         private const string UnsavedEditorChangesFailureMessage =
             "Tests cannot run while the editor has unsaved scene or prefab changes. Save or discard these changes before running tests.";
@@ -76,6 +76,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return ValidationResult.Success();
         }
 
+        /// <summary>
+        /// Refuses what a run would refuse because of the Editor state, without saving or discarding anything.
+        /// </summary>
+        public virtual ValidationResult ValidateWithoutChanges(UnityCliLoopTestMode testMode, RunTestsUnsavedChangesMode unsavedChanges)
+        {
+            // Why a running compile or update passes: both end on their own, and the CLI's compile waits for them.
+            ValidationResult playState = ValidatePlayState(testMode);
+            if (!playState.IsValid || unsavedChanges != RunTestsUnsavedChangesMode.fail)
+            {
+                return playState;
+            }
+
+            return ValidateNoUnsavedChanges();
+        }
+
+        /// <summary>
+        /// Decides whether a run can start, after it saved or discarded unsaved changes as requested.
+        /// </summary>
         public virtual ValidationResult Validate(UnityCliLoopTestMode testMode, RunTestsUnsavedChangesMode unsavedChanges)
         {
             if (IsCompiling)
@@ -88,14 +106,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return ValidationResult.Failure("Tests cannot run while the editor is updating");
             }
 
-            if (testMode == UnityCliLoopTestMode.EditMode && IsPlaying)
+            ValidationResult playState = ValidatePlayState(testMode);
+            if (!playState.IsValid)
             {
-                return ValidationResult.Failure(EditModePlayModeBlockedMessage);
-            }
-
-            if (testMode == UnityCliLoopTestMode.PlayMode && IsPaused)
-            {
-                return ValidationResult.Failure(PlayModePausedMessage);
+                return playState;
             }
 
             ValidationResult applyResult = ApplyUnsavedChangesMode(unsavedChanges);
@@ -104,6 +118,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return applyResult;
             }
 
+            return ValidateNoUnsavedChanges();
+        }
+
+        private ValidationResult ValidatePlayState(UnityCliLoopTestMode testMode)
+        {
+            // Why PlayMode tests too: the Test Runner cannot enter Play Mode from Play Mode and never
+            // reports the run as finished, which would block the Editor until the timeout.
+            if (IsPlaying)
+            {
+                return ValidationResult.Failure(PlayModeBlockedMessage);
+            }
+
+            if (testMode == UnityCliLoopTestMode.PlayMode && IsPaused)
+            {
+                return ValidationResult.Failure(PausedOutsidePlayModeMessage);
+            }
+
+            return ValidationResult.Success();
+        }
+
+        private ValidationResult ValidateNoUnsavedChanges()
+        {
             string[] unsavedEditorChanges = DetectUnsavedEditorChanges();
             Debug.Assert(unsavedEditorChanges != null, "Unsaved editor change detection must return an array");
             if (unsavedEditorChanges.Length > 0)
