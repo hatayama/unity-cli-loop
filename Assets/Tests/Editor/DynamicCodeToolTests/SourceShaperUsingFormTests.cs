@@ -119,7 +119,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(
                 result.TopLevelBodyBuilder.ToString(),
                 Is.EqualTo(
-                    "\n\nint x = 1;\nusing Stream a = Open(x);\n\nusing Stream b = Open(x);\nreturn x;"));
+                    new string(' ', "using System.IO;".Length) + "\n"
+                    + new string(' ', "using Object = System.Object;".Length) + "\n"
+                    + "int x = 1;\nusing Stream a = Open(x);\n"
+                    + new string(' ', "using System.Text;".Length) + "\n"
+                    + "using Stream b = Open(x);\nreturn x;"));
         }
     }
 }

@@ -299,27 +299,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static (bool Matched, int NextPosition) TryAdvanceInterpolatedString(string s, int pos)
         {
-            if (pos + 1 >= s.Length || s[pos] != '$' || s[pos + 1] != '"')
+            if (StartsWith(s, pos, "$\""))
             {
-                return (false, pos);
+                // The quotes inside a raw string do not end it, so it must not be read as a regular one.
+                (bool isRaw, int rawEnd) = TryAdvanceRawString(s, pos + 1);
+                return (true, isRaw ? rawEnd : SkipInterpolatedString(s, pos + 2, false));
             }
 
-            // The quotes inside a raw string do not end it, so it must not be read as a regular one.
-            (bool isRaw, int rawEnd) = TryAdvanceRawString(s, pos + 1);
-            if (isRaw)
-            {
-                return (true, rawEnd);
-            }
-
-            return (true, SkipInterpolatedString(s, pos + 2));
+            return StartsWith(s, pos, "$@\"") || StartsWith(s, pos, "@$\"")
+                ? (true, SkipInterpolatedString(s, pos + 3, true))
+                : (false, pos);
         }
 
-        private static int SkipInterpolatedString(string s, int pos)
+        private static bool StartsWith(string s, int pos, string token)
+        {
+            return string.CompareOrdinal(s, pos, token, 0, token.Length) == 0;
+        }
+
+        private static int SkipInterpolatedString(string s, int pos, bool isVerbatim)
         {
             int end = pos;
             while (end < s.Length)
             {
-                if (s[end] == '\\')
+                if (s[end] == '\\' && !isVerbatim)
                 {
                     end += 2;
                     continue;
@@ -400,9 +402,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return SkipVerbatimString(s, end + 2);
             }
 
-            if (s[end] == '$' && end + 1 < s.Length && s[end + 1] == '"')
+            (bool matched, int afterInterpolated) = TryAdvanceInterpolatedString(s, end);
+            if (matched)
             {
-                return SkipInterpolatedString(s, end + 2);
+                return afterInterpolated;
             }
 
             if (s[end] == '"' && end + 2 < s.Length && s[end + 1] == '"' && s[end + 2] == '"')

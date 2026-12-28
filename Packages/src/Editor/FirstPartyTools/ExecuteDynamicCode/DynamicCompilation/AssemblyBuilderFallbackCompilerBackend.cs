@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor.Compilation;
@@ -12,7 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal static class AssemblyBuilderFallbackCompilerBackend
     {
         private static Func<
-            string,
+            IReadOnlyList<string>,
             string,
             List<string>,
             CancellationToken,
@@ -22,7 +23,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Task<DynamicCompilationBackendResult>> compilerOverride;
 
         public static async Task<DynamicCompilationBackendResult> CompileAsync(
-            string sourcePath,
+            IReadOnlyList<string> sourcePaths,
             string dllPath,
             List<string> references,
             CancellationToken ct,
@@ -33,7 +34,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (compilerOverride != null)
             {
                 return await compilerOverride(
-                    sourcePath,
+                    sourcePaths,
                     dllPath,
                     references,
                     ct,
@@ -51,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : Array.Empty<string>();
 
 #pragma warning disable 618 // Unity's fallback compiler API has no supported replacement on older editor versions.
-            AssemblyBuilder builder = new(dllPath, sourcePath)
+            AssemblyBuilder builder = new(dllPath, sourcePaths.ToArray())
             {
                 referencesOptions = ReferencesOptions.UseEngineModules,
                 additionalReferences = referenceArray
@@ -100,7 +101,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         internal static Func<
-            string,
+            IReadOnlyList<string>,
             string,
             List<string>,
             CancellationToken,
@@ -109,7 +110,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Action,
             Task<DynamicCompilationBackendResult>> SwapCompilerForTests(
             Func<
-                string,
+                IReadOnlyList<string>,
                 string,
                 List<string>,
                 CancellationToken,
@@ -119,7 +120,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Task<DynamicCompilationBackendResult>> replacement)
         {
             Func<
-                string,
+                IReadOnlyList<string>,
                 string,
                 List<string>,
                 CancellationToken,

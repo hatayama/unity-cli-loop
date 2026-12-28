@@ -26,35 +26,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// Verifies CRLF input to a multi-line top-level statement is emitted with LF only,
-        /// so the shaped body is identical across Windows and macOS clients.
+        /// Verifies the body keeps the line breaks of the snippet, whichever kind it uses: they can be part of
+        /// a string, and every kind counts as one line for the compiler.
         /// </summary>
-        [Test]
-        public void Analyze_WhenMultiLineStatementUsesCrlf_ShouldEmitLfOnlyBody()
+        [TestCase("int total = 1 +\r\n    2;\r\n\r\nreturn total;")]
+        [TestCase("\r\rreturn 1;")]
+        [TestCase("int total = 1;\n\r\nreturn total;")]
+        public void Analyze_WithAnyLineBreaks_KeepsThem(string source)
         {
-            string source = "int total = 1 +\r\n    2;\r\nreturn total;";
-
             SourceShapeResult result = SourceShaper.Analyze(source);
 
-            string body = result.TopLevelBodyBuilder.ToString();
-            Assert.That(body, Does.Not.Contain("\r"));
-            Assert.That(body, Does.Contain("int total = 1 +\n    2;"));
-        }
-
-        /// <summary>
-        /// Verifies CR-only line breaks are counted when padding the body to original line numbers,
-        /// so diagnostics keep pointing at the right source line for CR-only input.
-        /// </summary>
-        [Test]
-        public void Analyze_WhenCrOnlyBlankLinePrecedesStatement_ShouldPadToOriginalLine()
-        {
-            string source = "\r\rreturn 1;";
-
-            SourceShapeResult result = SourceShaper.Analyze(source);
-
-            string body = result.TopLevelBodyBuilder.ToString();
-            Assert.That(body, Does.Not.Contain("\r"));
-            Assert.That(body, Does.StartWith("\n\nreturn 1;"));
+            Assert.That(result.TopLevelBodyBuilder.ToString(), Is.EqualTo(source));
         }
 
         /// <summary>
@@ -69,8 +51,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(result.HasTopLevelStatements, Is.True);
             Assert.That(result.UsingDirectives, Has.Count.EqualTo(1));
             Assert.That(result.UsingDirectives[0], Is.EqualTo("using System.Text;"));
-            // why: Analyze keeps the newline that followed the using directive in TopLevelBodyBuilder
-            Assert.That(result.TopLevelBodyBuilder.ToString().TrimEnd(), Is.EqualTo("\nreturn Encoding.UTF8;"));
+            // The directive leaves blanks behind, so that the statement keeps its line and column.
+            Assert.That(
+                result.TopLevelBodyBuilder.ToString(),
+                Is.EqualTo(new string(' ', "using System.Text;".Length) + "\nreturn Encoding.UTF8;"));
         }
 
         /// <summary>
@@ -131,7 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(wrapped, Does.Contain("namespace " + DynamicCodeConstants.DEFAULT_NAMESPACE));
             Assert.That(wrapped, Does.Contain("public class " + DynamicCodeConstants.DEFAULT_CLASS_NAME));
             Assert.That(wrapped, Does.Contain(WrapperTemplate.UserCodeStartMarker));
-            Assert.That(wrapped, Does.Contain("            return 1;"));
+            Assert.That(wrapped, Does.Contain("\nreturn 1;"));
             Assert.That(wrapped, Does.Contain(WrapperTemplate.UserCodeEndMarker));
             Assert.That(wrapped, Does.Not.Contain("return null;"));
         }
@@ -148,8 +132,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
-            Assert.That(wrapped, Does.Contain("            var x = 1;"));
-            Assert.That(wrapped, Does.Contain("            return null;"));
+            Assert.That(wrapped, Does.Contain("\nvar x = 1;"));
+            Assert.That(wrapped, Does.Contain("\nreturn null;"));
         }
 
         /// <summary>
@@ -164,7 +148,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 DynamicCodeConstants.DEFAULT_CLASS_NAME).PreparedSource;
 
             Assert.That(wrapped, Is.Not.Null);
-            Assert.That(wrapped, Does.Contain("            return null;"));
+            Assert.That(wrapped, Does.Contain("\nreturn null;"));
         }
 
         /// <summary>
@@ -180,7 +164,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
             Assert.That(wrapped, Is.Not.Null);
             Assert.That(wrapped, Does.Contain("using Object = System.Object;"));
-            Assert.That(wrapped, Does.Contain("            return new Object();"));
+            Assert.That(wrapped, Does.Contain("\nreturn new Object();"));
         }
     }
 }

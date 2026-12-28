@@ -16,7 +16,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string UserCodeStartMarker = "#line 1 \"" + UserSnippetFileName + "\"";
         internal const string UserCodeEndMarker = "#line default";
         internal const string ExecuteMethodName = "ExecuteAsync";
-        internal const int UserBodyIndentSpaces = 12;
 
         private static readonly DefaultUsingAlias[] DefaultUsingAliases =
         {
@@ -55,14 +54,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             sb.AppendLine();
-            if (declaredTypes != null)
-            {
-                // Mono inlines small methods, and the stack trace of an exception then names the line of the
-                // call instead of the line in the declared type that failed. Mono only reads this
-                // constructor, with the disabled optimizer as its second argument.
-                sb.AppendLine("[assembly: System.Diagnostics.Debuggable(false, true)]");
-            }
-
             sb.AppendLine($"namespace {namespaceName}");
             sb.AppendLine("{");
             sb.AppendLine($"    public class {className}");
@@ -103,15 +94,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Tells whether the compiler attributes a diagnostic to the text of the snippet.
+        /// </summary>
+        internal static bool IsUserSnippetFile(string file)
+        {
+            // A compiler path that reports no file leaves only the line to go by.
+            if (string.IsNullOrEmpty(file))
+            {
+                return true;
+            }
+
+            // Both separators count, because Path.GetFileName on macOS ignores backslashes.
+            int separator = file.LastIndexOfAny(new[] { '/', '\\' });
+            string name = separator < 0 ? file : file.Substring(separator + 1);
+            return string.Equals(name, UserSnippetFileName, System.StringComparison.Ordinal);
+        }
+
         private static void AppendUserCode(StringBuilder sb, string code)
         {
             sb.AppendLine(UserCodeStartMarker);
-
-            foreach (string line in code.Split('\n'))
-            {
-                sb.AppendLine($"{new string(' ', UserBodyIndentSpaces)}{line.TrimEnd('\r')}");
-            }
-
+            // Neither indentation nor other line breaks: both would change a string that spans several lines.
+            sb.AppendLine(code);
             sb.AppendLine(UserCodeEndMarker);
             sb.AppendLine("#line hidden");
         }
