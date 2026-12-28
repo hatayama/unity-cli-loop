@@ -22,6 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         [TestCase("enum E { None, One = 1 }")]
         [TestCase("enum E : byte { None }")]
         [TestCase("delegate void D();")]
+        [TestCase("delegate (int, (int, int)) D();")]
         [TestCase("delegate (int, int) D<T>(T value) where T : new();")]
         [TestCase("record P(int X, int Y);")]
         [TestCase("record P { public int X; }")]
@@ -151,6 +152,53 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies a using directive keeps the condition around it, whether a type or a statement follows, and
+        /// that a condition without a using directive adds nothing to the top of the file.
+        /// </summary>
+        [TestCase("class A { }\nreturn 1;")]
+        [TestCase("return 1;\nclass A { }")]
+        [TestCase("return 1;")]
+        [TestCase("#if B\nclass A { }\n#endif\nreturn 1;")]
+        public void Prepare_WithAUsingDirectiveUnderACondition_KeepsTheCondition(string rest)
+        {
+            string[] directives = { "#if A", "using X = Missing.One;", "#else", "using X = System.Text.StringBuilder;", "#endif" };
+
+            string prepared = Prepare(string.Join("\n", directives) + "\n" + rest).PreparedSource;
+
+            Assert.That(prepared.Replace("\r\n", "\n"), Does.Contain("\n" + string.Join("\n", directives) + "\n"));
+            Assert.That(FileTop(Prepare("#if A\nclass A { }\n#endif\nreturn 1;")), Does.Not.Contain("#if"));
+        }
+
+        /// <summary>
+        /// Verifies a condition that starts before a type and ends inside its header stays a pair in the method.
+        /// </summary>
+        [Test]
+        public void Prepare_WithAConditionEndingInsideAType_KeepsItPairedInTheMethod()
+        {
+            List<string[]> regions = UserRegions(Prepare(
+                "#if X\nclass A\n#else\nclass A : B\n#endif\n{ }\nreturn 1;"));
+
+            Assert.That(NonEmpty(regions[0]), Is.EqualTo(new[] { "#if X", "#else", "#endif", "return 1;" }));
+            Assert.That(NonEmpty(regions[1]), Is.EqualTo(new[] { "#if X", "class A", "#else", "class A : B", "#endif", "{ }" }));
+        }
+
+        /// <summary>
+        /// Verifies a number sign inside an interpolated string is text, so the type after it is still found.
+        /// </summary>
+        [TestCase("string s = $@\"<color={(ok ? \"#0f0\" : \"#f00\")}>x</color>\";")]
+        [TestCase("string s = @$\"<color={(ok ? \"#0f0\" : \"#f00\")}>x</color>\";")]
+        [TestCase("string s = $\"\"\"<color=\"#0f0\">{x}</color>\"\"\";")]
+        [TestCase("string s = $\"\"\"\n  a \"b\n  # c; class D { }\"\n  \"\"\";")]
+        public void Prepare_WithANumberSignInsideAString_StillFindsTheTypeAfterIt(string statement)
+        {
+            List<string[]> regions = UserRegions(Prepare(statement + "\nclass A { }\nreturn s;"));
+
+            Assert.That(regions, Has.Count.EqualTo(2));
+            Assert.That(regions[0], Does.Not.Contain("class A { }"));
+            Assert.That(NonEmpty(regions[1]), Is.EqualTo(new[] { "class A { }" }));
+        }
+
+        /// <summary>
         /// Verifies a source that only declares types is passed on unchanged, also with an optional semicolon
         /// after a type or with directives around it, which are no statements.
         /// </summary>
@@ -158,6 +206,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         [TestCase("public class A { public object Execute() { return 1; } };")]
         [TestCase("delegate void D();\npublic class A { }")]
         [TestCase("#pragma warning disable 0649\n#region A\npublic class A { }\n#endregion")]
+        [TestCase("#pragma warning disable 0649\nnamespace N { public class A { } }")]
+        [TestCase("#if !NEVER\nusing System;\nnamespace N { public class A { } }\n#endif")]
         [TestCase("#if NEVER\nusing Missing;\n#endif\npublic class A { }")]
         public void Prepare_WithOnlyTypes_ReturnsTheSourceUnchanged(string source)
         {
@@ -172,6 +222,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         /// </summary>
         [TestCase("namespace N { class A { } }\nreturn 1;")]
         [TestCase("class B { }\nreturn 1;\nnamespace N { }")]
+        [TestCase("#region Types\nnamespace N { class A { } }\n#endregion\nreturn 1;")]
         public void Prepare_WithANamespaceAndStatements_ReturnsNoSource(string source)
         {
             Assert.That(Prepare(source).PreparedSource, Is.Null);
@@ -256,6 +307,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             }
 
             return regions;
+        }
+
+        private static string FileTop(PreparedDynamicCode prepared)
+        {
+            return prepared.PreparedSource.Substring(0, prepared.PreparedSource.IndexOf("namespace TestNs", System.StringComparison.Ordinal));
         }
 
         private static string[] NonEmpty(string[] lines)
