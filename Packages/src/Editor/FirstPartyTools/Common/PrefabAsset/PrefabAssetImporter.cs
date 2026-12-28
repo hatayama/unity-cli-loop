@@ -33,9 +33,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ImportIfChanged(path);
                 foreach (string sourcePath in GetSourcePrefabPaths(path))
                 {
+                    RequireFile(sourcePath, path);
                     pendingPaths.Enqueue(sourcePath);
                 }
             }
+        }
+
+        // Unity keeps the content of a deleted file until it looks at the disk again, so it would be answered as current.
+        private static void RequireFile(string sourcePath, string userPath)
+        {
+            if (File.Exists(PrefabAssetFile.GetFilePath(sourcePath)))
+            {
+                return;
+            }
+
+            throw new UnityCliLoopToolParameterValidationException(
+                $"'{sourcePath}' no longer exists on disk, and '{userPath}' is built from it. "
+                + "Restore the file, or run `uloop compile` so that Unity registers that it was deleted or moved. Then retry.");
         }
 
         private static void ImportIfChanged(string path)
@@ -59,12 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static bool HasChangedOnDisk(string path)
         {
-            string filePath = PrefabAssetPathValidator.GetFilePath(path);
-            if (!File.Exists(filePath))
-            {
-                return false;
-            }
-
+            string filePath = PrefabAssetFile.GetFilePath(path);
             string guid = AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets);
             return string.IsNullOrEmpty(guid) ||
                    !ImportedSourceHashBridge.IsImportedContent(guid, File.ReadAllBytes(filePath));
@@ -75,8 +84,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         private static string[] GetSourcePrefabPaths(string path)
         {
-            GameObject root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (root == null)
+            Object asset = AssetDatabase.LoadMainAssetAtPath(path);
+            // A variant is broken as long as its base is, so a base repaired on disk has to be imported to read it.
+            if (asset is BrokenPrefabAsset broken && broken.brokenPrefabParent != null)
+            {
+                return new[] { AssetDatabase.GetAssetPath(broken.brokenPrefabParent) };
+            }
+
+            if (asset is not GameObject root)
             {
                 return new string[0];
             }
@@ -85,6 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .Select(PrefabUtility.GetCorrespondingObjectFromSource)
                 .Where(source => source != null)
                 .Select(source => AssetDatabase.GetAssetPath(source))
+                .Concat(MissingSourcePrefabs.GetExistingPaths(root))
                 .Distinct()
                 .ToArray();
         }

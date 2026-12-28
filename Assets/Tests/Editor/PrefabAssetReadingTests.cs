@@ -271,6 +271,152 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a new file that is no prefab is refused without importing it.
+        /// </summary>
+        [Test]
+        public void GetHierarchy_OfANewFileThatIsNoPrefab_IsRefusedAndNotImported()
+        {
+            File.WriteAllText(NotAPrefabPath, "notes");
+
+            string message = RefuseHierarchy(new GetHierarchySchema { PrefabPath = NotAPrefabPath });
+
+            Assert.That(message, Does.Contain("is not an asset Unity has imported"));
+            Assert.That(message, Does.Contain("uloop compile"));
+            Assert.That(AssetDatabase.AssetPathToGUID(NotAPrefabPath, AssetPathToGUIDOptions.OnlyExistingAssets), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies a new prefab file is refused with its right path when the letter case of its name or of a folder
+        /// differs, so that Unity never registers it under a wrong path.
+        /// </summary>
+        [TestCase(Folder + "/Sub/brandnew.prefab")]
+        [TestCase(Folder + "/sub/BrandNew.prefab")]
+        public void GetHierarchy_OfANewFileInOtherLetterCase_IsRefusedWithTheRightPath(string wrongPath)
+        {
+            string newPath = Folder + "/Sub/BrandNew.prefab";
+            Directory.CreateDirectory(Path.GetDirectoryName(newPath));
+            File.Copy(BadgePath, newPath);
+            if (!File.Exists(wrongPath))
+            {
+                Assert.Ignore("Only a case-insensitive file system finds a file under another letter case.");
+            }
+
+            string message = RefuseHierarchy(new GetHierarchySchema { PrefabPath = wrongPath });
+
+            Assert.That(message, Does.Contain($"Pass '{newPath}'"));
+            Assert.That(AssetDatabase.AssetPathToGUID(newPath, AssetPathToGUIDOptions.OnlyExistingAssets), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies a new variant whose base is new as well is not called damaged, but asks to import the base.
+        /// </summary>
+        [Test]
+        public void GetHierarchy_OfANewVariantWhoseBaseIsNotImported_SaysToImportTheBase()
+        {
+            // Unity logs an error for the incomplete import.
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            CopyAsNewFiles("ReadBadge", "ReadBadgeVariant");
+
+            string message = RefuseHierarchy(new GetHierarchySchema { PrefabPath = Folder + "/NewReadBadgeVariant.prefab" });
+
+            Assert.That(message, Does.Contain("could not load its base prefab"));
+            Assert.That(message, Does.Contain("uloop compile"));
+            Assert.That(message, Does.Not.Contain("Repair"));
+        }
+
+        /// <summary>
+        /// Verifies both commands say which nested prefab Unity could not load and how to import it, because its
+        /// content is missing in the answer.
+        /// </summary>
+        [Test]
+        public void BothCommands_OnANewPrefabWhoseNestedPrefabIsNotImported_SayWhatIsMissing()
+        {
+            // Unity logs an error for the incomplete import.
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            CopyAsNewFiles("ReadBadge", "ReadPanel");
+            string newPanelPath = Folder + "/NewReadPanel.prefab";
+
+            GetHierarchyResponse hierarchy = GetHierarchy(new GetHierarchySchema { PrefabPath = newPanelPath });
+            FindGameObjectsResponse found = Find(new FindGameObjectsSchema { PrefabPath = newPanelPath, NamePattern = "BadgeLabel" });
+
+            foreach (string message in new[] { hierarchy.Message, found.Message })
+            {
+                Assert.That(message, Does.Contain("'NewReadPanel/ReadBadge (Missing Prefab"));
+                Assert.That(message, Does.Contain("uloop compile"));
+            }
+        }
+
+        /// <summary>
+        /// Verifies a prefab with all its nested prefabs carries no message.
+        /// </summary>
+        [Test]
+        public void GetHierarchy_OfACompletePrefab_HasNoMessage()
+        {
+            Assert.That(GetHierarchy(new GetHierarchySchema { PrefabPath = PanelPath }).Message, Is.Null.Or.Empty);
+        }
+
+        /// <summary>
+        /// Verifies the content of a nested or base prefab whose file is gone is not answered as current: the
+        /// refusal names the missing file and the prefab that needs it.
+        /// </summary>
+        [TestCase(PanelPath)]
+        [TestCase(VariantPath)]
+        public void GetHierarchy_AfterASourcePrefabWasDeletedOnDisk_NamesTheMissingFile(string readPath)
+        {
+            File.Delete(BadgePath);
+
+            string message = RefuseHierarchy(new GetHierarchySchema { PrefabPath = readPath });
+
+            Assert.That(message, Does.Contain($"'{BadgePath}' no longer exists"));
+            Assert.That(message, Does.Contain($"'{readPath}'"));
+            Assert.That(message, Does.Contain("uloop compile"));
+        }
+
+        /// <summary>
+        /// Verifies a prefab that Unity could not load completely because its nested or base prefab was damaged is
+        /// read again once that file is repaired on disk.
+        /// </summary>
+        [TestCase(PanelPath, "ReadPanel/ReadBadge/BadgeLabel")]
+        [TestCase(VariantPath, "ReadBadgeVariant/BadgeLabel")]
+        public void GetHierarchy_AfterADamagedSourcePrefabWasRepaired_ReadsItsContent(string readPath, string expectedPath)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string content = File.ReadAllText(BadgePath);
+            File.WriteAllText(BadgePath, "%YAML 1.1\n");
+            AssetDatabase.ImportAsset(BadgePath);
+            File.WriteAllText(BadgePath, content);
+
+            GetHierarchyResponse response = GetHierarchy(new GetHierarchySchema { PrefabPath = readPath, IncludePaths = true });
+
+            Assert.That(GetPaths(response), Does.Contain(expectedPath));
+        }
+
+        /// <summary>
+        /// Verifies a prefab asset selected in the Project window counts as inactive without --prefab-path, so it is
+        /// not mistaken for an active object of the scene.
+        /// </summary>
+        [Test]
+        public void BothCommands_ReadingASelectedPrefabAsset_TreatItAsInactive()
+        {
+            Object[] previousSelection = Selection.objects;
+            Selection.objects = new Object[] { AssetDatabase.LoadAssetAtPath<GameObject>(PanelPath) };
+            try
+            {
+                GetHierarchyResponse hierarchy = GetHierarchy(new GetHierarchySchema { UseSelection = true, IncludeInactive = false });
+                FindGameObjectsResponse activeOnly = Find(new FindGameObjectsSchema { SearchMode = SearchMode.selected });
+                FindGameObjectsResponse all = Find(new FindGameObjectsSchema { SearchMode = SearchMode.selected, IncludeInactive = true });
+
+                Assert.That(hierarchy.Hierarchy, Is.Empty);
+                Assert.That(activeOnly.Results, Is.Empty);
+                Assert.That(all.Results.Single().ActiveInHierarchy, Is.False);
+            }
+            finally
+            {
+                Selection.objects = previousSelection;
+            }
+        }
+
+        /// <summary>
         /// Verifies a prefab open in Prefab Mode with unsaved edits is read as it is saved, while the open stage keeps
         /// its edits.
         /// </summary>
@@ -373,6 +519,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             GameObject child = new(name);
             child.transform.SetParent(parent.transform);
             return child;
+        }
+
+        /// <summary>
+        /// Writes copies named New*.prefab that refer to each other like the originals, without telling Unity.
+        /// </summary>
+        private static void CopyAsNewFiles(params string[] names)
+        {
+            Dictionary<string, string> newGuids = names.ToDictionary(
+                name => AssetDatabase.AssetPathToGUID($"{Folder}/{name}.prefab"),
+                _ => System.Guid.NewGuid().ToString("N"));
+            foreach (string name in names)
+            {
+                foreach (string extension in new[] { ".prefab", ".prefab.meta" })
+                {
+                    string content = File.ReadAllText($"{Folder}/{name}{extension}");
+                    File.WriteAllText(
+                        $"{Folder}/New{name}{extension}",
+                        newGuids.Aggregate(content, (text, guid) => text.Replace(guid.Key, guid.Value)));
+                }
+            }
         }
 
         private static void RenameOnDisk(string prefabPath, string oldName, string newName)

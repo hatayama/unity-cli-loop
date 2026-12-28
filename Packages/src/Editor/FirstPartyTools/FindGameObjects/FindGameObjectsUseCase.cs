@@ -109,7 +109,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     TotalFound = converted.Results.Length,
                     HasMore = searchResult.HasMore,
                     ProcessingErrors = converted.Errors,
-                    Message = FindGameObjectsSearchMessage.Build(parameters, searchResult, converted.Results.Length)
+                    Message = AddMissingContent(
+                        FindGameObjectsSearchMessage.Build(parameters, searchResult, converted.Results.Length),
+                        prefabAssetRoot)
                 };
 
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
@@ -128,6 +130,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Task.FromResult(CreateErrorResponse(
                     "Search execution failed. Please check the logs for details."));
             }
+        }
+
+        // A match inside a nested prefab that could not be loaded would otherwise look like an object that does not exist.
+        private static string AddMissingContent(string message, GameObject prefabAssetRoot)
+        {
+            string missingContent = prefabAssetRoot == null ? null : PrefabAssetReader.DescribeMissingContent(prefabAssetRoot);
+            if (missingContent == null)
+            {
+                return message;
+            }
+
+            return message == null ? missingContent : $"{message} {missingContent}";
         }
 
         // The only place that sets ErrorMessage, so a search that did not run can never be answered as a success.

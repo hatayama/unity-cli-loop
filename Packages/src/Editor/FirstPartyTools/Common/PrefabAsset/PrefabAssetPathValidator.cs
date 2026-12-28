@@ -22,7 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw Refuse(prefabPath, "is not an asset path. Pass a path that starts with Assets/ or Packages/, with forward slashes and without '.' or '..' parts.");
             }
 
-            string filePath = GetFilePath(prefabPath);
+            string filePath = PrefabAssetFile.GetFilePath(prefabPath);
             if (Directory.Exists(filePath))
             {
                 throw Refuse(prefabPath, "is a folder. Pass the path of a prefab or model asset.");
@@ -32,7 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Refused on every platform, because the same path would not exist on a case-sensitive file system.
             if (!string.IsNullOrEmpty(knownPath) && knownPath != prefabPath)
             {
-                throw Refuse(prefabPath, $"does not exist with these upper and lower case letters. Pass '{knownPath}'.");
+                throw RefuseLetterCase(prefabPath, knownPath);
             }
 
             if (!File.Exists(filePath))
@@ -42,7 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (string.IsNullOrEmpty(knownPath))
             {
-                ValidateNewFile(prefabPath, filePath);
+                ValidateNewFile(prefabPath);
                 return;
             }
 
@@ -54,15 +54,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        /// <summary>
+        /// Explains why Unity has no object for a prefab file: the file itself is damaged, or it is a variant whose
+        /// base Unity cannot load.
+        /// </summary>
         public static UnityCliLoopToolParameterValidationException CreateNotReadable(string prefabPath)
         {
-            return Refuse(prefabPath, "cannot be read, because Unity could not import the file as a prefab. Repair the file; `uloop get-logs` shows import errors.");
-        }
+            // Every variant above a broken prefab is broken too, so the prefab to act on is the lowest one Unity can name.
+            BrokenPrefabAsset cause = AssetDatabase.LoadMainAssetAtPath(prefabPath) as BrokenPrefabAsset;
+            while (cause != null && cause.brokenPrefabParent != null)
+            {
+                cause = cause.brokenPrefabParent;
+            }
 
-        public static string GetFilePath(string assetPath)
-        {
-            // GetPhysicalPath finds packages outside the project folder, and returns Assets paths as they are.
-            return Path.Combine(UnityCliLoopPathResolver.GetProjectRoot(), FileUtil.GetPhysicalPath(assetPath));
+            string causePath = cause == null ? prefabPath : AssetDatabase.GetAssetPath(cause);
+            if (cause != null && cause.isVariant && cause.isPrefabFileValid)
+            {
+                return Refuse(prefabPath, $"cannot be read, because '{causePath}' is a variant and Unity could not load its base prefab. "
+                    + "If the base is a new file, `uloop compile` imports it; otherwise restore the base. Then retry.");
+            }
+
+            return Refuse(prefabPath, $"cannot be read, because Unity could not import '{causePath}' as a prefab. Repair that file; `uloop get-logs` shows import errors.");
         }
 
         private static bool IsAssetPath(string prefabPath)
@@ -74,19 +86,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                    parts.All(part => part != "." && part != ".." && part.Length > 0);
         }
 
-        private static void ValidateNewFile(string prefabPath, string filePath)
+        private static void ValidateNewFile(string prefabPath)
         {
             if (!HasPrefabExtension(prefabPath))
             {
                 throw Refuse(prefabPath, "is not an asset Unity has imported. Only a new .prefab file is imported on demand; run `uloop compile` to import other new files.");
             }
 
-            // A case-insensitive file system finds the file under any spelling, and an import would register the wrong one.
-            string nameOnDisk = Directory.GetFiles(Path.GetDirectoryName(filePath)).Select(Path.GetFileName)
-                .First(name => string.Equals(name, Path.GetFileName(filePath), StringComparison.OrdinalIgnoreCase));
-            if (nameOnDisk != Path.GetFileName(filePath))
+            string pathOnDisk = PrefabAssetFile.SpellAsOnDisk(prefabPath);
+            if (pathOnDisk != prefabPath)
             {
-                throw Refuse(prefabPath, $"does not exist with these upper and lower case letters. The file is named '{nameOnDisk}'.");
+                throw RefuseLetterCase(prefabPath, pathOnDisk);
             }
         }
 
@@ -106,6 +116,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return similarPaths.Length == 0
                 ? " Pass the path of a prefab or model asset."
                 : $" Did you mean {string.Join(" or ", similarPaths.Select(path => $"'{path}'"))}?";
+        }
+
+        private static UnityCliLoopToolParameterValidationException RefuseLetterCase(string prefabPath, string rightPath)
+        {
+            return Refuse(prefabPath, $"does not exist with these upper and lower case letters. Pass '{rightPath}'.");
         }
 
         private static UnityCliLoopToolParameterValidationException Refuse(string prefabPath, string reason)

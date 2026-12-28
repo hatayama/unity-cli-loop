@@ -50,6 +50,7 @@ uloop find-game-objects --prefab-path Assets/UI/Panel.prefab --required-componen
 
 - Paths start with the prefab's root object. All options except `--search-mode selected` work as in a scene, and a search criterion is needed here too.
 - The answer shows the saved file, with edits a script made to the loaded asset without saving. If the file or a prefab nested in it changed since Unity imported it, it is imported first; while that prefab is open in Prefab Mode the command fails instead and asks to close it. Unsaved edits in Prefab Mode are not in the answer; search them without `--prefab-path` while the prefab is open.
+- When Unity could not load a nested prefab, `Message` says where its content is missing and what to do. A deleted nested or base prefab, or a variant whose base cannot be loaded, is an error that names the prefab.
 - An object counts as active when it and all its parents in the prefab are switched on; `ActiveInHierarchy` reports that.
 
 ## Output

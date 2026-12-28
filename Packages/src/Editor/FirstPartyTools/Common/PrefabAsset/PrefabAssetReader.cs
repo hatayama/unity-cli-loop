@@ -37,19 +37,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Whether the object and all its parents are switched on. In a scene this is activeInHierarchy, which
-        /// Unity always reports as false inside an asset.
+        /// Says which nested prefabs of a loaded asset Unity could not load, so that their content is missing in every
+        /// answer about it, and what to do. Null when the asset is complete.
+        /// </summary>
+        public static string DescribeMissingContent(GameObject root)
+        {
+            if (root == null)
+            {
+                throw new ArgumentNullException(nameof(root));
+            }
+
+            return MissingSourcePrefabs.Describe(root);
+        }
+
+        /// <summary>
+        /// Whether an object of an asset and all its parents are switched on. In a scene this is activeInHierarchy,
+        /// which Unity always reports as false inside an asset.
         /// </summary>
         public static bool IsActiveWithParents(GameObject gameObject)
         {
             if (gameObject == null)
             {
                 throw new ArgumentNullException(nameof(gameObject));
-            }
-
-            if (!EditorUtility.IsPersistent(gameObject))
-            {
-                return gameObject.activeInHierarchy;
             }
 
             for (Transform current = gameObject.transform; current != null; current = current.parent)

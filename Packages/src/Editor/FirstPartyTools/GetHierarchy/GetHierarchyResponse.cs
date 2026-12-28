@@ -16,7 +16,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public class GetHierarchyResponse : UnityCliLoopToolResponse
     {
         /// <summary>
-        /// Human-readable guidance: how to read the JSON file, or that nothing is selected
+        /// Human-readable guidance: how to read the JSON file, that nothing is selected, or which nested prefabs could not be read
         /// </summary>
         [JsonProperty(Order = -2)]
         public string Message { get; }
@@ -50,9 +50,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Creates a response that carries the hierarchy itself.
+        /// Creates a response that carries the hierarchy itself, with a message when parts of it could not be read (null otherwise).
         /// </summary>
-        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups)
+        public static GetHierarchyResponse Inline(HierarchyContext context, List<SceneHierarchyGroup> groups, string missingContent)
         {
             if (context == null)
             {
@@ -64,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(groups));
             }
 
-            return new GetHierarchyResponse(string.Empty, string.Empty, context, groups);
+            return new GetHierarchyResponse(missingContent, string.Empty, context, groups);
         }
 
         /// <summary>

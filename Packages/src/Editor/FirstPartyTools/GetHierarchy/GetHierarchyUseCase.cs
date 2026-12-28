@@ -78,6 +78,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return Task.FromResult(GetHierarchyResponse.NothingSelected(result.Context));
                 }
 
+                string missingContent = options.PrefabAssetRoot == null
+                    ? null
+                    : PrefabAssetReader.DescribeMissingContent(options.PrefabAssetRoot);
+
                 // 3. Return a small hierarchy inline and save a large one to a file
                 ct.ThrowIfCancellationRequested();
                 // Measured with the response serializer settings so the counted shape is the shape that is sent.
@@ -87,12 +91,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 int inlineBytes = Encoding.UTF8.GetByteCount(inlineJson);
                 if (inlineBytes <= _inlineByteLimit)
                 {
-                    return Task.FromResult(GetHierarchyResponse.Inline(result.Context, result.Groups));
+                    return Task.FromResult(GetHierarchyResponse.Inline(result.Context, result.Groups, missingContent));
                 }
 
                 string filePath = HierarchyResultExporter.ExportHierarchyResults(result.Groups, result.Context);
                 string message = "Hierarchy data saved below. Open the JSON to read 'Context' and 'Hierarchy'.";
-                return Task.FromResult(GetHierarchyResponse.SavedToFile(filePath, message));
+                return Task.FromResult(GetHierarchyResponse.SavedToFile(filePath, missingContent == null ? message : $"{message} {missingContent}"));
             }
             catch (System.OperationCanceledException)
             {

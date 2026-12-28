@@ -37,6 +37,7 @@ uloop get-hierarchy --prefab-path Assets/UI/Panel.prefab --root-path Panel/Heade
 
 - Paths start with the prefab's root object.
 - The answer shows the saved file, with edits a script made to the loaded asset without saving. If the file or a prefab nested in it changed since Unity imported it, it is imported first; while that prefab is open in Prefab Mode the command fails instead and asks to close it. Unsaved edits in Prefab Mode are not in the answer; read them without `--prefab-path` while the prefab is open.
+- When Unity could not load a nested prefab, `Message` says where its content is missing and what to do. A deleted nested or base prefab, or a variant whose base cannot be loaded, is an error that names the prefab.
 - `--no-include-inactive` leaves out objects that are switched off themselves or through a parent.
 - `Context.sceneType` is `prefabAsset`, and `Context.sceneName` is the asset path.
 - Use `find-game-objects --prefab-path` for component values.
