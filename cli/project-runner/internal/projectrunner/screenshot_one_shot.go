@@ -2,8 +2,6 @@ package projectrunner
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"math"
 	"strconv"
@@ -81,7 +79,7 @@ func runScreenshotCommand(
 	if options.hasTrigger {
 		report.Command = pausePointTriggerCommandString(options.triggerCommand, options.triggerArgs)
 		report.Result = runPausePointTriggerSync(ctx, connection, startPath, options.triggerCommand, options.triggerArgs, report.Command)
-		if ctx.Err() == nil && recordVideoTriggerFailed(report.Result) {
+		if ctx.Err() == nil && oneShotTriggerFailed(report.Result) {
 			clierrors.WriteErrorEnvelope(stderr, screenshotOneShotError(connection, screenshotTriggerFailedErrorCode,
 				"The trigger command failed, so no screenshot was taken.",
 				"Read Details.Trigger.Result for the reason, fix the trigger, and re-run.", report))
@@ -96,7 +94,7 @@ func runScreenshotCommand(
 
 	capture := sendScreenshotCapture(ctx, connection, params, stderr)
 	if capture.exitCode == 0 && len(capture.result) > 0 {
-		payload, err := attachScreenshotTriggerReport(capture.result, report)
+		payload, err := attachToResponse(capture.result, "Trigger", report)
 		if err != nil {
 			clierrors.WriteClassifiedError(stderr, err, errorContext)
 			return 1
@@ -115,22 +113,6 @@ func writeScreenshotCapture(capture toolExecutionResult, stdout io.Writer) int {
 
 func screenshotDelayDuration(seconds float64) time.Duration {
 	return time.Duration(math.Round(seconds * float64(time.Second)))
-}
-
-func attachScreenshotTriggerReport(response json.RawMessage, report screenshotTriggerReport) (json.RawMessage, error) {
-	fields := map[string]json.RawMessage{}
-	if err := json.Unmarshal(response, &fields); err != nil {
-		return nil, err
-	}
-	if fields == nil {
-		return nil, errors.New("screenshot response must be a JSON object")
-	}
-	encoded, err := json.Marshal(report)
-	if err != nil {
-		return nil, err
-	}
-	fields["Trigger"] = encoded
-	return json.Marshal(fields)
 }
 
 func screenshotOneShotError(

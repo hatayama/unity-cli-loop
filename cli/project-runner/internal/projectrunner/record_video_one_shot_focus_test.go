@@ -14,10 +14,10 @@ const recordVideoTestThrottledStart = `{"Success":true,"ThrottledInBackground":t
 // installRecordVideoFocusFake records "focus" and "restore" in fake.calls, in order with the requests.
 func installRecordVideoFocusFake(t *testing.T, fake *recordVideoOneShotFake, focusErr error) *error {
 	t.Helper()
-	original := recordVideoFocusDeps
-	t.Cleanup(func() { recordVideoFocusDeps = original })
+	original := oneShotFocusDeps
+	t.Cleanup(func() { oneShotFocusDeps = original })
 	restoreCtxErr := new(error)
-	recordVideoFocusDeps = func() connectionRetryDeps {
+	oneShotFocusDeps = func() connectionRetryDeps {
 		return connectionRetryDeps{
 			findRunningUnityProcess: func(context.Context, string) (*unityprocess.UnityProcess, error) {
 				return &unityprocess.UnityProcess{Pid: 42}, nil
@@ -113,9 +113,9 @@ func TestRunRecordVideoOneShot_Throttled_RestoresOnEveryFailure(t *testing.T) {
 			name:      "StopFails",
 			wantCalls: []string{"start", "focus", "trigger:simulate-keyboard", "mark", "wait", "stop", "restore"},
 			arm: func(fake *recordVideoOneShotFake, _ context.CancelFunc) {
-				sendRecordVideoRequest = func(_ context.Context, _ unityipc.Connection, request recordVideoRequest) (toolExecutionResult, error) {
+				sendOneShotRequest = func(_ context.Context, _ unityipc.Connection, request oneShotRequest) (toolExecutionResult, error) {
 					fake.calls = append(fake.calls, request.action)
-					return toolExecutionResult{exitCode: 1}, errRecordVideoRequestRejected
+					return toolExecutionResult{exitCode: 1}, errOneShotRequestRejected
 				}
 			},
 		},

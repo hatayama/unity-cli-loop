@@ -56,7 +56,7 @@ const (
 	focusReasonHeartbeatSilenceTimeout       connectionRetryFocusReason = "heartbeat_silence_timeout"
 	focusReasonFinalResponseTimeout          connectionRetryFocusReason = "final_response_timeout"
 	focusReasonCompileStartPending           connectionRetryFocusReason = "compile_start_pending"
-	focusReasonRecordingThrottled            connectionRetryFocusReason = "recording_throttled"
+	focusReasonThrottledInBackground         connectionRetryFocusReason = "throttled_in_background"
 )
 
 // Why: domain reload on large projects can keep the IPC endpoint down well past the
