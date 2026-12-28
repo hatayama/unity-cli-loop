@@ -26,10 +26,10 @@
 
 ## Opening a Game window
 
-`uloop game-view-mode --to GameView` opens a visible Game window in the batch Editor, at the window's own size. Captures then read that window, and `set-game-view-size` changes its size. Open it only to look at the game: the window stays on screen, and `--reset` does not close it. It does not come back by itself on the next batch start. A batch Editor without a graphics device refuses to open it.
+`uloop game-view-mode --to GameView` opens a visible Game window in the batch Editor, at the window's own size. In Play Mode captures then read that window, and `set-game-view-size` changes its size. In Edit Mode a plain `uloop screenshot` then captures the window with its toolbar, and `--capture-mode rendering` still renders Display 1 offscreen, at the window's Game view size. Open it only to look at the game: the window stays on screen, and `--reset` does not close it. It does not come back by itself on the next batch start. A batch Editor without a graphics device refuses to open it.
 
 Once the window closes, the batch Editor is back at the windowless size: `Screen`, camera pixel sizes, captures, and input coordinates return to it within a frame in Play Mode, and the next Play Mode session starts at it.
 
 ## GUI Editor with no Game view
 
-A GUI Editor whose Game view and Simulator are closed captures the game the same way: rendering captures and Game View recordings render the cameras offscreen at 640x480 with overlay UI, and `GameViewWidth` and `GameViewHeight` report that size. A Game view opened and closed during Play Mode leaves no trace in later captures or input coordinates. With a Game view or Simulator open again, captures read that view at its size.
+A GUI Editor whose Game view and Simulator are closed captures the game the same way: rendering captures and Game View recordings render the cameras offscreen at 640x480 with overlay UI, and `GameViewWidth` and `GameViewHeight` report that size. A Game view that was opened and closed again leaves no trace in later captures or input coordinates. With a Game view or Simulator open again, captures in Play Mode read that view at its size; in Edit Mode they behave as described above for an open Game window.
