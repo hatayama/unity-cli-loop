@@ -3,11 +3,13 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
@@ -50,7 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Arrange
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 MaxCount = 100,
             };
 
@@ -86,7 +88,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Log,
+                LogType = ConsoleLogTypeFilter.Log,
                 MaxCount = 100,
             };
 
@@ -113,7 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// Verifies that lowercase error log type is handled as Error.
         /// </summary>
         [Test]
-        public async Task ExecuteAsync_WithLowercaseErrorLogType_FiltersOnlyErrors()
+        public async Task Tool_WithLowercaseErrorLogType_FiltersOnlyErrors()
         {
             // Arrange
             string uniqueTestId = Guid.NewGuid().ToString("N")[..8];
@@ -129,17 +131,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Debug.LogWarning(warningMessage);
             Debug.Log(logMessage);
 
-            GetLogsSchema schema = new()
-            {
-                LogType = "error",
-                MaxCount = 100,
-            };
+            JObject parameters = new() { ["LogType"] = "error" };
 
             // Act
-            GetLogsResponse result = await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
+            GetLogsResponse result =
+                (GetLogsResponse)await new GetLogsTool().ExecuteAsync(parameters, _cancellationTokenSource.Token);
 
             // Assert
             Assert.IsNotNull(result);
+            Assert.AreEqual(UnityCliLoopLogType.Error, result.LogType);
             Assert.IsNotNull(result.Logs);
             Assert.Greater(result.Logs.Length, 0, "Expected at least one log for lowercase error filter");
             Assert.IsTrue(result.Logs.All(log => log.Type == UnityCliLoopLogType.Error),
@@ -170,7 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 MaxCount = 100,
             };
 
@@ -213,7 +213,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 MaxCount = 100,
             };
 
@@ -254,7 +254,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 MaxCount = 100,
             };
 
@@ -293,7 +293,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Warning,
+                LogType = ConsoleLogTypeFilter.Warning,
                 MaxCount = 100,
             };
 
@@ -324,7 +324,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 SearchText = "XYZ123",
                 UseRegex = false,
                 MaxCount = 100,
@@ -362,7 +362,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 SearchText = @"Test\d+",
                 UseRegex = true,
                 MaxCount = 100,
@@ -401,7 +401,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Test with StackTrace included
             GetLogsSchema schemaWithStack = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 IncludeStackTrace = true,
                 MaxCount = 10,
             };
@@ -424,7 +424,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Test without StackTrace
             GetLogsSchema schemaWithoutStack = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 IncludeStackTrace = false,
                 MaxCount = 10,
             };
@@ -466,34 +466,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         #region Boundary Value Tests
 
         /// <summary>
-        /// Verifies behavior with MaxCount = 0
-        /// </summary>
-        [Test]
-        public async Task ExecuteAsync_WithZeroMaxCount_ReturnsEmptyResult()
-        {
-            // Arrange
-            Debug.Log("Test Log");
-            Debug.LogWarning("Test Warning");
-
-            GetLogsSchema schema = new()
-            {
-                LogType = UnityCliLoopLogType.All,
-                MaxCount = 0,
-            };
-
-            // Act
-            GetLogsResponse result = await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
-
-            // Assert
-            Assert.IsNotNull(result);
-            Assert.IsNotNull(result.Logs);
-            Assert.AreEqual(0, result.DisplayedCount, "DisplayedCount should be 0 when MaxCount is 0");
-            Assert.AreEqual(0, result.Logs.Length, "No logs should be returned when MaxCount is 0");
-            // TotalCount might still be > 0 as it represents available logs
-            Assert.GreaterOrEqual(result.TotalCount, 0, "TotalCount should still show available logs");
-        }
-
-        /// <summary>
         /// Verifies behavior with MaxCount = 1
         /// </summary>
         [Test]
@@ -506,7 +478,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 MaxCount = 1,
             };
 
@@ -535,7 +507,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 MaxCount = int.MaxValue,
             };
 
@@ -552,23 +524,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies fail-fast behavior with negative MaxCount
+        /// Verifies a limit that leaves no log to show is refused, and that the message names the option and the value
         /// </summary>
-        [Test]
-        public void ExecuteAsync_WithNegativeMaxCount_ThrowsArgumentOutOfRangeException()
+        [TestCase(0)]
+        [TestCase(-5)]
+        public void ExecuteAsync_WithMaxCountBelowOne_RefusesTheValue(int maxCount)
         {
-            // Arrange
-            GetLogsSchema schema = new()
-            {
-                LogType = UnityCliLoopLogType.All,
-                MaxCount = -1,
-            };
+            GetLogsSchema schema = new() { MaxCount = maxCount };
 
-            // Act & Assert
-            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            {
-                await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
-            });
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token));
+
+            Assert.That(exception.Message, Does.Contain("--max-count"));
+            Assert.That(exception.Message, Does.EndWith($"but was {maxCount}."));
         }
 
         #endregion
@@ -591,26 +560,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies behavior with invalid LogType
+        /// Verifies an unknown log type is refused with the valid values instead of answering with no entries
+        /// </summary>
+        [TestCase("Exception")]
+        [TestCase("Errors")]
+        [TestCase("Bogus")]
+        public void Tool_WithUnknownLogType_RefusesTheValueAndListsTheValidOnes(string logType)
+        {
+            GetLogsTool tool = new();
+            JObject parameters = new() { ["LogType"] = logType };
+
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => tool.ExecuteAsync(parameters, _cancellationTokenSource.Token));
+
+            Assert.That(exception.Message, Does.Contain(logType));
+            Assert.That(exception.Message, Does.Contain("Error, Warning, Log, All"));
+        }
+
+        /// <summary>
+        /// Verifies the tool publishes the valid log types, which is what lets the CLI refuse any other value
         /// </summary>
         [Test]
-        public async Task ExecuteAsync_WithInvalidLogType_HandlesGracefully()
+        public void Tool_ParameterSchema_ListsTheValidLogTypes()
         {
-            // Arrange
-            GetLogsSchema schema = new()
-            {
-                LogType = "InvalidType",
-                MaxCount = 10,
-            };
+            ParameterInfo logType = new GetLogsTool().ParameterSchema.Properties["LogType"];
 
-            // Act
-            // Should not throw, but handle gracefully
-            GetLogsResponse result = await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
+            Assert.That(logType.Enum, Is.EqualTo(new[] { "Error", "Warning", "Log", "All" }));
+            Assert.That(logType.DefaultValue.ToString(), Is.EqualTo("All"));
+        }
 
-            // Assert
-            Assert.IsNotNull(result, "Should return a result even with invalid LogType");
-            Assert.IsNotNull(result.Logs, "Logs array should not be null");
-            // Invalid type might be treated as None or All depending on implementation
+        /// <summary>
+        /// Verifies the console reader refuses an unknown log type instead of reading it as plain logs
+        /// </summary>
+        [Test]
+        public void GetLogs_WithUnknownLogType_ThrowsArgumentException()
+        {
+            LogRetrievalService service = new();
+
+            Assert.Throws<ArgumentException>(() => service.GetLogs("Exception"));
         }
 
         /// <summary>
@@ -622,7 +610,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Arrange
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.All,
+                LogType = ConsoleLogTypeFilter.All,
                 MaxCount = 100,
             };
             
@@ -638,27 +626,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies behavior with invalid regex pattern
+        /// Verifies a pattern that cannot be parsed is refused with the reason of the parser
         /// </summary>
         [Test]
-        public void ExecuteAsync_WithInvalidRegexPattern_ThrowsArgumentException()
+        public void ExecuteAsync_WithInvalidRegexPattern_RefusesItWithTheReason()
         {
-            // Arrange
-            Debug.Log("Test Log");
+            GetLogsSchema schema = new() { SearchText = "[", UseRegex = true };
 
-            GetLogsSchema schema = new()
-            {
-                LogType = UnityCliLoopLogType.All,
-                SearchText = "[invalid(regex",  // Invalid regex pattern
-                UseRegex = true,
-                MaxCount = 10,
-            };
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token));
 
-            // Act & Assert
-            Assert.ThrowsAsync<ArgumentException>(async () =>
-            {
-                await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
-            });
+            Assert.That(exception.Message, Does.Contain("--search-text"));
+            Assert.That(exception.Message, Does.Contain("Unterminated [] set"));
+        }
+
+        /// <summary>
+        /// Verifies text that is no valid pattern is still searched for when no regular expression was asked for
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithBracketAsPlainText_SearchesForIt()
+        {
+            GetLogsSchema schema = new() { SearchText = "[", UseRegex = false };
+
+            GetLogsResponse result = await _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token);
+
+            Assert.That(result.SearchText, Is.EqualTo("["));
         }
 
         #endregion
@@ -684,7 +677,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             GetLogsSchema schema = new()
             {
-                LogType = UnityCliLoopLogType.Error,
+                LogType = ConsoleLogTypeFilter.Error,
                 SearchText = "failed",
                 UseRegex = false,
                 SearchInStackTrace = false,

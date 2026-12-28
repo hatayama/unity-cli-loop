@@ -114,32 +114,72 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: Edit Mode auto + annotate-elements still fails validation because auto resolves to window.
+        /// What: outside Play Mode, each option that reads the running game says it needs Play Mode and how to start it.
         /// </summary>
-        [Test]
-        public async Task ExecuteAsync_WhenCaptureModeOmittedWithAnnotateElementsInEditMode_ShouldThrowValidationException()
+        [TestCase("AnnotateElements", "--annotate-elements")]
+        [TestCase("AnnotateRaycastGrid", "--annotate-raycast-grid")]
+        public async Task ExecuteAsync_WhenAnAnnotationIsRequestedOutsidePlayMode_NamesTheCommandThatStartsIt(
+            string parameter,
+            string option)
         {
-            JObject parameters = new JObject
-            {
-                ["AnnotateElements"] = true
-            };
+            JObject parameters = new JObject { [parameter] = true };
 
-            // Why not Assert.ThrowsAsync: it blocks the main thread synchronously in this NUnit version.
-            try
-            {
-                await UncanceledAwaits.AwaitValueAsync(ExecuteScreenshot(parameters));
-                Assert.Fail("Expected UnityCliLoopToolParameterValidationException.");
-            }
-            catch (UnityCliLoopToolParameterValidationException exception)
-            {
-                Assert.That(
-                    exception.Message,
-                    Is.EqualTo("AnnotateElements is only supported when CaptureMode=rendering"));
-            }
+            ScreenshotResponse response = (ScreenshotResponse)await UncanceledAwaits.AwaitValueAsync(ExecuteScreenshot(parameters));
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Message, Does.StartWith(option + " works only in Play Mode"));
+            Assert.That(response.Message, Does.Contain("uloop control-play-mode --action Play"));
         }
 
         /// <summary>
-        /// What: explicit window + annotate-elements is still rejected while Play Mode is injected.
+        /// What: a rendering capture shows only the game, so naming another window with it is an error, under both names
+        /// of the mode.
+        /// </summary>
+        [TestCase("rendering")]
+        [TestCase("GameView")]
+        public async Task ExecuteAsync_WhenRenderingNamesAnotherWindow_ShouldThrowValidationException(string captureMode)
+        {
+            JObject parameters = new JObject { ["CaptureMode"] = captureMode, ["WindowName"] = "Inspector" };
+
+            string message = await ReadValidationMessageAsync(ExecuteScreenshot(parameters));
+
+            Assert.That(message, Does.Contain("'Inspector'"));
+            Assert.That(message, Does.Contain("--window-name"));
+            Assert.That(message, Does.Contain("--capture-mode"));
+        }
+
+        /// <summary>
+        /// What: the options that work on the game's picture refuse another window's name, whatever the capture mode, and
+        /// say to drop the name.
+        /// </summary>
+        [TestCase("AnnotateElements", "--annotate-elements", "auto")]
+        [TestCase("AnnotateRaycastGrid", "--annotate-raycast-grid", "auto")]
+        [TestCase("ElementsOnly", "--elements-only", "auto")]
+        [TestCase("AnnotateElements", "--annotate-elements", "rendering")]
+        [TestCase("AnnotateElements", "--annotate-elements", "window")]
+        public async Task CaptureAsync_WhenAGameOnlyOptionNamesAnotherWindow_ShouldThrowValidationException(
+            string parameter,
+            string option,
+            string captureMode)
+        {
+            JObject parameters = new JObject
+            {
+                [parameter] = true,
+                ["CaptureMode"] = captureMode,
+                ["WindowName"] = "Console"
+            };
+            ScreenshotSchema schema = DeserializeScreenshotSchema(parameters);
+            ScreenshotUseCase useCase = new ScreenshotUseCase(new PlayingStateReader());
+
+            string message = await ReadValidationMessageAsync(useCase.CaptureAsync(schema, CancellationToken.None));
+
+            Assert.That(message, Does.StartWith(option));
+            Assert.That(message, Does.Contain("'Console'"));
+            Assert.That(message, Does.Contain("Drop --window-name"));
+        }
+
+        /// <summary>
+        /// What: explicit window + annotate-elements is rejected in Play Mode, because the annotations need the game's picture.
         /// </summary>
         [Test]
         public async Task CaptureAsync_WhenWindowSpecifiedWithAnnotateElementsWhilePlaying_ShouldThrowValidationException()
@@ -150,41 +190,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 ["AnnotateElements"] = true
             };
             ScreenshotSchema schema = DeserializeScreenshotSchema(parameters);
-            ScreenshotUseCase useCase = new ScreenshotUseCase(new FakeScreenshotEditorStateReader(true));
+            ScreenshotUseCase useCase = new ScreenshotUseCase(new PlayingStateReader());
 
-            // Why not Assert.ThrowsAsync: it blocks the main thread synchronously in this NUnit version.
-            try
-            {
-                await UncanceledAwaits.AwaitValueAsync(useCase.CaptureAsync(schema, CancellationToken.None));
-                Assert.Fail("Expected UnityCliLoopToolParameterValidationException.");
-            }
-            catch (UnityCliLoopToolParameterValidationException exception)
-            {
-                Assert.That(
-                    exception.Message,
-                    Is.EqualTo("AnnotateElements is only supported when CaptureMode=rendering"));
-            }
-        }
+            string message = await ReadValidationMessageAsync(useCase.CaptureAsync(schema, CancellationToken.None));
 
-        /// <summary>
-        /// What: omitted CaptureMode + annotate-elements in injected Play Mode passes validation and resolves to rendering.
-        /// </summary>
-        [Test]
-        public async Task CaptureAsync_WhenCaptureModeOmittedWithAnnotateElementsWhilePlaying_ResolvesToRendering()
-        {
-            JObject parameters = new JObject
-            {
-                ["annotateElements"] = true
-            };
-            ScreenshotSchema schema = DeserializeScreenshotSchema(parameters);
-            ScreenshotUseCase useCase = new ScreenshotUseCase(new FakeScreenshotEditorStateReader(true));
-
-            ScreenshotResponse response = await useCase.CaptureAsync(schema, CancellationToken.None);
-
-            Assert.That(response.ResolvedCaptureMode, Is.EqualTo("rendering"));
-            Assert.That(
-                response.Message,
-                Is.EqualTo("Rendering screenshots require PlayMode, but Unity is currently in EditMode."));
+            Assert.That(message, Does.StartWith("--annotate-elements cannot be combined with --capture-mode window"));
         }
 
         private static ScreenshotSchema DeserializeScreenshotSchema(JObject parameters)
@@ -201,16 +211,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             return await tool.ExecuteAsync(parameters, CancellationToken.None);
         }
 
-        private sealed class FakeScreenshotEditorStateReader : IScreenshotEditorStateReader
+        private static async Task<string> ReadValidationMessageAsync<T>(Task<T> capture)
         {
-            public FakeScreenshotEditorStateReader(bool isPlaying)
+            // Why not Assert.ThrowsAsync: it blocks the main thread synchronously in this NUnit version.
+            try
             {
-                IsPlaying = isPlaying;
+                await UncanceledAwaits.AwaitValueAsync(capture);
+            }
+            catch (UnityCliLoopToolParameterValidationException exception)
+            {
+                return exception.Message;
             }
 
-            public bool IsPlaying { get; }
+            Assert.Fail("Expected UnityCliLoopToolParameterValidationException.");
+            return "";
+        }
+
+        private sealed class PlayingStateReader : IScreenshotEditorStateReader
+        {
+            public bool IsPlaying => true;
             public bool IsPaused => false;
             public bool IsBatchMode => false;
+            public bool HasPlayModeView => true;
         }
     }
 }

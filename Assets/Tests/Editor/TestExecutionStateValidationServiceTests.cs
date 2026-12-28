@@ -12,17 +12,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     public class TestExecutionStateValidationServiceTests
     {
         /// <summary>
-        /// Verifies EditMode tests are rejected while Play Mode is active.
+        /// Verifies tests of either mode are rejected in Play Mode, paused or not, with one message that says to stop
+        /// it, and that unsaved changes stay as they are.
         /// </summary>
-        [Test]
-        public void Validate_WithEditModeWhilePlaying_ShouldReturnFailure()
+        [TestCase(UnityCliLoopTestMode.EditMode, false)]
+        [TestCase(UnityCliLoopTestMode.EditMode, true)]
+        [TestCase(UnityCliLoopTestMode.PlayMode, false)]
+        [TestCase(UnityCliLoopTestMode.PlayMode, true)]
+        public void Validate_InPlayMode_RejectsWithStopInstructionAndSavesNothing(
+            UnityCliLoopTestMode testMode,
+            bool isPaused)
         {
-            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(true);
+            FakeEditorUnsavedChangesQuietSaver saver = new FakeEditorUnsavedChangesQuietSaver(
+                new[] { "Scene: Assets/Scenes/Example.unity" },
+                Array.Empty<string>());
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
+                isPlaying: true,
+                isPaused: isPaused,
+                saver: saver);
 
-            ValidationResult result = service.Validate(UnityCliLoopTestMode.EditMode, RunTestsUnsavedChangesMode.fail);
+            ValidationResult result = service.Validate(testMode, RunTestsUnsavedChangesMode.save);
 
             Assert.That(result.IsValid, Is.False);
-            Assert.That(result.ErrorMessage, Is.EqualTo("EditMode tests cannot run during play mode. Use control-play-mode --action Stop to exit play mode, then rerun the tests."));
+            Assert.That(
+                result.ErrorMessage,
+                Is.EqualTo(
+                    "Tests cannot run while Unity is in Play Mode. Run uloop control-play-mode --action Stop, then run the tests again."));
+            Assert.That(saver.SaveCallCount, Is.EqualTo(0));
         }
 
         /// <summary>
@@ -34,20 +50,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(false);
 
             ValidationResult result = service.Validate(UnityCliLoopTestMode.EditMode, RunTestsUnsavedChangesMode.fail);
-
-            Assert.That(result.IsValid, Is.True);
-            Assert.That(result.ErrorMessage, Is.Null);
-        }
-
-        /// <summary>
-        /// Verifies PlayMode tests pass validation while Play Mode is active and not paused.
-        /// </summary>
-        [Test]
-        public void Validate_WithPlayModeWhilePlaying_ShouldReturnSuccess()
-        {
-            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(true);
-
-            ValidationResult result = service.Validate(UnityCliLoopTestMode.PlayMode, RunTestsUnsavedChangesMode.fail);
 
             Assert.That(result.IsValid, Is.True);
             Assert.That(result.ErrorMessage, Is.Null);
@@ -86,50 +88,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies PlayMode tests are rejected when Play Mode is paused.
+        /// Verifies PlayMode tests are rejected when the Editor is paused outside Play Mode, with the command that
+        /// clears the pause, and that unsaved changes stay as they are.
         /// </summary>
         [Test]
-        public void Validate_WithPlayModeWhilePaused_ShouldReturnFailure()
+        public void Validate_WithPlayModeWhilePausedOutsidePlayMode_RejectsWithStopInstructionAndSavesNothing()
         {
+            FakeEditorUnsavedChangesQuietSaver saver = new FakeEditorUnsavedChangesQuietSaver(
+                new[] { "Scene: Assets/Scenes/Example.unity" },
+                Array.Empty<string>());
             TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
-                isPlaying: true,
-                isPaused: true);
+                isPlaying: false,
+                isPaused: true,
+                saver: saver);
 
-            ValidationResult result = service.Validate(UnityCliLoopTestMode.PlayMode, RunTestsUnsavedChangesMode.fail);
+            ValidationResult result = service.Validate(UnityCliLoopTestMode.PlayMode, RunTestsUnsavedChangesMode.save);
 
             Assert.That(result.IsValid, Is.False);
-            Assert.That(result.ErrorMessage, Does.Contain("paused"));
-            Assert.That(result.ErrorMessage, Does.Contain("control-play-mode"));
-            Assert.That(result.ErrorMessage, Does.Contain("clear-pause-point"));
+            Assert.That(result.ErrorMessage, Does.Contain("the Editor is paused"));
+            Assert.That(result.ErrorMessage, Does.Contain("uloop control-play-mode --action Stop"));
+            Assert.That(result.ErrorMessage, Does.Not.Contain("--action Play"));
+            Assert.That(saver.SaveCallCount, Is.EqualTo(0));
         }
 
         /// <summary>
-        /// Verifies the existing "cannot run during play mode" check takes precedence over the paused check for EditMode.
+        /// Verifies a pause outside Play Mode does not block EditMode tests, which do not advance frames.
         /// </summary>
         [Test]
-        public void Validate_WithEditModeWhilePaused_ShouldReturnPlayModeFailureNotPausedFailure()
+        public void Validate_WithEditModeWhilePausedOutsidePlayMode_ShouldReturnSuccess()
         {
             TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
-                isPlaying: true,
+                isPlaying: false,
                 isPaused: true);
 
             ValidationResult result = service.Validate(UnityCliLoopTestMode.EditMode, RunTestsUnsavedChangesMode.fail);
-
-            Assert.That(result.IsValid, Is.False);
-            Assert.That(result.ErrorMessage, Is.EqualTo("EditMode tests cannot run during play mode. Use control-play-mode --action Stop to exit play mode, then rerun the tests."));
-        }
-
-        /// <summary>
-        /// Verifies PlayMode tests pass validation when playing but not paused.
-        /// </summary>
-        [Test]
-        public void Validate_WithPlayModeWhilePlayingNotPaused_ShouldReturnSuccess()
-        {
-            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
-                isPlaying: true,
-                isPaused: false);
-
-            ValidationResult result = service.Validate(UnityCliLoopTestMode.PlayMode, RunTestsUnsavedChangesMode.fail);
 
             Assert.That(result.IsValid, Is.True);
         }
@@ -296,6 +288,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.ErrorMessage, Does.Contain("Scene: Untitled scene"));
             Assert.That(saver.SaveCallCount, Is.EqualTo(0));
             Assert.That(discarder.DiscardCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies the check without side effects refuses what a run would refuse because of Play Mode or a pause.
+        /// </summary>
+        [TestCase(UnityCliLoopTestMode.EditMode, true, false, "Unity is in Play Mode")]
+        [TestCase(UnityCliLoopTestMode.PlayMode, true, true, "Unity is in Play Mode")]
+        [TestCase(UnityCliLoopTestMode.PlayMode, false, true, "the Editor is paused")]
+        public void ValidateWithoutChanges_WhenTheEditorStateBlocksTests_ReturnsFailure(
+            UnityCliLoopTestMode testMode,
+            bool isPlaying,
+            bool isPaused,
+            string expectedMessagePart)
+        {
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(isPlaying, isPaused);
+
+            ValidationResult result = service.ValidateWithoutChanges(testMode, RunTestsUnsavedChangesMode.save);
+
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.ErrorMessage, Does.Contain(expectedMessagePart));
+        }
+
+        /// <summary>
+        /// Verifies the check without side effects refuses unsaved changes only in fail mode, and never saves or discards them.
+        /// </summary>
+        [TestCase(RunTestsUnsavedChangesMode.fail, false)]
+        [TestCase(RunTestsUnsavedChangesMode.save, true)]
+        [TestCase(RunTestsUnsavedChangesMode.discard, true)]
+        public void ValidateWithoutChanges_WithUnsavedChanges_LeavesThemAlone(
+            RunTestsUnsavedChangesMode unsavedChanges,
+            bool expectedValid)
+        {
+            FakeEditorUnsavedChangesQuietSaver saver = new FakeEditorUnsavedChangesQuietSaver(
+                new[] { "Scene: Assets/Scenes/Example.unity" },
+                Array.Empty<string>());
+            FakeEditorUnsavedChangesDiscarder discarder = new FakeEditorUnsavedChangesDiscarder(Array.Empty<string>());
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
+                isPlaying: false,
+                saver: saver,
+                discarder: discarder);
+
+            ValidationResult result = service.ValidateWithoutChanges(UnityCliLoopTestMode.EditMode, unsavedChanges);
+
+            Assert.That(result.IsValid, Is.EqualTo(expectedValid));
+            Assert.That(saver.SaveCallCount, Is.EqualTo(0));
+            Assert.That(discarder.DiscardCallCount, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// Verifies a running compile or update does not fail the check, because the compile step after it waits for both.
+        /// </summary>
+        [Test]
+        public void ValidateWithoutChanges_WhileCompilingAndUpdating_ReturnsSuccess()
+        {
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
+                isPlaying: false,
+                isCompiling: true,
+                isUpdating: true);
+
+            ValidationResult result = service.ValidateWithoutChanges(
+                UnityCliLoopTestMode.EditMode,
+                RunTestsUnsavedChangesMode.save);
+
+            Assert.That(result.IsValid, Is.True);
         }
 
         /// <summary>

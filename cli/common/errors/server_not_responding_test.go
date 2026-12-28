@@ -2,6 +2,7 @@ package clierrors
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -67,6 +68,31 @@ func TestUnityServerNotRespondingErrorsMakeFocusAdviceConditionalOnWindow(t *tes
 			}
 			if !hasConditional {
 				t.Fatalf("NextActions = %#v, want %q", testCase.cliError.NextActions, conditionalAdvice)
+			}
+		})
+	}
+}
+
+// Verifies the not-responding errors name a batch Unity another tool started and its process ID, and advise nothing that
+// is refused for it or needs a window.
+func TestUnityServerNotRespondingErrorsNameAForeignBatchEditor(t *testing.T) {
+	notResponding := UnityServerNotRespondingError{ProjectRoot: "/project", ForeignBatchPid: 4321}
+	for name, cliError := range map[string]CLIError{
+		"before dispatch": unityServerNotRespondingCLIError(notResponding, ErrorContext{}),
+		"after dispatch":  unityServerNotRespondingAfterDispatchError(notResponding, ErrorContext{}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(cliError.Message, "in batch mode, started by another tool (PID 4321)") {
+				t.Errorf("Message = %q", cliError.Message)
+			}
+			if cliError.Details["ProcessId"] != 4321 {
+				t.Errorf("Details = %#v, want ProcessId 4321", cliError.Details)
+			}
+			actions := strings.Join(cliError.NextActions, "\n")
+			for _, unwanted := range []string{"focus-window", "--restart"} {
+				if strings.Contains(actions, unwanted) {
+					t.Errorf("NextActions advise %s: %s", unwanted, actions)
+				}
 			}
 		})
 	}

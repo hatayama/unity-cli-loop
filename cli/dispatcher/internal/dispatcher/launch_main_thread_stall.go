@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/clicontract"
+	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
@@ -149,6 +150,9 @@ func waitForLaunchReadinessWatchingStall(
 		return unityprocess.ReadEditorLogActivity(projectRoot, launchEditorLogPath(projectRoot, editor), deps.now())
 	}
 	stop := startLaunchStallWatch(ctx, projectRoot, deps.readMainThreadStall, readLog, deps.launchStallWatchInterval, notice)
+	if editor.startedHere {
+		deps.findAwaitedEditor = startedEditorLookup(editor.pid, deps)
+	}
 	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, restart, batch, deps)
 	last := stop()
 	var startupErr launchStartupTimeoutError
@@ -158,6 +162,20 @@ func waitForLaunchReadinessWatchingStall(
 		return readiness, startupErr
 	}
 	return readiness, err
+}
+
+// startedEditorLookup is the awaited-Editor lookup for the Editor launch started as pid. While pid is alive it never
+// answers that no Editor runs. Why the lookup alone is not enough: on macOS the Editor starts through a shell that then
+// becomes Unity, and until it has, the process carries the shell's arguments, so the lookup does not list it.
+func startedEditorLookup(pid int, deps launchDeps) clicore.EditorLookup {
+	findListedEditor := deps.findAwaitedEditor
+	return func(ctx context.Context, projectRoot string) (*unityprocess.UnityProcess, error) {
+		process, err := findListedEditor(ctx, projectRoot)
+		if err != nil || process != nil || !deps.isProcessAlive(pid) {
+			return process, err
+		}
+		return &unityprocess.UnityProcess{Pid: pid}, nil
+	}
 }
 
 // launchEditorLogPath returns the log editor writes to, or an empty string when uloop cannot tell.

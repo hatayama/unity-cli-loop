@@ -51,7 +51,8 @@ always, tiny bodies only when the Editor's Code Optimization mode is Release (th
 Debug mode does not inline them). If `uloop hot-reload --status` shows the method's
 `InvocationCount` increasing, the calls you exercised are reaching the patched body and the
 warning did not apply to them — call sites you have not exercised may still run inlined old
-code. Take both readings while the code is actually being driven — PlayMode running, or your own
+code. A direct call from an `execute-dynamic-code` snippet always reaches the patched body, so a
+new value there does not prove that compiled project code sees it too. Take both readings while the code is actually being driven — PlayMode running, or your own
 `uloop execute-dynamic-code` invocation for Editor-assembly methods; a count frozen during
 a pause is not evidence either way.
 

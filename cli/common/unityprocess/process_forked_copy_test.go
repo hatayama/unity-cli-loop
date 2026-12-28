@@ -20,13 +20,13 @@ const standInEditorPath = "/Applications/Unity/Unity.app/Contents/MacOS/Unity"
 
 // startEditorWithForkedCopy starts a stand-in for projectRoot's Editor together with a copy it forked that never
 // became another program, and returns both process ids. A subshell is such a copy: it keeps its shell's arguments. Both
-// end once the test closes their input.
-func startEditorWithForkedCopy(t *testing.T, projectRoot string) (*exec.Cmd, int) {
+// end once the test closes their input. extraArgs are more arguments of the Editor's command line.
+func startEditorWithForkedCopy(t *testing.T, projectRoot string, extraArgs ...string) (*exec.Cmd, int) {
 	t.Helper()
 	editor := exec.Command("/bin/sh")
-	editor.Args = []string{
+	editor.Args = append([]string{
 		standInEditorPath, "-c", "exec 3<&0; ( read -r line <&3 ) & echo $!; wait", "-projectPath", projectRoot,
-	}
+	}, extraArgs...)
 	// Why not StdinPipe: Wait closes that one, which would end the copy together with the Editor.
 	input, heldOpen, err := os.Pipe()
 	if err != nil {

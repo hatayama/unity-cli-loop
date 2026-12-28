@@ -10,8 +10,8 @@ import (
 // Why a package variable: whole-command tests drive a scripted server through the default
 // dependencies, and they must be able to say that an Editor process stands behind it. The tests of
 // this package are not parallel. Why the definitive lookup: its callers conclude from a nil result that
-// Unity is not running.
-var unityProcessLookup = unityprocess.FindRunningUnityProcessDefinitively
+// Unity is not running. Why any Editor: they only talk to it, so a batch Editor another tool started counts.
+var unityProcessLookup = unityprocess.FindAnyRunningUnityProcessDefinitively
 
 // newUnityExitWatch creates the exit watch for one wait on the connection, using the default Editor
 // process lookup and the real clock.

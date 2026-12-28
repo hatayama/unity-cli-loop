@@ -245,6 +245,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             FindGameObjectsResponse response = Execute(parameters);
 
+            Assert.That(response.Success, Is.False);
             Assert.That(response.Results, Is.Empty);
             Assert.That(response.ErrorMessage, Does.Contain("--max-count"));
         }
@@ -257,6 +258,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             FindGameObjectsResponse response = Execute(ContainsSearch(maxCount: -1));
 
+            Assert.That(response.Success, Is.False);
             Assert.That(response.Results, Is.Empty);
             Assert.That(response.ErrorMessage, Does.Contain("--max-count"));
         }

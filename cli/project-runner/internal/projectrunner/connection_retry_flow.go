@@ -2,6 +2,7 @@ package projectrunner
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -98,7 +99,8 @@ func finishNonRetryableConnectionAttempt(
 		// its acknowledgement. The tool-failure writer maps this error, with a dispatched-but-unaccepted
 		// outcome, to UNITY_NOT_REACHABLE with Retryable true, where the raw timeout would read as an
 		// internal error that tells the caller to fix the environment.
-		return currentAttempt.outcome, newUnityServerNotRespondingError(connection, currentAttempt.err)
+		return currentAttempt.outcome, clicore.NewUnityServerNotRespondingError(
+			connection.ProjectRoot, connection.Endpoint.Address, currentAttempt.err, focusController.runningProcess)
 	}
 	return currentAttempt.outcome, currentAttempt.err
 }
@@ -131,13 +133,17 @@ func reportUnityExitDuringRequest(
 type sendAttempt struct {
 	outcome unityipc.UnitySendOutcome
 	err     error
+	// runningProcess is the Editor the lookup after the attempt found, nil when there was no such lookup.
+	runningProcess *unityprocess.UnityProcess
 }
 
 // finishUndispatchedRetryProbe decides whether the retry loop keeps waiting after a dial that
 // never reached Unity. A probe that found the process keeps the loop waiting for its server, and a
 // probe that answered without one reports that no Editor is running. A probe that failed observed
 // nothing, so it can claim neither: it reports the dial error the caller can act on, and the probe
-// failure goes to the CLI vibe log instead of replacing that error.
+// failure goes to the CLI vibe log instead of replacing that error. The exception is a probe the end of
+// the window cut short, as happens when a probe takes longer than the poll interval: the Editor an
+// earlier probe found was running moments ago, so the error names that one.
 func finishUndispatchedRetryProbe(
 	retryContext context.Context,
 	connection unityipc.Connection,
@@ -164,6 +170,11 @@ func finishUndispatchedRetryProbe(
 	// truer diagnosis than a final dial cut short by the expiring retry context.
 	if retryContext.Err() != nil && isUnityServerBusyRPCError(lastAttempt.err) {
 		return true, lastAttempt.outcome, lastAttempt.err
+	}
+	// Why only the deadline: a cancelled command must not be told that Unity does not respond.
+	if errors.Is(retryContext.Err(), context.DeadlineExceeded) && lastAttempt.runningProcess != nil {
+		return true, currentAttempt.outcome, clicore.NewUnityServerNotRespondingError(
+			connection.ProjectRoot, connection.Endpoint.Address, currentAttempt.err, *lastAttempt.runningProcess)
 	}
 	return true, currentAttempt.outcome, currentAttempt.err
 }
@@ -192,17 +203,18 @@ func finishUnityAliveRetryWait(
 	startedAt time.Time,
 	retryTicker *time.Ticker,
 	connection unityipc.Connection,
+	runningProcess unityprocess.UnityProcess,
 	lastOutcome unityipc.UnitySendOutcome,
 	lastErr error,
 	deps connectionRetryDeps,
 ) (bool, unityipc.UnitySendOutcome, error) {
 	if time.Since(startedAt) >= unityAliveRetryWindow(deps) {
-		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, lastOutcome, lastErr)
+		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, runningProcess, lastOutcome, lastErr)
 		return true, finalOutcome, finalErr
 	}
 	select {
 	case <-retryContext.Done():
-		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, lastOutcome, lastErr)
+		finalOutcome, finalErr := finishUnityAliveRetry(ctx, connection, runningProcess, lastOutcome, lastErr)
 		return true, finalOutcome, finalErr
 	case <-retryTicker.C:
 		return false, lastOutcome, nil
@@ -212,19 +224,13 @@ func finishUnityAliveRetryWait(
 func finishUnityAliveRetry(
 	ctx context.Context,
 	connection unityipc.Connection,
+	runningProcess unityprocess.UnityProcess,
 	lastOutcome unityipc.UnitySendOutcome,
 	lastErr error,
 ) (unityipc.UnitySendOutcome, error) {
 	if ctx.Err() != nil {
 		return lastOutcome, ctx.Err()
 	}
-	return lastOutcome, newUnityServerNotRespondingError(connection, lastErr)
-}
-
-func newUnityServerNotRespondingError(connection unityipc.Connection, cause error) clierrors.UnityServerNotRespondingError {
-	return clierrors.UnityServerNotRespondingError{
-		ProjectRoot: connection.ProjectRoot,
-		Endpoint:    connection.Endpoint.Address,
-		Cause:       cause,
-	}
+	return lastOutcome, clicore.NewUnityServerNotRespondingError(
+		connection.ProjectRoot, connection.Endpoint.Address, lastErr, runningProcess)
 }

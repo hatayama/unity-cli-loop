@@ -65,8 +65,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(
                 result.NextActions[0],
                 Is.EqualTo(
-                    "Remove the class, namespace, and method wrapper and pass the statements themselves, e.g. " +
-                    "--code \"return GameObject.Find(\\\"Player\\\").transform.position;\""));
+                    "Keep the types, without a namespace around them, and add the statements that use them, e.g. " +
+                    "--code \"class Probe { public int X = 1; } return new Probe().X;\""));
         }
 
         private static Assembly CreateAssemblyWithoutExecuteMethod()

@@ -232,7 +232,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         new CompilationError
                         {
                             ErrorCode = "CS0161",
-                            Message = "Not all code paths return a value"
+                            Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value"
                         }
                     }
                 },
@@ -270,7 +270,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         new CompilationError
                         {
                             ErrorCode = "CS0161",
-                            Message = "Not all code paths return a value"
+                            Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value"
                         }
                     }
                 },
@@ -308,7 +308,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         new CompilationError
                         {
                             ErrorCode = "CS0161",
-                            Message = "Not all code paths return a value"
+                            Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value"
                         }
                     }
                 });
@@ -338,7 +338,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         new CompilationError
                         {
                             ErrorCode = "CS0161",
-                            Message = "Not all code paths return a value"
+                            Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value"
                         }
                     }
                 },
@@ -584,7 +584,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         new CompilationError
                         {
                             ErrorCode = "CS0161",
-                            Message = "Not all code paths return a value"
+                            Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value"
                         }
                     },
                     Logs = new List<string> { "initial failure" },
@@ -778,18 +778,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 {
                     Success = false,
                     ErrorMessage = "Compilation error occurred",
-                    Logs = new List<string> { "Top-level statements must precede namespace and type declarations." }
+                    Logs = new List<string> { "'Object' is an ambiguous reference between 'UnityEngine.Object' and 'object'" }
                 });
             ExecuteDynamicCodeUseCase useCase = new(runtime);
             ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
                 new ExecuteDynamicCodeSchema
                 {
-                    Code = "namespace Bad { class Wrapped {} }"
+                    Code = "Object value = null;"
                 },
                 CancellationToken.None);
 
             Assert.That(response.Success, Is.False);
-            Assert.That(response.ErrorMessage, Is.EqualTo("There is an issue with the code structure"));
+            Assert.That(response.ErrorMessage, Is.EqualTo("Object class reference is ambiguous"));
             Assert.That(response.Logs, Contains.Item("Solutions:"));
         }
 
@@ -807,8 +807,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                     {
                         new CompilationError
                         {
-                            ErrorCode = "CS8803",
-                            Message = "Top-level statements must precede namespace and type declarations."
+                            ErrorCode = "CS0104",
+                            Message = "'Object' is an ambiguous reference between 'UnityEngine.Object' and 'object'"
                         }
                     }
                 });
@@ -816,12 +816,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             ExecuteDynamicCodeResponse response = await useCase.ExecuteAsync(
                 new ExecuteDynamicCodeSchema
                 {
-                    Code = "namespace Bad { class Wrapped {} }"
+                    Code = "Object value = null;"
                 },
                 CancellationToken.None);
 
             Assert.That(response.Success, Is.False);
-            Assert.That(response.ErrorMessage, Is.EqualTo("There is an issue with the code structure"));
+            Assert.That(response.ErrorMessage, Is.EqualTo("Object class reference is ambiguous"));
             Assert.That(response.Logs, Contains.Item("Solutions:"));
         }
 

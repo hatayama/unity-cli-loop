@@ -14,6 +14,9 @@ type UnityServerNotRespondingError struct {
 	ProjectRoot string
 	Endpoint    string
 	Cause       error
+	// ForeignBatchPid is the process ID of the Unity that has the project open in batch mode without uloop having
+	// started it, or zero when the Editor is any other. Such a process may be a build that never starts the server.
+	ForeignBatchPid int
 }
 
 func (err UnityServerNotRespondingError) Error() string {
@@ -25,6 +28,25 @@ func (err UnityServerNotRespondingError) Error() string {
 
 func (err UnityServerNotRespondingError) Unwrap() error {
 	return err.Cause
+}
+
+// runningClause opens the message with which Unity is running.
+func (err UnityServerNotRespondingError) runningClause() string {
+	if err.ForeignBatchPid == 0 {
+		return "Unity is running for this project"
+	}
+	return ForeignBatchEditorRunningText(err.ForeignBatchPid)
+}
+
+func (err UnityServerNotRespondingError) details() map[string]any {
+	details := map[string]any{
+		"Endpoint": err.Endpoint,
+		"Cause":    err.causeText(),
+	}
+	if err.ForeignBatchPid != 0 {
+		details["ProcessId"] = err.ForeignBatchPid
+	}
+	return details
 }
 
 func (err UnityServerNotRespondingError) causeText() string {

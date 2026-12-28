@@ -130,6 +130,134 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
             Assert.AreEqual(MouseAction.Click.ToString(), lastResponse.Action);
         }
 
+        /// <summary>
+        /// Verifies a target path without the raycast bypass is refused before any pointer event is sent, so the
+        /// caller is not told that the named object was used.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Press_WithTargetPathButNoBypass_Should_BeRefusedWithoutClicking(
+            [Values(MouseAction.Click, MouseAction.LongPress)] MouseAction action)
+        {
+            ClickTracker tracker = CreateClickableElement("ClickTarget", Vector2.zero, new Vector2(200, 100));
+            yield return null;
+            Vector2 inputPos = ScreenToInput(GetScreenPosition(tracker.gameObject));
+
+            yield return RunTool(new JObject
+            {
+                ["action"] = action.ToString(),
+                ["x"] = inputPos.x,
+                ["y"] = inputPos.y,
+                ["targetPath"] = "TestCanvas/ClickTarget"
+            });
+
+            Assert.IsFalse(lastResponse.Success);
+            Assert.AreEqual(
+                "--target-path is only used with --bypass-raycast. Pass --bypass-raycast to act on that object, "
+                + "or drop --target-path and pass --x and --y.",
+                lastResponse.Message);
+            Assert.IsFalse(tracker.PointerDownCalled, "PointerDown should not be fired");
+        }
+
+        /// <summary>
+        /// Verifies a drag start with a target path but no raycast bypass is refused and grabs nothing.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DragStart_WithTargetPathButNoBypass_Should_BeRefusedWithoutDragging()
+        {
+            DragTracker tracker = CreateDraggableElement("DragTarget", Vector2.zero, new Vector2(200, 100));
+            yield return null;
+            Vector2 inputPos = ScreenToInput(GetScreenPosition(tracker.gameObject));
+
+            yield return RunTool(new JObject
+            {
+                ["action"] = MouseAction.DragStart.ToString(),
+                ["x"] = inputPos.x,
+                ["y"] = inputPos.y,
+                ["targetPath"] = "TestCanvas/DragTarget"
+            });
+
+            Assert.IsFalse(lastResponse.Success);
+            StringAssert.Contains("--target-path is only used with --bypass-raycast", lastResponse.Message);
+            Assert.IsFalse(MouseDragState.IsDragging);
+        }
+
+        /// <summary>
+        /// Verifies each action names exactly the coordinate options it needs and did not get, instead of
+        /// acting at a position the caller never gave.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Action_WithMissingCoordinates_Should_NameTheMissingOptions(
+            [ValueSource(nameof(MissingCoordinateCases))] MissingCoordinateCase missingCase)
+        {
+            JObject parameters = JObject.Parse(missingCase.Parameters);
+            parameters["action"] = missingCase.Action.ToString();
+
+            yield return RunTool(parameters);
+
+            Assert.IsFalse(lastResponse.Success);
+            StringAssert.StartsWith(
+                $"--action {missingCase.Action} needs coordinates, but these are missing: {missingCase.MissingOptions}. ",
+                lastResponse.Message);
+            Assert.AreEqual(missingCase.Action.ToString(), lastResponse.Action);
+        }
+
+        /// <summary>
+        /// Verifies an explicit zero counts as a given coordinate, so the top-left corner stays reachable.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_WithExplicitZeroCoordinates_Should_ClickTheTopLeftCorner()
+        {
+            yield return RunTool(new JObject
+            {
+                ["action"] = MouseAction.Click.ToString(),
+                ["x"] = 0,
+                ["y"] = 0
+            });
+
+            Assert.IsTrue(lastResponse.Success, lastResponse.Message);
+            StringAssert.Contains("no UI element hit", lastResponse.Message);
+        }
+
+        /// <summary>
+        /// Verifies a bypass click needs no coordinates, because the path already picks the object.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Click_WithBypassRaycastAndNoCoordinates_Should_ClickTheTarget()
+        {
+            ClickTracker tracker = CreateClickableElement("ClickTarget", Vector2.zero, new Vector2(200, 100));
+            yield return null;
+
+            yield return RunTool(new JObject
+            {
+                ["action"] = MouseAction.Click.ToString(),
+                ["bypassRaycast"] = true,
+                ["targetPath"] = "TestCanvas/ClickTarget"
+            });
+
+            Assert.IsTrue(lastResponse.Success, lastResponse.Message);
+            Assert.IsTrue(tracker.PointerDownCalled, "PointerDown should be fired");
+        }
+
+        private static MissingCoordinateCase[] MissingCoordinateCases()
+        {
+            return new[]
+            {
+                new MissingCoordinateCase(MouseAction.Click, "{}", "--x, --y"),
+                new MissingCoordinateCase(MouseAction.Click, "{\"x\": 5}", "--y"),
+                new MissingCoordinateCase(MouseAction.LongPress, "{\"y\": 5}", "--x"),
+                new MissingCoordinateCase(MouseAction.DragStart, "{}", "--x, --y"),
+                new MissingCoordinateCase(
+                    MouseAction.DragStart,
+                    "{\"bypassRaycast\": true, \"targetPath\": \"TestCanvas/Any\"}",
+                    "--x, --y"),
+                new MissingCoordinateCase(MouseAction.DragMove, "{}", "--x, --y"),
+                new MissingCoordinateCase(MouseAction.DragEnd, "{\"x\": 5}", "--y"),
+                new MissingCoordinateCase(MouseAction.Drag, "{}", "--from-x, --from-y, --x, --y"),
+                new MissingCoordinateCase(MouseAction.Drag, "{\"x\": 5, \"y\": 5}", "--from-x, --from-y"),
+                new MissingCoordinateCase(MouseAction.Drag, "{\"fromX\": 5, \"fromY\": 5}", "--x, --y")
+            };
+        }
+
         #endregion
 
         #region Click Tests
@@ -1230,6 +1358,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.PlayMode
         }
 
         #endregion
+    }
+
+    /// <summary>
+    /// A request that leaves out coordinates, and the options its refusal must name.
+    /// </summary>
+    public sealed class MissingCoordinateCase
+    {
+        public MissingCoordinateCase(MouseAction action, string parameters, string missingOptions)
+        {
+            Action = action;
+            Parameters = parameters;
+            MissingOptions = missingOptions;
+        }
+
+        public MouseAction Action { get; }
+
+        public string Parameters { get; }
+
+        public string MissingOptions { get; }
+
+        public override string ToString()
+        {
+            return $"{Action} {Parameters}";
+        }
     }
 
     /// <summary>

@@ -72,6 +72,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 };
                 HierarchySerializationResult result = _hierarchySerializer.BuildGroups(nodes, context, serOptions);
 
+                if (parameters.UseSelection && !_hierarchyService.HasSelectedGameObjects())
+                {
+                    return Task.FromResult(GetHierarchyResponse.NothingSelected(result.Context));
+                }
+
+                string inactiveRootsLeftOut = _hierarchyService.DescribeInactiveRootsLeftOut(options);
+
                 // 3. Return a small hierarchy inline and save a large one to a file
                 ct.ThrowIfCancellationRequested();
                 // Measured with the response serializer settings so the counted shape is the shape that is sent.
@@ -81,16 +88,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 int inlineBytes = Encoding.UTF8.GetByteCount(inlineJson);
                 if (inlineBytes <= _inlineByteLimit)
                 {
-                    return Task.FromResult(GetHierarchyResponse.Inline(result.Context, result.Groups));
+                    return Task.FromResult(GetHierarchyResponse.Inline(result.Context, result.Groups, inactiveRootsLeftOut));
                 }
 
                 string filePath = HierarchyResultExporter.ExportHierarchyResults(result.Groups, result.Context);
                 string message = "Hierarchy data saved below. Open the JSON to read 'Context' and 'Hierarchy'.";
-                return Task.FromResult(GetHierarchyResponse.SavedToFile(filePath, message));
+                return Task.FromResult(GetHierarchyResponse.SavedToFile(filePath, inactiveRootsLeftOut == null ? message : $"{message} {inactiveRootsLeftOut}"));
             }
             catch (System.OperationCanceledException)
             {
                 throw; // Re-throw cancellation exceptions
+            }
+            catch (UnityCliLoopToolParameterValidationException)
+            {
+                // Wrapped, a wrong parameter would reach the caller as an internal failure of the tool.
+                throw;
             }
             catch (System.Exception ex)
             {

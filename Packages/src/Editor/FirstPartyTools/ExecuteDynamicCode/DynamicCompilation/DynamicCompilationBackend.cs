@@ -30,7 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal sealed class DynamicCompilationBackend
     {
         public Task<DynamicCompilationBackendResult> CompileAsync(
-            string sourcePath,
+            IReadOnlyList<string> sourcePaths,
             string dllPath,
             List<string> references,
             ExternalCompilerPaths externalCompilerPaths,
@@ -42,8 +42,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (externalCompilerPaths != null)
             {
-                return RoslynCompilerBackend.CompileAsync(
-                    sourcePath,
+                return RoslynCompilerBackend.CompileMultipleSourcesAsync(
+                    sourcePaths,
                     dllPath,
                     references,
                     externalCompilerPaths,
@@ -51,11 +51,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ct,
                     markBuildStarted,
                     markBuildFinished,
-                    incrementBuildCount);
+                    incrementBuildCount,
+                    allowAssemblyBuilderFallback: true);
             }
 
             return AssemblyBuilderFallbackCompilerBackend.CompileAsync(
-                sourcePath,
+                sourcePaths,
                 dllPath,
                 references,
                 ct,
