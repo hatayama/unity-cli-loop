@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -262,7 +263,8 @@ func TestLaunchStartupTimeoutIgnoresAShortLogSilence(t *testing.T) {
 
 // Verifies the log launch watches is the --log-file it passed when there is one.
 func TestLaunchEditorLogPathPrefersTheLogFileLaunchPassed(t *testing.T) {
-	if path := launchEditorLogPath("/project", launchWatchedEditor{logFile: "/logs/editor.log"}); path != "/logs/editor.log" {
+	logFile := filepath.Join(t.TempDir(), "editor.log")
+	if path := launchEditorLogPath("/project", launchWatchedEditor{logFile: logFile}); path != logFile {
 		t.Fatalf("path = %q", path)
 	}
 }

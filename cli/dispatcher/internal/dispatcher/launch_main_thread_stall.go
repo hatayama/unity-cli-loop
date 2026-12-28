@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/clicontract"
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
@@ -49,11 +51,13 @@ type launchStallReading struct {
 // launchWatchedEditor is the Editor a launch wait watches.
 type launchWatchedEditor struct {
 	pid int
-	// logFile is the --log-file launch passed, empty for the default log.
+	// logFile is the -logFile the Editor was started with, empty for the default log.
 	logFile string
 	// startedHere is whether this launch started the Editor, so the default log is that Editor's even
 	// before it names its project in it.
 	startedHere bool
+	// startedAt is when the Editor started. A log last written before that is an earlier session's.
+	startedAt time.Time
 }
 
 // startLaunchStallWatch looks at the Editor every interval and shows notice while it seems stuck: its
@@ -136,7 +140,8 @@ func launchLogSilenceNotice(activity unityprocess.EditorLogActivity) string {
 }
 
 // waitForLaunchReadinessWatchingStall is waitForLaunchReadinessWithDeps that also watches editor while it
-// waits: it shows notice while editor seems stuck, and a startup timeout carries the last look.
+// waits: it shows notice while editor seems stuck, a startup timeout carries the last look, and the error of an
+// editor that ended names its log.
 func waitForLaunchReadinessWatchingStall(
 	ctx context.Context,
 	projectRoot string,
@@ -161,6 +166,10 @@ func waitForLaunchReadinessWatchingStall(
 		startupErr.unityPid = editor.pid
 		return readiness, startupErr
 	}
+	var endedErr clierrors.UnityNotRunningError
+	if errors.As(err, &endedErr) {
+		return readiness, withEndedEditorLog(endedErr, projectRoot, editor)
+	}
 	return readiness, err
 }
 
@@ -181,15 +190,16 @@ func startedEditorLookup(pid int, deps launchDeps) clicore.EditorLookup {
 // launchEditorLogPath returns the log editor writes to, or an empty string when uloop cannot tell.
 func launchEditorLogPath(projectRoot string, editor launchWatchedEditor) string {
 	if editor.logFile != "" {
+		// Why not a relative one: it counts from the directory another program started the Editor in.
+		if !filepath.IsAbs(editor.logFile) {
+			return ""
+		}
 		return editor.logFile
 	}
-	if path := unityprocess.EditorLogPathFor(projectRoot); path != "" {
-		return path
-	}
 	if editor.startedHere {
-		return unityprocess.DefaultEditorLogPath()
+		return unityprocess.StartedEditorLogPath(projectRoot, editor.startedAt)
 	}
-	return ""
+	return unityprocess.EditorLogPathSince(projectRoot, editor.startedAt)
 }
 
 // readEditorMainThreadStall asks the Editor's get-editor-status, which it answers off the main thread,
