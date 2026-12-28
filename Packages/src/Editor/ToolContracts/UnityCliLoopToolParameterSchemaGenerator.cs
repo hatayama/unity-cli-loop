@@ -62,10 +62,8 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
                 properties[parameterName] = paramInfo;
             }
 
-            // Why: generated schemas never mark parameters as required — every tool DTO
-            // carries a usable default, and neither the package nor the CLI enforces or
-            // displays required-ness. If required parameters are ever introduced, add them
-            // end-to-end (attribute + CLI enforcement) as a feature, not here.
+            // Why nothing is required here: every property of a tool DTO carries a usable default. A tool
+            // written as one method has required parameters; the CLI and the tool refuse a call without them.
             return new ToolParameterSchema(properties);
         }
 
@@ -82,6 +80,14 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         /// Convert .NET type to parameter type string
         /// </summary>
         private static string GetParameterType(Type type)
+        {
+            return FindParameterType(type) ?? "string"; // Default fallback
+        }
+
+        /// <summary>
+        /// Gives the schema type a .NET type has as an option, or null when no option can hold the type.
+        /// </summary>
+        internal static string FindParameterType(Type type)
         {
             // Handle nullable types
             Type underlyingType = Nullable.GetUnderlyingType(type) ?? type;
@@ -101,7 +107,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             if (IsDictionaryType(underlyingType))
                 return "object";
 
-            return "string"; // Default fallback
+            return null;
         }
 
         /// <summary>
@@ -140,9 +146,9 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         }
 
         /// <summary>
-        /// Get enum values if property type is enum
+        /// Get the enum values of a type, or null when it is not an enum
         /// </summary>
-        private static string[] GetEnumValues(Type type)
+        internal static string[] GetEnumValues(Type type)
         {
             Type underlyingType = Nullable.GetUnderlyingType(type) ?? type;
             
