@@ -136,6 +136,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return target.EarlyResponse;
             }
 
+            if (parameters.CheckOnly)
+            {
+                ValidationResult check =
+                    _validationService.ValidateWithoutChanges(parameters.TestMode, parameters.UnsavedChanges);
+                return check.IsValid
+                    ? RunTestsResponse.CreateReadyToRun()
+                    : CreateFailureResponse(check.ErrorMessage, NoHotReloadChangesObserved);
+            }
+
             ValidationResult validation = _validationService.Validate(parameters.TestMode, parameters.UnsavedChanges);
             if (!validation.IsValid)
             {
@@ -153,11 +162,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (parameters.RerunFailed)
             {
                 return RunTestsRerunFailedResolver.Resolve(parameters, _lastRunRecordStore);
-            }
-
-            if (parameters.FilterType == TestFilterType.all)
-            {
-                return RunTestsExecutionTarget.Run(null, null);
             }
 
             (TestExecutionFilter createdFilter, string filterError) = _filterService.TryCreateFilter(parameters.FilterType, parameters.FilterValue);

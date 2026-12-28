@@ -87,7 +87,7 @@
           },
           "FilterType": {
             "type": "string",
-            "description": "Filter type: all, exact, regex, assembly, class",
+            "description": "Filter type: all, exact, regex, assembly, class. Every type except all needs --filter-value",
             "enum": [
               "all",
               "exact",
@@ -99,7 +99,7 @@
           },
           "FilterValue": {
             "type": "string",
-            "description": "Filter value (test name, pattern, assembly, or class name)"
+            "description": "Filter value (test name, pattern, assembly, or class name). An error without --filter-type, as is a regex .NET cannot parse"
           },
           "UnsavedChanges": {
             "type": "string",
