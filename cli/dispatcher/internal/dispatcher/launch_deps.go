@@ -47,6 +47,8 @@ type launchDeps struct {
 	answerDialog func(
 		ctx context.Context, projectRoot string, lookupProcess unitydialog.ProcessLookup, answer unitydialog.DialogAnswer,
 	) (unitydialog.AnswerResult, error)
+	// canFocusUnity is whether focusUnityProcess works on this operating system.
+	canFocusUnity bool
 	// canPressDialogs is whether uloop press-dialog-button works on this operating system.
 	canPressDialogs         bool
 	probeProjectIpcFallback func(context.Context, string) error
@@ -85,6 +87,7 @@ func defaultLaunchDeps() launchDeps {
 		},
 		lookForDialogs:           lookForLaunchDialogs,
 		answerDialog:             answerLaunchDialog,
+		canFocusUnity:            runtime.GOOS == "darwin" || runtime.GOOS == "windows",
 		canPressDialogs:          unitydialog.NewInspector(runtime.GOOS, nil).CanPress(),
 		findAwaitedEditor:        unityprocess.FindAnyRunningUnityProcessDefinitively,
 		waitForToolReadiness:     clicore.WaitForToolReadinessWithTimeout,

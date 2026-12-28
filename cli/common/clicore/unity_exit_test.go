@@ -222,11 +222,17 @@ func TestNewUnityNotRunningErrorRecordsALockfileLeftBehind(t *testing.T) {
 	}
 }
 
-// Verifies a project without a lockfile is reported as a normal shutdown.
+// Verifies a project without a lockfile is reported as a normal shutdown, without the log of the Editor that was closed.
 func TestNewUnityNotRunningErrorWithoutALockfile(t *testing.T) {
-	err := NewUnityNotRunningError(t.TempDir(), "", nil, false)
+	projectRoot := t.TempDir()
+	writeProjectEditorLogForTest(t, projectRoot)
+
+	err := NewUnityNotRunningError(projectRoot, "", nil, false)
 
 	if err.LockfileLeftBehind {
 		t.Fatal("a project without a lockfile must not be reported as an abnormal exit")
+	}
+	if err.EditorLogPath != "" {
+		t.Fatalf("EditorLogPath = %q, want none for an Editor that was simply closed", err.EditorLogPath)
 	}
 }

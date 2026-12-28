@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,9 @@ func fixedEditorLog(activity unityprocess.EditorLogActivity) editorLogReader {
 	return func() (unityprocess.EditorLogActivity, bool) { return activity, true }
 }
 
+// neverEndsWait is a check that lets the wait go on after every look.
+func neverEndsWait(launchStallReading) bool { return false }
+
 // noticeRecorder collects the notices the watch shows.
 type noticeRecorder struct {
 	mutex   sync.Mutex
@@ -85,7 +89,7 @@ func TestLaunchStallWatchNoticesOnlyPastTheNoticeThreshold(t *testing.T) {
 	reader := newSequenceStallReader(true, 4, 272)
 	recorder := &noticeRecorder{}
 
-	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice)
+	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice, neverEndsWait)
 	reader.waitForReads(t, 2)
 	lastStall := stop().mainThreadStallSeconds
 
@@ -107,7 +111,7 @@ func TestLaunchStallWatchStaysQuietWhenTheEditorCannotBeAsked(t *testing.T) {
 	reader := newSequenceStallReader(false, 500)
 	recorder := &noticeRecorder{}
 
-	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice)
+	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice, neverEndsWait)
 	reader.waitForReads(t, 2)
 	lastStall := stop().mainThreadStallSeconds
 
@@ -125,7 +129,7 @@ func TestLaunchStallWatchKeepsTheLatestReading(t *testing.T) {
 	reader := newSequenceStallReader(true, 300, 0.2)
 	recorder := &noticeRecorder{}
 
-	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice)
+	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, noEditorLog, time.Millisecond, recorder.notice, neverEndsWait)
 	reader.waitForReads(t, 3)
 	lastStall := stop().mainThreadStallSeconds
 
@@ -186,7 +190,7 @@ func TestLaunchStallWatchNoticesASilentLogWhileTheServerIsDown(t *testing.T) {
 	recorder := &noticeRecorder{}
 	log := unityprocess.EditorLogActivity{SecondsSinceWrite: 95, LastLine: "[Package Manager] Resolving packages"}
 
-	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, fixedEditorLog(log), time.Millisecond, recorder.notice)
+	stop := startLaunchStallWatch(context.Background(), "/project", reader.readStall, fixedEditorLog(log), time.Millisecond, recorder.notice, neverEndsWait)
 	reader.waitForReads(t, 2)
 	last := stop()
 
@@ -212,7 +216,7 @@ func TestLaunchStallWatchIgnoresTheLogWhenItGrowsOrTheServerAnswers(t *testing.T
 			recorder := &noticeRecorder{}
 
 			stop := startLaunchStallWatch(context.Background(), "/project", testCase.reader.readStall,
-				fixedEditorLog(testCase.log), time.Millisecond, recorder.notice)
+				fixedEditorLog(testCase.log), time.Millisecond, recorder.notice, neverEndsWait)
 			testCase.reader.waitForReads(t, 2)
 			stop()
 
@@ -262,7 +266,8 @@ func TestLaunchStartupTimeoutIgnoresAShortLogSilence(t *testing.T) {
 
 // Verifies the log launch watches is the --log-file it passed when there is one.
 func TestLaunchEditorLogPathPrefersTheLogFileLaunchPassed(t *testing.T) {
-	if path := launchEditorLogPath("/project", launchWatchedEditor{logFile: "/logs/editor.log"}); path != "/logs/editor.log" {
+	logFile := filepath.Join(t.TempDir(), "editor.log")
+	if path := launchEditorLogPath("/project", launchWatchedEditor{logFile: logFile}); path != logFile {
 		t.Fatalf("path = %q", path)
 	}
 }
