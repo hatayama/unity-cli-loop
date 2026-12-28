@@ -95,6 +95,11 @@ func tryAttachToPendingCompile(
 	// stored only after that request finishes — so a result is definitive even when
 	// the editor is busy with unrelated work.
 	if status.HasResult && len(status.Result) > 0 {
+		// Why: that request only loaded packages, so it has no compile result to hand over.
+		if isCompileInterruptedByPackageLoad(status.Result) {
+			clearCompilePendingRecord(connection.ProjectRoot)
+			return false, compileExecutionResult{}
+		}
 		if reattach == compileReattachRequiresCurrentSources && !status.Ready {
 			return attachWaitForPendingCompile(ctx, connection, record, params, reattach, waitTimeout, stderr, deps)
 		}
@@ -236,7 +241,7 @@ func attachWaitForPendingCompile(
 	case attachWaitCompleted:
 		clearCompilePendingRecord(connection.ProjectRoot)
 		logCompileAttachResult(connection, record.RequestID, "completed", true)
-		if reattach == compileReattachRequiresCurrentSources {
+		if reattach == compileReattachRequiresCurrentSources || isCompileInterruptedByPackageLoad(result) {
 			spinner.Stop()
 			return false, compileExecutionResult{}
 		}

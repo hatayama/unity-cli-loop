@@ -368,9 +368,9 @@ func runFreshCompileAttempt(
 		))
 		return compileExecutionResult{exitCode: 1}, freshCompileAttemptFinal
 	}
-	if canResendCompile(options.resendBefore) && isCompileEditorBusyRejection(result) {
+	if resend := compileResendOutcome(result); resend != freshCompileAttemptFinal && canResendCompile(options.resendBefore) {
 		spinner.Stop()
-		return compileExecutionResult{}, freshCompileAttemptEditorBusy
+		return compileExecutionResult{}, resend
 	}
 	return completeCompileResult(result, stderr, spinner, startedAt, outcome), freshCompileAttemptFinal
 }

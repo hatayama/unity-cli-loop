@@ -603,6 +603,41 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(isFollowedByReload, Is.False);
         }
 
+        /// <summary>
+        /// Verifies a compile that finds nothing to do after Unity loaded edited packages does not claim that no
+        /// script changed, because loading the packages compiled the changed ones; the stored answer the CLI
+        /// reads says so and names the packages.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenNothingIsLeftAfterAPackageLoad_StoresWhatHappened()
+        {
+            const string requestId = "compile_up_to_date_after_package_load";
+            FakeCompilePipelinePort pipeline = new()
+            {
+                ScriptCompilationPending = false,
+                LastScriptCompilationFailed = false
+            };
+            using CompileController controller = CreateController(pipeline);
+            controller.SetResultRecordingContext(
+                CompileResultRecordingContext.Create(
+                    new CompileSchema { WaitForDomainReload = true, RequestId = requestId },
+                    "Packages loaded before this compile: added com.example.new 1.0.0."));
+
+            await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+                forceRecompile: false,
+                playModeStopWarning: null,
+                reloadDiscardsState: false,
+                CancellationToken.None));
+
+            string storedJson = UnityCliLoopEditorSessionStateTestFactory
+                .CreateCompileResultSessionRepository()
+                .GetCompileResult(requestId)
+                .ResultJson;
+            Assert.That(storedJson, Does.Contain("after Unity loaded the packages"));
+            Assert.That(storedJson, Does.Contain("added com.example.new 1.0.0."));
+            Assert.That(storedJson, Does.Not.Contain("No scripts changed"));
+        }
+
         private static async Task<bool> CompileAndReadIsFollowedByReload(
             FakeCompilePipelinePort pipeline,
             string requestId,

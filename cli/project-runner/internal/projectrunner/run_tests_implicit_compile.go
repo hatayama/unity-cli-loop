@@ -58,7 +58,7 @@ func runTestsWithImplicitCompile(
 		stdout,
 		stderr,
 		true,
-		extractCompileWarning(compileResult.result))
+		extractCompileNoteDetails(compileResult.result))
 }
 
 // stopRunTestsRefusedBeforeCompile has Unity check the request without running anything, and writes the
@@ -149,23 +149,24 @@ func extractRunTestsSkipCompileFlag(args []string) ([]string, bool) {
 	return remaining, skipCompile
 }
 
-func extractCompileWarning(raw json.RawMessage) string {
+// extractCompileStringField returns the field, or "" when it is missing or not a string.
+func extractCompileStringField(raw json.RawMessage, name string) string {
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return ""
 	}
-	warningRaw, ok := fields["Warning"]
+	valueRaw, ok := fields[name]
 	if !ok {
 		return ""
 	}
-	warning := ""
-	if err := json.Unmarshal(warningRaw, &warning); err != nil {
+	value := ""
+	if err := json.Unmarshal(valueRaw, &value); err != nil {
 		return ""
 	}
-	return warning
+	return value
 }
 
-func injectRunTestsCompileNote(raw []byte, compileWarning string) ([]byte, error) {
+func injectRunTestsCompileNote(raw []byte, compileDetails string) ([]byte, error) {
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, err
@@ -174,8 +175,8 @@ func injectRunTestsCompileNote(raw []byte, compileWarning string) ([]byte, error
 		return nil, errors.New("run-tests response must be a JSON object")
 	}
 	noteText := runTestsCompileNote
-	if compileWarning != "" {
-		noteText = runTestsCompileNote + " " + compileWarning
+	if compileDetails != "" {
+		noteText = runTestsCompileNote + " " + compileDetails
 	}
 	note, err := json.Marshal(noteText)
 	if err != nil {

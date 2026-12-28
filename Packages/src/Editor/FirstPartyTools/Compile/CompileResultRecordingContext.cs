@@ -7,23 +7,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal readonly struct CompileResultRecordingContext
     {
-        private CompileResultRecordingContext(bool enabled, string requestId, bool forceRecompile)
+        private CompileResultRecordingContext(bool enabled, string requestId, bool forceRecompile, string packagesNote)
         {
             Enabled = enabled;
             RequestId = requestId;
             ForceRecompile = forceRecompile;
+            PackagesNote = packagesNote;
         }
 
         internal bool Enabled { get; }
         internal string RequestId { get; }
         internal bool ForceRecompile { get; }
 
+        /// <summary>
+        /// What the recorded answer says about edited packages, or null.
+        /// </summary>
+        internal string PackagesNote { get; }
+
         internal static CompileResultRecordingContext Disabled()
         {
-            return new CompileResultRecordingContext(false, "", false);
+            return new CompileResultRecordingContext(false, "", false, null);
         }
 
-        internal static CompileResultRecordingContext Create(CompileSchema request)
+        internal static CompileResultRecordingContext Create(CompileSchema request, string packagesNote = null)
         {
             Debug.Assert(request != null, "request must not be null");
 
@@ -35,7 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new CompileResultRecordingContext(
                 true,
                 request.RequestId,
-                request.ForceRecompile);
+                request.ForceRecompile,
+                packagesNote);
         }
 
         internal static bool CanRecord(CompileSchema request)

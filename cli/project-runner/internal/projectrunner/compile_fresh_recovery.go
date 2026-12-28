@@ -36,11 +36,13 @@ const (
 	// Unity rejected the compile because it was compiling or updating, and the wait has seen it
 	// Ready since.
 	freshCompileAttemptEditorBusy
+	// Unity spent the request on loading edited packages, so the project is still to be compiled.
+	freshCompileAttemptPackagesLoaded
 )
 
 // freshCompileAttemptOptions configures one fresh compile attempt.
 type freshCompileAttemptOptions struct {
-	// Zero never reports RequestMissing or EditorBusy, which keeps the behavior of a compile that
+	// Zero never reports RequestMissing, EditorBusy or PackagesLoaded, which keeps the behavior of a compile that
 	// is never sent again. Otherwise they are reported only while at least
 	// compileResendMinimumBudget is left before this moment.
 	resendBefore time.Time
@@ -50,7 +52,7 @@ type freshCompileAttemptOptions struct {
 }
 
 // runFreshCompileRecoveringWithDeps sends a fresh compile and sends it again when Unity lost the
-// request or rejected it because it was still compiling or updating, at most
+// request, rejected it because it was still compiling or updating, or spent it on loading packages, at most
 // freshCompileMaxAttempts sends in all within the one wait the caller asked for.
 func runFreshCompileRecoveringWithDeps(
 	ctx context.Context,
@@ -132,12 +134,29 @@ type compileErrorCodeProbe struct {
 // compiling or updating when the request arrived.
 // Why ErrorCode only: the collision is a structured compile result, not a message string.
 func isCompileEditorBusyRejection(raw []byte) bool {
+	errorCode := compileResultErrorCode(raw)
+	return errorCode == compileAlreadyInProgressErrorCode || errorCode == compileEditorUpdatingErrorCode
+}
+
+// compileResultErrorCode returns the result's ErrorCode, or "" when it has none.
+func compileResultErrorCode(raw []byte) string {
 	var probe compileErrorCodeProbe
 	if json.Unmarshal(raw, &probe) != nil {
-		return false
+		return ""
 	}
-	return probe.ErrorCode == compileAlreadyInProgressErrorCode ||
-		probe.ErrorCode == compileEditorUpdatingErrorCode
+	return probe.ErrorCode
+}
+
+// compileResendOutcome says whether a completed compile's result asks for the compile to be sent
+// again, and why. Final means the result is the command's result.
+func compileResendOutcome(result []byte) freshCompileAttemptOutcome {
+	if isCompileEditorBusyRejection(result) {
+		return freshCompileAttemptEditorBusy
+	}
+	if isCompileInterruptedByPackageLoad(result) {
+		return freshCompileAttemptPackagesLoaded
+	}
+	return freshCompileAttemptFinal
 }
 
 func logCompileRequestResend(
@@ -166,8 +185,12 @@ func logCompileRequestResend(
 }
 
 func compileResendReason(outcome freshCompileAttemptOutcome) string {
-	if outcome == freshCompileAttemptEditorBusy {
+	switch outcome {
+	case freshCompileAttemptEditorBusy:
 		return "editor_busy"
+	case freshCompileAttemptPackagesLoaded:
+		return "packages_loaded"
+	default:
+		return "request_missing"
 	}
-	return "request_missing"
 }

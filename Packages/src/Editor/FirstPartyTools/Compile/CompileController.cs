@@ -264,7 +264,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     // Why skip: requesting a compilation with nothing to compile still makes Unity
                     // reload the domain, and each reload makes the next one slower over an Editor session.
-                    CompileResult upToDateResult = CompileResultFactory.CreateUpToDateResult();
+                    CompileResult upToDateResult = CompileResultFactory.CreateUpToDateResult(
+                        LoadedPackageChangeDescriber.ReportsLoad(_resultRecordingContext.PackagesNote));
                     VibeLogger.LogInfo(
                         "compile_skipped_up_to_date",
                         upToDateResult.Message,
@@ -511,7 +512,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 result,
                 isFollowedByReload,
                 _resultRecordingContext.RequestId,
-                playModeStopWarning);
+                playModeStopWarning,
+                _resultRecordingContext.PackagesNote);
         }
 
         /// <summary>

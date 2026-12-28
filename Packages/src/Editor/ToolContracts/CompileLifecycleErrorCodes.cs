@@ -22,5 +22,16 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         /// without Unity's finish event.
         /// </summary>
         public const string CompileResultUnknownErrorCodeText = "COMPILE_RESULT_UNKNOWN";
+
+        /// <summary>
+        /// Unity could not load the packages the project asks for, so the project was not compiled.
+        /// </summary>
+        public const string CompilePackagesNotLoadedErrorCodeText = "COMPILE_PACKAGES_NOT_LOADED";
+
+        /// <summary>
+        /// Unity reloaded the domain while it loaded edited packages, which ended the request before it
+        /// compiled. The CLI sends the compile again when it reads this code.
+        /// </summary>
+        public const string CompileInterruptedByPackageLoadErrorCodeText = "COMPILE_INTERRUPTED_BY_PACKAGE_LOAD";
     }
 }

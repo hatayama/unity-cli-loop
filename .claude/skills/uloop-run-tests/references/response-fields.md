@@ -26,7 +26,7 @@ Returns JSON with:
 - `FilterType`, `FilterValue`, `UnfilteredTestCount` (optional): The filter that matched nothing, and how many tests exist without it. Present only with `NoTestsFound` and a filter.
 - `UnfilteredTestNames` (string[], optional): The first 20 tests that exist without that filter
 - `UnfilteredCategories` (array, optional): Instead of the names for a category filter, `Name` and `TestCount` of up to 50 categories that exist, those with the most tests first
-- `CompileNote` (string, optional): States that the automatic compile ran and succeeded first and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload), the note repeats it. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.
+- `CompileNote` (string, optional): States that the automatic compile ran and succeeded first and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload) or loaded edited packages, the note repeats that. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.
 - `RerunTargetCount` (number, optional): Number of tests and fixtures a `--rerun-failed` run asked Unity to run. Omitted on other runs.
 - `RerunSourceCompletedAt` (string, optional): `CompletedAt` of the recorded run whose failures `--rerun-failed` reran. Omitted on other runs.
 

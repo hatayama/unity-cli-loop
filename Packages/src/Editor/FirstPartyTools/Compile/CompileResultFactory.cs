@@ -17,6 +17,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "This Unity version does not report the messages of assemblies whose output did not change, " +
             "so warnings can be missing.";
 
+        private const string UpToDateMessage =
+            "No scripts changed since the last successful compile, so Unity did not compile " +
+            "and the domain reload was skipped. Pass --force-recompile to rebuild anyway.";
+
+        // Why its own text: loading packages compiles every changed script, so the compile that follows finds
+        // nothing to do although scripts did change, and it cannot report that compile's warnings.
+        private const string UpToDateAfterPackageLoadMessage =
+            "Nothing was left to compile after Unity loaded the packages, which compiles changed scripts too. " +
+            "WarningCount does not include warnings from that: run 'uloop get-logs --log-type Warning' to read them.";
+
         /// <summary>
         /// Creates the result of a compile that Unity finished.
         /// </summary>
@@ -180,7 +190,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Creates the result used when the asset refresh found nothing to compile and the last compile
         /// succeeded, so compile returns without asking Unity to compile or reload the domain.
         /// </summary>
-        internal static CompileResult CreateUpToDateResult()
+        internal static CompileResult CreateUpToDateResult(bool afterPackageLoad)
         {
             return new CompileResult(
                 success: true,
@@ -190,8 +200,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 messages: Array.Empty<CompilerMessage>(),
                 errors: Array.Empty<CompilerMessage>(),
                 warnings: Array.Empty<CompilerMessage>(),
-                message: "No scripts changed since the last successful compile, so Unity did not compile "
-                    + "and the domain reload was skipped. Pass --force-recompile to rebuild anyway."
+                message: afterPackageLoad ? UpToDateAfterPackageLoadMessage : UpToDateMessage
             );
         }
 
