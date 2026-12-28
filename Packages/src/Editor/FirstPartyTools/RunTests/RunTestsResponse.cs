@@ -277,6 +277,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// The answer to a CheckOnly request that nothing refuses.
+        /// </summary>
+        internal static RunTestsResponse CreateReadyToRun()
+        {
+            return new RunTestsResponse(
+                success: true,
+                message: "Nothing keeps these tests from running.",
+                completedAt: DateTime.UtcNow.ToString("o"),
+                testCount: 0,
+                passedCount: 0,
+                failedCount: 0,
+                skippedCount: 0,
+                inconclusiveCount: 0,
+                xmlPath: null,
+                status: RunTestsExecutionStatus.ReadyToRun,
+                hasFailures: false,
+                noTestsFound: false,
+                noTestsFoundExplanation: string.Empty);
+        }
+
+        /// <summary>
         /// The response of a --rerun-failed run that stopped because the recorded run had no failures.
         /// </summary>
         internal static RunTestsResponse CreateNothingToRerun(UnityCliLoopTestMode testMode, string sourceCompletedAt)

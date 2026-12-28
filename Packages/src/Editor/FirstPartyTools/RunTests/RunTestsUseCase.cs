@@ -144,6 +144,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why switch: reading the test list can resume off-thread, and the validation and the run use Unity.
             await MainThreadSwitcher.SwitchToMainThread(ct);
+            if (parameters.CheckOnly)
+            {
+                ValidationResult check =
+                    _validationService.ValidateWithoutChanges(parameters.TestMode, parameters.UnsavedChanges);
+                return check.IsValid
+                    ? RunTestsResponse.CreateReadyToRun()
+                    : CreateFailureResponse(check.ErrorMessage, NoHotReloadChangesObserved);
+            }
+
             ValidationResult validation = _validationService.Validate(parameters.TestMode, parameters.UnsavedChanges);
             if (!validation.IsValid)
             {
@@ -171,7 +180,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RunTestsExecutionTarget.Stop(CreateFailureResponse(filterError, NoHotReloadChangesObserved));
             }
 
-            if (createdFilter.FilterType == TestExecutionFilterType.Category)
+            // Why not for a check: the compile that follows it can add tests with the category.
+            if (createdFilter.FilterType == TestExecutionFilterType.Category && !parameters.CheckOnly)
             {
                 return await RunTestsCategoryResolver.ResolveAsync(parameters, createdFilter, _executionService, ct)
                     .ConfigureAwait(false);

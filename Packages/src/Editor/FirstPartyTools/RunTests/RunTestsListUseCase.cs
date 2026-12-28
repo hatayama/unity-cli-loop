@@ -65,6 +65,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RunTestsListResponse.CreateFailure(filterError);
             }
 
+            // Why before reading the tests: the check precedes the compile, which can add the tests asked for.
+            if (parameters.CheckOnly)
+            {
+                return RunTestsListResponse.CreateReadyToRun();
+            }
+
             RunTestsUnfilteredTestListResult unfiltered = await _executionService.RetrieveUnfilteredTestListAsync(
                 parameters.TestMode,
                 TimeSpan.FromSeconds(parameters.TimeoutSeconds),

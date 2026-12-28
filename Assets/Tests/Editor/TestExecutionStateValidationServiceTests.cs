@@ -291,6 +291,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the check without side effects refuses what a run would refuse because of Play Mode or a pause.
+        /// </summary>
+        [TestCase(UnityCliLoopTestMode.EditMode, true, false, "Unity is in Play Mode")]
+        [TestCase(UnityCliLoopTestMode.PlayMode, true, true, "Unity is in Play Mode")]
+        [TestCase(UnityCliLoopTestMode.PlayMode, false, true, "the Editor is paused")]
+        public void ValidateWithoutChanges_WhenTheEditorStateBlocksTests_ReturnsFailure(
+            UnityCliLoopTestMode testMode,
+            bool isPlaying,
+            bool isPaused,
+            string expectedMessagePart)
+        {
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(isPlaying, isPaused);
+
+            ValidationResult result = service.ValidateWithoutChanges(testMode, RunTestsUnsavedChangesMode.save);
+
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.ErrorMessage, Does.Contain(expectedMessagePart));
+        }
+
+        /// <summary>
+        /// Verifies the check without side effects refuses unsaved changes only in fail mode, and never saves or discards them.
+        /// </summary>
+        [TestCase(RunTestsUnsavedChangesMode.fail, false)]
+        [TestCase(RunTestsUnsavedChangesMode.save, true)]
+        [TestCase(RunTestsUnsavedChangesMode.discard, true)]
+        public void ValidateWithoutChanges_WithUnsavedChanges_LeavesThemAlone(
+            RunTestsUnsavedChangesMode unsavedChanges,
+            bool expectedValid)
+        {
+            FakeEditorUnsavedChangesQuietSaver saver = new FakeEditorUnsavedChangesQuietSaver(
+                new[] { "Scene: Assets/Scenes/Example.unity" },
+                Array.Empty<string>());
+            FakeEditorUnsavedChangesDiscarder discarder = new FakeEditorUnsavedChangesDiscarder(Array.Empty<string>());
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
+                isPlaying: false,
+                saver: saver,
+                discarder: discarder);
+
+            ValidationResult result = service.ValidateWithoutChanges(UnityCliLoopTestMode.EditMode, unsavedChanges);
+
+            Assert.That(result.IsValid, Is.EqualTo(expectedValid));
+            Assert.That(saver.SaveCallCount, Is.EqualTo(0));
+            Assert.That(discarder.DiscardCallCount, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// Verifies a running compile or update does not fail the check, because the compile step after it waits for both.
+        /// </summary>
+        [Test]
+        public void ValidateWithoutChanges_WhileCompilingAndUpdating_ReturnsSuccess()
+        {
+            TestExecutionStateValidationService service = new StubTestExecutionStateValidationService(
+                isPlaying: false,
+                isCompiling: true,
+                isUpdating: true);
+
+            ValidationResult result = service.ValidateWithoutChanges(
+                UnityCliLoopTestMode.EditMode,
+                RunTestsUnsavedChangesMode.save);
+
+            Assert.That(result.IsValid, Is.True);
+        }
+
+        /// <summary>
         /// Test support type used by editor and play mode fixtures.
         /// </summary>
         private sealed class StubTestExecutionStateValidationService : TestExecutionStateValidationService

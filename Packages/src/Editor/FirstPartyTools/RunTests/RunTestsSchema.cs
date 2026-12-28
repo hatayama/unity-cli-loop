@@ -66,5 +66,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         [Browsable(false)]
         public string RequestId { get; set; } = "";
+
+        /// <summary>
+        /// Internal flag the CLI sets before its compile: answers whether the request would be refused, and changes nothing.
+        /// </summary>
+        [Browsable(false)]
+        public bool CheckOnly { get; set; } = false;
     }
 } 

@@ -14,7 +14,7 @@ That compile follows the `uloop compile` rules: when Unity accepts it but has no
 
 Before executing tests, `uloop run-tests` handles unsaved loaded Scene and Prefab Stage changes according to `--unsaved-changes` (default `save`): `save` writes them first, `fail` stops if any remain, and `discard` reloads disk state so tests run against saved files. Untitled scenes cannot be discarded and fail. If the chosen mode cannot proceed, it returns `Success: false`, keeps `TestCount` at `0`, lists the items in `Message`, and does not start the Unity Test Runner.
 
-Stop Play Mode first: tests of either mode are refused in Play Mode, and PlayMode tests also while the Editor is paused outside it. `uloop control-play-mode --action Stop` ends both states.
+Stop Play Mode first: tests of either mode are refused in Play Mode, and PlayMode tests also while the Editor is paused outside it. `uloop control-play-mode --action Stop` ends both states. These refusals and filter errors come before the compile.
 
 Active pause points are automatically cleared (the underlying code patches are removed as well) before test execution begins. Cleared IDs are reported in the response's `ClearedPausePointIds` field.
 
@@ -49,7 +49,7 @@ By default PlayMode still forces Domain Reload off. With `--respect-enter-play-m
 
 exact matches the full test name (Namespace.Class.Method). class runs every test of one class by bare or namespace-qualified name, e.g. --filter-type class --filter-value PlayerTests; the name is matched literally and whole, so PlayerTests does not run EnemyPlayerTests. regex matches a .NET regex against full test names, e.g. --filter-type regex --filter-value '^MyGame\.Tests\.'. category runs the tests whose own, fixture, or assembly `[Category]` is exactly that name (case-sensitive); `Uncategorized` selects tests without one.
 
-Use `--list-only` to look up test, assembly, or category names, or to check what a filter selects before a long run. It compiles like a run but changes no scene and no `--rerun-failed` record. The answer has `TestCount`, `Categories` with counts, the first 20 `TestNames`, and `ListPath`, a JSON file to search with one test per line: see `references/test-list.md`.
+Use `--list-only` to look up test, assembly, or category names, or to check what a filter selects. It compiles like a run but changes no scene and no `--rerun-failed` record. The answer has `TestCount`, `Categories` with counts, the first 20 `TestNames`, and `ListPath`, a JSON file to search with one test per line: see `references/test-list.md`.
 
 Unity log stack traces are off during a run, so a failure raised only by a logged error or exception has no `File` or `Line`, and a test that reads a log's stack trace fails; pass `--log-stack-traces` then. Details: `references/log-stack-traces.md`.
 

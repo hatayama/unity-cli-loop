@@ -152,6 +152,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a check before the compile refuses only what the request itself makes wrong, and does not answer
+        /// with the tests of the scripts loaded so far: the filter can name a test that the compile adds.
+        /// </summary>
+        [TestCase(TestFilterType.regex, "[", RunTestsExecutionStatus.ExecutionFailed)]
+        [TestCase(TestFilterType.category, "AddedLater", RunTestsExecutionStatus.ReadyToRun)]
+        public async Task ExecuteAsync_CheckOnly_RefusesOrAnswersReadyWithoutReadingTheTests(
+            TestFilterType filterType,
+            string filterValue,
+            string expectedStatus)
+        {
+            StubListingService service = new StubListingService(
+                RunTestsUnfilteredTestListResult.Success(new[] { Jump }));
+            RunTestsListUseCase useCase = new RunTestsListUseCase(
+                new TestFilterCreationService(),
+                service,
+                new RunTestsListFileStore(_directory));
+
+            RunTestsListResponse response = await useCase.ExecuteAsync(
+                new RunTestsSchema { ListOnly = true, CheckOnly = true, FilterType = filterType, FilterValue = filterValue },
+                CancellationToken.None);
+
+            Assert.That(response.Status, Is.EqualTo(expectedStatus));
+            Assert.That(response.Success, Is.EqualTo(expectedStatus == RunTestsExecutionStatus.ReadyToRun));
+            Assert.That(service.ListCallCount, Is.Zero);
+            Assert.That(response.ListPath, Is.Null);
+        }
+
+        /// <summary>
         /// Verifies a test that shares its full name with one that a run has to name is listed too, because the
         /// name runs both.
         /// </summary>

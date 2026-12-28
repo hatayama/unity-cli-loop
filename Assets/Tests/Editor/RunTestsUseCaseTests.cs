@@ -2144,7 +2144,102 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new RunTestsSchema { FilterValue = " " });
 
             Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.Passed));
-            Assert.That(executionService.WasCalled, Is.True);
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.All));
+        }
+
+        /// <summary>
+        /// What: a pattern with a leading "!", which excludes the matching tests, reaches the Test Runner with the "!".
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithExcludingRegex_HandsTheWholePatternOver()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            RunTestsUseCase useCase = CreateRecordingUseCase(executionService);
+
+            await ExecuteToCompletionAsync(
+                useCase,
+                new RunTestsSchema { FilterType = TestFilterType.regex, FilterValue = "!Foo" });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.Regex));
+            Assert.That(executionService.LastFilter.FilterValue, Is.EqualTo("!Foo"));
+        }
+
+        /// <summary>
+        /// What: a check-only request that nothing refuses says so and changes nothing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWithNothingToRefuse_AnswersReadyWithoutTraces()
+        {
+            await AssertCheckOnlyAnswerAsync(
+                ValidationResult.Success(),
+                true,
+                RunTestsExecutionStatus.ReadyToRun,
+                string.Empty);
+        }
+
+        /// <summary>
+        /// What: a check-only request in an Editor state that blocks tests answers with the refusal and changes nothing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWhenTheEditorStateBlocksTests_AnswersTheRefusalWithoutTraces()
+        {
+            await AssertCheckOnlyAnswerAsync(
+                ValidationResult.Failure("blocked by the Editor state"),
+                false,
+                RunTestsExecutionStatus.ExecutionFailed,
+                "blocked by the Editor state");
+        }
+
+        /// <summary>
+        /// What: a check of a category run does not look the category up, because the compile that follows can add it.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWithUnknownCategory_AnswersReady()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.M", new[] { "Smoke" }, Array.Empty<string>())
+                })
+            };
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { CheckOnly = true, FilterType = TestFilterType.category, FilterValue = "AddedLater" });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ReadyToRun));
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        private async Task AssertCheckOnlyAnswerAsync(
+            ValidationResult editorState,
+            bool expectedSuccess,
+            string expectedStatus,
+            string expectedMessagePart)
+        {
+            SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
+            bool pausePointsCleared = false;
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            StubTestExecutionStateValidationService validationService = new StubTestExecutionStateValidationService(editorState);
+            RunTestsUseCase useCase = CreateRecordingUseCase(
+                executionService,
+                validationService: validationService,
+                clearActivePausePoints: () =>
+                {
+                    pausePointsCleared = true;
+                    return null;
+                });
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(useCase, new RunTestsSchema { CheckOnly = true });
+
+            Assert.That(response.Success, Is.EqualTo(expectedSuccess));
+            Assert.That(response.Status, Is.EqualTo(expectedStatus));
+            Assert.That(response.Message, Does.Contain(expectedMessagePart));
+            Assert.That(executionService.WasCalled, Is.False);
+            Assert.That(validationService.WasCalled, Is.False, "Validate saves or discards unsaved changes");
+            Assert.That(pausePointsCleared, Is.False);
+            AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
         }
 
         private async Task AssertRerunFilterConflictAsync(TestFilterType filterType, string filterValue)
@@ -2542,6 +2637,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 WasCalled = true;
                 UnsavedChanges = unsavedChanges;
+                return _result;
+            }
+
+            public override ValidationResult ValidateWithoutChanges(
+                UnityCliLoopTestMode testMode,
+                RunTestsUnsavedChangesMode unsavedChanges)
+            {
                 return _result;
             }
         }

@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "No {0} tests exist in this project. Run uloop run-tests without --list-only to see which test assembly setup is missing.";
 
         /// <summary>
-        /// Listed, NoTestsFound, or ExecutionFailed.
+        /// Listed, NoTestsFound, or ExecutionFailed; ReadyToRun for a CheckOnly request that nothing refuses.
         /// </summary>
         public string Status { get; }
 
@@ -151,6 +151,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return " " + string.Join(" and ", cutOffs) + "; the file at ListPath has all of them.";
+        }
+
+        /// <summary>
+        /// The answer to a CheckOnly request that nothing refuses.
+        /// </summary>
+        internal static RunTestsListResponse CreateReadyToRun()
+        {
+            return new RunTestsListResponse(
+                true,
+                RunTestsExecutionStatus.ReadyToRun,
+                "Nothing keeps the tests from being listed.",
+                0);
         }
 
         internal static RunTestsListResponse CreateFailure(string message)
