@@ -13,6 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string UsingKeyword = "using";
         private const string StaticKeyword = "static";
         private const string UnsafeKeyword = "unsafe";
+        private const string VarKeyword = "var";
 
         /// <summary>
         /// Classifies the construct at a position. The kind is None when no using starts there.
@@ -101,6 +102,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 || SourceTokenScanner.StartsWithKeyword(source, position, UnsafeKeyword))
             {
                 return false;
+            }
+
+            // No directive starts with var, so what follows it is a mistake in a declaration, and the compiler has to
+            // find it on its line of the snippet.
+            if (SourceTokenScanner.StartsWithKeyword(source, position, VarKeyword))
+            {
+                return true;
             }
 
             return TrySkipType(source, position, out int typeEnd) && TrySkipIdentifier(source, typeEnd, out int _);

@@ -9,6 +9,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class SourceShaper
     {
+        private const string NamespaceKeyword = "namespace";
+
         public static SourceShapeResult Analyze(string source)
         {
             Debug.Assert(source != null, "source must not be null");
@@ -54,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return commentStep.Value;
             }
 
-            if (IsDirectiveBeforeTypeOrEnd(source, pos))
+            if (IsDirectiveBeforeDeclarationOrEnd(source, pos))
             {
                 return AddDirectiveStep(source, pos, braceDepth, result);
             }
@@ -114,7 +116,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SourceShapeResult result)
         {
             int semiEnd = SourceTokenScanner.FindSemicolon(source, segmentStart);
-            result.UsingDirectives.Add(source.Substring(segmentStart, semiEnd - segmentStart + 1).TrimEnd());
+            result.UsingDirectiveCollector.AddUsing(source.Substring(segmentStart, semiEnd - segmentStart + 1).TrimEnd());
 
             // Recorded so WrapperTemplate can skip a default alias the user's code already defines.
             if (directive.AliasName != null)
@@ -131,7 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int braceDepth,
             SourceShapeResult result)
         {
-            if (StartsWithKeyword(source, pos, "namespace"))
+            if (StartsWithKeyword(source, pos, NamespaceKeyword))
             {
                 result.HasNamespaceDeclaration = true;
                 return SkipTopLevelBlock(source, pos, braceDepth);
@@ -144,12 +146,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             result.HasTypeDeclaration = true;
             result.DeclaredTypesBuilder.AppendFragment(source, pos, declaration.End - pos);
+            CopyConditionsOfType(source, pos, declaration.End, result);
             return new SourceTopLevelStep(declaration.End, braceDepth);
         }
 
-        // Without this, a directive would be read as the start of the type after it, or as a statement of its
-        // own at the end. Before a statement it stays part of that statement.
-        private static bool IsDirectiveBeforeTypeOrEnd(string source, int pos)
+        // Without this, a directive would be read as the start of the declaration or the using directive after
+        // it, or as a statement of its own at the end. Before a statement it stays part of that statement.
+        private static bool IsDirectiveBeforeDeclarationOrEnd(string source, int pos)
         {
             if (!SourceTokenScanner.TryMatchDirective(source, pos, out int next))
             {
@@ -160,25 +163,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 next = SourceTokenScanner.SkipWhitespaceAndComments(source, next);
             }
-            while (TrySkipAnyDirective(source, next, out next));
+            while (SourceTokenScanner.TryMatchDirective(source, next, out next));
 
-            return next >= source.Length || TopLevelTypeDeclarationParser.TryParse(source, next, out _);
-        }
-
-        private static bool TrySkipAnyDirective(string source, int pos, out int next)
-        {
-            if (SourceTokenScanner.TryMatchDirective(source, pos, out next))
-            {
-                return true;
-            }
-
-            if (!TopLevelUsingParser.Parse(source, pos).IsDirective)
-            {
-                return false;
-            }
-
-            next = SourceTokenScanner.FindSemicolon(source, pos) + 1;
-            return true;
+            return next >= source.Length
+                || StartsWithKeyword(source, next, NamespaceKeyword)
+                || TopLevelUsingParser.Parse(source, next).IsDirective
+                || TopLevelTypeDeclarationParser.TryParse(source, next, out _);
         }
 
         private static SourceTopLevelStep AddDirectiveStep(
@@ -190,7 +180,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SourceTokenScanner.TryMatchDirective(source, pos, out int directiveEnd);
             result.TopLevelBodyBuilder.AppendFragment(source, pos, directiveEnd - pos);
             result.DeclaredTypesBuilder.AppendFragment(source, pos, directiveEnd - pos);
+            AddCondition(source, pos, directiveEnd, result);
             return new SourceTopLevelStep(directiveEnd, braceDepth);
+        }
+
+        private static void AddCondition(string source, int pos, int directiveEnd, SourceShapeResult result)
+        {
+            if (SourceTokenScanner.IsConditionDirective(source, pos))
+            {
+                result.UsingDirectiveCollector.AddCondition(source, pos, directiveEnd - pos);
+            }
         }
 
         private static SourceTopLevelStep AnalyzeTopLevelStatement(
@@ -203,23 +202,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int nextBraceDepth = braceDepth;
             int stmtEnd = SourceTokenScanner.FindStatementEnd(source, pos, ref nextBraceDepth);
             result.TopLevelBodyBuilder.AppendFragment(source, pos, stmtEnd - pos + 1);
-            CopyDirectivesToDeclaredTypes(source, pos, stmtEnd, result);
+            CopyDirectivesOfStatement(source, pos, stmtEnd + 1, result);
             return new SourceTopLevelStep(stmtEnd + 1, nextBraceDepth);
         }
 
         // An #if can stand in front of a statement and its #endif behind a type, so the text with the types
         // needs every directive of the snippet to stay balanced.
-        private static void CopyDirectivesToDeclaredTypes(string source, int start, int end, SourceShapeResult result)
+        private static void CopyDirectivesOfStatement(string source, int start, int end, SourceShapeResult result)
         {
-            int pos = start;
-            while (pos <= end)
+            for (int pos = start; pos < end; pos = SourceTokenScanner.AdvanceOneToken(source, pos))
             {
                 if (SourceTokenScanner.TryMatchDirective(source, pos, out int directiveEnd))
                 {
                     result.DeclaredTypesBuilder.AppendFragment(source, pos, directiveEnd - pos);
+                    AddCondition(source, pos, directiveEnd, result);
                 }
+            }
+        }
 
-                pos = SourceTokenScanner.AdvanceOneToken(source, pos);
+        // An #if in front of a type can end inside its header. Other directives in a type only concern the type.
+        private static void CopyConditionsOfType(string source, int start, int end, SourceShapeResult result)
+        {
+            for (int pos = start; pos < end; pos = SourceTokenScanner.AdvanceOneToken(source, pos))
+            {
+                if (SourceTokenScanner.IsConditionDirective(source, pos)
+                    && SourceTokenScanner.TryMatchDirective(source, pos, out int directiveEnd))
+                {
+                    result.TopLevelBodyBuilder.AppendFragment(source, pos, directiveEnd - pos);
+                    AddCondition(source, pos, directiveEnd, result);
+                }
             }
         }
 
@@ -263,7 +274,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class SourceShapeResult
     {
-        public List<string> UsingDirectives { get; } = new List<string>();
+        public SnippetUsingDirectiveCollector UsingDirectiveCollector { get; } = new SnippetUsingDirectiveCollector();
+        public IReadOnlyList<string> UsingDirectives => UsingDirectiveCollector.Lines;
         public HashSet<string> AliasedNames { get; } = new HashSet<string>(System.StringComparer.Ordinal);
         public bool HasNamespaceDeclaration { get; set; }
         public bool HasTypeDeclaration { get; set; }

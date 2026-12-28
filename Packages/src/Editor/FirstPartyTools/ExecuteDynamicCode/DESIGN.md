@@ -22,6 +22,7 @@ The public contract must stay stable even when the internal compiler strategy ch
 - `SourceShaper` splits a snippet into using directives, statements, and type declarations. Statements become the body of the generated method; declared types go beside the generated class, because a class with extension methods cannot be nested.
 - Statements and types are written as two texts that both keep every fragment on its line in the snippet. Each text starts with `#line 1`, so the compiler and the stack traces need no line table.
 - Preprocessor directives go into both texts, so an `#if` and its `#endif` stay a pair in each.
+- A using directive under an `#if` moves to the top of the file together with its conditions.
 - Literals are hoisted out of the statements only. The text of the types is part of the cache key as written.
 - A source with types and no statements is a full class and is compiled unchanged.
 

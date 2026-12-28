@@ -38,7 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             TopLevelUsingParser.TrySkipIdentifier(source, namePosition, out int nameEnd);
             string name = source.Substring(namePosition, nameEnd - namePosition).TrimStart('@');
-            declaration = new TopLevelTypeDeclaration(name, FindEnd(source, nameEnd));
+            declaration = new TopLevelTypeDeclaration(name, FindEnd(source, keywordPosition));
             return true;
         }
 

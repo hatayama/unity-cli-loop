@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string UserSnippetFileName = "user-snippet.cs";
         internal const string UserCodeStartMarker = "#line 1 \"" + UserSnippetFileName + "\"";
         internal const string UserCodeEndMarker = "#line default";
+        internal const string ExecuteMethodName = "ExecuteAsync";
 
         private static readonly DefaultUsingAlias[] DefaultUsingAliases =
         {
@@ -57,7 +58,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             sb.AppendLine("{");
             sb.AppendLine($"    public class {className}");
             sb.AppendLine("    {");
-            sb.AppendLine("        public async System.Threading.Tasks.Task<object> ExecuteAsync(");
+            sb.AppendLine($"        public async System.Threading.Tasks.Task<object> {ExecuteMethodName}(");
             sb.AppendLine("            System.Collections.Generic.Dictionary<string, object> parameters = null,");
             sb.AppendLine("            System.Threading.CancellationToken ct = default)");
             sb.AppendLine("        {");

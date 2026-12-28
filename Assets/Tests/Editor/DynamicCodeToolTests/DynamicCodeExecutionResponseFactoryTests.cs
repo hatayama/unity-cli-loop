@@ -220,21 +220,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 {
                     new CompilationError
                     {
-                        ErrorCode = "CS8803",
-                        Message = "Top-level statements must precede namespace and type declarations."
+                        ErrorCode = "CS0104",
+                        Message = "'Object' is an ambiguous reference between 'UnityEngine.Object' and 'object'"
                     }
                 }
             };
 
             ExecuteDynamicCodeResponse response = factory.ConvertExecutionResultToResponse(result);
 
-            Assert.That(response.ErrorMessage, Is.EqualTo("There is an issue with the code structure"));
+            Assert.That(response.ErrorMessage, Is.EqualTo("Object class reference is ambiguous"));
             Assert.That(
                 response.Logs,
                 Contains.Item(
-                    "Explanation: In the Dynamic Tool, class and namespace declarations are not required. Write Unity API processing directly."));
+                    "Explanation: UnityEngine.Object and System.Object are mixed. Please specify explicitly."));
             Assert.That(response.Logs, Contains.Item("Solutions:"));
-            Assert.That(response.Logs, Contains.Item("- Remove class definition and write only the code inside the method"));
+            Assert.That(response.Logs, Contains.Item("- Explicitly specify UnityEngine.Object"));
         }
 
         /// <summary>
