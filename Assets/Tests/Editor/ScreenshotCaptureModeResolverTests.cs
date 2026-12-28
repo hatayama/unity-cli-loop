@@ -6,104 +6,71 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies CaptureMode.auto resolution and wire names for explicit and omitted modes.
+    /// Verifies which capture an omitted or explicit capture mode resolves to, by window name and Editor state.
     /// </summary>
     public sealed class ScreenshotCaptureModeResolverTests
     {
         /// <summary>
-        /// What: omitted auto in Play Mode resolves to rendering.
+        /// Verifies auto captures the game by rendering it in Play Mode, and outside it only when no Play Mode view is
+        /// open, and captures any other named window as a window in every state.
         /// </summary>
-        [Test]
-        public void Resolve_WhenAutoAndPlaying_ReturnsRendering()
+        [TestCase("Game", true, true, CaptureMode.rendering)]
+        [TestCase("Game", true, false, CaptureMode.rendering)]
+        [TestCase("Game", false, true, CaptureMode.window)]
+        [TestCase("Game", false, false, CaptureMode.rendering)]
+        [TestCase("gAME", true, true, CaptureMode.rendering)]
+        [TestCase("Simulator", true, true, CaptureMode.rendering)]
+        [TestCase("simulator", false, false, CaptureMode.rendering)]
+        [TestCase("", true, true, CaptureMode.rendering)]
+        [TestCase("Inspector", true, true, CaptureMode.window)]
+        [TestCase("Inspector", true, false, CaptureMode.window)]
+        [TestCase("Inspector", false, false, CaptureMode.window)]
+        [TestCase("Game Settings", true, true, CaptureMode.window)]
+        public void Resolve_WhenAuto_FollowsWindowNameAndEditorState(
+            string windowName,
+            bool isPlaying,
+            bool hasPlayModeView,
+            CaptureMode expected)
         {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.auto, true);
+            ScreenshotSchema request = new ScreenshotSchema { WindowName = windowName };
 
-            Assert.That(resolved, Is.EqualTo(CaptureMode.rendering));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("rendering"));
+            Assert.That(ScreenshotCaptureModeResolver.Resolve(request, isPlaying, hasPlayModeView), Is.EqualTo(expected));
         }
 
         /// <summary>
-        /// What: omitted auto in Edit Mode resolves to window.
+        /// Verifies auto with an annotation renders the game, whose picture the annotation is drawn on, even while a tab
+        /// that a window capture would take is open.
         /// </summary>
         [Test]
-        public void Resolve_WhenAutoAndNotPlaying_ReturnsWindow()
+        public void Resolve_WhenAutoWithAnnotation_ReturnsRendering()
         {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.auto, false);
+            ScreenshotSchema request = new ScreenshotSchema { AnnotateElements = true };
 
-            Assert.That(resolved, Is.EqualTo(CaptureMode.window));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("window"));
+            Assert.That(ScreenshotCaptureModeResolver.Resolve(request, false, true), Is.EqualTo(CaptureMode.rendering));
         }
 
         /// <summary>
-        /// What: explicit window stays window while Play Mode is running.
+        /// Verifies an explicit mode wins over the Editor state, with GameView as another name for rendering.
         /// </summary>
-        [Test]
-        public void Resolve_WhenWindowAndPlaying_ReturnsWindow()
+        [TestCase(CaptureMode.window, CaptureMode.window)]
+        [TestCase(CaptureMode.rendering, CaptureMode.rendering)]
+        [TestCase(CaptureMode.GameView, CaptureMode.rendering)]
+        public void Resolve_WhenExplicit_IgnoresEditorState(CaptureMode requested, CaptureMode expected)
         {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.window, true);
+            ScreenshotSchema request = new ScreenshotSchema { CaptureMode = requested };
 
-            Assert.That(resolved, Is.EqualTo(CaptureMode.window));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("window"));
+            Assert.That(ScreenshotCaptureModeResolver.Resolve(request, true, false), Is.EqualTo(expected));
+            Assert.That(ScreenshotCaptureModeResolver.Resolve(request, false, true), Is.EqualTo(expected));
         }
 
         /// <summary>
-        /// What: explicit window stays window while Play Mode is stopped.
+        /// Verifies the names of the resolved modes in the response.
         /// </summary>
-        [Test]
-        public void Resolve_WhenWindowAndNotPlaying_ReturnsWindow()
+        [TestCase(CaptureMode.window, "window")]
+        [TestCase(CaptureMode.rendering, "rendering")]
+        public void ToWireName_ReturnsTheModeName(CaptureMode resolved, string expected)
         {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.window, false);
-
-            Assert.That(resolved, Is.EqualTo(CaptureMode.window));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("window"));
-        }
-
-        /// <summary>
-        /// What: explicit rendering stays rendering while Play Mode is running.
-        /// </summary>
-        [Test]
-        public void Resolve_WhenRenderingAndPlaying_ReturnsRendering()
-        {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.rendering, true);
-
-            Assert.That(resolved, Is.EqualTo(CaptureMode.rendering));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("rendering"));
-        }
-
-        /// <summary>
-        /// What: explicit rendering stays rendering while Play Mode is stopped.
-        /// </summary>
-        [Test]
-        public void Resolve_WhenRenderingAndNotPlaying_ReturnsRendering()
-        {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.rendering, false);
-
-            Assert.That(resolved, Is.EqualTo(CaptureMode.rendering));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("rendering"));
-        }
-
-        /// <summary>
-        /// What: explicit GameView is a rendering request even while Play Mode is running.
-        /// </summary>
-        [Test]
-        public void Resolve_WhenGameViewAndPlaying_ReturnsRendering()
-        {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.GameView, true);
-
-            Assert.That(resolved, Is.EqualTo(CaptureMode.rendering));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("rendering"));
-        }
-
-        /// <summary>
-        /// What: explicit GameView is a rendering request even while Play Mode is stopped.
-        /// </summary>
-        [Test]
-        public void Resolve_WhenGameViewAndNotPlaying_ReturnsRendering()
-        {
-            CaptureMode resolved = ScreenshotCaptureModeResolver.Resolve(CaptureMode.GameView, false);
-
-            Assert.That(resolved, Is.EqualTo(CaptureMode.rendering));
-            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo("rendering"));
+            Assert.That(ScreenshotCaptureModeResolver.ToWireName(resolved), Is.EqualTo(expected));
         }
     }
 }
