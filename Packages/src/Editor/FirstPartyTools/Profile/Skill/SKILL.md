@@ -38,6 +38,7 @@ Do not claim an improvement without step 6. Use the same `--seconds`, `--trigger
 - A frame's time is the work of the game on the main thread. The Editor, the overlays that show simulated input, and waiting for the frame rate limit or the display are not in it; neither is the time the GPU needs.
 - `Cause` follows the call that takes at least 40 percent of the frame, `caller > callee`. `Several, most time in X` means that no single call does. The Profiler sees a script's message methods (`Update`, coroutines) and engine calls, not the plain C# methods they call; `--lines` does.
 - A game that runs faster than 120 frames per second is held to that rate while it is measured. That makes a frame look up to 0.1 ms longer.
+- The first simulated input of a Play session builds the overlay of uloop. That can show once as a slow frame in `UIEvents.WillRenderCanvases`; measure again to see it gone.
 - `MostTimePerFrame` is the average time per frame an item takes itself, without what it calls. `GarbageBytesPerFrame` is the average of all garbage together, also what the list leaves out.
 - Read `Message` to the end. It says when the numbers cover only part of the time, when Code Optimization is Debug or Deep Profile is on (C# is then slower than in a build), and when a pause, a pause point, the end of Play Mode or a compile cut in.
 - The Editor is slower than a player on the target device. Compare measurements with each other, not with a device.
