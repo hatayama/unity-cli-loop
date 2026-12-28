@@ -1,11 +1,14 @@
 package projectrunner
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,7 +79,7 @@ func TestRunTestsWithImplicitCompileClassifiesNullTestResponse(t *testing.T) {
 	listener := newLoopbackIpcListener(t)
 	requests := make(chan map[string]any, 1)
 	serverErr := make(chan error, 1)
-	go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, "null")
+	go serveRunTestsAfterPassingCheck(listener, requests, serverErr, "null")
 
 	original := runTestsImplicitCompile
 	runTestsImplicitCompile = func(context.Context, unityipc.Connection, io.Writer) compileExecutionResult {
@@ -122,7 +125,7 @@ func TestRunTestsWithImplicitCompileAddsCompileNoteToFailedTestResponse(t *testi
 	listener := newLoopbackIpcListener(t)
 	requests := make(chan map[string]any, 1)
 	serverErr := make(chan error, 1)
-	go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, `{"Success":false,"Status":"Failed","Message":"Test execution completed with status: Failed"}`)
+	go serveRunTestsAfterPassingCheck(listener, requests, serverErr, `{"Success":false,"Status":"Failed","Message":"Test execution completed with status: Failed"}`)
 
 	original := runTestsImplicitCompile
 	runTestsImplicitCompile = func(context.Context, unityipc.Connection, io.Writer) compileExecutionResult {
@@ -192,7 +195,7 @@ func TestRunTestsWithImplicitCompileFailsFastWithCompileResponse(t *testing.T) {
 	listener := newLoopbackIpcListener(t)
 	requests := make(chan map[string]any, 1)
 	serverErr := make(chan error, 1)
-	go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, `{"Success":true,"Status":"Passed"}`)
+	go serveRunTestsAfterPassingCheck(listener, requests, serverErr, `{"Success":true,"Status":"Passed"}`)
 	compileResponse := json.RawMessage(`{"Success":false,"ErrorCount":1,"WarningCount":0}`)
 	compileResult := compileExecutionResult{result: compileResponse, exitCode: 1}
 	var compileStdout bytes.Buffer
@@ -235,7 +238,7 @@ func TestRunTestsWithImplicitCompileAppendsCompileWarningToCompileNote(t *testin
 	listener := newLoopbackIpcListener(t)
 	requests := make(chan map[string]any, 1)
 	serverErr := make(chan error, 1)
-	go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, `{"Success":true,"Status":"Passed","Message":"Test execution completed with status: Passed"}`)
+	go serveRunTestsAfterPassingCheck(listener, requests, serverErr, `{"Success":true,"Status":"Passed","Message":"Test execution completed with status: Passed"}`)
 
 	original := runTestsImplicitCompile
 	runTestsImplicitCompile = func(context.Context, unityipc.Connection, io.Writer) compileExecutionResult {
@@ -285,7 +288,7 @@ func TestRunTestsWithImplicitCompileWithoutWarningKeepsPlainCompileNote(t *testi
 			listener := newLoopbackIpcListener(t)
 			requests := make(chan map[string]any, 1)
 			serverErr := make(chan error, 1)
-			go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, `{"Success":true,"Status":"Passed","Message":"Test execution completed with status: Passed"}`)
+			go serveRunTestsAfterPassingCheck(listener, requests, serverErr, `{"Success":true,"Status":"Passed","Message":"Test execution completed with status: Passed"}`)
 
 			original := runTestsImplicitCompile
 			runTestsImplicitCompile = func(context.Context, unityipc.Connection, io.Writer) compileExecutionResult {
@@ -311,6 +314,197 @@ func TestRunTestsWithImplicitCompileWithoutWarningKeepsPlainCompileNote(t *testi
 			assertServerDidNotFail(t, serverErr)
 		}(compileJSON)
 	}
+}
+
+// Verifies a request Unity refuses, or has nothing to rerun for, ends with Unity's answer before the compile, which would drop
+// the Play session, pause points, and hot-reload changes.
+func TestRunTestsWithImplicitCompileStopsBeforeTheCompileWhenTheCheckAnswers(t *testing.T) {
+	cases := []struct {
+		name     string
+		answer   string
+		wantCode int
+	}{
+		{name: "refused", answer: `{"Success":false,"Status":"ExecutionFailed","Message":"refused"}`, wantCode: 1},
+		{name: "nothing to rerun", answer: `{"Success":true,"Status":"NothingToRerun","Message":"nothing"}`, wantCode: 0},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			listener := newLoopbackIpcListener(t)
+			requests := make(chan map[string]any, 1)
+			serverErr := make(chan error, 1)
+			go serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, testCase.answer)
+			compileCalls := countRunTestsImplicitCompiles(t)
+
+			code, stdout, stderr := runTestsWithImplicitCompileForTest(t, listener, []string{"--test-mode", "PlayMode"})
+
+			if code != testCase.wantCode || *compileCalls != 0 {
+				t.Fatalf("code=%d compiles=%d stdout=%s stderr=%s", code, *compileCalls, stdout, stderr)
+			}
+			request := readIPCRequest(t, requests)
+			if request["CheckOnly"] != true || request["TestMode"] != "PlayMode" {
+				t.Fatalf("the check must carry the request's parameters: %#v", request)
+			}
+			var wantStdout bytes.Buffer
+			clicore.WriteJSON(&wantStdout, json.RawMessage(testCase.answer))
+			if stdout != wantStdout.String() {
+				t.Fatalf("stdout must be Unity's answer: %s", stdout)
+			}
+			assertServerDidNotFail(t, serverErr)
+		})
+	}
+}
+
+// Verifies the run after a passing check is a normal request, not another check.
+func TestRunTestsWithImplicitCompileRunsTheTestsAfterAPassingCheck(t *testing.T) {
+	listener := newLoopbackIpcListener(t)
+	requests := make(chan map[string]any, 1)
+	serverErr := make(chan error, 1)
+	go serveRunTestsAfterPassingCheck(listener, requests, serverErr, `{"Success":true,"Status":"Passed"}`)
+	compileCalls := countRunTestsImplicitCompiles(t)
+
+	code, stdout, stderr := runTestsWithImplicitCompileForTest(t, listener, nil)
+
+	if code != 0 || *compileCalls != 1 {
+		t.Fatalf("code=%d compiles=%d stdout=%s stderr=%s", code, *compileCalls, stdout, stderr)
+	}
+	if request := readIPCRequest(t, requests); request["CheckOnly"] != nil {
+		t.Fatalf("the run must not be a check: %#v", request)
+	}
+	assertServerDidNotFail(t, serverErr)
+}
+
+// Verifies a list request compiles before it lists: the check carries --list-only, and the printed list is the one from
+// after the compile.
+func TestRunTestsWithImplicitCompileCompilesBeforeListing(t *testing.T) {
+	listener := newLoopbackIpcListener(t)
+	check := make(chan map[string]any, 1)
+	list := make(chan map[string]any, 1)
+	serverErr := make(chan error, 1)
+	go func() {
+		serveSingleIPCResponse(listener, clicore.RunTestsCommandName, check, serverErr, `{"Success":true,"Status":"ReadyToRun"}`)
+		serveSingleIPCResponse(listener, clicore.RunTestsCommandName, list, serverErr, `{"Success":true,"Status":"Listed","TestNames":["Ns.C.Added"]}`)
+	}()
+	compileCalls := countRunTestsImplicitCompiles(t)
+
+	code, stdout, stderr := runTestsWithImplicitCompileForTest(t, listener, []string{"--list-only"})
+
+	if code != 0 || *compileCalls != 1 {
+		t.Fatalf("code=%d compiles=%d stdout=%s stderr=%s", code, *compileCalls, stdout, stderr)
+	}
+	if request := readIPCRequest(t, check); request["ListOnly"] != true || request["CheckOnly"] != true {
+		t.Fatalf("the check must be one of a list request: %#v", request)
+	}
+	if request := readIPCRequest(t, list); request["ListOnly"] != true || request["CheckOnly"] != nil {
+		t.Fatalf("the list request must not be a check: %#v", request)
+	}
+	if !strings.Contains(stdout, "Ns.C.Added") {
+		t.Fatalf("stdout must be the list from after the compile: %s", stdout)
+	}
+	assertServerDidNotFail(t, serverErr)
+}
+
+// Verifies a check the loaded scripts cannot answer still leads to the compile, which reports or repairs them.
+func TestRunTestsWithImplicitCompileCompilesWhenTheLoadedScriptsLackTheTool(t *testing.T) {
+	listener := newLoopbackIpcListener(t)
+	requests := make(chan map[string]any, 1)
+	serverErr := make(chan error, 1)
+	go func() {
+		answerOneIPCRequest(
+			listener,
+			`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error","data":{"type":"internal_error","message":"Unknown tool: run-tests"}}}`,
+			serverErr)
+		serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, `{"Success":true,"Status":"Passed"}`)
+	}()
+	compileCalls := countRunTestsImplicitCompiles(t)
+
+	code, stdout, stderr := runTestsWithImplicitCompileForTest(t, listener, nil)
+
+	if code != 0 || *compileCalls != 1 || stderr != "" {
+		t.Fatalf("code=%d compiles=%d stdout=%s stderr=%s", code, *compileCalls, stdout, stderr)
+	}
+	assertServerDidNotFail(t, serverErr)
+}
+
+// Verifies which failed checks the compile takes over: a connection a domain reload cut, but not a busy Editor or
+// one that was never reached, which would only make the caller wait a second time.
+func TestIsRunTestsCheckLeftToCompile(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		dispatched bool
+		want       bool
+	}{
+		{name: "connection cut after sending", err: io.EOF, dispatched: true, want: true},
+		{name: "never sent", err: io.EOF, dispatched: false, want: false},
+		{
+			name:       "busy Editor",
+			err:        &unityipc.RPCError{Code: -32603, Message: "busy", Data: json.RawMessage(`{"type":"server_busy"}`)},
+			dispatched: true,
+			want:       false,
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			outcome := unityipc.UnitySendOutcome{RequestDispatched: testCase.dispatched}
+			if got := isRunTestsCheckLeftToCompile(testCase.err, outcome); got != testCase.want {
+				t.Fatalf("got %t, want %t", got, testCase.want)
+			}
+		})
+	}
+}
+
+// serveRunTestsAfterPassingCheck answers the check that precedes the compile and then the test request, and
+// hands only the test request to requests.
+func serveRunTestsAfterPassingCheck(
+	listener net.Listener,
+	requests chan<- map[string]any,
+	serverErr chan<- error,
+	result string,
+) {
+	check := make(chan map[string]any, 1)
+	serveSingleIPCResponse(listener, clicore.RunTestsCommandName, check, serverErr, `{"Success":true,"Status":"ReadyToRun"}`)
+	serveSingleIPCResponse(listener, clicore.RunTestsCommandName, requests, serverErr, result)
+}
+
+// answerOneIPCRequest reads one request and writes response as it is.
+func answerOneIPCRequest(listener net.Listener, response string, serverErr chan<- error) {
+	conn, err := listener.Accept()
+	if err != nil {
+		serverErr <- err
+		return
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := unityipc.Read(bufio.NewReader(conn)); err != nil {
+		serverErr <- err
+		return
+	}
+	if err := unityipc.Write(conn, []byte(response)); err != nil {
+		serverErr <- err
+	}
+}
+
+func countRunTestsImplicitCompiles(t *testing.T) *int {
+	t.Helper()
+	calls := 0
+	original := runTestsImplicitCompile
+	runTestsImplicitCompile = func(context.Context, unityipc.Connection, io.Writer) compileExecutionResult {
+		calls++
+		return compileExecutionResult{result: json.RawMessage(`{"Success":true}`), exitCode: 0}
+	}
+	t.Cleanup(func() { runTestsImplicitCompile = original })
+	return &calls
+}
+
+func runTestsWithImplicitCompileForTest(t *testing.T, listener net.Listener, args []string) (int, string, string) {
+	t.Helper()
+	projectRoot := t.TempDir()
+	connection := unityipc.Connection{
+		Endpoint:    unityipc.Endpoint{Network: listener.Addr().Network(), Address: listener.Addr().String()},
+		ProjectRoot: projectRoot,
+	}
+	var stdout, stderr bytes.Buffer
+	code := runTestsWithImplicitCompile(context.Background(), connection, args, projectRoot, &stdout, &stderr)
+	return code, stdout.String(), stderr.String()
 }
 
 func writeRunTestsCompileToolCache(t *testing.T, projectRoot string) {
@@ -388,7 +582,7 @@ func assertSingleRunTestsJSON(t *testing.T, output []byte, expectCompileNote boo
 	if err := json.Unmarshal(compileNote, &note); err != nil {
 		t.Fatalf("CompileNote must be a string: %v", err)
 	}
-	if note != "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step." {
+	if note != "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out." {
 		t.Fatalf("CompileNote mismatch: %q", note)
 	}
 }

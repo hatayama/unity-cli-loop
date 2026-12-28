@@ -115,6 +115,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies a string that is both verbatim and interpolated is skipped whole: a backslash is text, a
+        /// doubled quote is text, and quotes inside a hole belong to the hole.
+        /// </summary>
+        [TestCase("$@\"a \\\"")]
+        [TestCase("@$\"a \\\"")]
+        [TestCase("$@\"a \"\"b\"\" {{ {F(\";\")} ;\"")]
+        [TestCase("@$\"a {F(\";\")} ;\"")]
+        [TestCase("$\"{$@\"\\{F(\"}\")}\"}\"")]
+        [TestCase("$\"{@$\"\\{F(\"}\")}\"}\"")]
+        public void AdvanceOneToken_WithAVerbatimInterpolatedString_SkipsTheWholeLiteral(string literal)
+        {
+            string source = literal + Tail;
+
+            Assert.That(SourceTokenScanner.AdvanceOneToken(source, 0), Is.EqualTo(literal.Length));
+        }
+
+        /// <summary>
         /// Verifies an unterminated interpolated string runs to the end of the source.
         /// </summary>
         [Test]

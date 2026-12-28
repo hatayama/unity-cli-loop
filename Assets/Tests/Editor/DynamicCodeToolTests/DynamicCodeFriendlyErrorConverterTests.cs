@@ -42,6 +42,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// Verifies the advice to end the snippet with a return is given for the snippet itself, and not for a
+        /// method of a declared type, whose missing return is somewhere else.
+        /// </summary>
+        [TestCase("'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value", "A return value is required at the end of the code")]
+        [TestCase("'A.Go()': not all code paths return a value", "Compilation error occurred")]
+        public void Convert_WithAMissingReturn_AdvisesAReturnOnlyForTheSnippetItself(string message, string expected)
+        {
+            ExecutionResult result = new ExecutionResult
+            {
+                ErrorMessage = "Compilation error occurred",
+                CompilationErrors = new List<CompilationError>
+                {
+                    new CompilationError { ErrorCode = "CS0161", Message = message }
+                }
+            };
+
+            Assert.That(_converter.Convert(result).FriendlyMessage, Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// Verifies a missing result yields an empty plain message.
         /// </summary>
         [Test]

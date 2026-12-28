@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -290,10 +291,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 
         /// <summary>
         /// Verifies that a shared and one-shot infrastructure failure reaches AssemblyBuilder for
-        /// the preserved single-source API but never for the multi-source API.
+        /// a single source and for a snippet, which hands over its attribute file too, but not for several
+        /// sources of a caller that did not allow it.
         /// </summary>
         [Test]
-        public async Task CompileMultipleSourcesAsync_InfrastructureFailure_DoesNotInvokeFallback()
+        public async Task Compile_InfrastructureFailure_InvokesTheFallbackOnlyWhereItIsAllowed()
         {
             ExternalCompilerPaths paths = ExternalCompilerPathResolver.Resolve();
             Assert.That(paths, Is.Not.Null);
@@ -304,7 +306,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             string dllPath = Path.Combine(directory, "output.dll");
             File.WriteAllText(firstSourcePath, "public class First { }");
             File.WriteAllText(secondSourcePath, "public class Second { }");
-            int fallbackCalls = 0;
+            List<string[]> fallbackSources = new();
             SharedRoslynCompilerWorkerCacheScope cacheScope = SharedRoslynCompilerWorkerCacheScope.ForHost();
             Func<ExternalCompilerPaths, string, string, string, UnityEditor.Compilation.CompilerMessage[]> previousWorker =
                 SharedRoslynCompilerWorkerHost.SwapWorkerAssemblyCompilerForTests(
@@ -319,14 +321,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                         });
             Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> previousStarter =
                 RoslynCompilerBackend.SwapOneShotProcessStarterForTests(_ => null);
-            Func<string, string, List<string>, CancellationToken, Action, Action, Action, Task<DynamicCompilationBackendResult>> previousFallback =
+            Func<IReadOnlyList<string>, string, List<string>, CancellationToken, Action, Action, Action, Task<DynamicCompilationBackendResult>> previousFallback =
                 AssemblyBuilderFallbackCompilerBackend.SwapCompilerForTests(
-                    (string _, string __, List<string> ___, CancellationToken ____, Action _____, Action ______, Action _______) =>
+                    (IReadOnlyList<string> sourcePaths, string __, List<string> ___, CancellationToken ____, Action _____, Action ______, Action _______) =>
                     {
-                        fallbackCalls++;
+                        fallbackSources.Add(sourcePaths.Select(File.ReadAllText).ToArray());
                         return Task.FromResult(
                             new DynamicCompilationBackendResult(
-                                System.Array.Empty<UnityEditor.Compilation.CompilerMessage>(),
+                                new[]
+                                {
+                                    // Without an error the caller would look for the assembly.
+                                    new UnityEditor.Compilation.CompilerMessage
+                                    {
+                                        type = UnityEditor.Compilation.CompilerMessageType.Error,
+                                        message = "replaced fallback"
+                                    }
+                                },
                                 DynamicCompilationBackendKind.AssemblyBuilderFallback));
                     });
 
@@ -366,11 +376,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                     () => { },
                     () => { },
                     () => { });
+                using DynamicCodeCompiler snippetCompiler = new();
+                CompilationResult snippet = await snippetCompiler.CompileAsync(
+                    new CompilationRequest { Code = "return 1;", ClassName = "Snippet", Namespace = "TestNs" },
+                    CancellationToken.None);
 
                 Assert.That(single.BackendKind, Is.EqualTo(DynamicCompilationBackendKind.AssemblyBuilderFallback));
                 Assert.That(multiple.BackendKind, Is.EqualTo(DynamicCompilationBackendKind.Unknown));
                 Assert.That(FindError(multiple.CompilerMessages).HasValue, Is.True);
-                Assert.That(fallbackCalls, Is.EqualTo(1));
+                Assert.That(snippet.CompilationBackendKind, Is.EqualTo(DynamicCompilationBackendKind.AssemblyBuilderFallback));
+                Assert.That(fallbackSources, Has.Count.EqualTo(2));
+                Assert.That(fallbackSources[0], Is.EqualTo(new[] { "public class First { }" }));
+                Assert.That(fallbackSources[1], Has.Length.EqualTo(2));
+                Assert.That(fallbackSources[1][0], Does.Contain("public class Snippet"));
+                Assert.That(fallbackSources[1][1], Does.StartWith("[assembly: System.Diagnostics.Debuggable"));
             }
             finally
             {

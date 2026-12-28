@@ -1,5 +1,7 @@
 # run-tests response fields
 
+The answer of `--list-only` has its own fields: `references/test-list.md`.
+
 Returns JSON with:
 
 - `Success` (boolean): Whether every test passed or was skipped; `false` when a test or suite failed or a test was inconclusive
@@ -21,7 +23,10 @@ Returns JSON with:
 - `InconclusiveTests` (array, optional): Up to 10 inconclusive leaf tests with `FullName` and `Message`. Omitted when no test was inconclusive. When `InconclusiveCount` is greater than 10, only the first 10 are listed; the XML at `XmlPath` has every message.
 - `FailedSuites` (array, optional): Up to 10 suites that failed outside their tests (e.g. a `OneTimeSetUp` or `OneTimeTearDown` threw), with the `FailedTests` fields. The run is `Failed` even when `FailedCount` is 0. Omitted when none.
 - `ProposedTestAsmdef` (object, optional): `AssetPath` and `Content` of a ready-to-write test `.asmdef` (test-assembly wiring plus references to the project's assemblies under test). Present only when an unfiltered run found no tests and no test assembly exists for the TestMode.
-- `CompileNote` (string, optional): States that the automatic compile ran and succeeded before the tests and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload) or loaded edited packages, the note repeats that. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.
+- `FilterType`, `FilterValue`, `UnfilteredTestCount` (optional): The filter that matched nothing, and how many tests exist without it. Present only with `NoTestsFound` and a filter.
+- `UnfilteredTestNames` (string[], optional): The first 20 tests that exist without that filter
+- `UnfilteredCategories` (array, optional): Instead of the names for a category filter, `Name` and `TestCount` of up to 50 categories that exist, those with the most tests first
+- `CompileNote` (string, optional): States that the automatic compile ran and succeeded first and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload) or loaded edited packages, the note repeats that. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.
 - `RerunTargetCount` (number, optional): Number of tests and fixtures a `--rerun-failed` run asked Unity to run. Omitted on other runs.
 - `RerunSourceCompletedAt` (string, optional): `CompletedAt` of the recorded run whose failures `--rerun-failed` reran. Omitted on other runs.
 

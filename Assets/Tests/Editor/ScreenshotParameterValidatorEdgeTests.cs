@@ -53,25 +53,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies ElementsOnly is rejected outside rendering mode.
+        /// Verifies the options that need the game's picture are rejected with a window capture.
         /// </summary>
         [Test]
-        public void Validate_WithElementsOnlyOutsideRendering_Throws()
+        public void Validate_WithAGameOnlyOptionOutsideRendering_Throws()
         {
-            ScreenshotSchema request = new ScreenshotSchema { CaptureMode = CaptureMode.window, ElementsOnly = true };
+            ScreenshotSchema elementsOnly = new ScreenshotSchema { CaptureMode = CaptureMode.window, ElementsOnly = true };
+            ScreenshotSchema raycastGrid = new ScreenshotSchema { CaptureMode = CaptureMode.window, AnnotateRaycastGrid = true };
 
-            AssertRejected(request, "ElementsOnly is only supported when CaptureMode=rendering");
-        }
-
-        /// <summary>
-        /// Verifies AnnotateRaycastGrid is rejected outside rendering mode.
-        /// </summary>
-        [Test]
-        public void Validate_WithARaycastGridOutsideRendering_Throws()
-        {
-            ScreenshotSchema request = new ScreenshotSchema { CaptureMode = CaptureMode.window, AnnotateRaycastGrid = true };
-
-            AssertRejected(request, "AnnotateRaycastGrid is only supported when CaptureMode=rendering");
+            AssertRejected(elementsOnly, "--elements-only cannot be combined with --capture-mode window");
+            AssertRejected(raycastGrid, "--annotate-raycast-grid cannot be combined with --capture-mode window");
         }
 
         /// <summary>

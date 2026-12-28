@@ -65,7 +65,43 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return MouseUiSimulationResponseFactory.CreateFailure(parameters, "DropTargetPath supports Drag and DragEnd only.");
             }
 
+            return ValidatePositionSource(parameters);
+        }
+
+        // Without these checks a request that does not say where to act would act at (0, 0) and report success.
+        private static SimulateMouseUiResponse? ValidatePositionSource(MouseUiSimulationCommand parameters)
+        {
+            if (!parameters.BypassRaycast && !string.IsNullOrWhiteSpace(parameters.TargetPath))
+            {
+                return MouseUiSimulationResponseFactory.CreateFailure(parameters, DescribeUnusedTargetPath(parameters.Action));
+            }
+
+            if (parameters.MissingCoordinateOptions.Count > 0)
+            {
+                return MouseUiSimulationResponseFactory.CreateFailure(
+                    parameters,
+                    $"--action {parameters.Action} needs coordinates, but these are missing: "
+                    + $"{string.Join(", ", parameters.MissingCoordinateOptions)}. "
+                    + "Pass them in screen pixels from the top-left corner, for example the SimX and SimY that "
+                    + "`uloop screenshot --capture-mode rendering --annotate-elements` reports.");
+            }
+
             return null;
+        }
+
+        private static string DescribeUnusedTargetPath(MouseAction action)
+        {
+            if (action == MouseAction.DragMove || action == MouseAction.DragEnd)
+            {
+                return $"--action {action} does not use --target-path, because DragStart already picked the object. "
+                    + "Drop --target-path and pass --x and --y.";
+            }
+
+            string coordinateOptions = action == MouseAction.Drag
+                ? "--from-x, --from-y, --x and --y"
+                : "--x and --y";
+            return "--target-path is only used with --bypass-raycast. Pass --bypass-raycast to act on that object, "
+                + $"or drop --target-path and pass {coordinateOptions}.";
         }
 
         private static bool RequiresIdlePointer(MouseAction action)

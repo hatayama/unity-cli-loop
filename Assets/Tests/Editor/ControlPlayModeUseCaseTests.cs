@@ -303,11 +303,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public async Task ExecuteAsync_WhenStepOutsidePlayMode_ReturnsNoOpWithGuidance()
+        public async Task ExecuteAsync_WhenStepOutsidePlayMode_FailsWithGuidance()
         {
-            // Verifies Step refuses to run outside PlayMode instead of silently queuing a frame step.
-            Assert.That(EditorApplication.isPlaying, Is.False);
-            ControlPlayModeUseCase useCase = new ControlPlayModeUseCase();
+            // Verifies Step outside PlayMode is a failure that steps nothing and leaves the state alone.
+            FakeControlPlayModeEditorStateService editorState = new(isPlaying: false, isPaused: false);
+            ControlPlayModeUseCase useCase = new ControlPlayModeUseCase(
+                editorStateService: editorState);
             ControlPlayModeSchema schema = new ControlPlayModeSchema
             {
                 Action = PlayModeAction.Step,
@@ -316,7 +317,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             ControlPlayModeResponse response = await useCase.ExecuteAsync(schema, CancellationToken.None);
 
             Assert.That(response.Message, Is.EqualTo("Play mode is not running. Step requires PlayMode; start it with --action Play first."));
+            Assert.That(response.Success, Is.False);
             Assert.That(response.Changed, Is.False);
+            Assert.That(response.IsPlaying, Is.False);
+            Assert.That(response.IsPaused, Is.False);
+            Assert.That(editorState.StepCallCount, Is.EqualTo(0));
         }
 
         [Test]

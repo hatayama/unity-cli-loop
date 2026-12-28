@@ -15,30 +15,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
     public sealed class DynamicCodeMissingReturnRetryPolicyTests
     {
         /// <summary>
-        /// Verifies compiler codes and log fallbacks identify only missing-return failures.
+        /// Verifies only a missing return of the generated method counts: one in a declared type or in a local
+        /// function is not repaired by a return at the end of the snippet, and logs say nothing about it.
         /// </summary>
-        [Test]
-        public void LooksLikeMissingReturn_WithCompilerAndLogSignals_RecognizesSupportedPatterns()
+        [TestCase("CS0161", "CS0161: 'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value", true)]
+        [TestCase("CS0161", "CS0161: 'A.Go()': not all code paths return a value", false)]
+        [TestCase("CS0161", "CS0161: 'A.ExecuteAsync()': not all code paths return a value", false)]
+        [TestCase("CS0161", "CS0161: 'Local()': not all code paths return a value", false)]
+        [TestCase("CS0127", "CS0127: Since 'A.Go()' returns void, a return keyword must not be followed by an object expression", false)]
+        [TestCase("CS0103", "CS0103: The name 'x' does not exist in the current context", false)]
+        public void IsMissingReturnOfSnippet_WithACompilerError_AcceptsOnlyTheGeneratedMethod(
+            string errorCode,
+            string message,
+            bool expected)
         {
-            ExecutionResult compilerResult = new()
+            ExecutionResult result = new()
             {
                 CompilationErrors = new List<CompilationError>
                 {
-                    new CompilationError { ErrorCode = "CS0161" }
+                    new CompilationError { ErrorCode = errorCode, Message = message }
                 }
             };
-            ExecutionResult logResult = new()
-            {
-                Logs = new List<string> { "CS0127: Since the method returns void" }
-            };
-            ExecutionResult unrelatedResult = new()
-            {
-                Logs = new List<string> { "CS0103: The name does not exist" }
-            };
+            ExecutionResult logOnlyResult = new() { Logs = new List<string> { message } };
 
-            Assert.That(DynamicCodeMissingReturnRetryPolicy.LooksLikeMissingReturn(compilerResult), Is.True);
-            Assert.That(DynamicCodeMissingReturnRetryPolicy.LooksLikeMissingReturn(logResult), Is.True);
-            Assert.That(DynamicCodeMissingReturnRetryPolicy.LooksLikeMissingReturn(unrelatedResult), Is.False);
+            Assert.That(DynamicCodeMissingReturnRetryPolicy.IsMissingReturnOfSnippet(result), Is.EqualTo(expected));
+            Assert.That(DynamicCodeMissingReturnRetryPolicy.IsMissingReturnOfSnippet(logOnlyResult), Is.False);
         }
 
         /// <summary>
@@ -46,6 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         /// </summary>
         [TestCase("int value = 1;", true)]
         [TestCase("namespace Sample { class Value {} }", false)]
+        [TestCase("class Value { }\nif (ready) return 1;", true)]
         [TestCase("public class Value { public int Run() => 1; }", false)]
         public void CanRetryMissingReturn_WithSourceShape_ReturnsExpectedDecision(
             string code,
@@ -125,7 +127,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 Success = false,
                 CompilationErrors = new List<CompilationError>
                 {
-                    new CompilationError { ErrorCode = "CS0161" }
+                    new CompilationError { ErrorCode = "CS0161", Message = "'DynamicCommand.ExecuteAsync(Dictionary<string, object>, CancellationToken)': not all code paths return a value" }
                 },
                 Logs = new List<string> { "initial failure" }
             };

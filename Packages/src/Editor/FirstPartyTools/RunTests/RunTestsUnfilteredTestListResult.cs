@@ -11,23 +11,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         public bool Retrieved { get; }
 
-        public IReadOnlyList<string> FullNames { get; }
+        public IReadOnlyList<RunTestsListedTest> Tests { get; }
 
-        private RunTestsUnfilteredTestListResult(bool retrieved, IReadOnlyList<string> fullNames)
+        private RunTestsUnfilteredTestListResult(bool retrieved, IReadOnlyList<RunTestsListedTest> tests)
         {
             Retrieved = retrieved;
-            FullNames = fullNames;
+            Tests = tests;
         }
 
         public static RunTestsUnfilteredTestListResult NotRetrieved()
         {
-            return new RunTestsUnfilteredTestListResult(false, Array.Empty<string>());
+            return new RunTestsUnfilteredTestListResult(false, Array.Empty<RunTestsListedTest>());
         }
 
-        public static RunTestsUnfilteredTestListResult Success(IReadOnlyList<string> fullNames)
+        public static RunTestsUnfilteredTestListResult Success(IReadOnlyList<RunTestsListedTest> tests)
         {
-            Debug.Assert(fullNames != null, "fullNames must not be null");
-            return new RunTestsUnfilteredTestListResult(true, fullNames);
+            Debug.Assert(tests != null, "tests must not be null");
+            return new RunTestsUnfilteredTestListResult(true, tests);
         }
     }
 }

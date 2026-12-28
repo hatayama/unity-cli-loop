@@ -11,7 +11,7 @@ Simulate mouse input via Input System in Unity PlayMode, or dry-run a Game View 
 ## Workflow
 
 1. When checking what a screenshot coordinate would hit in 3D physics before clicking, run `uloop simulate-mouse-input --dry-run --x <x> --y <y>` first (EditMode is fine; no Input System required)
-2. Ensure Unity is in PlayMode (use `uloop control-play-mode --action Play` if not) before injecting real mouse input. Real input requires the Input System package and Active Input Handling set to 'Input System Package (New)' or 'Both'
+2. Ensure Unity is in PlayMode (use `uloop control-play-mode --action Play` if not) before injecting real mouse input. See Prerequisites for the project settings it needs
 3. For Click/LongPress: determine the target Game View input position from annotated `SimX`/`SimY`, raycast-grid `InputX`/`InputY`, or raw image pixels converted as in the `--x`/`--y` rows
 4. Execute the needed `uloop simulate-mouse-input` commands
 5. Inspect the result with the lightest useful evidence: runtime state, logs, or a screenshot
@@ -117,7 +117,7 @@ notes, and how the injected position reads back inside Unity are in
 
 ## Prerequisites
 
-- For real mouse injection: Unity must be in **PlayMode**, and the **Input System package** (`com.unity.inputsystem`) must be installed; game code must read input via Input System API (e.g. `Mouse.current.leftButton.wasPressedThisFrame`).
+- For real mouse injection: Unity must be in **PlayMode**, and the **Input System package** (`com.unity.inputsystem`) must be installed, with Active Input Handling set to 'Input System Package (New)' or 'Both' (refused under 'Input Manager (Old)'); game code must read input via Input System API (e.g. `Mouse.current.leftButton.wasPressedThisFrame`).
 - For `--dry-run`: an active `Camera.main` is required; PlayMode and the Input System package are not required.
 
 ## Output

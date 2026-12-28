@@ -170,10 +170,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void GetCurrentContext_InEditor_ReturnsEditorContext()
+        public void GetContext_InEditor_ReturnsEditorContext()
         {
             // Act
-            HierarchyContext context = service.GetCurrentContext();
+            HierarchyContext context = service.GetContext(new HierarchyOptions());
 
             // Assert
             Assert.That(context, Is.Not.Null);

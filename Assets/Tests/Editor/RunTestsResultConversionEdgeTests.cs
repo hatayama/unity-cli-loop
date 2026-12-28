@@ -191,8 +191,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             SerializableTestResult playMode = await service.ExecutePlayModeTestAsync(null, CancellationToken.None, null);
             SerializableTestResult editMode = await service.ExecuteEditModeTestAsync(null, CancellationToken.None);
-            RunTestsUnfilteredTestListResult names = await service.RetrieveUnfilteredTestNamesAsync(
+            RunTestsUnfilteredTestListResult names = await service.RetrieveUnfilteredTestListAsync(
                 UnityCliLoopTestMode.EditMode,
+                TimeSpan.FromSeconds(1),
                 CancellationToken.None);
             RunTestsPredefinedAssemblyTestFindings findings = service.ScanPredefinedAssemblyTests();
 
@@ -214,7 +215,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.Throws<OperationCanceledException>(() => service.ExecutePlayModeTestAsync(null, canceled, null));
             Assert.Throws<OperationCanceledException>(() => service.ExecuteEditModeTestAsync(null, canceled));
             Assert.Throws<OperationCanceledException>(
-                () => service.RetrieveUnfilteredTestNamesAsync(UnityCliLoopTestMode.EditMode, canceled));
+                () => service.RetrieveUnfilteredTestListAsync(UnityCliLoopTestMode.EditMode, TimeSpan.FromSeconds(1), canceled));
         }
 
         /// <summary>
@@ -229,7 +230,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.Throws<OperationCanceledException>(() => service.ExecutePlayModeTestAsync(null, canceled, null));
             Assert.Throws<OperationCanceledException>(() => service.ExecuteEditModeTestAsync(null, canceled));
             Assert.Throws<OperationCanceledException>(
-                () => service.RetrieveUnfilteredTestNamesAsync(UnityCliLoopTestMode.EditMode, canceled));
+                () => service.RetrieveUnfilteredTestListAsync(UnityCliLoopTestMode.EditMode, TimeSpan.FromSeconds(1), canceled));
         }
 
         /// <summary>

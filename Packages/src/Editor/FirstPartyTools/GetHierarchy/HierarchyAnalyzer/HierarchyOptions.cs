@@ -1,3 +1,5 @@
+using UnityEngine;
+
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -31,5 +33,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// When true, RootPath is ignored.
         /// </summary>
         public bool UseSelection { get; set; } = false;
+
+        /// <summary>
+        /// Root object of the prefab asset to traverse instead of the open scenes or prefab (null for those)
+        /// </summary>
+        public GameObject PrefabAssetRoot { get; set; }
     }
 }

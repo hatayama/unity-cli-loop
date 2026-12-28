@@ -103,7 +103,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal sealed class RunTestsExecutionTarget
     {
         /// <summary>
-        /// The filter to run with; null runs every test of the test mode.
+        /// The filter to run with; null when the request stops without running.
         /// </summary>
         public TestExecutionFilter Filter { get; }
 

@@ -30,6 +30,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(tool.ReceivedSchema.Count, Is.EqualTo(5));
         }
 
+        /// <summary>
+        /// Verifies a number too large for its parameter, or a value of another type, is refused with the reason.
+        /// </summary>
+        [TestCase("3000000000")]
+        [TestCase("-3000000000")]
+        [TestCase("\"many\"")]
+        public void ExecuteAsync_WithAValueThatDoesNotFit_IsRefusedAsAParameter(string value)
+        {
+            RecordingTool tool = new RecordingTool();
+            JToken parameters = JToken.Parse("{\"Count\":" + value + "}");
+
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => tool.ExecuteAsync(parameters, CancellationToken.None));
+
+            Assert.That(exception.Message, Does.Contain("recording-tool").And.Contain("Count"));
+            Assert.That(tool.ReceivedSchema, Is.Null);
+        }
+
         public sealed class RecordingSchema : UnityCliLoopToolSchema
         {
             public int Count { get; set; } = 5;

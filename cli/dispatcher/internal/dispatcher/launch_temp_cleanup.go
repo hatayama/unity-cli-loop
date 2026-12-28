@@ -74,7 +74,7 @@ func cleanStaleUnityTemp(ctx context.Context, projectRoot string, deps launchDep
 // waitForUnityLockfileRelease returns once no process holds a lock on the lockfile, and reports the
 // lockfile as held when one still does after the retry budget.
 // Why the lock is checked although the caller found no Editor: the process scan can miss a running
-// one (batch mode, no -projectPath), and removing a lockfile a running Editor holds lets a second
+// one (no -projectPath, another user), and removing a lockfile a running Editor holds lets a second
 // Editor open the same project.
 // Why it waits: an Editor that was just stopped leaves the process list before it has let go of the
 // lockfile, and a restart must not be refused for that.

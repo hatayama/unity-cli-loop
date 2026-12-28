@@ -195,6 +195,54 @@ func TestRunToolExecuteDynamicCodeStripsWaitControlField(t *testing.T) {
 	}
 }
 
+// Verifies that taking the CLI's own fields out of an execute-dynamic-code answer changes nothing else:
+// integers above 2^53, the order of the fields and text with angle brackets stay as Unity wrote them.
+func TestRunToolExecuteDynamicCodeKeepsTheRestOfTheAnswerUntouched(t *testing.T) {
+	const wantResult = `{"z":9007199254740993,"a":[18446744073709551615],"text":"<List: not opened>"}`
+	tests := []struct {
+		name          string
+		debugTiming   string
+		params        map[string]any
+		controlFields string
+	}{
+		{
+			name:          "domain reload wait",
+			params:        map[string]any{clicore.DomainReloadWaitParam: true},
+			controlFields: `,"DomainReloadWaitRequired":false`,
+		},
+		{
+			name:          "debug timing",
+			debugTiming:   "1",
+			params:        map[string]any{},
+			controlFields: `,"Timings":["[Perf] Build: 12.3ms"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(debugTimingEnvName, test.debugTiming)
+			server := startFakeUnityResultServer(
+				t, t.TempDir(), clicore.ExecuteDynamicCodeCommandName,
+				`{"Result":`+wantResult+test.controlFields+`,"Success":true}`)
+			var stdout, stderr bytes.Buffer
+
+			code := runTool(
+				context.Background(), server.connection, clicore.ExecuteDynamicCodeCommandName, test.params, &stdout, &stderr)
+
+			if code != 0 {
+				t.Fatalf("execute-dynamic-code failed with %d: %s", code, stderr.String())
+			}
+			server.receivedRequest(t)
+			var printed bytes.Buffer
+			if err := json.Compact(&printed, stdout.Bytes()); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout.String())
+			}
+			if want := `{"Result":` + wantResult + `,"Success":true}`; printed.String() != want {
+				t.Fatalf("answer changed:\n got %s\nwant %s", printed.String(), want)
+			}
+		})
+	}
+}
+
 // Verifies that a Unity-side error on the execute-dynamic-code wait path exits 1, reports the
 // Unity message, and prints no result instead of continuing with an empty response.
 func TestRunExecuteDynamicCodeWithDomainReloadWaitReportsUnityError(t *testing.T) {

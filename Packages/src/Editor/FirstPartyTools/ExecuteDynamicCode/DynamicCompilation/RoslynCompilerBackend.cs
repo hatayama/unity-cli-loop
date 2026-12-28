@@ -73,7 +73,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Compiles source files that share one normalized parent directory.
+        /// Compiles source files that share one normalized parent directory. The slow AssemblyBuilder of Unity
+        /// stands in for a missing Roslyn compiler only when the caller allows it.
         /// </summary>
         public static async Task<DynamicCompilationBackendResult> CompileMultipleSourcesAsync(
             IReadOnlyList<string> sourcePaths,
@@ -84,7 +85,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CancellationToken ct,
             Action markBuildStarted,
             Action markBuildFinished,
-            Action incrementBuildCount)
+            Action incrementBuildCount,
+            bool allowAssemblyBuilderFallback = false)
         {
             return await CompileSourcesAsync(
                 sourcePaths,
@@ -96,7 +98,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 markBuildStarted,
                 markBuildFinished,
                 incrementBuildCount,
-                allowAssemblyBuilderFallback: false).ConfigureAwait(false);
+                allowAssemblyBuilderFallback).ConfigureAwait(false);
         }
 
         private static async Task<DynamicCompilationBackendResult> CompileSourcesAsync(
@@ -173,7 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (oneShotResult.ShouldFallback && allowAssemblyBuilderFallback)
                 {
                     return await AssemblyBuilderFallbackCompilerBackend.CompileAsync(
-                        sourcePath,
+                        sourcePaths,
                         dllPath,
                         references,
                         ct,

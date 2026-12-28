@@ -1,6 +1,7 @@
 #if ULOOP_HAS_TEST_FRAMEWORK
 using System;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -39,11 +40,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return PlayModeTestExecuter.ExecuteEditModeTest(filter, ct);
         }
 
-        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+        public Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
             UnityCliLoopTestMode testMode,
+            TimeSpan timeout,
             CancellationToken ct)
         {
-            return RunTestsUnfilteredTestListRetriever.RetrieveAsync(testMode, ct);
+            return RunTestsUnfilteredTestListRetriever.RetrieveAsync(testMode, timeout, ct);
         }
 
         public RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
@@ -208,8 +210,43 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             callback.SetTestRunnerApi(testRunnerApi);
             testRunnerApi.RegisterCallbacks(callback);
 
-            Filter unityFilter = CreateUnityFilter(testMode, filter);
-            return testRunnerApi.Execute(new ExecutionSettings(unityFilter));
+            return testRunnerApi.Execute(new ExecutionSettings(CreateUnityFilters(testMode, filter)));
+        }
+
+        /// <summary>
+        /// The Unity filters of a run; a test runs when it matches any of them.
+        /// </summary>
+        internal static Filter[] CreateUnityFilters(TestMode testMode, TestExecutionFilter filter)
+        {
+            if (filter == null || filter.FilterType != TestExecutionFilterType.Category)
+            {
+                return new[] { CreateUnityFilter(testMode, filter) };
+            }
+
+            Filter categoryFilter = new Filter
+            {
+                testMode = testMode,
+                categoryNames = new[] { CreateCategoryPattern(filter.FilterValue) }
+            };
+            // Why not an empty names filter: Unity runs every test for a filter without names.
+            if (filter.FilterValues.Length == 0)
+            {
+                return new[] { categoryFilter };
+            }
+
+            // Why not one pattern for all names: Unity builds the regex again for every test, which is even slower
+            // than comparing each test with each name.
+            return new[] { categoryFilter, new Filter { testMode = testMode, testNames = filter.FilterValues } };
+        }
+
+        // Why a pattern: Unity's Filter reads a category as an unanchored regex, so the bare name "UI" would also
+        // run "UIToolkit", and a leading "!" excludes.
+        private static string CreateCategoryPattern(string category)
+        {
+            string wholeName = Regex.Escape(category) + "$";
+            // Why exclude the others: the oldest supported Test Framework gives a test without a category no name
+            // that a pattern could match.
+            return category == RunTestsConstants.UncategorizedName ? "!^(?!" + wholeName + ")" : "^" + wholeName;
         }
 
         private static Filter CreateUnityFilter(TestMode testMode, TestExecutionFilter filter)
@@ -238,6 +275,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 case TestExecutionFilterType.TestNames:
                     unityFilter.testNames = filter.FilterValues;
                     break;
+                default:
+                    // Why throw: Unity runs every test for a filter without names.
+                    throw new ArgumentOutOfRangeException(
+                        nameof(filter),
+                        filter.FilterType,
+                        "Unity's filter cannot express this type.");
             }
 
             return unityFilter;

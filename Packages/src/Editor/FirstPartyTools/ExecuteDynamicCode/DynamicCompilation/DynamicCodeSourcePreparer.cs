@@ -36,12 +36,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             SourceShapeResult shape = SourceShaper.Analyze(source);
 
-            if ((shape.HasNamespaceDeclaration || shape.HasTypeDeclaration) && !shape.HasTopLevelStatements)
+            if (!shape.HasTopLevelStatements && (shape.HasNamespaceDeclaration || shape.HasTypeDeclaration))
             {
                 return new PreparedDynamicCode(source, false, new List<HoistedLiteralBinding>());
             }
 
-            if ((shape.HasNamespaceDeclaration || shape.HasTypeDeclaration) && shape.HasTopLevelStatements)
+            // The types of a snippet end up inside the namespace of the generated class, where a name the
+            // caller qualified with an own namespace would not mean what it says.
+            if (shape.HasNamespaceDeclaration)
             {
                 return new PreparedDynamicCode(null, false, new List<HoistedLiteralBinding>());
             }
@@ -55,16 +57,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : body + "\nreturn null;";
             }
 
+            string declaredTypes = shape.HasTypeDeclaration ? shape.DeclaredTypesBuilder.ToString() : null;
             HoistedLiteralRewriteResult hoistedResult = !enableLiteralHoisting || ShouldSkipLiteralHoisting(body)
                 ? new HoistedLiteralRewriteResult(body, new List<HoistedLiteralBinding>(), new List<string>())
-                : DynamicCodeLiteralHoister.Rewrite(body);
+                : DynamicCodeLiteralHoister.Rewrite(body, declaredTypes ?? string.Empty);
             string preparedSource = WrapperTemplate.Build(
                 shape.UsingDirectives,
                 shape.AliasedNames,
                 namespaceName,
                 className,
                 hoistedResult.RewrittenSource,
-                hoistedResult.DeclarationLines);
+                hoistedResult.DeclarationLines,
+                declaredTypes);
 
             return new PreparedDynamicCode(preparedSource, true, hoistedResult.Bindings);
         }
