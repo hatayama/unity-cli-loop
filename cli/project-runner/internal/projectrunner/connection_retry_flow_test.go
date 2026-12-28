@@ -539,16 +539,20 @@ func TestFinishUnityAliveRetryWaitWhenRetryContextEnds(t *testing.T) {
 	deps := connectionRetryDeps{retryTimeout: time.Hour}
 	connection := unityipc.Connection{ProjectRoot: t.TempDir()}
 	dialErr := errors.New("dial refused")
+	foreignEditor := unityprocess.UnityProcess{Pid: 77, Batch: true, ForeignBatch: true}
 
-	finished, _, err := finishUnityAliveRetryWait(cancelledContext(), cancelledContext(), time.Now(), ticker, connection, unityipc.UnitySendOutcome{}, dialErr, deps)
+	finished, _, err := finishUnityAliveRetryWait(cancelledContext(), cancelledContext(), time.Now(), ticker, connection, foreignEditor, unityipc.UnitySendOutcome{}, dialErr, deps)
 	if !finished || !errors.Is(err, context.Canceled) {
 		t.Fatalf("finished=%v err=%v, want context.Canceled", finished, err)
 	}
 
-	finished, _, err = finishUnityAliveRetryWait(context.Background(), cancelledContext(), time.Now(), ticker, connection, unityipc.UnitySendOutcome{}, dialErr, deps)
+	finished, _, err = finishUnityAliveRetryWait(context.Background(), cancelledContext(), time.Now(), ticker, connection, foreignEditor, unityipc.UnitySendOutcome{}, dialErr, deps)
 	var notResponding clierrors.UnityServerNotRespondingError
 	if !finished || !errors.As(err, &notResponding) {
 		t.Fatalf("finished=%v err=%v, want UnityServerNotRespondingError", finished, err)
+	}
+	if notResponding.ForeignBatchPid != 77 {
+		t.Fatalf("ForeignBatchPid = %d, want the batch Editor another tool started", notResponding.ForeignBatchPid)
 	}
 }
 

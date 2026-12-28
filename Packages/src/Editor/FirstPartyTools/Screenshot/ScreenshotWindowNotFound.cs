@@ -9,10 +9,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private const string OpenWindowAction = "Open the requested Unity window, then retry the screenshot.";
 
-        // Why name the rendering capture: in Play Mode it captures the game without any window, which is how a batch
-        // Editor captures by default.
+        // Why name the rendering capture: it captures the game without any window, which is how a batch Editor captures
+        // by default.
         private const string CaptureWithoutWindowAction =
-            "Or capture the game with `--capture-mode rendering` in Play Mode, which needs no window.";
+            "Or capture the game with `--capture-mode rendering`, which needs no window.";
 
         /// <summary>
         /// Failure response for a missing window. <paramref name="usedSimulatorFallback"/> is true when the default Game

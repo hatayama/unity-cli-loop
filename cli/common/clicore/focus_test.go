@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
 // Verifies focus-window persists successful focus attempts to CLI Vibe logs.
@@ -145,5 +148,15 @@ func assertFocusFailure(t *testing.T, code int, stdout string, stderr []byte, ex
 	}
 	if response.Success || response.Message != expectedMessage {
 		t.Fatalf("unexpected focus response: %#v", response)
+	}
+}
+
+// Verifies focus-window looks with the lookup that also finds a batch Editor another tool started, so it answers as for
+// any batch Editor instead of with the refusal meant for commands that may stop the Editor.
+func TestDefaultFocusWindowLookupFindsAnyEditor(t *testing.T) {
+	lookup := defaultFocusWindowDeps().findRunningUnityProcess
+
+	if reflect.ValueOf(lookup).Pointer() != reflect.ValueOf(unityprocess.FindAnyRunningUnityProcess).Pointer() {
+		t.Fatal("the default lookup must be unityprocess.FindAnyRunningUnityProcess")
 	}
 }

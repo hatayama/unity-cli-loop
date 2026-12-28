@@ -56,7 +56,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
 | ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する** |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
-| Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まない文だけを実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
+| Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run` | `execute-dynamic-code`：クラスやメソッドで包まずに文と、その文が使う型の宣言を書いて実行し、JSON のパラメーターを渡せ、`await` も使える。**コードが起こしたドメインリロードの完了まで待てる** |
 | Profiler の記録とメモリスナップショットを取る | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ。短い C# で済むので専用のコマンドは置かず、Unity の API をそのまま使う |
 | シーンを読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す（Pipeline 1.1.0） | `get-hierarchy`：GameObject や**選択中のオブジェクト**を起点にし、深さを制限し、非アクティブなオブジェクトを除ける |
 

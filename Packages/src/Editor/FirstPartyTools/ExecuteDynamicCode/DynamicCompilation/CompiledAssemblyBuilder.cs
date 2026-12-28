@@ -23,6 +23,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static readonly string[] LiteralHoistingFallbackErrorCodes =
             { "CS0133", "CS0150", "CS0182", "CS1736", "CS1503" };
 
+        // Without it Mono inlines short methods into a snippet. A cached snippet would then keep running the
+        // old body after a hot reload, and a stack trace would name the line of the call instead of the line
+        // that failed. Mono only reads this constructor, with the disabled optimizer as its second argument.
+        private const string AssemblyAttributesSource = "[assembly: System.Diagnostics.Debuggable(false, true)]";
+
         private readonly ExternalCompilerPathResolutionService _externalCompilerPathResolver;
         private readonly DynamicReferenceSetBuilderService _referenceSetBuilder;
         private readonly DynamicCompilationBackend _compilationBackend;
@@ -86,6 +91,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int compileCounter = Interlocked.Increment(ref _compileCounter);
             string uniqueName = CreateUniqueCompilationName(plan.ClassName, compileCounter);
             string sourcePath = Path.Combine(tempDirectoryPath, $"{uniqueName}.cs");
+            // A file of its own, because a snippet that is a class of its own is compiled as the caller wrote it.
+            string attributesPath = Path.Combine(tempDirectoryPath, $"{uniqueName}_attributes.cs");
             string dllPath = Path.Combine(tempDirectoryPath, $"{uniqueName}.dll");
             bool canDeleteTempFiles = true;
             double referenceResolutionMilliseconds = 0;
@@ -97,6 +104,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             try
             {
+                File.WriteAllText(attributesPath, AssemblyAttributesSource);
+
                 async Task<CompilerMessage[]> BuildFunc(
                     string resolvedSourcePath,
                     string resolvedDllPath,
@@ -105,7 +114,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Stopwatch buildStopwatch = Stopwatch.StartNew();
                     DynamicCompilationBackendResult backendResult = await _compilationBackend.CompileAsync(
-                        resolvedSourcePath,
+                        new[] { resolvedSourcePath, attributesPath },
                         resolvedDllPath,
                         resolvedReferences,
                         externalCompilerPaths,
@@ -209,6 +218,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         }
                     }
 
+                    HoistedLiteralColumnMapper.MapToSnippet(diagnostics.Errors, preparedCode.HoistedLiteralBindings);
+
                     List<AutoInjectedNamespace> autoInjectedNamespaces = MergeAutoInjectedNamespaces(
                         preUsingRolledBack,
                         preUsingResult,
@@ -242,6 +253,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (canDeleteTempFiles)
                 {
                     File.Delete(sourcePath);
+                    File.Delete(attributesPath);
                     File.Delete(dllPath);
                     File.Delete(Path.ChangeExtension(dllPath, ".pdb"));
                 }

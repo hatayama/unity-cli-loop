@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             PreparedDynamicCode preparedCode = new(
                 "// prepared source",
                 isScriptMode: true,
-                new List<HoistedLiteralBinding> { new("arg0", "int", 255) });
+                new List<HoistedLiteralBinding> { new("arg0", "int", 255, 1, 1, 3) });
             CompilerDiagnostics diagnostics = CompilerDiagnostics.FromMessages(new[]
             {
                 new CompilerMessage

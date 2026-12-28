@@ -40,7 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         [Test]
-        public void TryExtract_WhenWrappedSourceContainsLineDirectives_ReturnsIndentedUserSnippet()
+        public void TryExtract_WhenWrappedSourceContainsLineDirectives_ReturnsUserSnippet()
         {
             // Verifies wrapped sources expose only the user region between #line markers.
             string wrappedSource = WrapperTemplate.Build(

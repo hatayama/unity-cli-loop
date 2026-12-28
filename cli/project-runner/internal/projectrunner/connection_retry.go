@@ -85,6 +85,8 @@ type connectionRetryFocusController struct {
 	// focusSucceeded is kept apart from restoreFocus because a focus can succeed without a
 	// restorer when the previously frontmost process could not be read.
 	focusSucceeded bool
+	// runningProcess is the Editor the last focus lookup found, kept so the error after it can say which one runs.
+	runningProcess unityprocess.UnityProcess
 }
 
 func newConnectionRetryFocusController(connection unityipc.Connection, method string, deps connectionRetryDeps) *connectionRetryFocusController {
@@ -152,6 +154,7 @@ func (controller *connectionRetryFocusController) tryFocus(
 	if err != nil || runningProcess == nil {
 		return
 	}
+	controller.runningProcess = *runningProcess
 	controller.focusRunningProcess(ctx, runningProcess, reason, cause)
 }
 
@@ -284,6 +287,8 @@ func sendWithTransientConnectionRetryAttempts(
 
 	var lastOutcome unityipc.UnitySendOutcome
 	var lastErr error
+	// lastRunningProcess is what the last finished lookup found, for a window that ends while the next one still runs.
+	var lastRunningProcess *unityprocess.UnityProcess
 	focusController := newConnectionRetryFocusController(connection, method, deps)
 	defer func() {
 		restoreContext, cancel := context.WithTimeout(context.Background(), focusRestoreTimeout)
@@ -379,12 +384,14 @@ func sendWithTransientConnectionRetryAttempts(
 			processErr,
 			runningProcess,
 			sendAttempt{
-				outcome: lastOutcome,
-				err:     lastErr,
+				outcome:        lastOutcome,
+				err:            lastErr,
+				runningProcess: lastRunningProcess,
 			},
 		); finished {
 			return finalOutcome, finalErr
 		}
+		lastRunningProcess = runningProcess
 		focusController.focusRunningProcess(
 			retryContext,
 			runningProcess,
@@ -406,6 +413,7 @@ func sendWithTransientConnectionRetryAttempts(
 			startedAt,
 			retryTicker,
 			connection,
+			*runningProcess,
 			lastOutcome,
 			lastErr,
 			deps,

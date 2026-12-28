@@ -26,7 +26,7 @@ var batchEditorStepNames = []string{
 	"reset-size-after-first-camera", "open-scene-again",
 	"find-game-objects", "get-hierarchy", "write-log", "get-logs", "clear-console", "get-logs-after-clear",
 	"get-dialogs",
-	"refuse-focus-window", "refuse-edit-mode-capture", "refuse-window-capture", "refuse-window-recording",
+	"screenshot-in-edit-mode", "refuse-focus-window", "refuse-edit-mode-annotation", "refuse-window-capture", "refuse-window-recording",
 	"play-for-input", "simulate-keyboard", "simulate-mouse-input", "pause", "enable-watch", "step-frame",
 	"get-watch-values", "clear-watch", "resume", "no-view-after-resume", "stop-after-input",
 	"use-default-play-settings", "play-with-reload", "runs-in-background", "release-absent-pause",
@@ -69,7 +69,7 @@ func prepareBatchEditorOutputs(t *testing.T) string {
 
 	for _, step := range []string{
 		"screenshot-without-view", "screenshot-at-set-size", "screenshot-with-view", "screenshot-after-view-closed",
-		"screenshot-after-reset",
+		"screenshot-after-reset", "screenshot-in-edit-mode",
 	} {
 		var response struct {
 			Screenshots []struct {

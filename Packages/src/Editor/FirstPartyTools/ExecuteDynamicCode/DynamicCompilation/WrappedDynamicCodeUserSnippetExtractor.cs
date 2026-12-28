@@ -7,15 +7,40 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class WrappedDynamicCodeUserSnippetExtractor
     {
+        /// <summary>
+        /// Extracts the statements of the snippet, which form the method body.
+        /// </summary>
         internal static bool TryExtract(string wrappedSource, out string userSnippet)
         {
             userSnippet = string.Empty;
-            if (string.IsNullOrEmpty(wrappedSource))
+            return !string.IsNullOrEmpty(wrappedSource)
+                && TryExtractRegion(wrappedSource, 0, out userSnippet, out int _);
+        }
+
+        /// <summary>
+        /// Extracts the types the snippet declares next to its statements; empty when it declares none.
+        /// </summary>
+        internal static string ExtractDeclaredTypes(string wrappedSource)
+        {
+            Debug.Assert(wrappedSource != null, "wrappedSource must not be null");
+
+            if (!TryExtractRegion(wrappedSource, 0, out string _, out int statementsEnd))
             {
-                return false;
+                return string.Empty;
             }
 
-            int startIndex = wrappedSource.IndexOf(WrapperTemplate.UserCodeStartMarker, System.StringComparison.Ordinal);
+            TryExtractRegion(wrappedSource, statementsEnd, out string declaredTypes, out int _);
+            return declaredTypes;
+        }
+
+        private static bool TryExtractRegion(string wrappedSource, int searchStart, out string region, out int regionEnd)
+        {
+            region = string.Empty;
+            regionEnd = wrappedSource.Length;
+            int startIndex = wrappedSource.IndexOf(
+                WrapperTemplate.UserCodeStartMarker,
+                searchStart,
+                System.StringComparison.Ordinal);
             if (startIndex < 0)
             {
                 return false;
@@ -29,13 +54,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             codeStart++;
 
             int endIndex = wrappedSource.IndexOf(WrapperTemplate.UserCodeEndMarker, codeStart, System.StringComparison.Ordinal);
-            if (endIndex < 0)
+            if (endIndex >= 0)
             {
-                userSnippet = wrappedSource.Substring(codeStart);
-                return true;
+                regionEnd = endIndex;
             }
 
-            userSnippet = wrappedSource.Substring(codeStart, endIndex - codeStart);
+            region = wrappedSource.Substring(codeStart, regionEnd - codeStart);
             return true;
         }
 
