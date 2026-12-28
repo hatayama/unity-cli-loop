@@ -67,6 +67,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies only a name is taken: a number would become a value that the enum may not have, and two names would
+        /// become a third value.
+        /// </summary>
+        [TestCase("1")]
+        [TestCase("999")]
+        [TestCase("-1")]
+        [TestCase("First, Second")]
+        [TestCase("")]
+        public void Deserialize_WithTextThatIsNoName_ListsTheValidNames(string text)
+        {
+            JsonSerializationException exception = Assert.Throws<JsonSerializationException>(
+                () => JsonConvert.DeserializeObject<ConverterEnumDto>($"{{\"Mode\":\"{text}\"}}", CreateConverterSettings()));
+
+            Assert.That(exception.Message, Does.Contain($"\"{text}\"").And.Contain("Valid values: First, Second."));
+        }
+
+        /// <summary>
         /// Verifies a JSON null for a nullable enum parameter deserializes to null.
         /// </summary>
         [Test]
