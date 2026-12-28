@@ -48,6 +48,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
+        public void GetLogsResponse_WithoutAMessage_HasNoMessageField()
+        {
+            // Verifies an answer that has nothing to say about its position does not grow by the Message field.
+            GetLogsResponse response = new(
+                message: null,
+                totalCount: 0,
+                displayedCount: 0,
+                next: "0-0-9f3a",
+                logType: "All",
+                maxCount: 100,
+                searchText: null,
+                includeStackTrace: false,
+                logs: new LogEntry[0]);
+
+            JObject actual = JObject.Parse(JsonConvert.SerializeObject(
+                response,
+                Formatting.None,
+                UnityCliLoopJsonResponseSerializerSettings.Settings));
+
+            Assert.That(actual.ContainsKey("Message"), Is.False);
+        }
+
+        [Test]
         public void LogEntry_ForALogThatCameOnce_HasNoCountField()
         {
             // Verifies an answer without repeats does not grow by the Count field.

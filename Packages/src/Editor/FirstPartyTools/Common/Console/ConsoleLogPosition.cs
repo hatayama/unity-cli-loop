@@ -32,7 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Returns the position behind all entries of the Console. reportedLogCount counts the logs Unity reported to its
-        /// handlers, and identifyEnd gives text that nothing but the newest of the first n entries has.
+        /// handlers, and identifyEnd gives text that tells the end of the first n entries from other entries.
         /// </summary>
         internal static ConsoleLogPosition AtEndOf(int entryCount, int reportedLogCount, Func<int, string> identifyEnd)
         {
@@ -64,15 +64,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal bool IsStillIn(int entryCount, int reportedLogCount, Func<int, string> identifyEnd)
         {
             int newEntryCount = entryCount - EntryCount;
-            if (newEntryCount < 0)
+            int newReportedLogCount = reportedLogCount - _reportedLogCount;
+            // The reported logs become fewer only when another Editor run counts them.
+            if (newEntryCount < 0 || newReportedLogCount < 0)
             {
                 return false;
             }
 
             // Two signs, because each misses what the other sees. More reported logs than new entries means that older
-            // entries went, but Unity does not report every log. The entry in front of the position tells by its time and
-            // text, but the same log can come again within the second its time is given in.
-            return newEntryCount >= reportedLogCount - _reportedLogCount
+            // entries went, but Unity does not report every log. The entries in front of the position tell by their time
+            // and text, but the same logs can come again within the second their time is given in.
+            return newEntryCount >= newReportedLogCount
                 && Fingerprint(identifyEnd(EntryCount)) == _endFingerprint;
         }
 

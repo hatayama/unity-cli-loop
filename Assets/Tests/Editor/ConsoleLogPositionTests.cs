@@ -164,6 +164,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a position is given up when fewer logs were reported than before it, which happens only in another
+        /// Editor run, although the end looks the same
+        /// </summary>
+        [Test]
+        public void IsStillIn_WithFewerReportedLogsThanBefore_IsFalse()
+        {
+            ConsoleLogPosition position = ConsoleLogPosition.AtEndOf(1, 2, _ => "the same end");
+
+            Assert.That(position.IsStillIn(3, 1, _ => "the same end"), Is.False);
+        }
+
+        /// <summary>
         /// Verifies a position of an empty Console is given up when what came after it was cleared, so that the loss is told
         /// </summary>
         [Test]

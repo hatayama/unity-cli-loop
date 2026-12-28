@@ -24,6 +24,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Entries came within 2 milliseconds when measured.
         private const int EntryDelayLimitMilliseconds = 20;
 
+        // A compile removes the errors of the one before, which moves later logs to other places. A game that writes the same
+        // few logs every frame then has an equal log in front of a position, but not this many in a row.
+        private const int EndEntryCount = 20;
+
+        // Unity counts up to the number of lines it is asked for, however few the log has, which takes half a second for
+        // int.MaxValue.
+        private const int EndLineCount = 1000;
+
         private readonly Type _logEntriesType;
         private readonly Type _logEntryType;
         private readonly PropertyInfo _consoleFlagsProperty;
@@ -113,8 +121,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // older entry had gone, so only a loss that lasts is one.
             return SpinWait.SpinUntil(() =>
             {
-                int reportedLogCount = countReportedLogs();
-                return position.IsStillIn(GetLogCount(), reportedLogCount, IdentifyEnd);
+                int entryCount = GetLogCount();
+                // Counted after the entries, so that a log that comes in between cannot stand in for one that went.
+                return position.IsStillIn(entryCount, countReportedLogs(), IdentifyEnd);
             }, EntryDelayLimitMilliseconds);
         }
 
@@ -158,19 +167,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Returns text that no log but the last of the first entries has: the Editor process, the time of the log, and all
-        /// it says
+        /// Returns text that tells the end of the first entries from other entries: the Editor process, and the time and text
+        /// of the last few of them
         /// </summary>
         private string IdentifyEnd(int entryCount)
         {
             using System.Diagnostics.Process editor = System.Diagnostics.Process.GetCurrentProcess();
-            string lastEntry = entryCount == 0 ? string.Empty : GetTextWithTime(entryCount - 1);
-            return $"{editor.Id}\n{lastEntry}";
+            StringBuilder end = new($"{editor.Id}\n");
+            for (int i = Math.Max(0, entryCount - EndEntryCount); i < entryCount; i++)
+            {
+                end.Append(GetTextWithTime(i));
+            }
+
+            return end.ToString();
         }
 
         private string GetTextWithTime(int index)
         {
-            object[] parameters = new object[] { index, int.MaxValue, 0, string.Empty };
+            object[] parameters = new object[] { index, EndLineCount, 0, string.Empty };
             _getLinesMethod.Invoke(null, parameters);
             return (string)parameters[3];
         }

@@ -155,6 +155,77 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a read behind a position is quick. Asked for all lines of one log, Unity alone takes half a second.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithAPosition_DoesNotHoldTheEditorUp()
+        {
+            ConsoleUtility.ClearConsole();
+            Debug.Log("before");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            double fastest = double.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                retriever.GetLogsAfter(position, () => 0);
+                fastest = System.Math.Min(fastest, watch.Elapsed.TotalMilliseconds);
+            }
+
+            Assert.That(fastest, Is.LessThan(100));
+        }
+
+        /// <summary>
+        /// Verifies logs that come while a position is checked do not stand in for one that was cleared.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithLogsThatComeDuringTheCheck_NoticesTheClear()
+        {
+            ConsoleUtility.ClearConsole();
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            Debug.Log("cleared");
+            ConsoleUtility.ClearConsole();
+            int reported = 1;
+            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            {
+                int reportedBefore = reported;
+                if (reported < 4)
+                {
+                    reported++;
+                    Debug.Log("meanwhile");
+                }
+
+                return reportedBefore;
+            });
+
+            Assert.That(isPositionLost, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies a new log is not left out because the last log before the position came again behind it within the same
+        /// second.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithANewLogInFrontOfTheSameLastOne_NoticesTheClear()
+        {
+            // The stack traces would tell the two last logs apart as well.
+            UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, UnityEngine.StackTraceLogType.None);
+            ConsoleUtility.ClearConsole();
+            Debug.Log("old");
+            Debug.Log("the same log");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            ConsoleUtility.ClearConsole();
+            Debug.Log("new");
+            Debug.Log("the same log");
+            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+
+            Assert.That(isPositionLost, Is.True);
+            Assert.That(logs.Select(log => log.Message), Is.EqualTo(new[] { "new", "the same log" }));
+        }
+
+        /// <summary>
         /// Verifies the time of a log tells it from the same log before a clear, when Unity reported neither of them and the
         /// Console shows no times.
         /// </summary>
