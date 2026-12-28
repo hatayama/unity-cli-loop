@@ -35,8 +35,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
-            // Always restore mask state after each test
-            retriever.SetMask(originalMask);
+            // The filter belongs to the person using this Editor, and Unity keeps it for every other Editor on the machine.
+            retriever.RestoreMask(originalMask);
             UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Error, originalErrorStackTraceType);
             UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, originalLogStackTraceType);
         }
@@ -126,6 +126,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Log should be retrieved correctly
             Assert.IsNotNull(logTypeLogs);
             Assert.IsTrue(logTypeLogs.Any(log => log.Message.Contains(testLogMessage) && log.LogType == UnityCliLoopLogType.Log));
+        }
+
+        /// <summary>
+        /// Verifies a filter read with GetCurrentMask comes back exactly after another one was set.
+        /// </summary>
+        [Test]
+        public void RestoreMask_WithAFilterReadBefore_PutsItBack()
+        {
+            retriever.SetMask(1);
+            int errorsOnly = retriever.GetCurrentMask();
+            retriever.SetMask(6);
+
+            retriever.RestoreMask(errorsOnly);
+
+            Assert.That(retriever.GetCurrentMask(), Is.EqualTo(errorsOnly));
         }
 
         [Test]
