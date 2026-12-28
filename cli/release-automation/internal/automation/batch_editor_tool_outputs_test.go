@@ -29,8 +29,9 @@ var batchEditorStepNames = []string{
 	"screenshot-in-edit-mode", "refuse-focus-window", "refuse-edit-mode-annotation", "refuse-window-capture", "refuse-window-recording",
 	"play-for-input", "simulate-keyboard", "simulate-mouse-input", "pause", "enable-watch", "step-frame",
 	"get-watch-values", "clear-watch", "resume", "no-view-after-resume", "stop-after-input",
+	"clear-console-after-play", "get-logs-of-empty-console", "write-log-to-lose", "clear-console-again", "get-logs-after-lost-log",
 	"use-default-play-settings", "play-with-reload", "runs-in-background", "release-absent-pause",
-	"no-view-after-release", "stop-after-reload",
+	"no-view-after-release", "stop-after-reload", "write-log-after-reload", "get-logs-across-reload",
 	"project-setting-after-play", "restore-play-settings", "edit-mode-tests", "play-mode-tests",
 	"harness-key-state-after-pause-interruption", "harness-pause-point-trigger", "harness-resume-play-paused-arm",
 	"harness-physics-callback-existing-instance", "harness-annotated-screenshot-mismatch", "harness-hot-reload",
@@ -319,6 +320,30 @@ func TestBatchEditorToolOutputsCheckFailsOnlyTheBrokenStep(t *testing.T) {
 				replaceInStep(t, outputDir, "keeper-tests", `"SkippedCount":0`, `"SkippedCount":1`)
 			},
 			detail: "skipped",
+		},
+		{
+			name: "cleared log not told",
+			step: "get-logs-after-lost-log",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "get-logs-after-lost-log", `"Message":"The Console no longer holds`, `"Unsaid":"The Console no longer holds`)
+			},
+			detail: "no longer holds",
+		},
+		{
+			name: "position lost by a reload",
+			step: "get-logs-across-reload",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "get-logs-across-reload", `{"TotalCount"`, `{"Message":"The Console no longer holds the logs up to that position","TotalCount"`)
+			},
+			detail: "position did not hold",
+		},
+		{
+			name: "later log not found",
+			step: "get-logs-across-reload",
+			breakIt: func(t *testing.T, outputDir string) {
+				replaceInStep(t, outputDir, "get-logs-across-reload", `"DisplayedCount":1`, `"DisplayedCount":0`)
+			},
+			detail: "found 0 log(s), want 1",
 		},
 		{
 			name: "Game view left open",
