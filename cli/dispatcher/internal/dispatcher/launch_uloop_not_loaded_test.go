@@ -13,6 +13,7 @@ import (
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
 )
 
 const (
@@ -243,7 +244,7 @@ func TestUloopLoadWatchSettleTime(t *testing.T) {
 		"window, already running": {want: launchUloopMissingAfterFocusSettle},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if watch := newUloopLoadWatch("/project", testCase.editor, testCase.batch, time.Now); watch.settle != testCase.want {
+			if watch := newUloopLoadWatch("/project", testCase.editor, testCase.batch, launchDeps{now: time.Now}); watch.settle != testCase.want {
 				t.Fatalf("settle = %v, want %v", watch.settle, testCase.want)
 			}
 		})
@@ -287,6 +288,56 @@ func TestWaitForLaunchReadinessEndsWhenUloopIsNotLoaded(t *testing.T) {
 	var notLoaded launchUloopNotLoadedError
 	if !errors.As(err, &notLoaded) || !slices.Equal(notLoaded.compileErrors, []string{testPackageError}) || !notLoaded.batch {
 		t.Fatalf("err = %#v, want uloop not loaded with the compile error", err)
+	}
+}
+
+// Verifies a wait that pressed Ignore on the Safe Mode prompt and then gave up on uloop says that it pressed.
+func TestWaitForLaunchReadinessReportsTheSafeModePressWhenUloopIsNotLoaded(t *testing.T) {
+	project := newLaunchedTestProject(t, testCompileRequested, testPackageError, testCompileFailed, testProjectLoaded)
+	deps := uloopMissingDeps(t)
+	promptDeps, presses := safeModePromptLaunchDeps(t, []unitydialog.Dialog{safeModePromptDialog()}, nil)
+	deps.lookForDialogs = promptDeps.lookForDialogs
+	deps.answerDialog = promptDeps.answerDialog
+	pressed := make(chan struct{})
+	deps.readMainThreadStall = func(context.Context, string) (float64, bool) {
+		<-pressed
+		return 0, false
+	}
+	deps.waitForToolReadiness = func(
+		ctx context.Context, projectRoot string, timeout time.Duration,
+		find clicore.DialogFinder, schedule clicore.DialogLookSchedule, lookup clicore.EditorLookup,
+	) error {
+		_, err := find(ctx)
+		close(pressed)
+		if err != nil {
+			return err
+		}
+		return waitUntilStopped(ctx, projectRoot, timeout, find, schedule, lookup)
+	}
+
+	_, err := waitForLaunchReadinessWatchingStall(context.Background(), project.root, false, false,
+		launchWatchedEditor{pid: 4321, startedHere: true, logFile: project.logPath}, func(string) {}, deps)
+
+	assertOneIgnorePressOnThePrompt(t, presses)
+	var notLoaded launchUloopNotLoadedError
+	if !errors.As(err, &notLoaded) || !notLoaded.safeModePromptIgnored {
+		t.Fatalf("err = %#v, want uloop not loaded with the pressed prompt", err)
+	}
+}
+
+// Verifies the answer knows whether launch could bring the Editor's window to the front.
+func TestUloopLoadWatchKnowsWhetherAWindowCanBeRaised(t *testing.T) {
+	for _, canFocus := range []bool{true, false} {
+		project := newLaunchedTestProject(t, testProjectLoaded)
+		deps := uloopMissingDeps(t)
+		deps.canFocusUnity = canFocus
+		watch := newUloopLoadWatch(project.root, launchWatchedEditor{logFile: project.logPath}, false, deps)
+		watch.settle = 0
+
+		var notLoaded launchUloopNotLoadedError
+		if reason := watch.look(silentServer); !errors.As(reason, &notLoaded) || notLoaded.windowStaysBehind == canFocus {
+			t.Fatalf("reason = %#v, want windowStaysBehind %v", reason, !canFocus)
+		}
 	}
 }
 
@@ -335,24 +386,31 @@ func TestWaitForLaunchReadinessKeepsAnotherEndOverAMissingUloop(t *testing.T) {
 }
 
 // Verifies the answer shows the first compile errors and how many there are, puts those outside Assets first because
-// uloop's code depends on nothing in Assets, and says how to go on with and without a window.
+// uloop's code depends on nothing in Assets, whichever way the platform writes a path, and says how to go on with and
+// without a window, and with one that uloop cannot bring to the front.
 func TestLaunchUloopNotLoadedErrorNamesTheCompileErrors(t *testing.T) {
 	compileErrors := []string{}
-	for _, file := range []string{"A", "B", "C", "D", "E", "F"} {
-		compileErrors = append(compileErrors, "Assets/"+file+".cs(1,1): error CS0103: The name 'x' does not exist")
+	for _, file := range []string{"Assets/A", "Assets/B", "Assets/C", `Assets\D`, `Assets\E`, `Assets\F`} {
+		compileErrors = append(compileErrors, file+".cs(1,1): error CS0103: The name 'x' does not exist")
 	}
 	compileErrors = append(compileErrors, testPackageError)
 	for name, testCase := range map[string]struct {
-		batch bool
+		batch             bool
+		windowStaysBehind bool
 		// wantCommands are the commands of the actions after the first one, which asks for the repair.
 		wantCommands []string
 	}{
-		"window": {wantCommands: []string{"`uloop launch`", "`uloop launch --restart`"}},
-		"batch":  {batch: true, wantCommands: []string{"`uloop launch --restart --batch`"}},
+		"window":                         {wantCommands: []string{"`uloop launch`", "`uloop launch --restart`"}},
+		"window that uloop cannot raise": {windowStaysBehind: true, wantCommands: []string{"`uloop launch --restart`"}},
+		"batch":                          {batch: true, wantCommands: []string{"`uloop launch --restart --batch`"}},
+		"batch where windows stay behind": {
+			batch: true, windowStaysBehind: true, wantCommands: []string{"`uloop launch --restart --batch`"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := launchUloopNotLoadedError{
-				projectRoot: "/project", batch: testCase.batch, compileErrors: compileErrors, editorLogPath: "/logs/Editor.log",
+				projectRoot: "/project", batch: testCase.batch, windowStaysBehind: testCase.windowStaysBehind,
+				compileErrors: compileErrors, editorLogPath: "/logs/Editor.log",
 			}
 
 			cliError := err.ToCLIError(clierrors.ErrorContext{Command: clicore.LaunchCommandName})
@@ -398,6 +456,22 @@ func TestLaunchUloopNotLoadedErrorInSafeMode(t *testing.T) {
 	if !strings.Contains(cliError.NextActions[2], "with its errors") {
 		t.Fatalf("last action = %q, want the way to open the project with its errors", cliError.NextActions[2])
 	}
+}
+
+// Verifies a project that lacks the uloop package while Unity is in Safe Mode is told about both, because uloop loads only
+// once both are repaired.
+func TestLaunchUloopNotLoadedErrorInSafeModeWithoutThePackage(t *testing.T) {
+	err := launchUloopNotLoadedError{inSafeMode: true, packageMissing: true, compileErrors: []string{testPackageError}}
+
+	cliError := err.ToCLIError(clierrors.ErrorContext{Command: clicore.LaunchCommandName})
+
+	if !strings.Contains(cliError.Message, "does not contain the uloop package") || !strings.Contains(cliError.Message, "Safe Mode") {
+		t.Fatalf("message = %q", cliError.Message)
+	}
+	if !strings.Contains(cliError.NextActions[0], "`uloop package install`") {
+		t.Fatalf("first action = %q, want the install step", cliError.NextActions[0])
+	}
+	assertLaterActionsName(t, cliError.NextActions, []string{"Details.CompileErrors", "`uloop launch`", "`uloop launch --restart`"})
 }
 
 // Verifies a project without the uloop package is told to install it, and that the answer claims this only when Unity's

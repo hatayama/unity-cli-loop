@@ -32,13 +32,13 @@ When Unity is done opening the project and uloop's code is not in it, no server 
 | `Message` says | What to do |
 |---|---|
 | Compile errors | Fix them, then launch again as `NextActions` say. They are in code that uloop needs, or in an assembly definition, which keeps Unity from compiling anything. For a file under `Library/PackageCache`, choose another version of that package |
-| Unity is in Safe Mode | Fix the errors and run `uloop launch`: Unity compiles and leaves Safe Mode by itself. Or run `uloop launch --restart` to open the project with its errors |
-| The project does not contain the uloop package | `uloop package install`, then launch again |
+| Unity is in Safe Mode | Fix the errors and run `uloop launch`: Unity compiles and leaves Safe Mode by itself. Or, on macOS and Windows, run `uloop launch --restart` to open the project with its errors |
+| The project does not contain the uloop package | `uloop package install`, then launch again. In Safe Mode, fix the errors too |
 | The log names no compile error | Read `Details.EditorLog` |
 
 - `Details.CompileErrors` holds the first 5 errors of the last compile, those in scripts under `Assets` last because uloop needs none of them. `Details.CompileErrorCount` says how many there are, and `Details.EditorLog` has them all.
 - Errors in code that uloop does not need do not stop launch: it returns ready, with `CompileErrorCount`.
-- After a repair, Unity looks for changed files when `uloop launch` brings its window to the front. A window that was in front already does not look, and launch then shows the old errors again: run `uloop launch --restart`, which discards unsaved scene changes. An Editor without a window never looks by itself, so it needs `--restart --batch`.
+- After a repair, Unity looks for changed files when `uloop launch` brings its window to the front. A window that was in front already does not look, and launch then shows the old errors again: run `uloop launch --restart`, which discards unsaved scene changes. On Linux uloop cannot bring the window to the front, so `NextActions` say `--restart` at once. An Editor without a window never looks by itself, so it needs `--restart --batch`.
 
 ## When the wait runs out
 

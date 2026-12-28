@@ -162,7 +162,7 @@ func waitForLaunchReadinessWatchingStall(
 	}
 	waitContext, endWait := context.WithCancelCause(ctx)
 	defer endWait(nil)
-	uloopWatch := newUloopLoadWatch(projectRoot, editor, batch, deps.now)
+	uloopWatch := newUloopLoadWatch(projectRoot, editor, batch, deps)
 	endsWait := func(look launchStallReading) bool {
 		reason := uloopWatch.look(look)
 		if reason != nil {

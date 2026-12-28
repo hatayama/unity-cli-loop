@@ -36,6 +36,8 @@ const (
 type uloopLoadWatch struct {
 	projectRoot string
 	batch       bool
+	// windowStaysBehind is whether launch cannot bring the Editor's window to the front.
+	windowStaysBehind bool
 	// logPath returns the log of the watched Editor, empty when it is not known. It moves when another Editor starts.
 	logPath func() string
 	// editorStartedAt is when the watched Editor started.
@@ -47,18 +49,19 @@ type uloopLoadWatch struct {
 	missingSince time.Time
 }
 
-func newUloopLoadWatch(projectRoot string, editor launchWatchedEditor, batch bool, now func() time.Time) *uloopLoadWatch {
+func newUloopLoadWatch(projectRoot string, editor launchWatchedEditor, batch bool, deps launchDeps) *uloopLoadWatch {
 	settle := launchUloopMissingSettle
 	if !editor.startedHere && !batch {
 		settle = launchUloopMissingAfterFocusSettle
 	}
 	return &uloopLoadWatch{
-		projectRoot:     projectRoot,
-		batch:           batch,
-		logPath:         func() string { return launchEditorLogPath(projectRoot, editor) },
-		editorStartedAt: editor.startedAt,
-		settle:          settle,
-		now:             now,
+		projectRoot:       projectRoot,
+		batch:             batch,
+		windowStaysBehind: !deps.canFocusUnity,
+		logPath:           func() string { return launchEditorLogPath(projectRoot, editor) },
+		editorStartedAt:   editor.startedAt,
+		settle:            settle,
+		now:               deps.now,
 	}
 }
 
@@ -79,12 +82,13 @@ func (watch *uloopLoadWatch) look(reading launchStallReading) error {
 		return nil
 	}
 	return launchUloopNotLoadedError{
-		projectRoot:    watch.projectRoot,
-		batch:          watch.batch,
-		compileErrors:  progress.CompileErrors,
-		inSafeMode:     progress.InSafeMode,
-		packageMissing: projectLacksUloopPackage(watch.projectRoot),
-		editorLogPath:  logPath,
+		projectRoot:       watch.projectRoot,
+		batch:             watch.batch,
+		windowStaysBehind: watch.windowStaysBehind,
+		compileErrors:     progress.CompileErrors,
+		inSafeMode:        progress.InSafeMode,
+		packageMissing:    projectLacksUloopPackage(watch.projectRoot),
+		editorLogPath:     logPath,
 	}
 }
 
@@ -139,13 +143,17 @@ type launchUloopNotLoadedError struct {
 	inSafeMode bool
 	// packageMissing is whether the project does not contain the uloop package at all.
 	packageMissing bool
-	editorLogPath  string
+	// windowStaysBehind is whether uloop cannot bring a window to the front on this operating system.
+	windowStaysBehind bool
+	editorLogPath     string
 	// safeModePromptIgnored is whether launch pressed Ignore on Unity's Safe Mode prompt before.
 	safeModePromptIgnored bool
 }
 
 func (err launchUloopNotLoadedError) Error() string {
 	switch {
+	case err.packageMissing && err.inSafeMode:
+		return "The project does not contain the uloop package, and Unity is in Safe Mode because of compile errors."
 	case err.packageMissing:
 		return "Unity opened the project, but it does not contain the uloop package, so no uloop command can work in it."
 	case err.inSafeMode:
@@ -174,17 +182,18 @@ func (err launchUloopNotLoadedError) ToCLIError(context clierrors.ErrorContext) 
 // nextActions names the repair and how the running Editor gets to know it. Unity looks for changed files when its window
 // comes to the front, and there is no server yet that could ask it to.
 func (err launchUloopNotLoadedError) nextActions() []string {
+	actions := err.repairActions()
 	if err.batch {
-		return []string{
-			err.repairAction(),
-			"Then run `uloop launch --restart --batch`: an Editor without a window does not notice the change by itself.",
-		}
+		return append(actions,
+			"Then run `uloop launch --restart --batch`: an Editor without a window does not notice the change by itself.")
 	}
-	return []string{
-		err.repairAction(),
+	if err.windowStaysBehind {
+		return append(actions, "Then run `uloop launch --restart`, which discards unsaved scene changes: Unity looks for "+
+			"changed files when its window comes to the front, and uloop cannot bring it there on this operating system.")
+	}
+	return append(actions,
 		"Then run `uloop launch`: it brings Unity to the front, which makes Unity look for changed files.",
-		err.restartAction(),
-	}
+		err.restartAction())
 }
 
 // restartAction is the way out for an Editor that did not look for changed files, as one whose window was in front all
@@ -198,10 +207,21 @@ func (err launchUloopNotLoadedError) restartAction() string {
 		"unsaved scene changes."
 }
 
-func (err launchUloopNotLoadedError) repairAction() string {
-	if err.packageMissing {
-		return "Run `uloop package install` to add the package to the project."
+// repairActions names what has to change in the project. Why the errors of a project without the package count only in
+// Safe Mode: outside of it Unity loads the package next to code that does not compile, unless uloop needs that code.
+func (err launchUloopNotLoadedError) repairActions() []string {
+	install := "Run `uloop package install` to add the package to the project."
+	switch {
+	case err.packageMissing && err.inSafeMode:
+		return []string{install, err.errorRepairAction()}
+	case err.packageMissing:
+		return []string{install}
+	default:
+		return []string{err.errorRepairAction()}
 	}
+}
+
+func (err launchUloopNotLoadedError) errorRepairAction() string {
 	if len(err.compileErrors) > 0 {
 		return "Fix the errors in Details.CompileErrors. For a file under Library/PackageCache, choose another version of " +
 			"that package in Packages/manifest.json; Unity throws edits there away."
