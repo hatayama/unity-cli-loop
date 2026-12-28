@@ -30,8 +30,10 @@ references, scripting defines and analyzers. `compile-check` replays those respo
    there, verbatim, so an assembly whose attributes bake source paths into metadata produces the same
    output here as it does in Unity's own build.
 2. **Find the compiler.** The Editor version comes from `ProjectVersion.txt` (or `--editor-version`),
-   and the Editor install is located the same way `uloop launch` locates it. The compiler is the one
-   bundled with that install: `csc.dll` under the Editor's Roslyn directory, run through the
+   and the Editor install is located the same way `uloop launch` locates it: in Unity Hub's default
+   install folder, then in the folder Unity Hub was told to use instead, then among the Editors added
+   to Unity Hub by hand. The compiler is the one bundled with that install: `csc.dll` under the
+   Editor's Roslyn directory, run through the
    `dotnet` host bundled beside it. Nothing is downloaded, and no system-wide .NET SDK is used. csc is
    started through the Roslyn compiler server the way Unity's Bee starts it, so several assemblies in
    a row reuse the server's JIT-compiled code and its cached reference metadata. The server process
@@ -447,7 +449,7 @@ happened, and how long each assembly took. `docs/vibe-logs.md` lists their field
   unknown type or an ambiguous name in it, the errors inside method bodies, the warnings of that
   stage and the analyzer diagnostics are reported only by the run after the declaration errors are
   fixed.
-- **Linux (x86_64) is supported.** The Editor is looked up under `~/Unity/Hub/Editor/<version>/Editor/Unity`.
+- **Linux (x86_64) is supported.** Unity Hub's default install folder there is `~/Unity/Hub/Editor`.
 
 ## Troubleshooting
 
@@ -514,9 +516,11 @@ log.
 Another `compile-check` on the same project held the lock for the whole wait. Let it finish, then
 run `compile-check` once more; retrying in a loop only queues behind it again.
 
-**The Editor install cannot be found**
-The version in `ProjectVersion.txt` is not installed, or it lives outside the locations the Editor
-discovery searches. Pass `--editor-version <version>` to select an installed one.
+**`UNITY_EDITOR_NOT_INSTALLED`**
+The version in `ProjectVersion.txt` (or `--editor-version`) is in none of the places the Editor is
+looked for, which `Details.SearchedPaths` lists. `NextActions` says how to install it. An Editor kept
+somewhere else is found once it is added to Unity Hub. Another installed version is no substitute:
+the response files name the assemblies of the Editor that wrote them.
 
 **Diagnostics look stale**
 Only changed assemblies and their dependents are compiled by default. Use `--all` to compile
