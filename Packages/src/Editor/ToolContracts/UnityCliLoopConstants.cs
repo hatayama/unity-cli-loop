@@ -105,6 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         // Built with Path.Combine so Windows never receives an embedded "/" that Path.Combine would keep as-is.
         public static readonly string OUTPUT_ROOT_DIR = Path.Combine(ULOOP_DIR, OUTPUTS_DIR);
         public const string TEST_RESULTS_DIR = "TestResults";
+        public const string TEST_LISTS_DIR = "TestLists";
         public const string HIERARCHY_RESULTS_DIR = "HierarchyResults";
         public const string FIND_GAMEOBJECTS_RESULTS_DIR = "FindGameObjectsResults";
         public const string SCREENSHOTS_DIR = "Screenshots";

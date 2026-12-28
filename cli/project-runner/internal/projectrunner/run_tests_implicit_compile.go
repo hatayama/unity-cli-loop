@@ -19,7 +19,8 @@ const (
 	runTestsReadyToRunStatus = "ReadyToRun"
 )
 
-const runTestsCompileNote = "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step."
+// The note also goes on a --list-only answer, so it must not say that tests ran.
+const runTestsCompileNote = "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out."
 
 var runTestsImplicitCompile = runTestsImplicitCompileDefault
 

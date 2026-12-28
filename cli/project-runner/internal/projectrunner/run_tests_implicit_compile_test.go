@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -372,6 +373,36 @@ func TestRunTestsWithImplicitCompileRunsTheTestsAfterAPassingCheck(t *testing.T)
 	assertServerDidNotFail(t, serverErr)
 }
 
+// Verifies a list request compiles before it lists: the check carries --list-only, and the printed list is the one from
+// after the compile.
+func TestRunTestsWithImplicitCompileCompilesBeforeListing(t *testing.T) {
+	listener := newLoopbackIpcListener(t)
+	check := make(chan map[string]any, 1)
+	list := make(chan map[string]any, 1)
+	serverErr := make(chan error, 1)
+	go func() {
+		serveSingleIPCResponse(listener, clicore.RunTestsCommandName, check, serverErr, `{"Success":true,"Status":"ReadyToRun"}`)
+		serveSingleIPCResponse(listener, clicore.RunTestsCommandName, list, serverErr, `{"Success":true,"Status":"Listed","TestNames":["Ns.C.Added"]}`)
+	}()
+	compileCalls := countRunTestsImplicitCompiles(t)
+
+	code, stdout, stderr := runTestsWithImplicitCompileForTest(t, listener, []string{"--list-only"})
+
+	if code != 0 || *compileCalls != 1 {
+		t.Fatalf("code=%d compiles=%d stdout=%s stderr=%s", code, *compileCalls, stdout, stderr)
+	}
+	if request := readIPCRequest(t, check); request["ListOnly"] != true || request["CheckOnly"] != true {
+		t.Fatalf("the check must be one of a list request: %#v", request)
+	}
+	if request := readIPCRequest(t, list); request["ListOnly"] != true || request["CheckOnly"] != nil {
+		t.Fatalf("the list request must not be a check: %#v", request)
+	}
+	if !strings.Contains(stdout, "Ns.C.Added") {
+		t.Fatalf("stdout must be the list from after the compile: %s", stdout)
+	}
+	assertServerDidNotFail(t, serverErr)
+}
+
 // Verifies a check the loaded scripts cannot answer still leads to the compile, which reports or repairs them.
 func TestRunTestsWithImplicitCompileCompilesWhenTheLoadedScriptsLackTheTool(t *testing.T) {
 	listener := newLoopbackIpcListener(t)
@@ -551,7 +582,7 @@ func assertSingleRunTestsJSON(t *testing.T, output []byte, expectCompileNote boo
 	if err := json.Unmarshal(compileNote, &note); err != nil {
 		t.Fatalf("CompileNote must be a string: %v", err)
 	}
-	if note != "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step." {
+	if note != "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out." {
 		t.Fatalf("CompileNote mismatch: %q", note)
 	}
 }

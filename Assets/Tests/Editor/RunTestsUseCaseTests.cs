@@ -1164,12 +1164,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(
-                    new[]
-                    {
-                        "Example.Tests.Alpha",
-                        "Example.Tests.Beta"
-                    })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha", "Example.Tests.Beta")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1213,8 +1208,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(
-                    new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1316,7 +1310,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService = new StubTestExecutionService
             {
                 NextResult = CreateNoTestsFoundResult(),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = new RunTestsUseCase(
                 new TestFilterCreationService(),
@@ -1872,7 +1866,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 PredefinedAssemblyTestFindings = RunTestsPredefinedAssemblyTestFindings.Create(
                     1,
                     new[] { "Assembly-CSharp: Game.Foo.Alpha" }),
-                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[] { "Example.Tests.Alpha" })
+                UnfilteredTestListResult = RunTestsListedTestFactory.ListOf("Example.Tests.Alpha")
             };
             RunTestsUseCase useCase = CreateRecordingUseCase(
                 executionService,
@@ -1983,12 +1977,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// What: a filter that cannot select tests is refused with what to change, before the Editor state,
         /// the record of the last run, or the pause points are touched.
         /// </summary>
-        [TestCase(TestFilterType.all, "PlayerTests", "--filter-type exact, regex, assembly, or class")]
+        [TestCase(TestFilterType.all, "PlayerTests", "--filter-type exact, regex, assembly, class, or category")]
         [TestCase(TestFilterType.exact, "", "--filter-type exact needs a --filter-value")]
         [TestCase(TestFilterType.exact, null, "--filter-type exact needs a --filter-value")]
         [TestCase(TestFilterType.regex, " ", "--filter-type regex needs a --filter-value")]
         [TestCase(TestFilterType.assembly, "", "--filter-type assembly needs a --filter-value")]
         [TestCase(TestFilterType.@class, " ", "--filter-type class needs a --filter-value")]
+        [TestCase(TestFilterType.category, "", "--filter-type category needs a --filter-value")]
         [TestCase(TestFilterType.regex, "[", "Unterminated [] set")]
         [TestCase(TestFilterType.regex, "!*Tests", "Quantifier")]
         public async Task ExecuteAsync_WithFilterThatCannotSelectTests_RefusesWithoutTraces(
@@ -2020,6 +2015,122 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(validationService.WasCalled, Is.False);
             Assert.That(pausePointsCleared, Is.False);
             AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
+        }
+
+        /// <summary>
+        /// What: a category run names the tests whose category some Test Framework versions overlook: those whose
+        /// fixture has other categories, and explicit tests.
+        /// </summary>
+        [TestCase("Smoke", "Ns.C.SmokeInPlayerFixture")]
+        [TestCase("Player", "Ns.C.ManualInPlayerFixture")]
+        [TestCase("Plain", "")]
+        [TestCase("Uncategorized", "Ns.C.Manual")]
+        public async Task ExecuteAsync_WithCategoryFilter_NamesTheTestsTheFrameworkMayOverlook(
+            string category,
+            string expectedNames)
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.Smoke", new[] { "Smoke" }, Array.Empty<string>()),
+                    CreateListedTest("Ns.C.SmokeInPlayerFixture", new[] { "Smoke", "Player" }, new[] { "Player" }),
+                    CreateListedTest("Ns.C.ManualInPlayerFixture", new[] { "Player" }, new[] { "Player" }, isExplicit: true),
+                    CreateListedTest("Ns.C.PlainInPlainFixture", new[] { "Plain" }, new[] { "Plain" }),
+                    CreateListedTest("Ns.C.Uncategorized", new[] { "Uncategorized" }, Array.Empty<string>()),
+                    CreateListedTest("Ns.C.Manual", new[] { "Uncategorized" }, Array.Empty<string>(), isExplicit: true)
+                })
+            };
+
+            await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = category });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.Category));
+            Assert.That(executionService.LastFilter.FilterValue, Is.EqualTo(category));
+            Assert.That(string.Join(",", executionService.LastFilter.FilterValues), Is.EqualTo(expectedNames));
+        }
+
+        /// <summary>
+        /// What: a category that no test has is answered with the existing categories, and nothing is run, saved,
+        /// or forgotten.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithUnknownCategory_NamesTheCategoriesWithoutTraces()
+        {
+            SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.M", new[] { "Smoke" }, Array.Empty<string>())
+                })
+            };
+            StubTestExecutionStateValidationService validationService = CreatePassingValidationService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService, validationService: validationService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = "Smok" });
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NoTestsFound));
+            Assert.That(response.NoTestsFound, Is.True);
+            Assert.That(response.NoTestsFoundExplanation, Is.Not.Empty);
+            Assert.That(response.UnfilteredCategories.Single().Name, Is.EqualTo("Smoke"));
+            Assert.That(response.Message, Does.Contain("No tests matched FilterType 'category' with FilterValue 'Smok'."));
+            Assert.That(executionService.WasCalled, Is.False);
+            Assert.That(validationService.WasCalled, Is.False);
+            AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
+        }
+
+        /// <summary>
+        /// What: when Unity gives no test list, a category run fails instead of running other tests.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithCategoryFilterAndNoList_FailsWithoutRunning()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { FilterType = TestFilterType.category, FilterValue = "Smoke" });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ExecutionFailed));
+            Assert.That(response.Message, Does.Contain("did not return the EditMode test list"));
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        /// <summary>
+        /// What: a request for a list that reaches the run by mistake fails instead of running every test.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithListOnly_ThrowsWithoutRunning()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            RunTestsUseCase useCase = CreateRecordingUseCase(executionService);
+            Exception thrown = null;
+
+            try
+            {
+                await useCase.ExecuteAsync(new RunTestsSchema { ListOnly = true }, CancellationToken.None);
+            }
+            catch (ArgumentException exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.That(thrown, Is.Not.Null);
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        private static RunTestsListedTest CreateListedTest(
+            string fullName,
+            string[] categories,
+            string[] suiteCategories,
+            bool isExplicit = false)
+        {
+            return new RunTestsListedTest(
+                fullName, "Game.Tests", categories, suiteCategories, isExplicit, false, Array.Empty<string>());
         }
 
         /// <summary>
@@ -2080,6 +2191,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 false,
                 RunTestsExecutionStatus.ExecutionFailed,
                 "blocked by the Editor state");
+        }
+
+        /// <summary>
+        /// What: a check of a category run does not look the category up, because the compile that follows can add it.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_CheckOnlyWithUnknownCategory_AnswersReady()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    CreateListedTest("Ns.C.M", new[] { "Smoke" }, Array.Empty<string>())
+                })
+            };
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { CheckOnly = true, FilterType = TestFilterType.category, FilterValue = "AddedLater" });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ReadyToRun));
+            Assert.That(executionService.WasCalled, Is.False);
         }
 
         private async Task AssertCheckOnlyAnswerAsync(
@@ -2596,8 +2729,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 return NextResult;
             }
 
-            internal override Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestNamesAsync(
+            internal override Task<RunTestsUnfilteredTestListResult> RetrieveUnfilteredTestListAsync(
                 UnityCliLoopTestMode testMode,
+                TimeSpan timeout,
                 CancellationToken ct)
             {
                 ct.ThrowIfCancellationRequested();

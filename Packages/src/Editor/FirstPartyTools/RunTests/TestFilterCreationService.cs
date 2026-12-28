@@ -74,6 +74,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return TestExecutionFilter.ByAssemblyName(filterValue);
                 case TestFilterType.@class:
                     return TestExecutionFilter.ByTestClass(filterValue);
+                case TestFilterType.category:
+                    return TestExecutionFilter.ByCategory(filterValue, Array.Empty<string>());
                 default:
                     throw new ArgumentOutOfRangeException(nameof(filterType), filterType, "Not a name filter.");
             }
@@ -82,7 +84,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static string CreateValueWithoutTypeMessage(string filterValue)
         {
             return $"--filter-value '{filterValue}' has no effect with --filter-type all, which is the default, so no tests were run. " +
-                "Add --filter-type exact, regex, assembly, or class to run only the matching tests, or drop --filter-value to run every test.";
+                "Add --filter-type exact, regex, assembly, class, or category to run only the matching tests, or drop --filter-value to run every test.";
         }
 
         private static string CreateMissingValueMessage(TestFilterType filterType)
@@ -103,6 +105,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return "a test assembly name (e.g. MyGame.Tests)";
                 case TestFilterType.@class:
                     return "a test class name (e.g. PlayerTests or MyGame.Tests.PlayerTests)";
+                case TestFilterType.category:
+                    return "the name of a test category (uloop run-tests --list-only names the categories that exist)";
                 default:
                     throw new ArgumentOutOfRangeException(nameof(filterType), filterType, "Takes no filter value.");
             }

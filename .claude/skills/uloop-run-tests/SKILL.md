@@ -1,7 +1,7 @@
 ---
 name: uloop-run-tests
 toolName: run-tests
-description: "Run Unity Test Runner and report detailed results. Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video."
+description: "Run Unity Test Runner and report detailed results, or list the tests and categories that exist (--list-only). Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video."
 ---
 
 # uloop run-tests
@@ -14,7 +14,7 @@ That compile follows the `uloop compile` rules: when Unity accepts it but has no
 
 Before executing tests, `uloop run-tests` handles unsaved loaded Scene and Prefab Stage changes according to `--unsaved-changes` (default `save`): `save` writes them first, `fail` stops if any remain, and `discard` reloads disk state so tests run against saved files. Untitled scenes cannot be discarded and fail. If the chosen mode cannot proceed, it returns `Success: false`, keeps `TestCount` at `0`, lists the items in `Message`, and does not start the Unity Test Runner.
 
-Stop Play Mode first: tests of either mode are refused in Play Mode, and PlayMode tests also while the Editor is paused outside it. `uloop control-play-mode --action Stop` ends both states. These refusals and filter errors come before the compile, so nothing is lost.
+Stop Play Mode first: tests of either mode are refused in Play Mode, and PlayMode tests also while the Editor is paused outside it. `uloop control-play-mode --action Stop` ends both states. These refusals and filter errors come before the compile.
 
 Active pause points are automatically cleared (the underlying code patches are removed as well) before test execution begins. Cleared IDs are reported in the response's `ClearedPausePointIds` field.
 
@@ -35,20 +35,23 @@ uloop run-tests [options]
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `--test-mode` | string | `EditMode` | Test mode: `EditMode`, `PlayMode` |
-| `--filter-type` | string | `all` | Filter type: `all`, `exact`, `regex`, `assembly`, `class`. Every type except `all` needs `--filter-value` |
-| `--filter-value` | string | - | Filter value (test name, pattern, assembly, or class name). An error without `--filter-type`, as is a regex .NET cannot parse |
+| `--filter-type` | string | `all` | Filter type: `all`, `exact`, `regex`, `assembly`, `class`, `category`. Every type except `all` needs `--filter-value` |
+| `--filter-value` | string | - | Filter value (test name, pattern, assembly, class, or category name). An error without `--filter-type`, as is a regex .NET cannot parse |
+| `--list-only` | flag | - | List the tests the filter selects, and their categories, without running any. Cannot be combined with options that only affect a run |
 | `--unsaved-changes` | string | `save` | `save` writes unsaved Scene/Prefab Stage changes; `fail` stops if any remain; `discard` reloads disk state (Untitled scenes fail) |
-| `--skip-compile` | flag | - | Skip the CLI-side compile before running tests; use only while validating active hot-reload patches. Script edits saved since the last compile can still be imported during the run. |
+| `--skip-compile` | flag | - | Skip the CLI-side compile before running tests; use only while validating active hot-reload patches |
 | `--timeout-seconds` | integer | `600` | Maximum seconds to wait for RunFinished before canceling the await (max `1500`). Increase for long suites; on timeout the Test Runner may still be running until stop handling lands |
 | `--respect-enter-play-mode-settings` | flag | - | PlayMode only: keep the project's Enter Play Mode settings instead of forcing Domain Reload off. A Domain Reload during the run is survived; the result is recovered after the reload. Use for projects whose libraries require a Domain Reload on Play entry. |
 | `--rerun-failed` | flag | - | Rerun only the tests that failed or were inconclusive in the most recent completed run of the same --test-mode (whole fixtures for a failed OneTimeSetUp/OneTimeTearDown). Cannot be combined with --filter-type or --filter-value |
-| `--log-stack-traces` | flag | - | Leave the project's log stack trace settings in place during the run. By default `run-tests` turns them off, because each stack trace grows the Editor's native memory and Editor.log, and only an Editor restart frees that memory. Assertion and thrown-exception failures keep their location either way. |
+| `--log-stack-traces` | flag | - | Leave the project's log stack trace settings in place during the run. By default `run-tests` turns them off to save Editor memory. Assertion and thrown-exception failures keep their location either way. |
 
 By default PlayMode still forces Domain Reload off. With `--respect-enter-play-mode-settings`, a Domain Reload may run and the command takes longer; pause-point and hot-reload notes are omitted from a result recovered after reload. Canceling the CLI (Ctrl-C) does not stop the Unity-side run on this path.
 
-exact matches the full test name (Namespace.Class.Method). class runs every test of one class by bare or namespace-qualified name, e.g. --filter-type class --filter-value PlayerTests; the name is matched literally and whole, so PlayerTests does not run EnemyPlayerTests. regex matches a .NET regex against full test names, e.g. --filter-type regex --filter-value '^MyGame\.Tests\.'
+exact matches the full test name (Namespace.Class.Method). class runs every test of one class by bare or namespace-qualified name, e.g. --filter-type class --filter-value PlayerTests; the name is matched literally and whole, so PlayerTests does not run EnemyPlayerTests. regex matches a .NET regex against full test names, e.g. --filter-type regex --filter-value '^MyGame\.Tests\.'. category runs the tests whose own, fixture, or assembly `[Category]` is exactly that name (case-sensitive); `Uncategorized` selects tests without one.
 
-Unity log stack traces are off during a run and go back to the project's settings when it finishes, so logs from the run have none in `get-logs --include-stack-trace`. Test results do not change, except for a test that reads a log's stack trace: pass `--log-stack-traces`, or have that test set `Application.SetStackTraceLogType` itself. A failure raised only by a logged error or exception has no `File` or `Line`; `Message` then names the rerun command that keeps the project's settings, which adds them unless the project has stack traces off for that log type. A Domain Reload puts the settings back, so a `--respect-enter-play-mode-settings` run that goes through one keeps its stack traces.
+Use `--list-only` to look up test, assembly, or category names, or to check what a filter selects. It compiles like a run but changes no scene and no `--rerun-failed` record. The answer has `TestCount`, `Categories` with counts, the first 20 `TestNames`, and `ListPath`, a JSON file to search with one test per line: see `references/test-list.md`.
+
+Unity log stack traces are off during a run, so a failure raised only by a logged error or exception has no `File` or `Line`, and a test that reads a log's stack trace fails; pass `--log-stack-traces` then. Details: `references/log-stack-traces.md`.
 
 `--rerun-failed` reads the record that every completed run writes for its test mode, so it reruns the failures of the most recent completed run, filtered or not. A run that timed out or was cancelled leaves no record. With nothing recorded as failed it returns `Status: NothingToRerun` without running; to tell a flaky test from a real failure, run `--rerun-failed` again after a failure.
 
