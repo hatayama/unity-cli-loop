@@ -12,7 +12,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         internal const string LiteralParameterPrefix = "__uloop_literal_";
 
-        public static HoistedLiteralRewriteResult Rewrite(string source)
+        /// <summary>
+        /// Replaces the literals of the statements with parameters. A literal that shares its line with a
+        /// declared type stays: the compiler reports errors in the statements and in the types with the same
+        /// line numbers, and only an unchanged line has one meaning for a column.
+        /// </summary>
+        /// <param name="source">The statements, on the lines and columns they have in the snippet.</param>
+        /// <param name="declaredTypes">The types of the same snippet, on their lines and columns.</param>
+        public static HoistedLiteralRewriteResult Rewrite(string source, string declaredTypes = "")
         {
             StringBuilder rewrittenSource = new(source.Length);
             List<HoistedLiteralBinding> bindings = new();
@@ -31,7 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (TryHoistOrCopyLiterals(source, rewrittenSource, bindings, scopeTracker, ref index))
+                if (TryHoistOrCopyLiterals(source, declaredTypes, rewrittenSource, bindings, scopeTracker, ref index))
                 {
                     continue;
                 }
@@ -130,12 +137,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static bool TryHoistOrCopyLiterals(
             string source,
+            string declaredTypes,
             StringBuilder rewrittenSource,
             List<HoistedLiteralBinding> bindings,
             LiteralHoistScopeTracker scopeTracker,
             ref int index)
         {
-            if (scopeTracker.ShouldSuppressLiteralHoisting)
+            if (scopeTracker.ShouldSuppressLiteralHoisting || SharesLineWithType(source, declaredTypes, index))
             {
                 return DynamicCodeLiteralSyntaxScanner.TryCopyRegularStringLiteral(source, rewrittenSource, ref index);
             }
@@ -146,6 +154,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return TryHoistIntegerLiteral(source, rewrittenSource, bindings, ref index);
+        }
+
+        // A character has the same index in both texts; the types can end earlier.
+        private static bool SharesLineWithType(string source, string declaredTypes, int index)
+        {
+            int lineStart = index;
+            while (lineStart > 0 && !SnippetPosition.IsLineBreak(source[lineStart - 1]))
+            {
+                lineStart--;
+            }
+
+            for (int position = lineStart; position < declaredTypes.Length; position++)
+            {
+                if (SnippetPosition.IsLineBreak(declaredTypes[position]))
+                {
+                    return false;
+                }
+
+                if (!char.IsWhiteSpace(declaredTypes[position]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool TryHoistRegularStringLiteral(
@@ -170,6 +203,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             while (index < source.Length)
             {
                 char current = source[index];
+                // The closing quote is missing. Reading on would hide the error and merge two lines.
+                if (SnippetPosition.IsLineBreak(current))
+                {
+                    break;
+                }
+
                 if (current == '\\')
                 {
                     DynamicCodeRegularStringLiteralUnescaper.AdvanceEscapedLiteralSequence(source, ref index);
@@ -186,9 +225,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         return true;
                     }
 
-                    string parameterName = CreateParameterName(bindings.Count);
-                    bindings.Add(new HoistedLiteralBinding(parameterName, "string", value));
-                    rewrittenSource.Append(parameterName);
+                    AddBinding(source, start, index, "string", value, rewrittenSource, bindings);
                     return true;
                 }
 
@@ -244,9 +281,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return false;
                 }
 
-                string longParameterName = CreateParameterName(bindings.Count);
-                bindings.Add(new HoistedLiteralBinding(longParameterName, "long", longValue));
-                rewrittenSource.Append(longParameterName);
+                AddBinding(source, start, index, "long", longValue, rewrittenSource, bindings);
                 return true;
             }
 
@@ -263,10 +298,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            string parameterName = CreateParameterName(bindings.Count);
-            bindings.Add(new HoistedLiteralBinding(parameterName, "int", intValue));
-            rewrittenSource.Append(parameterName);
+            AddBinding(source, start, index, "int", intValue, rewrittenSource, bindings);
             return true;
+        }
+
+        private static void AddBinding(
+            string source,
+            int start,
+            int end,
+            string typeName,
+            object value,
+            StringBuilder rewrittenSource,
+            List<HoistedLiteralBinding> bindings)
+        {
+            string parameterName = CreateParameterName(bindings.Count);
+            SnippetPosition position = SnippetPosition.Find(source, start);
+            bindings.Add(new HoistedLiteralBinding(
+                parameterName, typeName, value, position.Line, position.Column, end - start));
+            rewrittenSource.Append(parameterName);
         }
 
         private static bool HasIntegerLiteralBoundary(string source, int index)

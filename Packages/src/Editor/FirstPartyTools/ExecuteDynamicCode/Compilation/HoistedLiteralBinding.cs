@@ -2,7 +2,7 @@
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Provides Hoisted Literal Binding behavior for Unity CLI Loop.
+    /// Describes a literal of a snippet that became a parameter, and where it stands in the snippet.
     /// </summary>
     public sealed class HoistedLiteralBinding
     {
@@ -10,11 +10,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string TypeName { get; }
         public object Value { get; }
 
-        public HoistedLiteralBinding(string parameterName, string typeName, object value)
+        /// <summary>The line of the literal in the snippet, counted from 1.</summary>
+        public int Line { get; }
+
+        /// <summary>The column of the literal in the snippet, counted from 1.</summary>
+        public int Column { get; }
+
+        /// <summary>The number of characters of the literal in the snippet, with quotes or suffix.</summary>
+        public int Length { get; }
+
+        public HoistedLiteralBinding(
+            string parameterName,
+            string typeName,
+            object value,
+            int line,
+            int column,
+            int length)
         {
             ParameterName = parameterName;
             TypeName = typeName;
             Value = value;
+            Line = line;
+            Column = column;
+            Length = length;
         }
     }
 }

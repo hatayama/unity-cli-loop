@@ -94,6 +94,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Tells whether the compiler attributes a diagnostic to the text of the snippet.
+        /// </summary>
+        internal static bool IsUserSnippetFile(string file)
+        {
+            // A compiler path that reports no file leaves only the line to go by.
+            if (string.IsNullOrEmpty(file))
+            {
+                return true;
+            }
+
+            // Both separators count, because Path.GetFileName on macOS ignores backslashes.
+            int separator = file.LastIndexOfAny(new[] { '/', '\\' });
+            string name = separator < 0 ? file : file.Substring(separator + 1);
+            return string.Equals(name, UserSnippetFileName, System.StringComparison.Ordinal);
+        }
+
         private static void AppendUserCode(StringBuilder sb, string code)
         {
             sb.AppendLine(UserCodeStartMarker);

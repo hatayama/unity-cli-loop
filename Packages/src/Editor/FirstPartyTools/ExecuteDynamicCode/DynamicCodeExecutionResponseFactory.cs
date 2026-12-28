@@ -307,7 +307,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why the file too: the caller's using directives and hoisted literals sit before the
                 // #line directive, so their diagnostics keep physical line numbers that can fall in range.
                 bool useOriginalUserContext = hasUserSnippetRegion
-                    && IsUserSnippetFile(error.File)
+                    && WrapperTemplate.IsUserSnippetFile(error.File)
                     && DynamicCodeDiagnosticContextBuilder.IsUserSnippetLineInRange(originalUserLines, error.Line);
                 if (!useOriginalUserContext)
                 {
@@ -315,8 +315,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 string[] contextLines = useOriginalUserContext ? originalUserLines : fallbackLines;
-                // Why the column can be off by a few positions: the compiler sees literals hoisted into
-                // parameters, while the context shows the text of the caller.
                 string context = ExtractContext(contextLines, error.Line, error.Column);
                 if (hasUserSnippetRegion && !useOriginalUserContext && error.Line > 0)
                 {
@@ -347,20 +345,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .Select(group => group.First())
                 .ToList();
             return new BuiltDiagnostics(unique, hasDiagnosticOutsideUserSnippet);
-        }
-
-        // An empty file keeps the line-only check, so a compiler path that reports no file
-        // behaves as before. Both separators count because Path.GetFileName on macOS ignores backslashes.
-        private static bool IsUserSnippetFile(string file)
-        {
-            if (string.IsNullOrEmpty(file))
-            {
-                return true;
-            }
-
-            int separator = file.LastIndexOfAny(new[] { '/', '\\' });
-            string name = separator < 0 ? file : file.Substring(separator + 1);
-            return string.Equals(name, WrapperTemplate.UserSnippetFileName, StringComparison.Ordinal);
         }
 
         /// <summary>

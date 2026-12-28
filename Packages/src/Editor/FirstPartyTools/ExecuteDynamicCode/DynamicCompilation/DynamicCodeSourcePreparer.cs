@@ -57,9 +57,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : body + "\nreturn null;";
             }
 
+            string declaredTypes = shape.HasTypeDeclaration ? shape.DeclaredTypesBuilder.ToString() : null;
             HoistedLiteralRewriteResult hoistedResult = !enableLiteralHoisting || ShouldSkipLiteralHoisting(body)
                 ? new HoistedLiteralRewriteResult(body, new List<HoistedLiteralBinding>(), new List<string>())
-                : DynamicCodeLiteralHoister.Rewrite(body);
+                : DynamicCodeLiteralHoister.Rewrite(body, declaredTypes ?? string.Empty);
             string preparedSource = WrapperTemplate.Build(
                 shape.UsingDirectives,
                 shape.AliasedNames,
@@ -67,7 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 className,
                 hoistedResult.RewrittenSource,
                 hoistedResult.DeclarationLines,
-                shape.HasTypeDeclaration ? shape.DeclaredTypesBuilder.ToString() : null);
+                declaredTypes);
 
             return new PreparedDynamicCode(preparedSource, true, hoistedResult.Bindings);
         }

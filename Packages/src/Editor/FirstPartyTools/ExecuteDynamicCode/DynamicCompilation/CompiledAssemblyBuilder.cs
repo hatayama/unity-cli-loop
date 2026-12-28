@@ -218,6 +218,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         }
                     }
 
+                    HoistedLiteralColumnMapper.MapToSnippet(diagnostics.Errors, preparedCode.HoistedLiteralBindings);
+
                     List<AutoInjectedNamespace> autoInjectedNamespaces = MergeAutoInjectedNamespaces(
                         preUsingRolledBack,
                         preUsingResult,
