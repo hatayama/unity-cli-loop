@@ -407,21 +407,3 @@ func TestBusyWaitNoticeSaysHowToStartAHeldCompile(t *testing.T) {
 		})
 	}
 }
-
-// Verifies a trigger that still waits when the pause-point wait settles is reported as never run, and that
-// it is not sent once the Editor is free.
-func TestTriggerStillWaitingIsCalledOffWhenThePausePointWaitSettles(t *testing.T) {
-	signal := &busyWaitSignal{}
-	signal.waitFor("compile")
-
-	result := (&pausePointTriggerHandle{
-		command: "simulate-keyboard", done: make(chan *pausePointTriggerResult), busyWait: signal,
-	}).join()
-
-	if result.Completed || !strings.Contains(result.Explanation, "'compile'") || !strings.Contains(result.Explanation, "never run") {
-		t.Fatalf("result = %+v, want a trigger that never ran because of 'compile'", result)
-	}
-	if signal.claimSend() {
-		t.Fatal("a trigger that was called off must not be sent")
-	}
-}

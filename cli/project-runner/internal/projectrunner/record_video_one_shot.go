@@ -31,6 +31,12 @@ const (
 		"Use --mode trace when recording."
 )
 
+// recordVideoStartedWork is what a one-shot did before its stop request.
+var recordVideoStartedWork = earlierWork{
+	done:       "The recording was started and goes on in Unity; only its stop did not run.",
+	nextAction: "Run `uloop record-video --action stop` to stop the recording and get its files.",
+}
+
 // Injection points so tests can drive the one-shot's request sequence without a Unity connection.
 var (
 	sendRecordVideoStart      = sendRecordVideoStartDefault
@@ -131,7 +137,7 @@ func runRecordVideoOneShot(
 	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, requests, startPath, &report)
 	stopCtx, cancel := recordVideoStopContext(ctx)
 	defer cancel()
-	stopResult, stopErr := sendRecordVideoRequest(stopCtx, connection, requests.stop)
+	stopResult, stopErr := sendRecordVideoRequest(withEarlierWork(stopCtx, recordVideoStartedWork), connection, requests.stop)
 	stopErr = recordingStopBlockedByDialog(stopErr)
 	spinner.Stop()
 

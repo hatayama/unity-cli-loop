@@ -46,6 +46,13 @@ type screenshotTriggerReport struct {
 	Result       *pausePointTriggerResult `json:"Result,omitempty"`
 }
 
+// screenshotTriggerRanWork is what a screenshot with --trigger did before its capture.
+var screenshotTriggerRanWork = earlierWork{
+	done: "The trigger had already run; no screenshot was taken.",
+	nextAction: "Run `uloop screenshot` without --trigger to capture what Unity shows now; running the same command again " +
+		"runs the trigger a second time.",
+}
+
 // runScreenshotCommand runs screenshot. Without --trigger or --delay-seconds it is the plain tool call;
 // with either it runs the trigger, waits the delay, and then captures, all in this one process, so the
 // capture follows the trigger without the start-up time of another uloop command.
@@ -94,7 +101,11 @@ func runScreenshotCommand(
 		return 1
 	}
 
-	capture := sendScreenshotCapture(ctx, connection, params, stderr)
+	captureCtx := ctx
+	if options.hasTrigger {
+		captureCtx = withEarlierWork(ctx, screenshotTriggerRanWork)
+	}
+	capture := sendScreenshotCapture(captureCtx, connection, params, stderr)
 	if capture.exitCode == 0 && len(capture.result) > 0 {
 		payload, err := attachScreenshotTriggerReport(capture.result, report)
 		if err != nil {

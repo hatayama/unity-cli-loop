@@ -79,6 +79,9 @@ type busyWaitSignal struct {
 	mu         sync.Mutex
 	waitingFor string
 	calledOff  bool
+	// taken is whether Unity took a request of the command. What it started may need the rest of the
+	// command, such as the stop of a recording.
+	taken bool
 }
 
 type busyWaitSignalKey struct{}
@@ -115,15 +118,25 @@ func (signal *busyWaitSignal) claimSend() bool {
 	return true
 }
 
+// markTaken records that Unity took a request of the command, so the command can no longer be called off.
+func (signal *busyWaitSignal) markTaken() {
+	if signal == nil {
+		return
+	}
+	signal.mu.Lock()
+	defer signal.mu.Unlock()
+	signal.taken = true
+}
+
 // callOff stops a command that still waits from ever being sent, and names what it waited for. It
-// reports false when the command is not waiting, so it may have reached Unity.
+// reports false when the command is not waiting, or when Unity already took a request of it.
 func (signal *busyWaitSignal) callOff() (string, bool) {
 	if signal == nil {
 		return "", false
 	}
 	signal.mu.Lock()
 	defer signal.mu.Unlock()
-	if signal.waitingFor == "" {
+	if signal.waitingFor == "" || signal.taken {
 		return "", false
 	}
 	signal.calledOff = true

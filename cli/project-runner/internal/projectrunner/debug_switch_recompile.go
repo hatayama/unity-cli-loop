@@ -8,6 +8,13 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
+// debugSwitchedWork is what a command did before the recompile that follows a switch to Debug.
+var debugSwitchedWork = earlierWork{
+	done:       "Code Optimization was already set to Debug; the wait for its recompile did not finish.",
+	nextAction: "Run `uloop compile` to wait until the scripts are compiled in Debug.",
+	repeatable: true,
+}
+
 var runDebugSwitchRecompile = runDebugSwitchRecompileDefault
 
 func waitContextDuration(ctx context.Context, duration time.Duration) error {
@@ -42,7 +49,7 @@ func runDebugSwitchRecompileWithDeps(
 	stderr io.Writer,
 	deps compileWaitDeps,
 ) int {
-	result := runFreshCompileRecoveringWithDeps(ctx, connection, params, stderr, deps)
+	result := runFreshCompileRecoveringWithDeps(withEarlierWork(ctx, debugSwitchedWork), connection, params, stderr, deps)
 	// Why nothing on success: the caller's own response is the command's output, and the compile result
 	// matters only when the compile failed.
 	if result.exitCode == 0 {

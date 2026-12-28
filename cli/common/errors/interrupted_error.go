@@ -36,3 +36,12 @@ func InterruptedWhileWaitingError(errorContext ErrorContext) CLIError {
 	interrupted.NextActions = []string{"Run the command again when you need it; it changed nothing in Unity."}
 	return interrupted
 }
+
+// InterruptedAfterEarlierWorkError reports a command that the user stopped while a later request of it
+// waited for the running command. done says what had run before, and nextAction what to do about it.
+func InterruptedAfterEarlierWorkError(errorContext ErrorContext, done string, nextAction string) CLIError {
+	interrupted := interruptedError(errorContext)
+	interrupted.Message = "The command was interrupted while it waited for another command to finish. " + done
+	interrupted.NextActions = []string{nextAction}
+	return interrupted
+}

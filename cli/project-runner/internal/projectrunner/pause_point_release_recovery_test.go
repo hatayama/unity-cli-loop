@@ -82,7 +82,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_RelaysItReformat
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			_, _ = writer.Write(raw)
 			return 1
@@ -133,7 +133,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenReleaseError_RecoversAndJoinsWarn
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -191,7 +191,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenEmptyWarnings_AppendsSwitchEntry(
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -245,7 +245,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -448,7 +448,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -501,7 +501,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileRefusedInPlayMode_PointsBa
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
 			return 1
 		},
@@ -595,7 +595,7 @@ func runReleaseRecoveryEnable(t *testing.T, successJSON string) string {
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -920,7 +920,7 @@ func TestCompleteEnableWithReleaseRecoveryFailsWhenRewriteFails(t *testing.T) {
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		&stderr,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))

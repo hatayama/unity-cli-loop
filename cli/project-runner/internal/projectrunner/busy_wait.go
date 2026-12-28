@@ -104,7 +104,7 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 	for {
 		status, probeErr := probeEditorStatusOnce(ctx, wait.connection, options.probeTimeout)
 		if ctx.Err() != nil {
-			return wait.outcome, endedBeforeItRan(ctx.Err())
+			return wait.outcome, endedBeforeItRan(ctx)
 		}
 		if exitErr := exitWatch.Observe(ctx, probeErr); exitErr != nil {
 			return wait.outcome, asNeverSent(exitErr)
@@ -130,10 +130,10 @@ func (wait *busyWait) poll(ctx context.Context, signal *busyWaitSignal) (unityip
 			signal.waitFor(busyRunningToolName(err))
 		}
 		if last {
-			return wait.outcome, wait.gaveUp()
+			return wait.outcome, wait.gaveUp(ctx)
 		}
 		if waitContextDuration(ctx, options.pollInterval) != nil {
-			return wait.outcome, endedBeforeItRan(ctx.Err())
+			return wait.outcome, endedBeforeItRan(ctx)
 		}
 	}
 }
@@ -196,14 +196,15 @@ func (wait *busyWait) isStuck(status editorStatusResponse) bool {
 	return status.IsCompileHeldUntilPlayModeEnds
 }
 
-func (wait *busyWait) gaveUp() error {
-	return busyWaitEndedError{refusal: wait.refusal, waited: time.Since(wait.startedAt)}
+func (wait *busyWait) gaveUp(ctx context.Context) error {
+	return busyWaitEndedError{refusal: wait.refusal, waited: time.Since(wait.startedAt), earlier: earlierWorkFrom(ctx)}
 }
 
 // busyWaitEndedError is the busy answer of a command that waited and still could not run.
 type busyWaitEndedError struct {
 	refusal error
 	waited  time.Duration
+	earlier *earlierWork
 }
 
 func (err busyWaitEndedError) Error() string {
@@ -215,33 +216,17 @@ func (err busyWaitEndedError) Unwrap() error {
 }
 
 func (err busyWaitEndedError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
-	return clierrors.BusyAfterWaitError(clierrors.ClassifyError(err.refusal, context), wholeSeconds(err.waited))
-}
-
-// interruptedWaitError is the interrupt of a command that Unity had not taken yet.
-type interruptedWaitError struct {
-	cause error
-}
-
-func (err interruptedWaitError) Error() string {
-	return err.cause.Error()
-}
-
-func (err interruptedWaitError) Unwrap() error {
-	return err.cause
-}
-
-func (err interruptedWaitError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
-	return clierrors.InterruptedWhileWaitingError(context)
-}
-
-// endedBeforeItRan makes the interrupt of a waiting command say that the command never ran. A deadline of
-// the caller stays as it is, because the caller words that failure itself.
-func endedBeforeItRan(contextErr error) error {
-	if errors.Is(contextErr, context.Canceled) {
-		return interruptedWaitError{cause: contextErr}
+	busy := clierrors.BusyAfterWaitError(clierrors.ClassifyError(err.refusal, context), wholeSeconds(err.waited))
+	if err.earlier == nil {
+		return busy
 	}
-	return contextErr
+	busy.Message += " " + err.earlier.done
+	if err.earlier.repeatable {
+		return busy
+	}
+	busy.Retryable, busy.SafeToRetry = false, false
+	busy.NextActions = []string{err.earlier.nextAction}
+	return busy
 }
 
 // preferCancellation hands a caller that cancelled its cancellation instead of the transport failure the

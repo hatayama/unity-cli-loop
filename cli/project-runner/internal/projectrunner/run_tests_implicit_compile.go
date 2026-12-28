@@ -15,6 +15,13 @@ import (
 
 const runTestsCompileNote = "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step."
 
+// runTestsAfterCompileWork is what run-tests did before its test request.
+var runTestsAfterCompileWork = earlierWork{
+	done:       "The compile before the tests ran; no test ran.",
+	nextAction: "Run `uloop run-tests` again when you need the test results; --skip-compile leaves out the compile that already ran.",
+	repeatable: true,
+}
+
 var runTestsImplicitCompile = runTestsImplicitCompileDefault
 
 // runTestsWithImplicitCompile compiles before resolving the run-tests schema so an imported user
@@ -38,7 +45,7 @@ func runTestsWithImplicitCompile(
 	}
 
 	return runDynamicProjectToolWithCompileNote(
-		ctx,
+		withEarlierWork(ctx, runTestsAfterCompileWork),
 		connection,
 		clicore.RunTestsCommandName,
 		remainingArgs,

@@ -16,11 +16,14 @@ queue and still refuses at once.
   When another waiting command got in first, it goes on waiting. There is no order among waiting
   commands.
 - **What it says.** One line on stderr, as soon as the wait begins, names the running command and how
-  to stop it. stdout stays the command's own answer. A command started by `--trigger` writes the line
+  to stop it. For a compile that Unity holds until Play Mode ends, it says that the compile starts only
+  then and names the command that stops Play Mode. stdout stays the command's own answer. A command started by `--trigger` writes the line
   to the real stderr, because its captured stderr has to stay a readable error.
 - **When it ends without running.** After 10 minutes the command answers `UNITY_SERVER_BUSY`, which
   names the command that still runs and how long this one waited. When the Editor exits, a modal
   dialog holds it, or the caller interrupts, the wait ends with the error each of these has anyway.
+  A command that already did something in Unity before the request that waits, such as the compile of
+  `run-tests` or the start of a one-shot recording, says so instead of saying that it did not run.
 - **A state that waiting cannot end** is given up on after 10 seconds: Play Mode paused under the
   running command, and a compile Unity holds until Play Mode ends. Only another command ends these,
   and the caller cannot send it while it waits for this one.
@@ -28,7 +31,8 @@ queue and still refuses at once.
   before any tool code runs. A busy answer that names another requested tool comes from a tool that
   had started and called that other tool, so it is handed back.
 - **A trigger that still waits when the pause-point wait settles** is called off: it is never sent,
-  and the answer says so.
+  and the answer says so. Once Unity took a request of the trigger, such as the start of a recording, it
+  is neither called off nor reported as never run.
 
 In the Editor, a second `execute-dynamic-code` used to enter the slot beside the first and was refused
 further in. Now it is refused at the slot like any other tool. The exception is a running snippet sent

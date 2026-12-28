@@ -272,7 +272,12 @@ func sendWithTransientConnectionRetryWithDeps(
 ) (unityipc.UnitySendOutcome, error) {
 	var reported []statusDialog
 	send := func() (unityipc.UnitySendOutcome, error) {
-		return sendWithTransientConnectionRetryAttempts(ctx, connection, method, params, progress, responseTimeout, deps, &reported)
+		outcome, err := sendWithTransientConnectionRetryAttempts(ctx, connection, method, params, progress, responseTimeout, deps, &reported)
+		// Why a lost answer counts too: Unity may have run the request.
+		if err == nil || (outcome.RequestDispatched && !isRefusedByRunningCommand(err, method)) {
+			busyWaitSignalFrom(ctx).markTaken()
+		}
+		return outcome, err
 	}
 	outcome, err := send()
 	if isRefusedByRunningCommand(err, method) {

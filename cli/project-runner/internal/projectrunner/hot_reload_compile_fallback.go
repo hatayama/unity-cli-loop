@@ -59,6 +59,13 @@ const (
 	hotReloadCompileFallbackSucceededMessageSuffix = " A compile then ran in this same command and succeeded; see CompileFallbackNote."
 )
 
+// hotReloadAnsweredWork is what hot-reload did before its fallback compile.
+var hotReloadAnsweredWork = earlierWork{
+	done:       "The hot reload before it ran and its answer is on stdout; the compile for the edits it left unapplied did not run.",
+	nextAction: "Run `uloop compile` to compile the edits that the hot reload left unapplied.",
+	repeatable: true,
+}
+
 // Test seam, same shape as the run-tests implicit compile.
 var hotReloadFallbackCompile = hotReloadFallbackCompileDefault
 
@@ -111,7 +118,7 @@ func runHotReloadWithCompileFallback(
 	}
 
 	compileStarted := time.Now()
-	compileResult := hotReloadFallbackCompile(ctx, connection, stderr)
+	compileResult := hotReloadFallbackCompile(withEarlierWork(ctx, hotReloadAnsweredWork), connection, stderr)
 	compileElapsed := time.Since(compileStarted)
 	if len(compileResult.result) == 0 {
 		logHotReloadCompileFallbackComplete(connection, correlationID, compileElapsed, compileResult, false)
