@@ -475,6 +475,42 @@ func TestSendWithTransientConnectionRetryReportsTheDialErrorWhenTheProcessProbeT
 	}
 }
 
+// Verifies that when the window ends while a process lookup is still running, the error names the Editor the last finished
+// lookup found, with its process ID and that another tool started it, instead of the plain connection error.
+func TestSendWithTransientConnectionRetryNamesTheEditorAnEarlierLookupFound(t *testing.T) {
+	deps := defaultConnectionRetryDeps()
+	lookups := 0
+	deps.findRunningUnityProcess = func(ctx context.Context, projectRoot string) (*clicore.UnityProcess, error) {
+		lookups++
+		if lookups == 1 {
+			return &clicore.UnityProcess{Pid: 77, Batch: true, ForeignBatch: true}, nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	deps.retryTimeout = 50 * time.Millisecond
+	deps.retryPoll = time.Millisecond
+
+	connection := unityipc.Connection{
+		Endpoint: unityipc.Endpoint{
+			Network: "unix",
+			Address: endpointDirectoryWithRequiredMode(t) + "/missing.sock",
+		},
+		ProjectRoot: t.TempDir(),
+	}
+
+	_, err := sendWithTransientConnectionRetryWithDeps(
+		context.Background(), connection, "get-logs", map[string]any{}, nil, 0, deps)
+
+	var notRespondingErr clierrors.UnityServerNotRespondingError
+	if !errors.As(err, &notRespondingErr) || notRespondingErr.ForeignBatchPid != 77 {
+		t.Fatalf("expected the error to name the Editor found before (PID 77), got %v", err)
+	}
+	if lookups != 2 {
+		t.Fatalf("lookups = %d, want the window to end during the second one", lookups)
+	}
+}
+
 // Endpoint validation rejects any directory that is not 0700, which a plain t.TempDir() is not.
 // Tests that need the dial itself to fail must get past that check first.
 func endpointDirectoryWithRequiredMode(t *testing.T) string {

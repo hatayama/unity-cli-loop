@@ -287,6 +287,8 @@ func sendWithTransientConnectionRetryAttempts(
 
 	var lastOutcome unityipc.UnitySendOutcome
 	var lastErr error
+	// lastRunningProcess is what the last finished lookup found, for a window that ends while the next one still runs.
+	var lastRunningProcess *unityprocess.UnityProcess
 	focusController := newConnectionRetryFocusController(connection, method, deps)
 	defer func() {
 		restoreContext, cancel := context.WithTimeout(context.Background(), focusRestoreTimeout)
@@ -382,12 +384,14 @@ func sendWithTransientConnectionRetryAttempts(
 			processErr,
 			runningProcess,
 			sendAttempt{
-				outcome: lastOutcome,
-				err:     lastErr,
+				outcome:        lastOutcome,
+				err:            lastErr,
+				runningProcess: lastRunningProcess,
 			},
 		); finished {
 			return finalOutcome, finalErr
 		}
+		lastRunningProcess = runningProcess
 		focusController.focusRunningProcess(
 			retryContext,
 			runningProcess,
