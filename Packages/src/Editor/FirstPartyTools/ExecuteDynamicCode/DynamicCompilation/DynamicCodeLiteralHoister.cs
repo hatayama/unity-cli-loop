@@ -159,6 +159,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // A character has the same index in both texts; the types can end earlier.
         private static bool SharesLineWithType(string source, string declaredTypes, int index)
         {
+            // Most snippets declare no type, and looking for the start of a long line at every character adds up.
+            if (declaredTypes.Length == 0)
+            {
+                return false;
+            }
+
             int lineStart = index;
             while (lineStart > 0 && !SnippetPosition.IsLineBreak(source[lineStart - 1]))
             {
