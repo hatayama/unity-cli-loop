@@ -13,6 +13,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool CompileOnly { get; set; }
 
+        public bool Undoable { get; set; }
+
         public bool YieldToForegroundRequests { get; set; }
     }
 }

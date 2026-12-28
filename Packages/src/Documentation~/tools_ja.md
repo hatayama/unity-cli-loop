@@ -20,6 +20,7 @@ AssetDatabase.Refresh()をした後、Domain Reload完了まで待ってコン�
 LogTypeや検索対象の文字列で絞り込む事ができます。また、stacktraceの有無も選択できます。
 これにより、コンテキストを小さく保ちながらlogを取得できます。
 **MaxCountの動作**: 最新のログから指定数を取得します（tail的な動作）。MaxCount=10なら最新の10件のログを返します。
+**新しいログだけを読む**: どの応答にも、どこまで読んだかを表す `Next` が付きます。それを `After` に渡すと、その後に出たログだけが返ります。その間に Console が消されていたときは、いま残っているログをすべて返し、`Message` でそう知らせます。
 **高度な検索機能**:
 - **正規表現サポート**: `UseRegex: true`で強力なパターンマッチングが可能
 - **スタックトレース検索**: `SearchInStackTrace: true`でスタックトレース内も検索対象
@@ -27,6 +28,7 @@ LogTypeや検索対象の文字列で絞り込む事ができます。また、s
 → get-logs (LogType: Error, SearchText: "NullReference", MaxCount: 10)
 → get-logs (LogType: All, SearchText: "(?i).*error.*", UseRegex: true, MaxCount: 20)
 → get-logs (LogType: All, SearchText: "MyClass", SearchInStackTrace: true, MaxCount: 50)
+→ get-logs (LogType: Error, After: "128-4310-9f3a")
 → スタックトレースから原因箇所を特定、該当コードを修正
 ```
 
@@ -165,6 +167,9 @@ Unity Editor内で動的にC#コードを実行します。
 **Async対応**:
 - スニペット内で await が利用可能です（Task / ValueTask / UniTask など awaitable 全般）
 - CancellationToken をツールに渡すと、キャンセルが末端まで伝播します
+
+**実行をまとめて元に戻す（Edit Mode）**:
+- `--undoable` を付けると、コードが失敗したときは開いているシーンが実行前の状態に戻ります。成功したときは、シーンへの変更をすべて Undo 1 回で戻せます
 
 有効化されている場合、動的コード実行はUnity Editorプロセスの権限で実行され、Unity API、.NET API、プロジェクトのアセンブリを利用できます。AIエージェントに任意のC#コードを実行させたくない場合は、Tool Settingsのトグルでこのツールを無効化してください。
 ```text

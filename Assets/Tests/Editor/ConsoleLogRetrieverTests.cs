@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -97,35 +98,154 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
 
+        /// <summary>
+        /// Verifies a read leaves the Console filter as the person using this Editor set it.
+        /// </summary>
         [Test]
-        public void GetLogsByType_TemporarilyChangeMask_RestoresOriginalMask()
+        public void GetAllLogs_WithWarningsOnlyShown_LeavesTheFilterAsItWas()
         {
-            // This test verifies that GetLogsByType() temporarily changes the mask internally
-            // to retrieve logs of a specific type, then properly restores the original mask.
-            // This ensures the method doesn't interfere with other operations.
-            
-            // Arrange - Set initial mask to a specific value
-            int testMask = 2; // Warning only
-            retriever.SetMask(testMask);
+            retriever.SetMask(2); // Warning only
             int maskBeforeCall = retriever.GetCurrentMask();
 
-            string uniqueTestId = System.Guid.NewGuid().ToString("N")[..8];
-            string testLogMessage = $"TestTypeLog_{uniqueTestId}";
-            
-            LogAssert.Expect(UnityEngine.LogType.Log, testLogMessage);
-            Debug.Log(testLogMessage);
+            retriever.GetAllLogs();
 
-            // Act - Get logs of Log type (internally changes mask temporarily)
-            List<LogEntryDto> logTypeLogs = retriever.GetLogsByType(LogType.Log);
+            Assert.That(retriever.GetCurrentMask(), Is.EqualTo(maskBeforeCall));
+        }
 
-            // Assert - Mask should be restored after the call
-            int maskAfterCall = retriever.GetCurrentMask();
-            Assert.AreEqual(maskBeforeCall, maskAfterCall, 
-                "Mask should be restored after GetLogsByType call");
+        /// <summary>
+        /// Verifies a Console that collapses repeated logs into one still gives each of them.
+        /// </summary>
+        [Test]
+        public void GetAllLogs_WithRepeatedLogsCollapsed_ReturnsEachOfThem()
+        {
+            string message = $"Collapsed_{System.Guid.NewGuid().ToString("N")[..8]}";
+            retriever.RestoreMask(retriever.GetCurrentMask() | 1); // Unity's Collapse flag
 
-            // Log should be retrieved correctly
-            Assert.IsNotNull(logTypeLogs);
-            Assert.IsTrue(logTypeLogs.Any(log => log.Message.Contains(testLogMessage) && log.LogType == UnityCliLoopLogType.Log));
+            for (int i = 0; i < 3; i++)
+            {
+                Debug.Log(message);
+            }
+
+            Assert.That(retriever.GetAllLogs().Count(log => log.Message == message), Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies a log of another thread, which Unity reports a moment before it adds the entry, is not taken for a loss.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithAnEntryThatComesAfterItsReport_KeepsThePosition()
+        {
+            Debug.Log("before");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            int looks = 0;
+
+            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            {
+                looks++;
+                if (looks == 2)
+                {
+                    Debug.Log("late");
+                }
+
+                return 1;
+            });
+
+            Assert.That(isPositionLost, Is.False);
+            Assert.That(logs.Select(log => log.Message), Is.EqualTo(new[] { "late" }));
+        }
+
+        /// <summary>
+        /// Verifies a read behind a position is quick. Asked for all lines of one log, Unity alone takes half a second.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithAPosition_DoesNotHoldTheEditorUp()
+        {
+            ConsoleUtility.ClearConsole();
+            Debug.Log("before");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            double fastest = double.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                retriever.GetLogsAfter(position, () => 0);
+                fastest = System.Math.Min(fastest, watch.Elapsed.TotalMilliseconds);
+            }
+
+            Assert.That(fastest, Is.LessThan(100));
+        }
+
+        /// <summary>
+        /// Verifies logs that come while a position is checked do not stand in for one that was cleared.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithLogsThatComeDuringTheCheck_NoticesTheClear()
+        {
+            ConsoleUtility.ClearConsole();
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            Debug.Log("cleared");
+            ConsoleUtility.ClearConsole();
+            int reported = 1;
+            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            {
+                int reportedBefore = reported;
+                if (reported < 4)
+                {
+                    reported++;
+                    Debug.Log("meanwhile");
+                }
+
+                return reportedBefore;
+            });
+
+            Assert.That(isPositionLost, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies a new log is not left out because the last log before the position came again behind it within the same
+        /// second.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithANewLogInFrontOfTheSameLastOne_NoticesTheClear()
+        {
+            // The stack traces would tell the two last logs apart as well.
+            UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, UnityEngine.StackTraceLogType.None);
+            ConsoleUtility.ClearConsole();
+            Debug.Log("old");
+            Debug.Log("the same log");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            ConsoleUtility.ClearConsole();
+            Debug.Log("new");
+            Debug.Log("the same log");
+            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+
+            Assert.That(isPositionLost, Is.True);
+            Assert.That(logs.Select(log => log.Message), Is.EqualTo(new[] { "new", "the same log" }));
+        }
+
+        /// <summary>
+        /// Verifies the time of a log tells it from the same log before a clear, when Unity reported neither of them and the
+        /// Console shows no times.
+        /// </summary>
+        [Test]
+        public async Task GetLogsAfter_WithTheSameUnreportedLogASecondLater_NoticesTheClear()
+        {
+            retriever.RestoreMask(retriever.GetCurrentMask() & ~(1 << 10)); // Unity's Show Timestamp flag
+            // The stack traces would tell the two logs apart as well.
+            UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, UnityEngine.StackTraceLogType.None);
+
+            ConsoleUtility.ClearConsole();
+            Debug.Log("the same log");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            await Task.Delay(1100);
+            ConsoleUtility.ClearConsole();
+            Debug.Log("the same log");
+            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+
+            Assert.That(isPositionLost, Is.True);
         }
 
         /// <summary>

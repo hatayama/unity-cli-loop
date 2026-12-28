@@ -167,7 +167,8 @@ func TestRunLaunchWithUnusableLogFileLeavesTheRunningEditorAlone(t *testing.T) {
 				stopAttempted = true
 				return nil
 			}
-			projectRoot := createLaunchTestProject(t)
+			deps.resolveUnityExecutablePath = func(string) (string, error) { return fakeUnityExecutablePath(t), nil }
+			projectRoot := createVersionedLaunchTestProject(t)
 			var stdout bytes.Buffer
 			var stderr bytes.Buffer
 

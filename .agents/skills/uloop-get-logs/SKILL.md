@@ -20,17 +20,32 @@ uloop get-logs [options]
 |-----------|------|---------|-------------|
 | `--log-type` | enum | `All` | Log type filter: `Error` (includes exceptions and asserts), `Warning`, `Log`, `All` |
 | `--max-count` | integer | `100` | Maximum number of logs to retrieve, 1 or more |
+| `--after` | string | - | Read only logs newer than this position: the `Next` of an earlier answer |
 | `--search-text` | string | - | Text to search within logs |
 | `--include-stack-trace` | flag | - | Include stack trace in output |
 | `--use-regex` | flag | - | Read `--search-text` as a .NET regular expression |
 | `--search-in-stack-trace` | flag | - | Search within stack trace |
 
+## Read only new logs
+
+Every answer has `Next`, the position behind the newest log of the Console, even when the filters or `--max-count` left that log out. Pass it to `--after` to read on from there:
+
+```bash
+uloop get-logs --max-count 1    # "Next": "128-4310-9f3a"
+# ... play, run a command, or change code
+uloop get-logs --after 128-4310-9f3a --log-type Error
+```
+
+When the Console no longer holds the logs up to the position (it was cleared, entries were removed, or Unity restarted), the answer covers all logs it holds now, and `Message` says so.
+
 ## Output
 
 Returns JSON with:
 
-- `TotalCount` (number): Total logs available before max-count clipping
+- `Message` (string): Only when the answer covers all logs although `--after` was given
+- `TotalCount` (number): Total logs available before max-count clipping; with `--after`, only the newer ones
 - `DisplayedCount` (number): Logs this response covers, repeats included (≤ `--max-count`)
+- `Next` (string): Position for `--after`
 - Input filters (`LogType`, `MaxCount`, `SearchText`, `IncludeStackTrace`) are echoed back in the response
 - `Logs` (array): Newest first; the same log several times in a row is one entry. Each entry has:
   - `Type` (string): `"Error"`, `"Warning"`, or `"Log"`

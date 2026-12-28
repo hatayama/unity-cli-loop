@@ -21,7 +21,9 @@ import (
 const windowsPowerShellCommand = "powershell"
 
 var (
-	macUnityExecutablePattern     = regexp.MustCompile(`(?i)Unity\.app/Contents/MacOS/Unity`)
+	// macUnityExecutablePattern leaves the name of the application open: Unity Hub also takes an Editor whose
+	// application was renamed, and only the executable in it is always called Unity.
+	macUnityExecutablePattern     = regexp.MustCompile(`(?i)\.app/Contents/MacOS/Unity$`)
 	windowsUnityExecutablePattern = regexp.MustCompile(`(?i)Unity\.exe`)
 )
 

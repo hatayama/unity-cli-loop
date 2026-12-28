@@ -144,19 +144,6 @@ func TestParseLaunchOptionsRejectsMissingEditorVersionValue(t *testing.T) {
 	}
 }
 
-func TestResolveLaunchEditorVersionUsesOptionBeforeProjectVersion(t *testing.T) {
-	// Verifies --editor-version does not require or mutate ProjectVersion.txt.
-	projectRoot := createLaunchTestProject(t)
-
-	version, err := resolveLaunchEditorVersion(projectRoot, launchOptions{editorVersion: "6000.0.2f1"})
-	if err != nil {
-		t.Fatalf("resolveLaunchEditorVersion failed: %v", err)
-	}
-	if version != "6000.0.2f1" {
-		t.Fatalf("editor version mismatch: %s", version)
-	}
-}
-
 func TestParseLaunchOptionsRejectsUnityHubRegistration(t *testing.T) {
 	_, err := parseLaunchOptions([]string{"--add-unity-hub"}, "")
 	if err == nil {
@@ -940,7 +927,7 @@ func TestRunLaunchQuitWaitsForKilledUnityProcess(t *testing.T) {
 func TestRunLaunchRestartReportsProcessExitWaitFailure(t *testing.T) {
 	// Verifies restart stops before Temp cleanup when the killed Unity process still holds files.
 	deps := defaultLaunchDeps()
-	resolverCalled := false
+	editorStarts := countEditorStarts(t, &deps)
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
 		return &clicore.UnityProcess{Pid: 444}, nil
 	}
@@ -950,13 +937,8 @@ func TestRunLaunchRestartReportsProcessExitWaitFailure(t *testing.T) {
 	deps.waitForUnityProcessExit = func(ctx context.Context, projectRoot string, pid int, pollInterval time.Duration, timeout time.Duration) error {
 		return errors.New("still exiting")
 	}
-	fakeUnityPath := fakeUnityExecutablePath(t)
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolverCalled = true
-		return fakeUnityPath, nil
-	}
 
-	projectRoot := createLaunchTestProject(t)
+	projectRoot := createVersionedLaunchTestProject(t)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
@@ -972,7 +954,7 @@ func TestRunLaunchRestartReportsProcessExitWaitFailure(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("expected failure, got %d stdout=%s", code, stdout.String())
 	}
-	if resolverCalled {
+	if *editorStarts != 0 {
 		t.Fatal("restart should not launch a new Unity process before the old one exits")
 	}
 	if !strings.Contains(stderr.String(), "still exiting") {
@@ -1241,12 +1223,7 @@ func TestRunLaunchRestartRetriesLockfileRemovalWhileItIsHeld(t *testing.T) {
 	lockfilePath := unityLockfilePath(projectRoot)
 
 	deps := newRestartLaunchTestDeps(t)
-	resolverCalled := false
-	fakeUnityPath := fakeUnityExecutablePath(t)
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolverCalled = true
-		return fakeUnityPath, nil
-	}
+	editorStarts := countEditorStarts(t, &deps)
 	lockfileAttempts := 0
 	deps.removePath = func(path string) error {
 		if path != lockfilePath {
@@ -1278,7 +1255,7 @@ func TestRunLaunchRestartRetriesLockfileRemovalWhileItIsHeld(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code mismatch: %d stderr=%s", code, stderr.String())
 	}
-	if !resolverCalled {
+	if *editorStarts != 1 {
 		t.Fatal("restart must continue launching once the lockfile is finally removed")
 	}
 	if lockfileAttempts != 3 {
@@ -1297,12 +1274,7 @@ func TestRunLaunchRestartRetriesLockfileInspectionWhileItIsHeld(t *testing.T) {
 	lockfilePath := unityLockfilePath(projectRoot)
 
 	deps := newRestartLaunchTestDeps(t)
-	resolverCalled := false
-	fakeUnityPath := fakeUnityExecutablePath(t)
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolverCalled = true
-		return fakeUnityPath, nil
-	}
+	editorStarts := countEditorStarts(t, &deps)
 	inspectAttempts := 0
 	deps.statPath = func(path string) (os.FileInfo, error) {
 		if path != lockfilePath {
@@ -1334,7 +1306,7 @@ func TestRunLaunchRestartRetriesLockfileInspectionWhileItIsHeld(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code mismatch: %d stderr=%s", code, stderr.String())
 	}
-	if !resolverCalled {
+	if *editorStarts != 1 {
 		t.Fatal("restart must continue launching once the lockfile can finally be inspected")
 	}
 	if inspectAttempts != 3 {
@@ -1353,11 +1325,7 @@ func TestRunLaunchRestartFailsWhenLockfileStaysLocked(t *testing.T) {
 	lockfilePath := unityLockfilePath(projectRoot)
 
 	deps := newRestartLaunchTestDeps(t)
-	resolverCalled := false
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolverCalled = true
-		return fakeUnityExecutablePath(t), nil
-	}
+	editorStarts := countEditorStarts(t, &deps)
 	deps.removePath = func(path string) error {
 		if path != lockfilePath {
 			return nil
@@ -1386,7 +1354,7 @@ func TestRunLaunchRestartFailsWhenLockfileStaysLocked(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("expected failure, got %d stdout=%s", code, stdout.String())
 	}
-	if resolverCalled {
+	if *editorStarts != 0 {
 		t.Fatal("restart must not launch Unity while the stale lockfile is still present")
 	}
 	relativeLockfilePath := filepath.Join(launchTempDirectoryName, unityLockfileName)
@@ -1621,20 +1589,6 @@ func TestWaitForUnityProcessExitBoundsProcessScan(t *testing.T) {
 	}
 }
 
-func TestResolveExistingUnityExecutablePathReportsSearchedCandidates(t *testing.T) {
-	// Verifies missing Unity installs fail before command execution with actionable paths.
-	missingPath := filepath.Join(t.TempDir(), "Unity")
-
-	_, err := resolveExistingUnityExecutablePath("9999.9.9f9", []string{missingPath})
-
-	if err == nil {
-		t.Fatal("expected missing Unity executable error")
-	}
-	if !strings.Contains(err.Error(), missingPath) {
-		t.Fatalf("error should include searched candidate: %v", err)
-	}
-}
-
 // fakeUnityExecutablePath returns a no-op executable standing in for Unity in
 // launch tests that really spawn the resolved path. Why: /usr/bin/true does
 // not exist on Windows, so Windows needs a native no-op batch file instead.
@@ -1780,23 +1734,6 @@ func TestRunLaunchRestartDoesNotUseIpcProbeFallback(t *testing.T) {
 	}
 }
 
-// Verifies the Linux Editor candidate points at the Unity Hub install under the home directory.
-func TestLinuxUnityExecutableCandidatesUseUnityHubUnderHome(t *testing.T) {
-	candidates := linuxUnityExecutableCandidates("6000.0.1f1", "/home/tester")
-	expected := []string{"/home/tester/Unity/Hub/Editor/6000.0.1f1/Editor/Unity"}
-	if len(candidates) != len(expected) || candidates[0] != expected[0] {
-		t.Fatalf("candidates mismatch: %#v", candidates)
-	}
-}
-
-// Verifies no Linux Editor candidate is produced when the home directory is unknown, so no relative path is searched.
-func TestLinuxUnityExecutableCandidatesAreEmptyWithoutHome(t *testing.T) {
-	candidates := linuxUnityExecutableCandidates("6000.0.1f1", "")
-	if len(candidates) != 0 {
-		t.Fatalf("expected no candidates, got %#v", candidates)
-	}
-}
-
 // isolatedLaunchTestDeps replaces every dependency that could touch a real Unity
 // process, IPC endpoint, or Editor install with a harmless fake, so a regression
 // in the branch under test cannot kill, focus, or start a real Editor.
@@ -1824,6 +1761,21 @@ func isolatedLaunchTestDeps(t *testing.T) launchDeps {
 	deps.probeProjectIpcFallback = func(context.Context, string) error { return errors.New("no IPC in tests") }
 	deps.sleep = func(time.Duration) {}
 	return deps
+}
+
+// countEditorStarts puts a harmless program in place of Unity and returns how often launch started it.
+// Why it counts the waits for the lockfile: launch waits for it right after each start, while it looks the Editor up
+// long before one.
+func countEditorStarts(t *testing.T, deps *launchDeps) *int {
+	t.Helper()
+	fakeUnityPath := fakeUnityExecutablePath(t)
+	deps.resolveUnityExecutablePath = func(string) (string, error) { return fakeUnityPath, nil }
+	starts := 0
+	deps.waitForUnityStartupMarker = func(context.Context, string, time.Duration, time.Duration) error {
+		starts++
+		return nil
+	}
+	return &starts
 }
 
 func createVersionedLaunchTestProject(t *testing.T) string {
@@ -2033,21 +1985,6 @@ func TestWaitForUnityStartupMarkerOrTimeout(t *testing.T) {
 	err = waitForUnityStartupMarkerOrTimeout(canceled, filepath.Join(t.TempDir(), "UnityLockfile"), time.Millisecond, time.Second)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected the caller's cancellation, got %v", err)
-	}
-}
-
-func TestResolveExistingUnityExecutablePathFindsCandidateOrRejectsPlatform(t *testing.T) {
-	// Verifies the first existing candidate is returned and an empty candidate list reports an unsupported platform.
-	missing := filepath.Join(t.TempDir(), "missing")
-	existing := filepath.Join(t.TempDir(), "Unity")
-	writeDispatcherTestFile(t, existing, "")
-
-	path, err := resolveExistingUnityExecutablePath("2022.3.0f1", []string{missing, existing})
-	if err != nil || path != existing {
-		t.Fatalf("unexpected result: path=%q err=%v", path, err)
-	}
-	if _, err := resolveExistingUnityExecutablePath("2022.3.0f1", nil); err == nil || err.Error() != "unity launch is not supported on "+runtime.GOOS {
-		t.Fatalf("expected the unsupported platform error, got %v", err)
 	}
 }
 

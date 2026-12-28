@@ -335,6 +335,15 @@ func TestDefaultEnvironmentReadsTheProcessEnvironment(t *testing.T) {
 	}
 }
 
+func TestUserConfigRootIsNotMovedByTheUloopOverride(t *testing.T) {
+	// Verifies the directory other programs keep their configuration in follows the OS even when ULOOP_CONFIG_DIR moves uloop's own.
+	configRoot, err := UserConfigRoot("linux", homeEnvironment("/home/<USER_NAME>", nil, map[string]string{ConfigDirEnvName: "/uloop-config"}))
+
+	if err != nil || configRoot != "/home/<USER_NAME>/.config" {
+		t.Fatalf("user config root mismatch: got %q err=%v", configRoot, err)
+	}
+}
+
 func TestConfigRootResolvesPerOperatingSystem(t *testing.T) {
 	// Verifies the config root prefers ULOOP_CONFIG_DIR, then follows each OS convention, and fails on Windows without APPDATA.
 	home := func() (string, error) { return "/home/<USER_NAME>", nil }

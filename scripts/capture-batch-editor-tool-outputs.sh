@@ -14,7 +14,7 @@ set -eu
 #   - The Unity version in ProjectVersion.txt is installed where uloop launch looks for it
 #   - The Editor gets a graphics device: on Linux that needs an X display, even in batch mode. The last steps run
 #     on Linux only and restart the Editor with DISPLAY unset, which launch must start without graphics
-#   - jq is installed (the regression harnesses read responses with it)
+#   - jq is installed (this script and the regression harnesses read responses with it)
 #
 # The Editor keeps running afterwards; quit it with `<uloop-binary> launch -q`.
 
@@ -57,6 +57,11 @@ run_step() {
     run_step_name="$1"
     shift
     save_output "$run_step_name" run_uloop "$@"
+}
+
+# Prints the position at the end of the get-logs answer a step saved, or nothing when that step failed.
+next_position() {
+    jq -r '.Next // empty' "$OUTPUT_DIR/$1.stdout" || true
 }
 
 open_scene() {
@@ -167,6 +172,13 @@ run_step resume control-play-mode --action Resume
 # size instead of the windowless one.
 run_step no-view-after-resume game-view-mode
 run_step stop-after-input control-play-mode --action Stop
+# Why after Play Mode: Unity stops telling its handlers about logs when it ends. Behind the position of an empty Console,
+# only the count of those logs shows that one came and went.
+run_step clear-console-after-play clear-console
+run_step get-logs-of-empty-console get-logs
+run_step write-log-to-lose execute-dynamic-code --code "UnityEngine.Debug.Log(\"log to lose\"); return \"logged\";"
+run_step clear-console-again clear-console
+run_step get-logs-after-lost-log get-logs --after "$(next_position get-logs-of-empty-console)"
 
 # Why change the settings: this project turns off the domain reload on entering Play Mode and already runs in the
 # background, so it cannot show whether uloop's own Run In Background survives that reload, as Unity's defaults need.
@@ -178,6 +190,10 @@ run_step runs-in-background execute-dynamic-code --code "return UnityEngine.Appl
 run_step release-absent-pause execute-dynamic-code --code "UnityEditor.EditorApplication.isPaused = false; return \"released\";"
 run_step no-view-after-release game-view-mode
 run_step stop-after-reload control-play-mode --action Stop
+# Why after that reload: a position counts the logs of the whole Editor session, and only a real reload shows that the
+# count goes on.
+run_step write-log-after-reload execute-dynamic-code --code "UnityEngine.Debug.Log(\"log after the reload\"); return \"logged\";"
+run_step get-logs-across-reload get-logs --search-text "log after the reload" --after "$(next_position get-logs-after-lost-log)"
 run_step project-setting-after-play execute-dynamic-code --code "return UnityEditor.PlayerSettings.runInBackground ? \"on\" : \"off\";"
 # Why set the options too: on Unity 6 turning them off and on again also disables the scene reload, and the Hot Reload
 # harness for wired values needs that reload.

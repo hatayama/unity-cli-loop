@@ -278,6 +278,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         private static bool _shouldThrow;
         private static bool _shouldRecordUndo;
         private static ScriptableObject _recordedObject;
+        private static Action _sceneChange;
+        private static Action _cleanupOnCancellation;
         private static bool _runCancelledRequestThenNextRequestSequence;
         private static int _sequenceInvocationCount;
         private static string _partialResultName = string.Empty;
@@ -309,6 +311,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         public static Task NextRequestStartedTask => _nextRequestStartedCompletionSource.Task;
 
         public static Task LatePartialResultSetTask => _latePartialResultSetCompletionSource.Task;
+
+        /// <summary>
+        /// Makes the next command, whichever is prepared, do this to the scene before anything else.
+        /// </summary>
+        public static void ChangeSceneInNextCommand(Action sceneChange)
+        {
+            _sceneChange = sceneChange;
+        }
+
+        /// <summary>
+        /// Prepares a command that waits for its token, then takes a moment to clean up and ends as cancelled.
+        /// </summary>
+        public static void PrepareCancellableCommand(Action cleanup)
+        {
+            PrepareBlockingCommand();
+            _cleanupOnCancellation = cleanup;
+        }
 
         public static void PrepareBlockingCommand()
         {
@@ -429,8 +448,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
                 return ExecuteCancelledRequestThenNextRequestSequenceAsync();
             }
 
+            Action sceneChange = _sceneChange;
+            _sceneChange = null;
+            sceneChange?.Invoke();
+
             // This intentionally ignores ct because the regression occurs when user code does not observe it.
             _startedCompletionSource.TrySetResult(true);
+            if (_cleanupOnCancellation != null)
+            {
+                Action cleanup = _cleanupOnCancellation;
+                _cleanupOnCancellation = null;
+                return WaitForCancellationAsync(cleanup, ct);
+            }
+
             if (!string.IsNullOrEmpty(_partialResultName))
             {
                 UloopDynamicCodePartialResults.Set(_partialResultName, _partialResultValue);
@@ -452,6 +482,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             }
 
             return _blockingCompletionSource.Task;
+        }
+
+        private static async Task<object> WaitForCancellationAsync(Action cleanup, CancellationToken ct)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            }
+            finally
+            {
+                await Task.Delay(20);
+                cleanup();
+            }
         }
 
         /// <summary>

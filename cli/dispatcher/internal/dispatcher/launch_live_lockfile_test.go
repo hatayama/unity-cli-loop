@@ -126,11 +126,7 @@ func TestRunLaunchDoesNotStartUnityWhileLockfileIsHeld(t *testing.T) {
 	deps.isUnityLockfileHeld = func(string) (bool, error) {
 		return true, nil
 	}
-	resolveCalls := 0
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolveCalls++
-		return fakeUnityExecutablePath(t), nil
-	}
+	editorStarts := countEditorStarts(t, &deps)
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -146,8 +142,8 @@ func TestRunLaunchDoesNotStartUnityWhileLockfileIsHeld(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code mismatch: %d stdout=%s", code, stdout.String())
 	}
-	if resolveCalls != 0 {
-		t.Fatalf("launch must stop before starting Unity, resolved the Editor %d times", resolveCalls)
+	if *editorStarts != 0 {
+		t.Fatalf("launch must stop before starting Unity, but started it %d times", *editorStarts)
 	}
 	if _, err := os.Stat(unityLockfilePath(projectRoot)); err != nil {
 		t.Fatalf("the held lockfile must stay in place: %v", err)

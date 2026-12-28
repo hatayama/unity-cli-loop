@@ -49,11 +49,7 @@ func TestRunLaunchDoesNotStartUnityWhileTheLockfileIsOpenWithoutDeleteSharing(t 
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
 		return nil, nil
 	}
-	resolveCalls := 0
-	deps.resolveUnityExecutablePath = func(string) (string, error) {
-		resolveCalls++
-		return fakeUnityExecutablePath(t), nil
-	}
+	editorStarts := countEditorStarts(t, &deps)
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -69,8 +65,8 @@ func TestRunLaunchDoesNotStartUnityWhileTheLockfileIsOpenWithoutDeleteSharing(t 
 	if code != 1 {
 		t.Fatalf("exit code mismatch: %d stdout=%s", code, stdout.String())
 	}
-	if resolveCalls != 0 {
-		t.Fatalf("launch must stop before starting Unity, resolved the Editor %d times", resolveCalls)
+	if *editorStarts != 0 {
+		t.Fatalf("launch must stop before starting Unity, but started it %d times", *editorStarts)
 	}
 	if !strings.Contains(stderr.String(), errorCodeUnityProjectAlreadyOpen) {
 		t.Fatalf("stderr should carry the already-open error code: %s", stderr.String())

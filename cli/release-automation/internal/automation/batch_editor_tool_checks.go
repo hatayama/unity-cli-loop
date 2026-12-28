@@ -176,6 +176,17 @@ func logsCheck(wantCount int) func(batchEditorResponse) error {
 	}
 }
 
+// laterLogsCheck passes get-logs --after when it found wantCount logs and says nothing about its position, which it does
+// only when the Console lost logs.
+func laterLogsCheck(wantCount int) func(batchEditorResponse) error {
+	return func(response batchEditorResponse) error {
+		if response.Message != "" {
+			return fmt.Errorf("the position did not hold: %q", response.Message)
+		}
+		return logsCheck(wantCount)(response)
+	}
+}
+
 // listsNoDialogs passes get-dialogs when it finds no dialog, or when it refuses because of the platform: it cannot
 // look into Unity's windows on Linux.
 func listsNoDialogs(output batchEditorStepOutput) error {

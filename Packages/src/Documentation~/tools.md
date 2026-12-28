@@ -20,6 +20,7 @@ Use `--no-wait-for-domain-reload` only when you need the fire-and-forget path.
 Filter by LogType or search target string with advanced search capabilities. You can also choose whether to include stacktrace.
 This allows you to retrieve logs while keeping the context small.
 **MaxCount behavior**: Returns the latest logs (tail-like behavior). When MaxCount=10, returns the most recent 10 logs.
+**Reading only new logs**: Every answer has `Next`, the position up to which the Console was read. Pass it as `After`, and the answer has only the logs that came later. If the Console was cleared in the meantime, the answer has all logs it holds now, and `Message` says so.
 **Advanced Search Features**:
 - **Regular Expression Support**: Use `UseRegex: true` for powerful pattern matching
 - **Stack Trace Search**: Use `SearchInStackTrace: true` to search within stack traces
@@ -27,6 +28,7 @@ This allows you to retrieve logs while keeping the context small.
 → get-logs (LogType: Error, SearchText: "NullReference", MaxCount: 10)
 → get-logs (LogType: All, SearchText: "(?i).*error.*", UseRegex: true, MaxCount: 20)
 → get-logs (LogType: All, SearchText: "MyClass", SearchInStackTrace: true, MaxCount: 50)
+→ get-logs (LogType: Error, After: "128-4310-9f3a")
 → Identify cause from stacktrace, fix relevant code
 ```
 
@@ -165,6 +167,9 @@ Execute C# code dynamically within Unity Editor.
 Async support:
 - You can write await in your snippet (Task/ValueTask/UniTask and any awaitable type)
 - Cancellation is propagated when you pass a CancellationToken to the tool
+
+Undoable runs (Edit Mode):
+- With `--undoable`, the open scenes go back to their state before the run when the code fails. When it succeeds, one Undo takes back everything it changed in them
 
 When enabled, dynamic code execution runs with full Unity Editor process permissions and can use Unity APIs, .NET APIs, and project assemblies. Disable this tool with the Tool Settings toggle when AI agents should not execute arbitrary C#.
 ```text

@@ -50,6 +50,10 @@
             "description": "Maximum number of logs to retrieve, 1 or more",
             "default": 100
           },
+          "After": {
+            "type": "string",
+            "description": "Read only logs newer than this position: the Next of an earlier answer"
+          },
           "SearchText": {
             "type": "string",
             "description": "Text to search within logs"
@@ -364,6 +368,10 @@
             "type": "boolean",
             "description": "Compile only without execution",
             "hidden": true
+          },
+          "Undoable": {
+            "type": "boolean",
+            "description": "Edit Mode only. Put the open scenes back when the snippet fails, and make its changes one Undo step when it succeeds. Marks the scenes as changed, so omit it for snippets that only read."
           },
           "WaitForDomainReload": {
             "type": "boolean",

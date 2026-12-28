@@ -14,6 +14,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     public class CommandRunner : ICompiledCommandInvoker
     {
+        private static readonly TimeSpan CancelledCommandGracePeriod = TimeSpan.FromMilliseconds(500);
+
         private readonly CompiledCommandEntryPointResolver _entryPointResolver;
         private readonly CommandRunnerUndoHooks _undoHooks;
         private readonly CommandRunnerExecutionSlot _executionSlot = new();
@@ -74,6 +76,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateCancelledResult();
             }
 
+            if (context.Undoable && EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return CreateUndoableInPlayModeResult();
+            }
+
+            if (context.Undoable)
+            {
+                // Why increment first: the open group can still hold the user's last edit, and a failed
+                // command takes back its whole group.
+                Undo.IncrementCurrentGroup();
+            }
+
             if (!TryBeginExecution(out int undoGroup, out CancellationTokenSource executionCancellationTokenSource))
             {
                 return CreateErrorResult(UnityCliLoopConstants.ERROR_MESSAGE_EXECUTION_IN_PROGRESS);
@@ -81,31 +95,61 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             try
             {
+                using ISceneChangeWatch sceneChanges = context.Undoable
+                    ? UndoableSceneChanges.Begin(undoGroup)
+                    : SceneLeftovers.Begin();
                 using CancellationTokenSource combinedCts = CreateCombinedCancellationTokenSource(
                     context,
                     executionCancellationTokenSource);
-                ExecutionResult result = await ExecuteInternalAsync(context, combinedCts.Token).ConfigureAwait(false);
+                (ExecutionResult result, CommandOutcome outcome) = await ExecuteToOutcomeAsync(
+                    context,
+                    combinedCts.Token,
+                    correlationId).ConfigureAwait(false);
                 await MainThreadSwitcher.SwitchToMainThread();
+                result.SceneChanges = sceneChanges.End(outcome);
                 return result;
-            }
-            catch (OperationCanceledException)
-            {
-                await MainThreadSwitcher.SwitchToMainThread();
-                return CapturePartialResults(CreateCancelledResult());
-            }
-            catch (Exception ex)
-            {
-                LogExecutionError(ex, correlationId);
-                await MainThreadSwitcher.SwitchToMainThread();
-
-                return CapturePartialResults(
-                    CreateErrorResult(
-                        ex.Message,
-                        new List<string> { $"Exception: {ex.Message}" }));
             }
             finally
             {
                 EndExecution(undoGroup);
+            }
+        }
+
+        private async Task<(ExecutionResult Result, CommandOutcome Outcome)> ExecuteToOutcomeAsync(
+            ExecutionContext context,
+            CancellationToken cancellationToken,
+            string correlationId)
+        {
+            try
+            {
+                ExecutionResult result = await ExecuteInternalAsync(context, cancellationToken).ConfigureAwait(false);
+                return (result, result.Success ? CommandOutcome.Succeeded : CommandOutcome.Failed);
+            }
+            catch (AbandonedCommandException ex)
+            {
+                // Why wait: a command that looks at its token still needs a moment to stop, and what it
+                // cleans up on the way must not land in scenes that are already put back.
+                if (context.Undoable)
+                {
+                    await Task.WhenAny(ex.Command, Task.Delay(CancelledCommandGracePeriod)).ConfigureAwait(false);
+                }
+
+                CommandOutcome outcome = ex.Command.IsCompleted
+                    ? CommandOutcome.Failed
+                    : CommandOutcome.CancelledButRunning;
+                return (CapturePartialResults(CreateCancelledResult()), outcome);
+            }
+            catch (OperationCanceledException)
+            {
+                return (CapturePartialResults(CreateCancelledResult()), CommandOutcome.Failed);
+            }
+            catch (Exception ex)
+            {
+                LogExecutionError(ex, correlationId);
+                ExecutionResult result = CreateErrorResult(
+                    ex.Message,
+                    new List<string> { $"Exception: {ex.Message}" });
+                return (CapturePartialResults(result), CommandOutcome.Failed);
             }
         }
 
@@ -174,6 +218,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return CreateErrorResult(
                 UnityCliLoopConstants.ERROR_MESSAGE_EXECUTION_CANCELLED,
                 new List<string> { "Execution cancelled" });
+        }
+
+        private static ExecutionResult CreateUndoableInPlayModeResult()
+        {
+            ExecutionResult result = CreateErrorResult(
+                "--undoable works in Edit Mode only, and Play Mode is running. The snippet was not run.");
+            result.NextActions = new List<string>
+            {
+                "Leave out --undoable: scene changes made in Play Mode go away when it stops",
+                "Or stop Play Mode first with `uloop control-play-mode --action Stop`"
+            };
+            return result;
         }
 
         // Must run on the main thread: the conversion reads Unity objects and runs the snippet's lazy queries.

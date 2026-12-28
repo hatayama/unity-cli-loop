@@ -10,9 +10,9 @@ Run focused C# snippets in the active Unity Editor with `uloop execute-dynamic-c
 
 For the selected GameObjects or their properties, use `find-game-objects --search-mode selected` first.
 
-This tool can inspect reachable Unity state — GameObjects, components, public properties, static values, method results — but it cannot read local variables or intermediate calculations inside an already-running method. When those values matter, follow the `uloop-pause-point` skill: a pause point's `CapturedVariables` carries the locals, parameters, and instance fields at that line with no code edit or recompile, and while Unity stays paused `UloopPausePoint.TryGetCapturedValue(name)` gives this tool live captured references (it returns `(bool Found, object Value)`; see its `references/captured-variables.md`). That skill also covers the reverse: an `EditorApplication.update` watcher, registered from this tool, that freezes Unity on the first frame a condition holds. Never poll or sleep inside a snippet: the body runs on the main thread, and a long await keeps other tool commands BUSY — pass `ct` (see [references/cancellation.md](references/cancellation.md)).
+This tool can inspect reachable Unity state — GameObjects, components, public properties, static values, method results — but it cannot read local variables inside an already-running method. When those values matter, follow the `uloop-pause-point` skill: a pause point's `CapturedVariables` carries the locals, parameters, and instance fields at that line, and while Unity stays paused `UloopPausePoint.TryGetCapturedValue(name)` gives this tool live captured references (it returns `(bool Found, object Value)`; see its `references/captured-variables.md`). That skill also covers the reverse: an `EditorApplication.update` watcher, registered from this tool, that freezes Unity on the first frame a condition holds. Never poll or sleep inside a snippet: the body runs on the main thread, and a long await keeps other tool commands BUSY — pass `ct` (see [references/cancellation.md](references/cancellation.md)).
 
-Live state injection: when a PlayMode session is merely in the wrong state (a stuck scenario, a private flag that blocks the path under test), fix the state instead of the code: write the field from this tool (reflection reaches private fields) and steer the session onward. Nothing recompiles or reloads, so the session's state survives. The snippet never lands in source files, so project rules against reflection in production code do not apply.
+When a PlayMode session is merely in the wrong state (a stuck scenario, a private flag that blocks the path under test), fix the state instead of the code: write the field from here (reflection reaches private fields) and go on. Nothing reloads, so the session survives, and project rules against reflection in production code do not apply.
 
 ## Parameters
 
@@ -20,12 +20,13 @@ Live state injection: when a PlayMode session is merely in the wrong state (a st
 |-----------|------|---------|-------------|
 | `--code` | string | - | Inline C# statements to execute, with any types they need declared next to them. `return` is optional, and `using` directives may appear at the top of the snippet. |
 | `--parameters` | object | - | Shell-quoted JSON object literal for reusing a snippet with varying data or keeping values outside the code. Values are exposed as `parameters["param0"]`, `parameters["param1"]`, and so on. Omit for most snippets; never pass a JSON string value. |
+| `--undoable` | flag | - | Edit Mode only. Put the open scenes back when the snippet fails, and make its changes one Undo step when it succeeds. Marks the scenes as changed, so omit it for snippets that only read. |
 | `--wait-for-domain-reload` | flag | - | Wait for Domain Reload recovery after snippets that intentionally trigger Unity script reload or import work. Omit for normal inspection and editor-state workflows. |
 | `--yield-to-foreground-requests` | flag | - | Allow foreground requests to preempt this execution |
 
 CLI-only flag, accepted instead of a schema parameter:
 
-- `--code-file <path>`: Read the C# statements from a file instead of `--code`. Use this when the active shell or launcher cannot preserve inline code exactly. Exactly one of `--code` or `--code-file` is required.
+- `--code-file <path>`: Read the C# statements from a file instead of `--code`. Use it when the shell cannot preserve inline code exactly. Exactly one of `--code` or `--code-file` is required.
 
 ## Code Rules
 
@@ -74,6 +75,7 @@ Returns JSON:
   - JSON for lists, dictionaries, groups (`{Key, Items}`), tuples, anonymous types, your own classes and structs (public fields and properties), and Unity values such as `Vector3`, at every level
   - a string for a single number, bool, enum, text, date, or a type with its own `ToString()`; a Unity object is `"Player (UnityEngine.GameObject)"`, so return the members you need
 - `ResultOmitted` (string, optional): what was left out: beyond 10 levels or 10000 values, or members of a list class besides its items
+- `SceneChanges` (string, optional): what became of the snippet's changes in the open scenes ([references/undoable.md](references/undoable.md))
 - `Logs`: string[] — execution messages from the dynamic-code tool; read Unity Console `Debug.Log` output with `get-logs`
 - `PartialResults` (object, optional): values that a snippet explicitly saves before it completes or fails
 - `CompilationErrors`: object[] — Roslyn diagnostics with `Message`, `Line`, `Column`, `ErrorCode`, `Context` (the line the error is on, with a ^ under the error; a line of the wrapped code when the error is outside your snippet), optional `Hint` and `Suggestions`
@@ -87,6 +89,6 @@ To retain an intermediate value across a later exception, opt in before the risk
 UloopDynamicCodePartialResults.Set("completedSteps", completedSteps);
 ```
 
-`PartialResults` contains only values saved this way, as their `ToString()` text. A cancellation before the snippet produces an execution result also returns no `PartialResults`.
+`PartialResults` holds only values saved this way, as their `ToString()` text.
 
-On `Success: false`, inspect `CompilationErrors` first. If empty, read `ErrorMessage` and `Logs` — the failure may be a runtime exception, cancellation, or an earlier cancelled snippet that is still running, all of which return empty `CompilationErrors`. The snippet runs in whichever mode (EditMode or PlayMode) the Editor is in.
+On `Success: false`, inspect `CompilationErrors` first. If empty, read `ErrorMessage` and `Logs`: it was a runtime exception, a cancellation, or an earlier cancelled snippet that is still running. The snippet runs in whichever mode (EditMode or PlayMode) the Editor is in.
