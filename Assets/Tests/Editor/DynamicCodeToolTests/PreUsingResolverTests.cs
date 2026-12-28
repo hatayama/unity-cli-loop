@@ -216,6 +216,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.AreEqual(1, occurrences, "Should not add duplicate using System.Text");
         }
 
+        /// <summary>
+        /// Verifies comments and line breaks inside a using directive do not hide the namespace it imports.
+        /// </summary>
+        [TestCase("using /* note */ System.Text;")]
+        [TestCase("using System.Text /* a = b; */ ;")]
+        [TestCase("using System // note\n. Text;")]
+        [TestCase("global /* note */ using System.Text;")]
+        [TestCase("using Map = System.Collections.Generic.Dictionary<string, int>;\nusing System.Text;")]
+        public void Resolve_WhenDirectiveHasTrivia_ShouldNotAddTheNamespaceAgain(string directives)
+        {
+            PreUsingResult result = ResolvePrepared(
+                directives + "\nStringBuilder builder = new StringBuilder();\nreturn builder.ToString();");
+
+            Assert.That(result.AddedNamespaces, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies a using declaration whose type is not imported gets the namespace of that type.
+        /// </summary>
+        [Test]
+        public void Resolve_WhenUsingDeclarationTypeIsNotImported_ShouldInjectUsing()
+        {
+            PreUsingResult result = ResolvePrepared("using StringReader r = null;\nreturn 1;");
+
+            Assert.That(result.AddedNamespaces, Is.EqualTo(new[] { "System.IO" }));
+        }
+
+        private static PreUsingResult ResolvePrepared(string snippet)
+        {
+            PreparedDynamicCode prepared = DynamicCodeSourcePreparer.Prepare(snippet, "TestNs", "TestClass");
+            return PreUsingResolver.Resolve(prepared.PreparedSource, AssemblyTypeIndex.Instance);
+        }
+
         [Test]
         public void Resolve_WhenNoUserTypes_ShouldNotAddSystemText()
         {

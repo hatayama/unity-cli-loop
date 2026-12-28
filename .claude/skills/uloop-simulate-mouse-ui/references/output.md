@@ -13,13 +13,15 @@ Returns JSON with:
   - It is about that control only. Another component on the same object can still react, and when a child takes the pointer-down but its parent takes the click, the reason can be about the child; it then ends with `; the click goes to '<path>'`.
   - Null for UI Toolkit and drags, when the target has no uGUI control (`Selectable`), and when a timeout or pause came before the event was sent. Null does not prove that the game reacted: a Button without a listener or a control that refuses in its own code is not detected
 - `BlockedTargetPath`: Path of the nearest uGUI or physics target behind the element under the pointer (nullable string), set when that element takes no click or press itself and so keeps the pointer from it, as a faded-out modal does. `NotInteractableReason` may then be about this target. Null when the press reached a target (see `HitPath`), when nothing behind would take it, when a timeout or pause came before the event was sent, and always for UI Toolkit and drags
-- `PositionX`: Target X coordinate that was used
-- `PositionY`: Target Y coordinate that was used
+- `PositionX`: Target X coordinate that was used (0 when a bypass press omitted it)
+- `PositionY`: Target Y coordinate that was used (0 when a bypass press omitted it)
 - `EndPositionX`: Drag end X coordinate (nullable float; populated for drag actions only)
 - `EndPositionY`: Drag end Y coordinate (nullable float; populated for drag actions only)
 - `InterruptedByPausePoint` / `PausePointId` / `PausePointHitCount` / `PausePointHits`: Pause-point interruption info (all nullable except the boolean). `PausePointHits` lists every marker hit during this input in hit order; `PausePointId` only names the latest one. See the Pause Point Inspection section in SKILL.md
 
 Verify the visual outcome with a follow-up `uloop screenshot --capture-mode rendering --annotate-elements`.
+
+A missing coordinate and a `--target-path` without `--bypass-raycast` return `Success = false` before any pointer event is sent; `Message` names the options.
 
 Note: Click and LongPress on empty space (no UI element) still return `Success = true` with `HitGameObjectName = null`. Drag actions on empty space return `Success = false`.
 When a uGUI element or physics object is under the pointer but takes no click or press, the result is the same no-hit result, and `Message` names that element and what it takes: a drag-only element (such as a draggable box) says to use `--action Drag`, a drop target says to drag something onto it, and anything else says it takes no clicks.

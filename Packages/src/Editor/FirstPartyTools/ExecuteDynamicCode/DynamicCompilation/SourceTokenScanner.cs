@@ -39,6 +39,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return current;
         }
 
+        internal static bool StartsWithKeyword(string s, int pos, string keyword)
+        {
+            Debug.Assert(s != null, "s must not be null");
+            Debug.Assert(keyword != null, "keyword must not be null");
+            Debug.Assert(pos >= 0, "pos must be non-negative");
+            if (pos + keyword.Length > s.Length) return false;
+            for (int i = 0; i < keyword.Length; i++)
+            {
+                if (s[pos + i] != keyword[i]) return false;
+            }
+            // Keyword must be followed by non-identifier char
+            int afterPos = pos + keyword.Length;
+            if (afterPos < s.Length && (char.IsLetterOrDigit(s[afterPos]) || s[afterPos] == '_'))
+            {
+                return false;
+            }
+            return true;
+        }
+
         internal static bool TryMatchLineComment(string s, int pos, out int afterComment)
         {
             afterComment = pos;

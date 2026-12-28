@@ -1,0 +1,1 @@
+{"Screenshots":[],"Message":"--annotate-elements works only in Play Mode, and the Editor is not in Play Mode. Start it with `uloop control-play-mode --action Play`, then retry.","ResolvedCaptureMode":"rendering","NextActions":["Run `uloop control-play-mode --action Play`, then retry the screenshot."],"ScreenshotCount":0,"Success":false}
