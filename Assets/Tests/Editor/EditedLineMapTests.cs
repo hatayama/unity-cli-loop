@@ -11,7 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// Verifies the line map between the last compiled source snapshot and the edited file on disk.
     /// </summary>
     [TestFixture]
-    public sealed class PausePointEditedLineMapTests
+    public sealed class EditedLineMapTests
     {
         private static readonly string[] MethodSourceLines =
         {
@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             string source = Join(MethodSourceLines);
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(source, source);
+            EditedLineMap map = EditedLineMap.BuildOrNull(source, source);
 
             Assert.That(map, Is.Not.Null);
             Assert.That(map.IsIdentity, Is.True);
@@ -56,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string compiled = Join(MethodSourceLines);
             string edited = Join(new[] { "// a", "// b", "// c" }.Concat(MethodSourceLines));
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(compiled, edited);
+            EditedLineMap map = EditedLineMap.BuildOrNull(compiled, edited);
 
             Assert.That(map.IsIdentity, Is.False);
             Assert.That(map.CompiledLineCount, Is.EqualTo(MethodSourceLines.Length));
@@ -87,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string compiled = Join(new[] { "using System;", "using System.Linq;" }.Concat(MethodSourceLines));
             string edited = Join(MethodSourceLines);
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(compiled, edited);
+            EditedLineMap map = EditedLineMap.BuildOrNull(compiled, edited);
 
             Assert.That(map.CompiledLineCount, Is.EqualTo(MethodSourceLines.Length + 2));
             Assert.That(map.EditedLineCount, Is.EqualTo(MethodSourceLines.Length));
@@ -111,7 +111,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void BuildOrNull_CompiledIsALeadingPartOfEdited_IsNotIdentity()
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(
+            EditedLineMap map = EditedLineMap.BuildOrNull(
                 Join(new[] { "a();", "b();" }),
                 Join(new[] { "a();", "b();", "c();" }));
 
@@ -130,7 +130,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string[] editedLines = (string[])MethodSourceLines.Clone();
             editedLines[4] = "        int x = 10;";
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
 
             Assert.That(map.IsIdentity, Is.False);
             Assert.That(map.ToCompiledLineOrZero(5), Is.EqualTo(0));
@@ -152,7 +152,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             List<string> editedLines = MethodSourceLines.ToList();
             editedLines.Insert(5, "        x += 1;");
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
 
             Assert.That(map.ToCompiledLineOrZero(6), Is.EqualTo(0));
             Assert.That(map.ToCompiledLineOrZero(5), Is.EqualTo(5));
@@ -171,7 +171,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             List<string> editedLines = MethodSourceLines.ToList();
             editedLines.RemoveAt(4);
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
 
             Assert.That(map.ToEditedLineOrZero(5), Is.EqualTo(0));
             Assert.That(map.ToEditedLineOrZero(4), Is.EqualTo(4));
@@ -189,7 +189,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string[] reindented = MethodSourceLines.Select(line => "\t" + line.Trim() + "  ").ToArray();
             string edited = string.Join("\r\n", reindented.Take(4)) + "\n" + string.Join("\n", reindented.Skip(4));
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(compiled, edited);
+            EditedLineMap map = EditedLineMap.BuildOrNull(compiled, edited);
 
             Assert.That(map.IsIdentity, Is.True);
             for (int line = 1; line <= MethodSourceLines.Length; line++)
@@ -208,7 +208,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string[] editedLines = (string[])MethodSourceLines.Clone();
             editedLines[4] = "        int x = 1; // note";
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
 
             Assert.That(map.ToCompiledLineOrZero(5), Is.EqualTo(0));
             Assert.That(map.ToCompiledLineOrZero(4), Is.EqualTo(4));
@@ -231,7 +231,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             foreach (string[] editedLines in editedCases)
             {
-                PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
+                EditedLineMap map = EditedLineMap.BuildOrNull(Join(MethodSourceLines), Join(editedLines));
 
                 Assert.That(map.EditedLineCount, Is.EqualTo(editedLines.Length));
                 int previousCompiledLine = 0;
@@ -264,7 +264,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string compiled = Join(Enumerable.Range(0, 2001).Select(index => "compiled" + index));
             string edited = Join(Enumerable.Range(0, 2001).Select(index => "edited" + index));
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(compiled, edited);
+            EditedLineMap map = EditedLineMap.BuildOrNull(compiled, edited);
 
             Assert.That(map, Is.Null);
         }
@@ -281,7 +281,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string[] editedLines = (string[])compiledLines.Clone();
             editedLines[changedIndex] = "changed";
 
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(compiledLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(compiledLines), Join(editedLines));
 
             Assert.That(map, Is.Not.Null);
             Assert.That(map.ToCompiledLineOrZero(changedIndex + 1), Is.EqualTo(0));
@@ -296,7 +296,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void BuildOrNull_TrailingNewline_DoesNotCountTheEmptyTailAsALine()
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull("a\nb\n", "a\nb");
+            EditedLineMap map = EditedLineMap.BuildOrNull("a\nb\n", "a\nb");
 
             Assert.That(map.CompiledLineCount, Is.EqualTo(2));
             Assert.That(map.EditedLineCount, Is.EqualTo(2));
@@ -310,7 +310,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void NextMappedEditedLineOrZero_ReturnsTheLineItselfWhenMapped_AndTheNextMappedLineOtherwise()
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(
+            EditedLineMap map = EditedLineMap.BuildOrNull(
                 Join(new[] { "a();", "b();" }),
                 Join(new[] { "a();", "x();", "b();", "y();" }));
 
@@ -328,7 +328,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void FirstUnmappedStatementLineOrZero_SkipsTrivialLines_AndReturnsTheFirstUnmappedStatement()
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(
+            EditedLineMap map = EditedLineMap.BuildOrNull(
                 Join(new[] { "a();", "b();" }),
                 Join(new[] { "a();", "", "}", "// c", "x = 1;", "b();" }));
 
@@ -350,12 +350,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             foreach (string trivial in new[] { "", "   ", "{", "  }", "});", ";", "()", "// note", "\t// x" })
             {
-                Assert.That(PausePointEditedLineMap.IsTrivialLine(trivial), Is.True, trivial);
+                Assert.That(EditedLineMap.IsTrivialLine(trivial), Is.True, trivial);
             }
 
             foreach (string statement in new[] { "return;", "int a;", "} else {", "Foo();" })
             {
-                Assert.That(PausePointEditedLineMap.IsTrivialLine(statement), Is.False, statement);
+                Assert.That(EditedLineMap.IsTrivialLine(statement), Is.False, statement);
             }
         }
 

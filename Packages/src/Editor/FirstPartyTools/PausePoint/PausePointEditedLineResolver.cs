@@ -14,7 +14,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class PausePointEditedLineResolveContext
     {
-        internal PausePointEditedLineMap Map { get; }
+        internal EditedLineMap Map { get; }
         // Project-relative file, used only in refusal messages.
         internal string File { get; }
         internal EnablePausePointSchema Parameters { get; }
@@ -26,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal PausePointHotReloadFileState FileState { get; }
 
         internal PausePointEditedLineResolveContext(
-            PausePointEditedLineMap map,
+            EditedLineMap map,
             string file,
             EnablePausePointSchema parameters,
             Func<int, SourcePausePointResolveResult> resolveAtCompiledLine,
@@ -181,7 +181,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     PausePointResolveFailureResponse.CreateAddedMethodRefusal(parameters, parameters.Line, addedMethod.Label));
             }
 
-            PausePointEditedLineMap map = BuildMapOrNull(normalizedFile);
+            EditedLineMap map = BuildMapOrNull(normalizedFile);
             if (map == null)
             {
                 return PausePointEditedLineResolution.Fallback(
@@ -203,7 +203,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Null means fall back to compiled lines: no compiled assembly (the resolver then reports
         // the same failure), no verified snapshot, no file on disk, or a diff too large to map.
-        private static PausePointEditedLineMap BuildMapOrNull(string normalizedFile)
+        private static EditedLineMap BuildMapOrNull(string normalizedFile)
         {
             SourcePausePointCompiledAssemblyLocation location = SourcePausePointCompiledAssemblyLocator.Locate(normalizedFile);
             if (!location.Found)
@@ -229,13 +229,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return null;
             }
 
-            return PausePointEditedLineMap.BuildOrNull(compiledSource, File.ReadAllText(editedFilePath));
+            return EditedLineMap.BuildOrNull(compiledSource, File.ReadAllText(editedFilePath));
         }
 
         internal static PausePointEditedLineResolution ResolveThroughMap(PausePointEditedLineResolveContext context)
         {
             Debug.Assert(context != null, "context must not be null.");
-            PausePointEditedLineMap map = context.Map;
+            EditedLineMap map = context.Map;
             int requestedLine = context.Parameters.Line;
             if (requestedLine > map.EditedLineCount)
             {
@@ -281,7 +281,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return PausePointEditedLineResolution.Refused(landingRefusal);
             }
 
-            PausePointEditedLineMap map = context.Map;
+            EditedLineMap map = context.Map;
             int editedResolvedLine = map.ToEditedLineOrZero(resolution.ResolvedLine);
             int editedResolvedEndLine = map.ToEditedLineOrZero(resolution.ResolvedEndLine);
             return PausePointEditedLineResolution.Resolved(
@@ -300,7 +300,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int nextMappedLine,
             int compiledStatementLine)
         {
-            PausePointEditedLineMap map = context.Map;
+            EditedLineMap map = context.Map;
             int editedStatementLine = map.ToEditedLineOrZero(compiledStatementLine);
             if (editedStatementLine == 0)
             {
@@ -371,7 +371,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Why drop a span whose start or end has no edited counterpart: that end was removed or
         // changed since the last compile, so no line of the file on disk can stand for it.
         private static IReadOnlyList<SourcePausePointNearbyCompiledMethod> MapNearbyToEditedLines(
-            PausePointEditedLineMap map,
+            EditedLineMap map,
             IReadOnlyList<SourcePausePointNearbyCompiledMethod> compiledNearby)
         {
             List<SourcePausePointNearbyCompiledMethod> editedNearby = new List<SourcePausePointNearbyCompiledMethod>();

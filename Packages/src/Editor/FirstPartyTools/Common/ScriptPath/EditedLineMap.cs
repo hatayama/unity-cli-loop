@@ -4,12 +4,12 @@ using System.Linq;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Maps lines between the last compiled source snapshot and the edited file on disk, so a
-    /// --line the caller read from the editor can be resolved against the compiled PDB lines.
+    /// Maps lines between the source the running code was compiled from and the edited file on disk, so a
+    /// line of one can be found in the other.
     /// Lines are matched by their trimmed text through a longest common subsequence, so the map
     /// is monotonic: a later edited line never maps to an earlier compiled line.
     /// </summary>
-    internal sealed class PausePointEditedLineMap
+    internal sealed class EditedLineMap
     {
         // Bounds the LCS table (one int per cell) so a rewrite of a huge file cannot stall the
         // Editor; the caller falls back to compiled line numbers instead.
@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal int EditedLineCount => _editedLines.Length;
         internal bool IsIdentity { get; }
 
-        private PausePointEditedLineMap(
+        private EditedLineMap(
             string[] compiledLines,
             string[] editedLines,
             int[] editedToCompiled,
@@ -44,10 +44,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Builds the map, or returns null when the changed middle section is too large to diff.
         /// </summary>
-        internal static PausePointEditedLineMap BuildOrNull(string compiledSource, string editedSource)
+        internal static EditedLineMap BuildOrNull(string compiledSource, string editedSource)
         {
-            string[] compiledLines = DropTrailingEmptyElement(SourcePausePointSourceLineReader.SplitSourceLines(compiledSource));
-            string[] editedLines = DropTrailingEmptyElement(SourcePausePointSourceLineReader.SplitSourceLines(editedSource));
+            string[] compiledLines = DropTrailingEmptyElement(SourceLines.Split(compiledSource));
+            string[] editedLines = DropTrailingEmptyElement(SourceLines.Split(editedSource));
             string[] compiledKeys = compiledLines.Select(line => line.Trim()).ToArray();
             string[] editedKeys = editedLines.Select(line => line.Trim()).ToArray();
             int compiledCount = compiledKeys.Length;
@@ -78,7 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             bool isIdentity = compiledCount == editedCount && prefix == compiledCount;
-            return new PausePointEditedLineMap(compiledLines, editedLines, editedToCompiled, compiledToEdited, isIdentity);
+            return new EditedLineMap(compiledLines, editedLines, editedToCompiled, compiledToEdited, isIdentity);
         }
 
         internal int ToCompiledLineOrZero(int editedLine)
@@ -153,7 +153,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 || trimmed.All(character => TrivialLineCharacters.IndexOf(character) >= 0);
         }
 
-        // SplitSourceLines leaves an empty element after a final newline ("a\nb\n" gives three
+        // SourceLines.Split leaves an empty element after a final newline ("a\nb\n" gives three
         // elements); dropping it keeps the counts equal to the physical line count.
         private static string[] DropTrailingEmptyElement(string[] lines)
         {
