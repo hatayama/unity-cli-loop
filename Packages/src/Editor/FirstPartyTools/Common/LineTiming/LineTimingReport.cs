@@ -62,26 +62,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Project-relative path with forward slashes.</summary>
         public string File { get; }
 
-        /// <summary>1-based line in the source the running code was compiled from.</summary>
+        /// <summary>
+        /// 1-based line in the file as it is now, or in the source the running code was built from when the file does not
+        /// have the line any more.
+        /// </summary>
         public int Line { get; }
 
-        /// <summary>The text of that line without its indentation, or empty when the source cannot be read.</summary>
+        /// <summary>The statement that begins in the line, shortened when it is long. Empty when its text is not known.</summary>
         public string Code { get; }
-
-        /// <summary>The method the line belongs to, as C# writes it.</summary>
-        public string MethodName { get; }
 
         public double Milliseconds { get; }
 
         /// <summary>How often the line ran.</summary>
         public long Runs { get; }
 
-        internal LineTime(string file, int line, string code, string methodName, double milliseconds, long runs)
+        internal LineTime(string file, int line, string code, double milliseconds, long runs)
         {
             File = file;
             Line = line;
             Code = code;
-            MethodName = methodName;
             Milliseconds = milliseconds;
             Runs = runs;
         }
