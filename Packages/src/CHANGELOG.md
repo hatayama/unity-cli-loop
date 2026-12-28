@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.46.0](https://github.com/hatayama/unity-cli-loop/compare/v3.45.0...v3.46.0) (2026-12-28)
+
+
+### Features
+
+* a command waits for the running one instead of being refused ([#3889](https://github.com/hatayama/unity-cli-loop/issues/3889)) ([f13c1c4](https://github.com/hatayama/unity-cli-loop/commit/f13c1c4ebff8c5857f35155996fc408f67fd0bce))
+* compile loads packages that were edited on disk ([#3888](https://github.com/hatayama/unity-cli-loop/issues/3888)) ([faacda2](https://github.com/hatayama/unity-cli-loop/commit/faacda28666d93df2b873ffb6ed252a2fe23679f))
+* execute-dynamic-code returns lists, dictionaries and objects as JSON ([#3885](https://github.com/hatayama/unity-cli-loop/issues/3885)) ([8d45ff9](https://github.com/hatayama/unity-cli-loop/commit/8d45ff94fff2af8afa765c5e6d41806791a47873))
+* find-game-objects shows every Inspector field ([#3886](https://github.com/hatayama/unity-cli-loop/issues/3886)) ([2151c9b](https://github.com/hatayama/unity-cli-loop/commit/2151c9beb8efc912e111d8178607b2923ef606eb))
+* get-hierarchy and find-game-objects can read inside a prefab asset ([#3883](https://github.com/hatayama/unity-cli-loop/issues/3883)) ([57f63ae](https://github.com/hatayama/unity-cli-loop/commit/57f63aeb7ec7cbcd4bef5c2b1b68a255ac047912))
+* get-logs joins repeated logs and prints each stack trace once ([#3870](https://github.com/hatayama/unity-cli-loop/issues/3870)) ([4500f4a](https://github.com/hatayama/unity-cli-loop/commit/4500f4a5484f6dd1d58b7b9fb6d2e1e93b0a95ff))
+* pause-point answers name a file for the history and keep counts-only answers short ([#3867](https://github.com/hatayama/unity-cli-loop/issues/3867)) ([63215c1](https://github.com/hatayama/unity-cli-loop/commit/63215c1b6204483cfd0f88a1ed8203d1c926eadb))
+* profile measures what makes Play Mode slow, down to the source line ([#3893](https://github.com/hatayama/unity-cli-loop/issues/3893)) ([5339b77](https://github.com/hatayama/unity-cli-loop/commit/5339b772516374887c454ba145bfb21fdc0d4618))
+* run-tests can select a category and list the tests without running them ([#3884](https://github.com/hatayama/unity-cli-loop/issues/3884)) ([554c285](https://github.com/hatayama/unity-cli-loop/commit/554c28528d97777110d00394254870bc9388095a))
+* Snippets can declare classes, structs and other types next to their statements ([#3882](https://github.com/hatayama/unity-cli-loop/issues/3882)) ([99add58](https://github.com/hatayama/unity-cli-loop/commit/99add58e0b58f8cc54d4dd27414fe2e155cbdcb4))
+
+
+### Bug Fixes
+
+* a batch Editor keeps the set Game View size for its first camera ([#3869](https://github.com/hatayama/unity-cli-loop/issues/3869)) ([cc472c2](https://github.com/hatayama/unity-cli-loop/commit/cc472c26510edb3ccaabaca4228e8ec6747d6007))
+* commands that did nothing no longer report success ([#3876](https://github.com/hatayama/unity-cli-loop/issues/3876)) ([5b0a27a](https://github.com/hatayama/unity-cli-loop/commit/5b0a27aec21ec4d91f9dd4991c254073fe7fe947))
+* commands work on a batch Editor that another tool opened, and launch never stops it ([#3880](https://github.com/hatayama/unity-cli-loop/issues/3880)) ([d9f3869](https://github.com/hatayama/unity-cli-loop/commit/d9f386965df94ed71d8820452c7ad007e9eda204))
+* compile --force-recompile returns the real result ([#3887](https://github.com/hatayama/unity-cli-loop/issues/3887)) ([35605b0](https://github.com/hatayama/unity-cli-loop/commit/35605b0f7eebd2b26c2bae6ec5a64dc7498e3f10))
+* compile on Unity 2022.3.0 to 2022.3.22 and on 2023.1 ([#3868](https://github.com/hatayama/unity-cli-loop/issues/3868)) ([b4a842d](https://github.com/hatayama/unity-cli-loop/commit/b4a842dd3960275df6eadf6c951c47f953dae024))
+* execute-dynamic-code accepts using declarations with an explicit type ([#3874](https://github.com/hatayama/unity-cli-loop/issues/3874)) ([c53b29a](https://github.com/hatayama/unity-cli-loop/commit/c53b29af757fa5035d436228f1ff6709e9bed536))
+* game-view-mode --device accepts a device name without its size ([#3877](https://github.com/hatayama/unity-cli-loop/issues/3877)) ([4c023ad](https://github.com/hatayama/unity-cli-loop/commit/4c023ad573da36a3dea8dd13b68afe35416b7cee))
+* get-logs refuses values it cannot use and says why ([#3875](https://github.com/hatayama/unity-cli-loop/issues/3875)) ([0949843](https://github.com/hatayama/unity-cli-loop/commit/0949843609b2fc17457476fdc8dae79f9ba98586))
+* keep snippet text unchanged and let snippets see hot-reloaded methods ([#3892](https://github.com/hatayama/unity-cli-loop/issues/3892)) ([6460aa2](https://github.com/hatayama/unity-cli-loop/commit/6460aa2763efb6978de936f173a1295cb3b3a1d8))
+* Key and mouse simulation now says why it cannot work with the old Input Manager ([#3881](https://github.com/hatayama/unity-cli-loop/issues/3881)) ([dcdd031](https://github.com/hatayama/unity-cli-loop/commit/dcdd031f49df49d8064f7f54f52a8518e2370c76))
+* run-tests refuses what cannot run instead of waiting or running everything ([#3879](https://github.com/hatayama/unity-cli-loop/issues/3879)) ([8920559](https://github.com/hatayama/unity-cli-loop/commit/892055931fad45d46e830549748ad6485ee038c6))
+* screenshot captures the window it names and renders the game in Edit Mode ([#3878](https://github.com/hatayama/unity-cli-loop/issues/3878)) ([4f3c9f8](https://github.com/hatayama/unity-cli-loop/commit/4f3c9f8283696894dcb389f6256016823a5ce5b1))
+
 ## [3.45.0](https://github.com/hatayama/unity-cli-loop/compare/v3.44.0...v3.45.0) (2026-12-27)
 
 
