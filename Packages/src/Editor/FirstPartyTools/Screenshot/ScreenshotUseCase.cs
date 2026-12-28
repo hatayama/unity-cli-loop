@@ -347,6 +347,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     // on the main thread. ConfigureAwait(false) hops off-main after the overlay wait.
                     await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
 
+                    // Why read before the capture: Play Mode can start or stop while it waits.
+                    bool isPlaying = _editorStateReader.IsPlaying;
                     bool captureTimedOut;
                     (texture, captureRenderingInfo, captureTimedOut) = await EditorWindowCaptureUtility.CaptureGameRenderingAsync(
                         request.ResolutionScale,
@@ -355,10 +357,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         ct).ConfigureAwait(false);
                     if (captureTimedOut)
                     {
-                        return (null, default, ScreenshotCaptureResults.CreateTimedOutResult(
-                            "Play Mode view rendering capture",
-                            correlationId,
-                            new List<ScreenshotInfo>()));
+                        return (null, default, ScreenshotCaptureResults.CreateRenderingTimedOutResult(isPlaying, correlationId));
                     }
 
                     await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
