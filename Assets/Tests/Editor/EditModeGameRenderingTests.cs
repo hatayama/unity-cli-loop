@@ -4,11 +4,14 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
@@ -21,6 +24,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private string _outputDirectory = "";
         private GameObject? _cameraObject;
         private GameObject? _canvasObject;
+        private GameObject? _panelObject;
+        private PanelSettings? _panelSettings;
+        private EditorWindow? _gameView;
+        private bool _leftStaleSize;
 
         [SetUp]
         public void SetUp()
@@ -38,6 +45,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
+            UnityEngine.Object.DestroyImmediate(_gameView);
+            if (_leftStaleSize)
+            {
+                _leftStaleSize = false;
+                // Why restore: when the capture under test is broken, the stale size would stay for every later test.
+                WindowlessPlayModeViewSize.ApplyForCurrentEditor(OffscreenGameRender.GetRenderSize());
+            }
+
+            UnityEngine.Object.DestroyImmediate(_panelObject);
+            UnityEngine.Object.DestroyImmediate(_panelSettings);
             UnityEngine.Object.DestroyImmediate(_canvasObject);
             UnityEngine.Object.DestroyImmediate(_cameraObject);
             if (Directory.Exists(_outputDirectory))
@@ -54,7 +71,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public async Task CaptureAsync_OutsidePlayMode_ShowsTheSceneAsItIsNow()
         {
             Camera camera = CreateCamera(Color.blue);
-            Image topHalf = CreateOverlayOnTopHalf(Color.red);
+            UnityEngine.UI.Image topHalf = CreateOverlayOnTopHalf(Color.red);
 
             await AssertCaptureAsync(Color.red, Color.blue);
 
@@ -62,6 +79,67 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             camera.backgroundColor = Color.red;
 
             await AssertCaptureAsync(Color.green, Color.red);
+        }
+
+        /// <summary>
+        /// Verifies a UI Toolkit panel fits the image after a Game view of another size has closed.
+        /// </summary>
+        [Test]
+        public async Task CaptureAsync_AfterAGameViewClosed_LaysPanelsOutForTheImage()
+        {
+            Assume.That(
+                PlayModeViewSwitchBridge.GetMainViewKind(),
+                Is.EqualTo(PlayModeViewKind.None),
+                "needs an Editor with no Play Mode view open, such as a batch Editor");
+            CreateCamera(Color.blue);
+            Vector2 imageSize = GameViewCoordinateUtility.GetMainGameViewSize();
+            CreatePanelOnTop(Color.green, imageSize.y / 2f);
+            // Why three times the size: Unity squeezes a panel laid out for that size into the image, where an element half
+            // the image's height then ends above the pixel that is checked.
+            OpenAndCloseGameView(imageSize * 3f);
+
+            await AssertCaptureAsync(Color.green, Color.blue);
+
+            // Why check this too: only newer Unity versions lay panels out for the closed view, so on the others the
+            // image alone would not show that the view is still remembered.
+            Assert.That(PlayModeViewSwitchBridge.ForgetClosedMainView(), Is.False, "the capture must have forgotten the closed view");
+        }
+
+        // Why a view that is never shown: Unity counts a Game view from its creation, so the test needs no window on
+        // the screen of the person running it.
+        private void OpenAndCloseGameView(Vector2 size)
+        {
+            Type gameViewType = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.GameView");
+            _gameView = (EditorWindow)ScriptableObject.CreateInstance(gameViewType);
+            // Why written directly: a view takes its size, and gives it to Screen, only when it paints.
+            using SerializedObject serializedView = new(_gameView);
+            serializedView.FindProperty("m_TargetSize").vector2Value = size;
+            serializedView.ApplyModifiedPropertiesWithoutUndo();
+            _leftStaleSize = true;
+            PlayModeDisplaySizeBridge.SetMainPlayModeViewSizeWithoutWindow(Vector2Int.RoundToInt(size));
+            // Why read the kind: Unity remembers the main view only when asked for it.
+            Assert.That(PlayModeViewSwitchBridge.GetMainViewKind(), Is.EqualTo(PlayModeViewKind.GameView));
+            Assert.That(GameViewCoordinateUtility.GetMainGameViewSize(), Is.EqualTo(size));
+            UnityEngine.Object.DestroyImmediate(_gameView);
+        }
+
+        private void CreatePanelOnTop(Color color, float heightInPixels)
+        {
+            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            _panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+            _panelSettings.scale = 1f;
+            _panelObject = new GameObject("EditModeRenderingPanel");
+            // Why inactive at first: a document without panel settings logs a warning when it is enabled.
+            _panelObject.SetActive(false);
+            UIDocument document = _panelObject.AddComponent<UIDocument>();
+            document.panelSettings = _panelSettings;
+            _panelObject.SetActive(true);
+
+            VisualElement top = new();
+            top.style.height = heightInPixels;
+            top.style.flexShrink = 0f;
+            top.style.backgroundColor = color;
+            document.rootVisualElement.Add(top);
         }
 
         private async Task AssertCaptureAsync(Color expectedTop, Color expectedBottom)
@@ -109,14 +187,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             return camera;
         }
 
-        private Image CreateOverlayOnTopHalf(Color color)
+        private UnityEngine.UI.Image CreateOverlayOnTopHalf(Color color)
         {
             _canvasObject = new GameObject("EditModeRenderingCanvas");
             Canvas canvas = _canvasObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             GameObject imageObject = new("TopHalf");
             imageObject.transform.SetParent(_canvasObject.transform, false);
-            Image image = imageObject.AddComponent<Image>();
+            UnityEngine.UI.Image image = imageObject.AddComponent<UnityEngine.UI.Image>();
             image.color = color;
             RectTransform rect = image.rectTransform;
             rect.anchorMin = new Vector2(0f, 0.5f);
