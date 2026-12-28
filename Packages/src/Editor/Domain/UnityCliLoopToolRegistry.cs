@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -104,14 +103,12 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 .Where(tool => !internalToolNames.Contains(tool.ToolName))
                 .Select(tool =>
             {
-                bool displayDevelopmentOnly = false;
-                UnityCliLoopToolAttribute attribute = tool.GetType().GetCustomAttribute<UnityCliLoopToolAttribute>();
-                if (attribute != null)
-                {
-                    displayDevelopmentOnly = attribute.DisplayDevelopmentOnly;
-                }
-
-                return new ToolInfo(tool.ToolName, tool.ParameterSchema, displayDevelopmentOnly);
+                ToolDeclaration declaration = ToolDeclaration.Of(tool);
+                return new ToolInfo(
+                    tool.ToolName,
+                    tool.ParameterSchema,
+                    declaration.IsDevelopmentOnly,
+                    declaration.Description);
             }).ToArray();
         }
 
@@ -128,15 +125,11 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 .Where(tool => !internalToolNames.Contains(tool.ToolName))
                 .Select(tool =>
             {
-                Type toolType = tool.GetType();
-                UnityCliLoopToolAttribute attribute = toolType.GetCustomAttribute<UnityCliLoopToolAttribute>();
-                bool displayDevelopmentOnly = attribute?.DisplayDevelopmentOnly ?? false;
-                bool isThirdParty = ToolAssemblyClassifier.IsThirdPartyAssembly(toolType.Assembly.GetName().Name);
-
+                ToolDeclaration declaration = ToolDeclaration.Of(tool);
                 return new ToolSettingsCatalogItem(
                     tool.ToolName,
-                    displayDevelopmentOnly,
-                    isThirdParty);
+                    declaration.IsDevelopmentOnly,
+                    declaration.IsThirdParty);
             }).ToArray();
         }
 

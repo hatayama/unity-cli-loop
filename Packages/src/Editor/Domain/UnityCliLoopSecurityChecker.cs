@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -35,19 +34,12 @@ namespace io.github.hatayama.UnityCliLoop.Domain
 
         private static ToolAttributeInfo? GetToolSecurityInfoFromRegistry(UnityCliLoopToolRegistry registry, string toolName)
         {
-            Type toolType = registry.GetToolType(toolName);
-            if (toolType == null)
+            if (!registry.TryGetTool(toolName, out IUnityCliLoopTool tool))
             {
                 return null;
             }
 
-            UnityCliLoopToolAttribute attribute = toolType.GetCustomAttribute<UnityCliLoopToolAttribute>();
-            if (attribute == null)
-            {
-                return new ToolAttributeInfo(UnityCliLoopSecuritySetting.None);
-            }
-
-            return new ToolAttributeInfo(attribute.RequiredSecuritySetting);
+            return new ToolAttributeInfo(ToolDeclaration.Of(tool).RequiredSecuritySetting);
         }
 
         private static bool IsToolAllowedByAttribute(ToolAttributeInfo toolInfo)
