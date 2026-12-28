@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEditor;
 using UnityEngine;
@@ -25,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // A SerializedObject shows exactly the fields the Inspector shows.
             using SerializedObject serializedObject = new(component);
             Type componentType = component.GetType();
-            SerializedFieldReader reader = new(componentType);
+            SerializedFieldReader reader = new(componentType, FindMissingClasses(component));
             SerializedProperty iterator = serializedObject.GetIterator();
             bool hasNext = iterator.NextVisible(true);
             while (hasNext)
@@ -40,6 +41,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return propertyInfos.ToArray();
+        }
+
+        // Names the classes of managed references whose data is still there but whose class no longer exists.
+        private static string[] FindMissingClasses(Component component)
+        {
+            // Only scripts can have managed references; asking about a built-in component logs an error.
+            if (component is not MonoBehaviour || !SerializationUtility.HasManagedReferencesWithMissingTypes(component))
+            {
+                return Array.Empty<string>();
+            }
+
+            return SerializationUtility.GetManagedReferencesWithMissingTypes(component)
+                .Select(DescribeMissingClass)
+                .Distinct()
+                .ToArray();
+        }
+
+        private static string DescribeMissingClass(ManagedReferenceMissingType missing)
+        {
+            // Unity's data writes a nested class with "/"; the answer uses the reflection form for every type.
+            string className = missing.className.Replace('/', '+');
+            return string.IsNullOrEmpty(missing.namespaceName) ? className : $"{missing.namespaceName}.{className}";
         }
     }
 }

@@ -60,10 +60,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return new JValue(ReadEnum(property, fieldType));
                 case SerializedPropertyType.Hash128:
                     return new JValue(property.hash128Value.ToString());
+#if UNITY_6000_3_OR_NEWER
+                case SerializedPropertyType.EntityId:
+                    return new JValue(property.entityIdValue.ToString());
+#endif
+#if UNITY_6000_4_OR_NEWER
+                case SerializedPropertyType.GUID:
+                    return new JValue(property.guidValue.ToString());
+#endif
                 case SerializedPropertyType.ObjectReference:
                     return ReadObjectReference(property);
                 case SerializedPropertyType.ExposedReference:
-                    return DescribeObject(property.exposedReferenceValue);
+                    // A component has no table that replaces the default, so the default is the value. Its own
+                    // property also tells a deleted object from an unset one.
+                    return ReadObjectReference(property.FindPropertyRelative("defaultValue"));
                 default:
                     return null;
             }
@@ -107,16 +117,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static JObject ReadObjectReference(SerializedProperty property)
         {
             UnityEngine.Object referenced = property.objectReferenceValue;
-            return referenced == null && HasStoredObjectReferenceId(property)
-                ? CreateReference("Missing", "Missing", GetStoredObjectReferenceId(property))
-                : DescribeObject(referenced);
-        }
+            if (referenced != null)
+            {
+                return CreateReference(referenced.name, referenced.GetType().Name, GetObjectId(referenced));
+            }
 
-        private static JObject DescribeObject(UnityEngine.Object referenced)
-        {
-            return referenced == null
-                ? CreateReference("None", "None", "0")
-                : CreateReference(referenced.name, referenced.GetType().Name, GetObjectId(referenced));
+            return HasStoredObjectReferenceId(property)
+                ? CreateReference("Missing", "Missing", GetStoredObjectReferenceId(property))
+                : CreateReference("None", "None", "0");
         }
 
         private static JObject CreateReference(string name, string type, string entityId)

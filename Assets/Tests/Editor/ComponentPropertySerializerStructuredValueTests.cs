@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.Events;
 using UnityEngine;
 using UnityEngine.Events;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.Tests.SerializedFieldFixtures;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
@@ -172,6 +175,115 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             string typeName = typeof(ComponentPropertySerializerStructuredFixture.Heal).FullName;
             AssertValue("Effect", "ManagedReference", $"{{type:'{typeName}',fields:{{sides:'Left, Right'}}}}");
+        }
+
+        /// <summary>
+        /// Verifies lists of object references and of managed references are typed by their element and show each
+        /// element like a single field of that kind.
+        /// </summary>
+        [Test]
+        public void SerializeProperties_RendersListsOfReferences()
+        {
+            _fixture.targets.Add(null);
+            _fixture.effects.Add(null);
+            _fixture.effects.Add(new ComponentPropertySerializerStructuredFixture.Heal());
+
+            string typeName = typeof(ComponentPropertySerializerStructuredFixture.Heal).FullName;
+            AssertValue("Targets", "GameObject[]", "{count:1,items:[{name:'None',type:'None',entityId:'0'}]}");
+            AssertValue(
+                "Effects",
+                "ManagedReference[]",
+                $"{{count:2,items:[null,{{type:'{typeName}',fields:{{sides:'None'}}}}]}}");
+        }
+
+        /// <summary>
+        /// Verifies the materials of a renderer, a list of references in a built-in component, are typed Material[].
+        /// </summary>
+        [Test]
+        public void SerializeProperties_TypesTheMaterialsOfARenderer()
+        {
+            MeshRenderer renderer = _host.AddComponent<MeshRenderer>();
+
+            ComponentPropertyInfo[] properties = new ComponentPropertySerializer().SerializeProperties(renderer);
+
+            Assert.That(properties.Single(property => property.Name == "Materials").Type, Is.EqualTo("Material[]"));
+        }
+
+        /// <summary>
+        /// Verifies a fixed buffer is rendered as a list of its elements.
+        /// </summary>
+        [Test]
+        public void SerializeProperties_RendersFixedBuffers()
+        {
+            using (SerializedObject serializedObject = new(_fixture))
+            {
+                SerializedProperty cells = serializedObject.FindProperty("buffer.cells");
+                cells.GetFixedBufferElementAtIndex(1).intValue = 7;
+                serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            AssertValue("Buffer", "FixedBufferCells", "{cells:{count:3,items:[0,7,0]}}");
+        }
+
+        /// <summary>
+        /// Verifies an exposed reference tells an unset, a live and a deleted object apart.
+        /// </summary>
+        [Test]
+        public void SerializeProperties_RendersExposedReferences()
+        {
+            AssertValue("Exposed", "ExposedReference", "{name:'None',type:'None',entityId:'0'}");
+
+            GameObject target = new("ExposedTarget");
+            _fixture.exposed.defaultValue = target;
+            JObject live = (JObject)Read("Exposed").Value;
+            UnityEngine.Object.DestroyImmediate(target);
+            JObject deleted = (JObject)Read("Exposed").Value;
+
+            Assert.That((string)live["name"], Is.EqualTo("ExposedTarget"));
+            Assert.That((string)deleted["name"], Is.EqualTo("Missing"));
+            Assert.That(deleted["entityId"], Is.EqualTo(live["entityId"]));
+        }
+
+        /// <summary>
+        /// Verifies a managed reference whose class no longer exists is not reported as unset, and that the class is
+        /// named.
+        /// </summary>
+        [Test]
+        public void SerializeProperties_WithAManagedReferenceOfAMissingClass_SaysSo()
+        {
+            const string prefabPath = "Assets/Tests/Editor/ManagedReferenceMissingClass.prefab";
+            GameObject contents = null;
+            try
+            {
+                ManagedReferenceFixture source = _host.AddComponent<ManagedReferenceFixture>();
+                source.kept = new ManagedReferenceFixture.Kept();
+                source.renamed = new ManagedReferenceFixture.Renamed();
+                PrefabUtility.SaveAsPrefabAsset(_host, prefabPath);
+                // The saved data names a class that does not exist, as after a rename in the code.
+                string saved = File.ReadAllText(prefabPath);
+                File.WriteAllText(prefabPath, saved.Replace("ManagedReferenceFixture/Renamed", "ManagedReferenceFixture/OldName"));
+                AssetDatabase.ImportAsset(prefabPath, ImportAssetOptions.ForceUpdate);
+                contents = PrefabUtility.LoadPrefabContents(prefabPath);
+
+                Dictionary<string, ComponentPropertyInfo> properties = new ComponentPropertySerializer()
+                    .SerializeProperties(contents.GetComponent<ManagedReferenceFixture>())
+                    .ToDictionary(property => property.Name);
+
+                Assert.That(properties["Renamed"].Value, Is.EqualTo("<unset, or its class is missing>"));
+                Assert.That(
+                    properties["Renamed"].Omitted,
+                    Does.Contain("io.github.hatayama.UnityCliLoop.Tests.SerializedFieldFixtures.ManagedReferenceFixture+OldName"));
+                Assert.That(properties["Kept"].Omitted, Is.Null);
+            }
+            finally
+            {
+                if (contents != null)
+                {
+                    PrefabUtility.UnloadPrefabContents(contents);
+                }
+
+                AssetDatabase.DeleteAsset(prefabPath);
+            }
         }
 
         /// <summary>
@@ -347,6 +459,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public Stats stats = new();
         public List<Stats> statList = new();
         [SerializeReference] public IEffect effect;
+        [SerializeReference] public List<IEffect> effects = new();
+        public List<GameObject> targets = new();
+        public ExposedReference<GameObject> exposed;
+        public FixedBufferCells buffer;
         public UnityEvent onDone = new();
         public List<Row> rows = new();
         public int last = 1;

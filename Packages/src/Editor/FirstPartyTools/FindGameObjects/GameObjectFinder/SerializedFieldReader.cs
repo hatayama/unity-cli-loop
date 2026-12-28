@@ -26,29 +26,36 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string OmittedNote = "Cut. Read the rest with execute-dynamic-code.";
 
         private readonly Type _componentType;
+        private readonly string[] _missingClasses;
         private int _componentValues;
         private int _fieldValuesLeft;
         private int _depth;
         private bool _isCut;
+        private bool _mayMissClass;
 
-        internal SerializedFieldReader(Type componentType)
+        /// <param name="componentType">The C# type of the component.</param>
+        /// <param name="missingClasses">The classes that managed references of the component name but that do not exist.</param>
+        internal SerializedFieldReader(Type componentType, string[] missingClasses)
         {
             Debug.Assert(componentType != null, "componentType must not be null");
+            Debug.Assert(missingClasses != null, "missingClasses must not be null");
 
             _componentType = componentType;
+            _missingClasses = missingClasses;
         }
 
         internal ComponentPropertyInfo Read(SerializedProperty property)
         {
             _fieldValuesLeft = _componentValues < FullFieldsUntil ? MaxValuesPerField : 1;
             _isCut = false;
+            _mayMissClass = false;
             JToken value = ReadValue(property, SerializedFieldTypes.FindField(_componentType, property.name));
             return new ComponentPropertyInfo
             {
                 Name = property.displayName,
                 Type = DescribeType(property),
                 Value = value is JValue single ? single.Value : value,
-                Omitted = _isCut ? OmittedNote : null
+                Omitted = DescribeOmitted()
             };
         }
 
@@ -64,7 +71,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 && property.managedReferenceValue == null;
             if (isUnsetReference)
             {
-                return JValue.CreateNull();
+                return ReadUnsetManagedReference();
             }
 
             int maxDepth = property.propertyType == SerializedPropertyType.AnimationCurve ? MaxDepthOfCurves : MaxDepth;
@@ -78,6 +85,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             JToken parts = ReadParts(property, fieldType);
             _depth--;
             return parts;
+        }
+
+        // Unity hands out null and the same id for a reference that is unset and for one whose class is missing, and
+        // tells only for the whole component that there are some of the second kind.
+        private JToken ReadUnsetManagedReference()
+        {
+            if (_missingClasses.Length == 0)
+            {
+                return JValue.CreateNull();
+            }
+
+            _mayMissClass = true;
+            return new JValue("<unset, or its class is missing>");
+        }
+
+        private string DescribeOmitted()
+        {
+            if (!_mayMissClass)
+            {
+                return _isCut ? OmittedNote : null;
+            }
+
+            string missing = "The component holds data of classes that no longer exist: "
+                + $"{string.Join(", ", _missingClasses)}. Unity does not tell in which fields.";
+            return _isCut ? $"{OmittedNote} {missing}" : missing;
         }
 
         private JToken ReadParts(SerializedProperty property, Type fieldType)
@@ -107,6 +139,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 case SerializedPropertyType.Generic:
                     return ReadFields(property, fieldType);
                 default:
+                    _isCut = true;
                     return new JValue($"<{property.type}: cannot be read>");
             }
         }

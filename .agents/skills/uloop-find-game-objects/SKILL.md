@@ -63,13 +63,13 @@ Returns JSON with:
 | number, bool, string, char, `LayerMask` | `Integer`, `Float`, ... | the value itself |
 | enum | `Enum` | member name; `"Left, Top"` for combined flags; the number when it has no name |
 | vector, color, rect, bounds, ... | `Vector3`, ... | `{"x", "y", "z"}`, `{"r", "g", "b", "a"}`, ... |
-| object reference | `ObjectReference` | `{name, type, entityId}`; `name` is `None` when unset, `Missing` when the object is gone |
+| object reference | `ObjectReference`, `ExposedReference` | `{name, type, entityId}`; `name` is `None` when unset, `Missing` when the object is gone |
 | array, list | `int[]`, `Material[]`, ... | `{count, items}`: the real number of elements and the first 10 |
 | serializable class, struct, `UnityEvent` | the type's name | object with the serialized field names of the code |
-| `[SerializeReference]` | `ManagedReference` | `{type, fields}` with the concrete type; `null` when unset |
+| `[SerializeReference]` | `ManagedReference` | `{type, fields}` with the concrete type; `null` when unset. When a class was renamed or deleted, `<unset, or its class is missing>`, and `Omitted` names the class |
 | curve, gradient | `AnimationCurve`, `Gradient` | keys and modes |
 
-A property with `Omitted` shows only a part of its value: `count` is larger than the listed `items`, `"..."` tells how many fields are missing, or `<Type: not opened>` stands in place. Limits: 5 levels, 50 nested values per field, and after 100 nested values in one component only the first value of each further field. Read the rest with `execute-dynamic-code`, for example `return GameObject.Find("Player").GetComponent<Inventory>().items;`.
+A property with `Omitted` shows only a part of its value: `count` is larger than the listed `items`, `"..."` tells how many fields are missing, or `<Type: not opened>` or `<Type: cannot be read>` stands in place. Limits: 5 levels, 50 nested values per field, and after 100 nested values in one component only the first value of each further field. Read the rest with `execute-dynamic-code`, for example `return GameObject.Find("Player").GetComponent<Inventory>().items;`.
 
 ### Multi-selection file export
 

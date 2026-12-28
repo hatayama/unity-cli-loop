@@ -630,6 +630,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
+        /// <summary>
+        /// Verifies the exported file keeps the Value of an unset managed reference, like an answer without a file.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithSelectedMode_ExportsUnsetManagedReferencesAsNull()
+        {
+            testObject1.AddComponent<ComponentPropertySerializerStructuredFixture>();
+            Selection.objects = new Object[] { testObject1, testObject2 };
+            string fullPath = null;
+            try
+            {
+                UnityCliLoopToolResponse response = await tool.ExecuteAsync(
+                    new JObject { ["SearchMode"] = "selected" },
+                    System.Threading.CancellationToken.None);
+                fullPath = Path.Combine(
+                    UnityEngine.Application.dataPath,
+                    "..",
+                    ((FindGameObjectsResponse)response).ResultsFilePath);
+
+                JToken field = JObject.Parse(File.ReadAllText(fullPath)).SelectToken("$..Properties[?(@.Name == 'Effect')]");
+
+                Assert.That(((JObject)field).ContainsKey("Value"), Is.True, field.ToString());
+                Assert.That(field["Value"].Type, Is.EqualTo(JTokenType.Null));
+            }
+            finally
+            {
+                Selection.objects = new Object[0];
+                if (fullPath != null)
+                {
+                    File.Delete(fullPath);
+                }
+            }
+        }
+
         [Test]
         public async Task ExecuteAsync_WithSelectedMode_IncludeInactiveFalse_ExcludesInactiveObjects()
         {
