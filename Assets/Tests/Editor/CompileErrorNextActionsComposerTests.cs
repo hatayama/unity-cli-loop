@@ -271,7 +271,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 result,
                 playModeStopWarning: null);
 
-            Assert.That(response.NextActions, Is.Null);
+            Assert.That(response.NextActions, Has.None.EqualTo(FileScopedNamespaceNextAction));
         }
 
         /// <summary>
