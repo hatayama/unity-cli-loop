@@ -3,8 +3,10 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
 {
@@ -18,6 +20,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         private const string TempFolderName = "UloopUndoableSceneChangesTemp";
         private const string TempFolder = "Assets/" + TempFolderName;
         private const string PrefabPath = TempFolder + "/Probe.prefab";
+        private const string ScenePath = TempFolder + "/First.unity";
+        private const string SecondScenePath = TempFolder + "/Second.unity";
+
+        /// <summary>
+        /// Ways a command can make Unity's Undo history useless for taking it back.
+        /// </summary>
+        public enum HistoryLoss
+        {
+            Cleared,
+            Undone,
+            MovedToAnEarlierGroup,
+            OneObjectForgotten
+        }
 
         private GameObject _parent;
         private GameObject _child;
@@ -96,64 +111,66 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// What: without an Undo history nothing is touched, because an older object may sit below a new one by now.
+        /// What: a command that cleared, used or regrouped the Undo history itself keeps its changes under both outcomes, and
+        /// the message says so. Own records of the command do not pass for the lost ones.
         /// </summary>
         [Test]
-        public void End_WhenTheHistoryWasCleared_LeavesTheSceneAloneAndSaysSo()
+        public void End_WhenTheCommandSpoiledTheHistory_LeavesTheSceneAloneAndSaysSo(
+            [Values] HistoryLoss loss,
+            [Values] bool leavesOwnRecord,
+            [Values] bool succeeded)
         {
             UndoableSceneChanges changes = Begin();
+            LoseHistory(loss);
             GameObject holder = new("Holder");
             _parent.transform.SetParent(holder.transform);
-            Undo.ClearAll();
+            if (leavesOwnRecord)
+            {
+                Undo.RegisterCreatedObjectUndo(new GameObject("Own"), "own");
+            }
 
-            string message = changes.End(CommandOutcome.Failed);
-
-            Assert.That(message, Is.EqualTo(UndoableSceneChanges.NotTakenBackMessage));
-            Assert.That(holder != null && _parent != null, Is.True);
-        }
-
-        /// <summary>
-        /// What: records made after the history was cleared do not pass for the ones that are gone.
-        /// </summary>
-        [Test]
-        public void End_WhenTheHistoryWasClearedBeforeOwnUndoRecords_LeavesTheSceneAloneAndSaysSo()
-        {
-            UndoableSceneChanges changes = Begin();
-            GameObject holder = new("Holder");
-            _parent.transform.SetParent(holder.transform);
-            Undo.ClearAll();
-            Undo.RegisterCreatedObjectUndo(new GameObject("Own"), "own");
-
-            string message = changes.End(CommandOutcome.Failed);
-
-            Assert.That(message, Is.EqualTo(UndoableSceneChanges.NotTakenBackMessage));
-            Assert.That(holder != null && _parent != null, Is.True);
-        }
-
-        /// <summary>
-        /// What: a command that performed an Undo itself used up the records, so neither outcome claims anything,
-        /// also when the command left records of its own.
-        /// </summary>
-        [TestCase(true, UndoableSceneChanges.NotOneStepMessage)]
-        [TestCase(false, UndoableSceneChanges.NotTakenBackMessage)]
-        public void End_WhenTheCommandPerformedAnUndo_SaysThatTheChangesStay(bool succeeded, string expected)
-        {
-            UndoableSceneChanges changes = Begin();
-            Undo.PerformUndo();
-            GameObject created = new("Created");
-            Undo.RegisterCreatedObjectUndo(created, "own");
+            string left = DescribeScene();
 
             string message = changes.End(succeeded ? CommandOutcome.Succeeded : CommandOutcome.Failed);
 
-            Assert.That(message, Is.EqualTo(expected));
-            Assert.That(created != null, Is.True);
+            Assert.That(DescribeScene(), Is.EqualTo(left));
+            Assert.That(
+                message,
+                Is.EqualTo(succeeded ? UndoableSceneChanges.NotOneStepMessage : UndoableSceneChanges.NotTakenBackMessage));
         }
 
         /// <summary>
-        /// What: a scene the command opened in place of the others goes back to how it was when it opened.
+        /// What: a command that closed or unloaded a scene from before keeps its changes, and the message says so.
         /// </summary>
         [Test]
-        public void End_WhenTheCommandReplacedTheScene_PutsTheNewSceneBackToItsStart()
+        public void End_WhenTheCommandClosedAnOpenScene_LeavesTheSceneAloneAndSaysSo(
+            [Values] bool removeScene,
+            [Values] bool succeeded)
+        {
+            AssetDatabase.CreateFolder("Assets", TempFolderName);
+            // Unity opens a scene next to another one only when that one is saved.
+            EditorSceneManager.SaveScene(_parent.scene, ScenePath);
+            Scene second = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            EditorSceneManager.SaveScene(second, SecondScenePath);
+            UndoableSceneChanges changes = Begin();
+            new GameObject("Created");
+            Assert.That(EditorSceneManager.CloseScene(second, removeScene), Is.True);
+            string left = DescribeScene();
+
+            string message = changes.End(succeeded ? CommandOutcome.Succeeded : CommandOutcome.Failed);
+
+            Assert.That(DescribeScene(), Is.EqualTo(left));
+            Assert.That(
+                message,
+                Is.EqualTo(succeeded ? UndoableSceneChanges.NotOneStepMessage : UndoableSceneChanges.NotTakenBackMessage));
+        }
+
+        /// <summary>
+        /// What: a scene the command opened in place of the others goes back to how it was when it opened, at once after
+        /// a failure and with one Undo after a success. The message does not promise the scenes from before.
+        /// </summary>
+        [Test]
+        public void End_WhenTheCommandReplacedTheScene_CoversTheNewSceneFromItsStart([Values] bool succeeded)
         {
             UndoableSceneChanges changes = Begin();
             EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -161,10 +178,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             new GameObject("Created");
             GameObject.Find("Main Camera").transform.position = Vector3.one * 50f;
 
-            string message = changes.End(CommandOutcome.Failed);
+            string message = changes.End(succeeded ? CommandOutcome.Succeeded : CommandOutcome.Failed);
+            if (succeeded)
+            {
+                Undo.PerformUndo();
+            }
 
             Assert.That(DescribeScene(), Is.EqualTo(opened));
-            Assert.That(message, Does.StartWith(UndoableSceneChanges.TakenBackToOpeningMessage));
+            Assert.That(
+                message,
+                Does.StartWith(
+                    succeeded
+                        ? UndoableSceneChanges.OneStepFromOpeningMessage
+                        : UndoableSceneChanges.TakenBackToOpeningMessage));
         }
 
         /// <summary>
@@ -205,24 +231,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// What: a watch that is dropped without an outcome changes nothing in the scene and leaves no probe in memory.
+        /// What: a watch that is dropped without an outcome changes nothing in the scene, and records no scene opened later.
         /// </summary>
         [Test]
         public void Dispose_WithoutAnOutcome_LeavesTheSceneAlone()
         {
-            int probesBefore = CountProbes();
             UndoableSceneChanges changes = Begin();
             GameObject created = new("Created");
 
             changes.Dispose();
 
             Assert.That(created != null, Is.True);
-            Assert.That(CountProbes(), Is.EqualTo(probesBefore));
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            Assert.That(UndoHistoryBridge.CountRecords(UndoableSceneChanges.StepName, 0), Is.Zero);
         }
 
-        private static int CountProbes()
+        private void LoseHistory(HistoryLoss loss)
         {
-            return Resources.FindObjectsOfTypeAll<UndoHistoryProbe>().Length;
+            switch (loss)
+            {
+                case HistoryLoss.Cleared:
+                    Undo.ClearAll();
+                    break;
+                case HistoryLoss.Undone:
+                    Undo.PerformUndo();
+                    break;
+                case HistoryLoss.MovedToAnEarlierGroup:
+                    Undo.CollapseUndoOperations(Undo.GetCurrentGroup() - 1);
+                    break;
+                case HistoryLoss.OneObjectForgotten:
+                    Undo.ClearUndo(_parent);
+                    break;
+                default:
+                    throw new System.ArgumentOutOfRangeException(nameof(loss), loss, null);
+            }
         }
 
         private static UndoableSceneChanges Begin()

@@ -321,7 +321,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
-        /// Prepares a command that waits for its token, then cleans up and ends as cancelled.
+        /// Prepares a command that waits for its token, then takes a moment to clean up and ends as cancelled.
         /// </summary>
         public static void PrepareCancellableCommand(Action cleanup)
         {
@@ -493,6 +493,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             }
             finally
             {
+                await Task.Delay(20);
                 cleanup();
             }
         }

@@ -5,6 +5,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -21,6 +23,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "Nothing was taken back, the changes are still in the open scenes: Unity's Undo history was cleared or used "
             + "during the run. Closing a scene that was open before the run clears it.";
         internal const string OneStepMessage = "One Undo takes back everything the run changed in the open scenes.";
+        internal const string OneStepFromOpeningMessage =
+            "One Undo takes back everything the run changed in the open scene after opening it. "
+            + "The scenes that were open before are closed.";
         internal const string NotOneStepMessage =
             "One Undo does not take back the run: Unity's Undo history was cleared or used during it. "
             + "Closing a scene that was open before the run clears it.";
@@ -30,9 +35,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "The cancelled snippet is still running, because it does not check ct, and can change the scenes again.";
 
         private readonly int _undoGroup;
-        private readonly UndoHistoryProbe _historyProbe = UndoHistoryProbe.Create();
+        // Tells the records of this run from all others. The user sees the name of the group instead.
+        private readonly string _recordName = $"{StepName} {GUID.Generate()}";
         private readonly List<Scene> _recordedScenes = new();
         private readonly HashSet<GameObject> _knownObjects = new();
+        private int _recordCount;
         private bool _openScenesWereReplaced;
 
         private UndoableSceneChanges(int undoGroup)
@@ -51,19 +58,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public string End(CommandOutcome outcome)
         {
-            StopFollowing();
-            string message = Settle(outcome);
             Dispose();
+            string message = Settle(outcome);
             return outcome == CommandOutcome.CancelledButRunning ? message + " " + StillRunningMessage : message;
         }
 
         public void Dispose()
         {
-            StopFollowing();
-            if (_historyProbe != null)
-            {
-                _historyProbe.Discard();
-            }
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
+            EditorSceneManager.newSceneCreated -= OnNewSceneCreated;
+            AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
         }
 
         private string Settle(CommandOutcome outcome)
@@ -95,23 +99,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             Undo.SetCurrentGroupName(StepName);
-            return Describe(OneStepMessage);
+            return Describe(_openScenesWereReplaced ? OneStepFromOpeningMessage : OneStepMessage);
         }
 
         private string TakeBack()
         {
+            // Removing the new objects without a working Undo would also remove older objects moved below them.
             if (!IsHistoryIntact())
             {
                 return NotTakenBackMessage;
             }
 
             Undo.RevertAllDownToGroup(_undoGroup);
-            // Removing the new objects without a working Undo would also remove older objects moved below them.
-            if (_historyProbe.IsArmed)
-            {
-                return NotTakenBackMessage;
-            }
-
             foreach (GameObject created in FindNewObjects())
             {
                 // Gone already when it was below another new object.
@@ -138,28 +137,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private bool IsHistoryIntact()
         {
-            // The group is named from the start, so a missing name means that the history was cleared.
-            return _historyProbe.IsArmed
-                && _recordedScenes.All(scene => scene.isLoaded)
-                && !string.IsNullOrEmpty(Undo.GetCurrentGroupName());
+            return CountRecords() == _recordCount;
+        }
+
+        private int CountRecords()
+        {
+            return UndoHistoryBridge.CountRecords(_recordName, _undoGroup);
         }
 
         private void Record(IReadOnlyCollection<Scene> scenes)
         {
-            _historyProbe.Arm(StepName);
             _recordedScenes.Clear();
             _recordedScenes.AddRange(scenes);
             foreach (GameObject root in scenes.SelectMany(scene => scene.GetRootGameObjects()))
             {
-                Undo.RegisterFullObjectHierarchyUndo(root, StepName);
+                Undo.RegisterFullObjectHierarchyUndo(root, _recordName);
             }
 
             // Fog, ambient light and the like belong to the scene, but to no GameObject in it.
             Object[] sceneSettings = Resources.FindObjectsOfTypeAll<RenderSettings>()
                 .Concat<Object>(Resources.FindObjectsOfTypeAll<LightmapSettings>())
                 .ToArray();
-            Undo.RegisterCompleteObjectUndo(sceneSettings, StepName);
+            Undo.RegisterCompleteObjectUndo(sceneSettings, _recordName);
             Undo.SetCurrentGroupName(StepName);
+            _recordCount = CountRecords();
 
             _knownObjects.Clear();
             _knownObjects.UnionWith(FindObjects());
@@ -214,13 +215,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             EditorSceneManager.sceneOpened += OnSceneOpened;
             EditorSceneManager.newSceneCreated += OnNewSceneCreated;
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
-        }
-
-        private void StopFollowing()
-        {
-            EditorSceneManager.sceneOpened -= OnSceneOpened;
-            EditorSceneManager.newSceneCreated -= OnNewSceneCreated;
-            AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
         }
 
         private void OnSceneOpened(Scene scene, OpenSceneMode mode)
