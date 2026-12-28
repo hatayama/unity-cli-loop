@@ -37,6 +37,8 @@ A unit of Unity-side functionality exposed to the CLI, implemented as an
 `IUnityCliLoopTool` and registered in the tool registry. Each tool maps to one CLI command
 an agent can run (for example `compile`, `get-logs`, `run-tests`). Tool names use
 `UnityCliLoopConstants.TOOL_NAME_*` constants.
+A custom tool is written as a class, or as one static method that `MethodTool` stands for in
+the registry. Both are tools, and the same rules apply to them.
 
 ### Internal bridge command
 
@@ -55,7 +57,8 @@ command.
 A command the Go CLI implements itself, without going through a Unity tool (`launch`,
 `compile-check`, `skills` and the rest). `clicore.NativeCommands` is the single list of them and
 records for each whether the dispatcher answers it (dispatcher-owned) or the project runner does
-(runner-owned).
+(runner-owned). The Unity package repeats the names in `CliReservedNames`, to refuse a tool that
+could never be reached; a Go test keeps the two equal.
 
 ### Server
 

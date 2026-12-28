@@ -458,9 +458,32 @@ Unity CLI Loop はツールの数を追い求めません。C#コードの動的
 
 ## Unity CLI Loop 拡張ツールの開発
 
-コアパッケージに手を入れることなく、プロジェクト固有のカスタムツールを型安全に追加できます。`Skill/SKILL.md` を添えれば、AIエージェントがカスタムツールを自動認識します。
+コアパッケージに手を入れることなく、プロジェクト固有のカスタムツールを型安全に追加できます。`Editor` フォルダにstaticメソッドを1つ書くだけです。
 
-実装手順とSkillsの書き方は **[カスタムツール開発ガイド](Packages/src/Documentation~/custom-tools_ja.md)** を参照してください。
+```csharp
+using System.ComponentModel;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
+public static class MyCommands
+{
+    [UnityCliLoopTool, Description("Place enemies in a row.")]
+    public static string PlaceEnemies([Description("How many enemies")] int count = 5)
+    {
+        return count + " enemies placed";
+    }
+}
+```
+
+```bash
+uloop place-enemies --count 10
+# {"Result":"10 enemies placed","Success":true}
+```
+
+追加したコマンドとそのオプションは、`uloop list` と `uloop place-enemies --help` に表示されます。応答に独自のフィールドを持たせたい場合は、ツールをクラスとして書きます。
+
+`Skill/SKILL.md` を添えれば、AIエージェントがカスタムツールを自動認識します。
+
+それぞれの書き方のルールとSkillsの書き方は **[カスタムツール開発ガイド](Packages/src/Documentation~/custom-tools_ja.md)** を参照してください。
 
 ## その他
 
