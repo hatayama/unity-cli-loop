@@ -8,7 +8,46 @@ Unity CLI Loopはコアパッケージへの変更を必要とせず、プロジ
 
 開発した拡張ツールはGitHubで公開し、他のプロジェクトでも再利用できます。
 
-## 実装ガイド
+## staticメソッド1つでツールを書く
+
+`Editor` フォルダに置いたstaticメソッドに `[UnityCliLoopTool]` を付けます。
+
+```csharp
+using System.ComponentModel;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
+public static class MyCommands
+{
+    [UnityCliLoopTool, Description("Place enemies in a row.")]
+    public static string PlaceEnemies([Description("How many enemies")] int count = 5)
+    {
+        return count + " enemies placed";
+    }
+}
+```
+
+次のコンパイルが終わると、コマンドとして使えます。
+
+```bash
+uloop place-enemies --count 10
+# {"Result":"10 enemies placed","Success":true}
+```
+
+- **名前**: メソッド名をkebab-caseにしたものです。別の名前にするには `[UnityCliLoopTool(Name = "spawn")]` と書きます。
+- **オプション**: 引数1つがオプション1つになり、`maxCount` は `--max-count` になります。既定値のない引数は必須で、指定がなければメソッドを実行する前にエラーになります。`bool` はフラグです。`loud = false` は `--loud`、`polite = true` は `--no-polite` になります。
+- **引数の型**: `string`、`bool`、`int`、`long`、`float`、`double`、`decimal`、enumと、それらの配列、`List`、`Dictionary` が使えます。
+- **説明**: メソッドと引数に付けた `[Description]` が、`uloop list` と `--help` に表示されます。何かをオフにするフラグだけは別で、`--no-polite` には `Disable polite` と表示されます。
+- **結果**: 戻り値はなし、値、`Task`、`Task<T>` のどれでも構いません。値はJSONで `Result` に入ります。10階層または10000個を超える分は切り捨てられ、何を省いたかが `ResultOmitted` に入ります。例外が起きるとコマンドは失敗し、そのメッセージを返します。スタックトレースはConsoleに出ます。
+- **キャンセル**: `CancellationToken` の引数はオプションになりません。`uloop cancel` でキャンセルされます。
+- **メインスレッド**: メソッドはメインスレッドで呼ばれます。
+
+`Vector3` の引数を持つなど、コマンドにできないメソッドは登録されません。どのメソッドの何を直せばよいかが、Consoleに警告として表示されます。
+
+独自のAssembly Definitionに置く場合は、`UnityCLILoop.ToolContracts` への参照が必要です。
+
+## クラスでツールを書く
+
+応答を `Result` 1つではなく独自のフィールドで返したい場合は、クラスを書きます。クラスとスキーマのプロパティに付けた `[Description]` が、`uloop list` と `--help` に表示されます。
 
 **ステップ1: スキーマクラスの作成**（パラメータを定義）：
 ```csharp

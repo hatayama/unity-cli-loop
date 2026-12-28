@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
@@ -19,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         internal static JsonRpcRequest ParseJsonRpcRequest(string jsonRequest)
         {
-            JObject request = JObject.Parse(jsonRequest);
+            JObject request = ReadRequest(jsonRequest);
             JObject metadata = ReadMetadata(request);
 
             return new JsonRpcRequest
@@ -32,6 +34,20 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 AcceptsHeartbeat = ReadStrictBooleanMetadata(metadata, AcceptsHeartbeatPropertyName),
                 Id = request[IdPropertyName]?.ToObject<object>()
             };
+        }
+
+        // Like JObject.Parse, except that a text which looks like a date stays the text it is.
+        private static JObject ReadRequest(string jsonRequest)
+        {
+            using StringReader text = new(jsonRequest);
+            using JsonTextReader reader = new(text) { DateParseHandling = DateParseHandling.None };
+            JObject request = JObject.Load(reader);
+            while (reader.Read())
+            {
+                // Reading on past the request makes the reader refuse whatever follows it.
+            }
+
+            return request;
         }
 
         private static JObject ReadMetadata(JObject request)

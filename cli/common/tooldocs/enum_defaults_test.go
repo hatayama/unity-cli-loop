@@ -18,7 +18,7 @@ func TestOptionDescriptionRendersEnumDefaultByName(t *testing.T) {
 		Enum:         []string{"Press", "KeyDown", "KeyUp", "ReleaseAll"},
 	}
 
-	description := optionDescription("simulate-keyboard", "Action", property)
+	description := optionDescription(tools.ToolDefinition{Name: "simulate-keyboard"}, "Action", property)
 	if !strings.Contains(description, "default: Press") {
 		t.Errorf("description = %q, want it to contain %q", description, "default: Press")
 	}
@@ -33,7 +33,7 @@ func TestOptionDescriptionKeepsNamedEnumDefault(t *testing.T) {
 		Enum:         []string{"single-shot", "repeat"},
 	}
 
-	description := optionDescription("enable-pause-point", "Mode", property)
+	description := optionDescription(tools.ToolDefinition{Name: "enable-pause-point"}, "Mode", property)
 	if !strings.Contains(description, "default: single-shot") {
 		t.Errorf("description = %q, want it to contain %q", description, "default: single-shot")
 	}
@@ -49,7 +49,7 @@ func TestOptionDescriptionKeepsNumericDefaultWithoutEnum(t *testing.T) {
 		Enum:         nil,
 	}
 
-	description := optionDescription("await-pause-point", "TimeoutSeconds", property)
+	description := optionDescription(tools.ToolDefinition{Name: "await-pause-point"}, "TimeoutSeconds", property)
 	if !strings.Contains(description, "default: 30") {
 		t.Errorf("description = %q, want it to contain %q", description, "default: 30")
 	}

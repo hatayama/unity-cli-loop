@@ -8,6 +8,7 @@ import (
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
+	"github.com/hatayama/unity-cli-loop/common/tools"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 )
@@ -48,11 +49,8 @@ func buildToolParams(args []string, tool clicore.ToolDefinition) (map[string]any
 
 		option := "--" + flag.name
 		if tooldocs.IsBooleanProperty(property) {
-			if flag.hasValue {
-				return nil, "", booleanValueArgumentError(option, flag.value)
-			}
-			if index+1 < len(args) && !clicore.IsNextOptionToken(args[index+1]) {
-				return nil, "", booleanValueArgumentError(option, args[index+1])
+			if err := checkBooleanFlag(flag, args, index); err != nil {
+				return nil, "", err
 			}
 			params[propertyName] = !negated
 			lastConsumedArrayOption = ""
@@ -75,6 +73,9 @@ func buildToolParams(args []string, tool clicore.ToolDefinition) (map[string]any
 		lastConsumedArrayOption = consumedArrayOptionName(option, property)
 	}
 
+	if err := missingRequiredOptionsError(tool, params); err != nil {
+		return nil, "", err
+	}
 	return params, projectPath, nil
 }
 
@@ -105,6 +106,18 @@ func parseToolFlag(arg string) (parsedToolFlag, error) {
 	return parsedToolFlag{name: trimmed}, nil
 }
 
+// checkBooleanFlag refuses a value given to a flag, inline or as the next argument.
+func checkBooleanFlag(flag parsedToolFlag, args []string, index int) error {
+	option := "--" + flag.name
+	if flag.hasValue {
+		return booleanValueArgumentError(option, flag.value)
+	}
+	if index+1 < len(args) && !clicore.IsNextOptionToken(args[index+1]) {
+		return booleanValueArgumentError(option, args[index+1])
+	}
+	return nil
+}
+
 func flagValue(flag parsedToolFlag, args []string, index int) (string, bool, error) {
 	if flag.hasValue {
 		return flag.value, false, nil
@@ -128,11 +141,7 @@ func convertValue(value string, property clicore.ToolProperty, option string) (a
 		}
 		return parsed, nil
 	case "number":
-		parsed, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			return nil, clierrors.InvalidValueArgumentError(option, value, "number")
-		}
-		return parsed, nil
+		return convertNumberValue(value, option)
 	case "array":
 		return convertArrayValue(value, option)
 	case "object":
@@ -142,6 +151,15 @@ func convertValue(value string, property clicore.ToolProperty, option string) (a
 	default:
 		return value, nil
 	}
+}
+
+func convertNumberValue(value string, option string) (any, error) {
+	// Not simply a float64: an id with other digits names something else.
+	parsed, err := tools.ParseNumber(value)
+	if err != nil {
+		return nil, clierrors.InvalidValueArgumentError(option, value, "number")
+	}
+	return parsed, nil
 }
 
 // The C# side matches enum values case-insensitively (CaseInsensitiveStringEnumConverter),
@@ -181,7 +199,8 @@ func convertBooleanValue(value string, option string) (bool, error) {
 
 func convertArrayValue(value string, option string) (any, error) {
 	if strings.HasPrefix(value, "[") {
-		var parsed []any
+		// The elements stay as they were typed, because decoding rounds large numbers.
+		var parsed []json.RawMessage
 		if err := json.Unmarshal([]byte(value), &parsed); err != nil {
 			return nil, clierrors.InvalidValueArgumentError(option, value, "array")
 		}
@@ -196,8 +215,9 @@ func convertArrayValue(value string, option string) (any, error) {
 	return result, nil
 }
 
-func convertObjectValue(value string, option string) (map[string]any, error) {
-	var parsed map[string]any
+func convertObjectValue(value string, option string) (map[string]json.RawMessage, error) {
+	// The values stay as they were typed, because decoding rounds large numbers.
+	var parsed map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(value), &parsed); err != nil {
 		return nil, clierrors.InvalidValueArgumentError(option, value, "object")
 	}

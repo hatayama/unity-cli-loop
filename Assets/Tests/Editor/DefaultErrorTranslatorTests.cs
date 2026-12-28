@@ -116,14 +116,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         // ── Other exception types still work ───────────────────────────
 
-        [Test]
-        public void TranslateFromException_GenericException_ShouldReturnInternalError()
+        /// <summary>
+        /// Verifies an exception of a tool's own is reported with what it says, and with its type when it says nothing.
+        /// </summary>
+        [TestCase("something went wrong", "something went wrong")]
+        [TestCase("", "InvalidOperationException")]
+        public void TranslateFromException_WithAnExceptionOfAnotherType_ReturnsWhatItSays(string message, string expected)
         {
-            System.Exception exception = new("something went wrong");
+            System.InvalidOperationException exception = new(message);
 
             TranslationOutput result = _translator.TranslateFromException(exception);
 
-            Assert.AreEqual("Internal error", result.FriendlyMessage);
+            Assert.AreEqual(expected, result.FriendlyMessage);
         }
 
         [Test]

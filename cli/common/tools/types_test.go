@@ -48,3 +48,15 @@ func TestToolDefinitionEffectiveInputSchema(t *testing.T) {
 		})
 	}
 }
+
+// Tests that only the properties named by the schema are required, in the casing the schema uses.
+func TestToolInputSchemaRequires(t *testing.T) {
+	schema := ToolInputSchema{Required: []string{"count"}}
+
+	if !schema.Requires("count") {
+		t.Fatal("a property that the schema names must be required")
+	}
+	if schema.Requires("name") || (ToolInputSchema{}).Requires("count") {
+		t.Fatal("a property that the schema does not name must not be required")
+	}
+}

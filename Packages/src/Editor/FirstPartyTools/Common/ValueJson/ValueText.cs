@@ -12,7 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Decides which returned values read well as text, and gives that text.
     /// </summary>
-    internal static class SnippetResultText
+    internal static class ValueText
     {
         /// <summary>
         /// Returns the value's text, or null when the value has to be opened to say anything.

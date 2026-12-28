@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Newtonsoft.Json;
 
 namespace io.github.hatayama.UnityCliLoop.ToolContracts
@@ -45,12 +46,15 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             }
 
             string rawValue = reader.Value?.ToString() ?? string.Empty;
-            if (Enum.TryParse(enumType, rawValue, ignoreCase: true, out object parsed))
+            string[] validValues = Enum.GetNames(enumType);
+            // Not Enum.TryParse, which also takes any number, and several names as one combined value.
+            string name = validValues.FirstOrDefault(
+                candidate => string.Equals(candidate, rawValue.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name != null)
             {
-                return parsed;
+                return Enum.Parse(enumType, name);
             }
 
-            string[] validValues = Enum.GetNames(enumType);
             string pathSuffix = string.IsNullOrEmpty(reader.Path) ? string.Empty : $" Path '{reader.Path}'.";
             throw new JsonSerializationException(
                 $"Error converting value \"{rawValue}\" to type '{enumType.Name}'.{pathSuffix} " +

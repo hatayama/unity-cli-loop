@@ -8,7 +8,46 @@ The type-safe design allows for reliable custom tool implementation in minimal t
 
 You can publish your extension tools on GitHub and reuse them across other projects.
 
-## Implementation Guide
+## Write a Tool as One Static Method
+
+Mark a static method in an `Editor` folder with `[UnityCliLoopTool]`:
+
+```csharp
+using System.ComponentModel;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
+public static class MyCommands
+{
+    [UnityCliLoopTool, Description("Place enemies in a row.")]
+    public static string PlaceEnemies([Description("How many enemies")] int count = 5)
+    {
+        return count + " enemies placed";
+    }
+}
+```
+
+After the next compile it is a command:
+
+```bash
+uloop place-enemies --count 10
+# {"Result":"10 enemies placed","Success":true}
+```
+
+- **Name**: the method name in kebab-case. `[UnityCliLoopTool(Name = "spawn")]` gives the command another name.
+- **Options**: one for each parameter, `maxCount` becomes `--max-count`. A parameter without a default value is required, and a call without it is refused before the method runs. A `bool` is a flag: `loud = false` becomes `--loud`, `polite = true` becomes `--no-polite`.
+- **Parameter types**: `string`, `bool`, `int`, `long`, `float`, `double`, `decimal`, enums, and arrays, `List` or `Dictionary` of them.
+- **Descriptions**: `[Description]` on the method and on its parameters is what `uloop list` and `--help` show. Only a flag that switches something off has a text of its own: `--no-polite` shows `Disable polite`.
+- **Result**: return nothing, a value, `Task` or `Task<T>`. The value arrives as JSON in `Result`, cut at 10 levels or 10000 values; `ResultOmitted` then says what was left out. An exception makes the command fail with its message, and the Console has the stack trace.
+- **Cancellation**: a `CancellationToken` parameter is not an option. It is cancelled by `uloop cancel`.
+- **Main thread**: the method is called on the main thread.
+
+A method that cannot be a command, such as one with a `Vector3` parameter, is left out. A Console warning names it and says what to change.
+
+An assembly definition of your own needs a reference to `UnityCLILoop.ToolContracts`.
+
+## Write a Tool as a Class
+
+Write a class when the response should have fields of its own instead of one `Result`. `[Description]` on the class and on the properties of its schema is what `uloop list` and `--help` show.
 
 **Step 1: Create Schema Class** (define parameters):
 ```csharp

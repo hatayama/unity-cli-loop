@@ -1,6 +1,7 @@
 package projectrunner
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -585,7 +586,7 @@ func TestBuildToolParamsConvertsValuesBySchemaType(t *testing.T) {
 		"Count":    3,
 		"Ratio":    0.5,
 		"Tags":     []string{"a", "b", "c"},
-		"Options":  map[string]any{"key": "value"},
+		"Options":  map[string]json.RawMessage{"key": json.RawMessage(`"value"`)},
 		"Verbose":  true,
 		"AutoSave": false,
 		"Payload":  "raw",
@@ -604,9 +605,8 @@ func TestBuildToolParamsDecodesJSONArrayValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolParams failed: %v", err)
 	}
-	want := []any{"x,y", float64(2)}
-	if !reflect.DeepEqual(params["Tags"], want) {
-		t.Fatalf("Tags mismatch:\nwant: %#v\ngot:  %#v", want, params["Tags"])
+	if sent := marshalParam(t, params["Tags"]); sent != `["x,y",2]` {
+		t.Fatalf("sent %s", sent)
 	}
 }
 
@@ -639,6 +639,8 @@ func TestBuildToolParamsRejectsMalformedArguments(t *testing.T) {
 		{name: "missing project path value", args: []string{"--project-path"}, wantOption: "--project-path", wantMessage: "--project-path requires a value"},
 		{name: "invalid integer", args: []string{"--count", "three"}, wantOption: "--count", wantMessage: "Invalid integer value", wantExpected: "integer"},
 		{name: "invalid number", args: []string{"--ratio", "half"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
+		{name: "infinite number", args: []string{"--ratio", "Infinity"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
+		{name: "no number", args: []string{"--ratio", "NaN"}, wantOption: "--ratio", wantMessage: "Invalid number value", wantExpected: "number"},
 		{name: "invalid json array", args: []string{"--tags", "[1,"}, wantOption: "--tags", wantMessage: "Invalid array value", wantExpected: "array"},
 		{name: "invalid json object", args: []string{"--options", "{"}, wantOption: "--options", wantMessage: "Invalid object value", wantExpected: "object"},
 		{name: "null json object", args: []string{"--options", "null"}, wantOption: "--options", wantMessage: "Invalid object value", wantExpected: "object"},
@@ -683,4 +685,107 @@ func TestConvertValueBoolean(t *testing.T) {
 	if argumentError.ExpectedType != "boolean" || argumentError.Received != "yes" {
 		t.Fatalf("unexpected argument error: %#v", argumentError)
 	}
+}
+
+func toolParamsRequiredTool() clicore.ToolDefinition {
+	return clicore.ToolDefinition{
+		Name: "place-enemies",
+		ParameterSchema: clicore.InputSchema{
+			Properties: map[string]clicore.ToolProperty{
+				"maxCount": {Type: "number"},
+				"name":     {Type: "string"},
+				"scale":    {Type: "number", DefaultValue: float64(1)},
+			},
+			Required: []string{"maxCount", "name"},
+		},
+	}
+}
+
+// Verifies a call without its required options is refused with all of them named at once, in the order of
+// the schema and in the form they are typed.
+func TestBuildToolParamsRejectsMissingRequiredOptions(t *testing.T) {
+	cases := []struct {
+		name        string
+		args        []string
+		wantOption  string
+		wantMessage string
+		wantAction  string
+	}{
+		{
+			name:        "one",
+			args:        []string{"--max-count", "3"},
+			wantOption:  "--name",
+			wantMessage: "Missing required option: --name",
+			wantAction:  "Pass `--name <value>`.",
+		},
+		{
+			name:        "several",
+			args:        []string{"--scale", "2"},
+			wantOption:  "--max-count",
+			wantMessage: "Missing required options: --max-count, --name",
+			wantAction:  "Pass `--max-count <number>` and `--name <value>`.",
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			params, _, err := buildToolParams(testCase.args, toolParamsRequiredTool())
+
+			if params != nil {
+				t.Fatalf("expected nil params on error, got %#v", params)
+			}
+			argumentError := requireArgumentError(t, err)
+			if argumentError.Message != testCase.wantMessage || argumentError.Option != testCase.wantOption {
+				t.Fatalf("unexpected error: %#v", argumentError)
+			}
+			requireNextActions(t, err, []string{
+				testCase.wantAction,
+				"Run `uloop place-enemies --help` to inspect supported options.",
+			})
+		})
+	}
+}
+
+// Verifies a call with its required options is accepted without the optional ones.
+func TestBuildToolParamsAcceptsRequiredOptionsOnly(t *testing.T) {
+	params, _, err := buildToolParams([]string{"--name", "a", "--max-count", "3"}, toolParamsRequiredTool())
+	if err != nil {
+		t.Fatalf("buildToolParams failed: %v", err)
+	}
+	want := map[string]any{"name": "a", "maxCount": float64(3)}
+	if !reflect.DeepEqual(params, want) {
+		t.Fatalf("params mismatch:\nwant: %#v\ngot:  %#v", want, params)
+	}
+}
+
+// Verifies a number arrives with the digits that were typed, also beyond what a float64 can hold and inside a list or an
+// object.
+func TestBuildToolParamsKeepsTheDigitsOfNumbers(t *testing.T) {
+	cases := []struct{ option, property, value string }{
+		{"--ratio", "Ratio", "3"},
+		{"--ratio", "Ratio", "0.1"},
+		{"--ratio", "Ratio", "-9007199254740993"},
+		{"--ratio", "Ratio", "9223372036854775807"},
+		{"--ratio", "Ratio", "79228162514264337593543950335"},
+		{"--tags", "Tags", "[9007199254740993,0.1234567890123456789]"},
+		{"--options", "Options", `{"id":9007199254740993,"more":{"id":9223372036854775807}}`},
+	}
+	for _, testCase := range cases {
+		params, _, err := buildToolParams([]string{testCase.option, testCase.value}, toolParamsConversionTool())
+		if err != nil {
+			t.Fatalf("buildToolParams failed: %v", err)
+		}
+		if sent := marshalParam(t, params[testCase.property]); sent != testCase.value {
+			t.Errorf("sent %s for %s", sent, testCase.value)
+		}
+	}
+}
+
+// marshalParam is the parameter as it goes to Unity.
+func marshalParam(t *testing.T, value any) string {
+	t.Helper()
+	sent, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	return string(sent)
 }

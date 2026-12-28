@@ -54,6 +54,18 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         }
 
         /// <summary>
+        /// Whether a request with this name is answered before any tool is looked up, so that a tool of the same name
+        /// could never run.
+        /// </summary>
+        internal static bool AnswersWithoutATool(string methodName)
+        {
+            return methodName == UnityCliLoopConstants.COMMAND_NAME_GET_EDITOR_STATUS ||
+                   methodName == UnityCliLoopConstants.COMMAND_NAME_CANCEL_RUNNING_TOOL ||
+                   methodName == UnityCliLoopConstants.COMMAND_NAME_REPORT_BLOCKING_DIALOG ||
+                   InternalBridgeCommandRouter.IsInternalCommand(methodName);
+        }
+
+        /// <summary>
         /// Routes one JSON-RPC method to either an internal bridge command or a registered tool.
         /// </summary>
         /// <param name="methodName">JSON-RPC method name</param>

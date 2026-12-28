@@ -1,6 +1,7 @@
 package tooldocs
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -168,5 +169,53 @@ func TestVisibleOptionHelpEntriesForToolAddsCLIOnlyRowsOnce(t *testing.T) {
 				t.Fatalf("help entries mismatch:\nactual:   %#v\nexpected: %#v", actual, testCase.expected)
 			}
 		})
+	}
+}
+
+// Verifies an option without a default says that it is required, where the others name their default.
+func TestVisibleOptionHelpEntriesForToolMarkRequiredOptions(t *testing.T) {
+	tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{
+		"count": {Type: "number", Description: "How many"},
+		"name":  {Type: "string"},
+		"pace":  {Type: "string", Description: "How fast", Enum: []string{"Slow", "Fast"}},
+		"scale": {Type: "number", Description: "How big"},
+	})
+	tool.InputSchema.Required = []string{"count", "name", "pace"}
+
+	descriptions := map[string]string{}
+	for _, entry := range VisibleOptionHelpEntriesForTool(tool) {
+		descriptions[entry.Name] = entry.Description
+	}
+
+	expected := map[string]string{
+		"--count": "How many; required",
+		"--name":  "required",
+		"--pace":  "How fast; required; values: Slow|Fast",
+		"--scale": "How big",
+	}
+	if !reflect.DeepEqual(descriptions, expected) {
+		t.Fatalf("descriptions mismatch:\nactual:   %#v\nexpected: %#v", descriptions, expected)
+	}
+}
+
+// Verifies a default is written the way it can be typed: a million is not 1e+06, the largest long keeps its digits, and
+// the largest double is not written with three hundred zeros.
+func TestVisibleOptionHelpEntriesForToolWritesNumbersAsTyped(t *testing.T) {
+	for written, expected := range map[string]string{
+		"1000000":                 "default: 1000000",
+		"0.1":                     "default: 0.1",
+		"-1":                      "default: -1",
+		"9223372036854775807":     "default: 9223372036854775807",
+		"1.7976931348623157E+308": "default: 1.7976931348623157e+308",
+	} {
+		var property tools.ToolProperty
+		if err := json.Unmarshal([]byte(`{"Type":"number","DefaultValue":`+written+`}`), &property); err != nil {
+			t.Fatalf("decode failed: %v", err)
+		}
+		tool := toolWithProperties("my-custom-command", map[string]tools.ToolProperty{"count": property})
+
+		if actual := VisibleOptionHelpEntriesForTool(tool)[0].Description; actual != expected {
+			t.Errorf("description of %s = %q, want %q", written, actual, expected)
+		}
 	}
 }

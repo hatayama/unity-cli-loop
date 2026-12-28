@@ -144,9 +144,10 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 };
             }
 
+            // The author of a tool says with the exception why it failed, so this is what the caller has to see first.
             return new TranslationOutput
             {
-                FriendlyMessage = "Internal error",
+                FriendlyMessage = string.IsNullOrEmpty(exception.Message) ? exception.GetType().Name : exception.Message,
                 Explanation = exception.Message
             };
         }

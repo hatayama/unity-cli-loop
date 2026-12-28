@@ -5,13 +5,14 @@ using System.Reflection;
 
 using UnityEditor;
 
+using io.github.hatayama.UnityCliLoop.Infrastructure;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.CompositionRoot
 {
     /// <summary>
     /// Discovers Unity CLI tool implementations indexed by Unity's editor type cache and
-    /// instantiates them for registration.
+    /// instantiates them for registration: tool classes, and tools written as one method.
     /// </summary>
     internal static class UnityCliLoopToolDiscovery
     {
@@ -34,6 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
                 tools.Add(CreateTool(type));
             }
 
+            tools.AddRange(MethodToolDiscovery.DiscoverTools(tools));
             return tools;
         }
 

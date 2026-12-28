@@ -11,7 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// Reads the parts of a returned value: the items of a sequence and the public members of an object. Reading runs
     /// the caller's code, so a part that throws is handed on as a ThrownPart instead of ending the read.
     /// </summary>
-    internal static class SnippetResultReader
+    internal static class ValuePartReader
     {
         // What a collection says about its items; a dictionary's keys and values are its items.
         private static readonly HashSet<string> SequenceMembers = new(StringComparer.Ordinal)
@@ -165,7 +165,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     catch (Exception exception)
                     {
                         hasItem = false;
-                        item = new ThrownPart(SnippetResultText.DescribeThrown(exception));
+                        item = new ThrownPart(ValueText.DescribeThrown(exception));
                     }
 
                     if (item is ThrownPart || hasItem)
@@ -224,7 +224,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             catch (Exception exception)
             {
-                return new ThrownPart(SnippetResultText.DescribeThrown(exception));
+                return new ThrownPart(ValueText.DescribeThrown(exception));
             }
         }
     }

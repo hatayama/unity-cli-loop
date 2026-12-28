@@ -458,9 +458,32 @@ For detailed descriptions and usage examples of every tool, see the **[Tool Refe
 
 ## Unity CLI Loop Extension Development
 
-Add project-specific custom tools in a type-safe way without touching the core package. Ship a `Skill/SKILL.md` alongside your tool and AI agents discover it automatically.
+Add project-specific custom tools in a type-safe way without touching the core package. One static method in an `Editor` folder is enough:
 
-For implementation steps and how to write Skills, see the **[Custom Tool Development Guide](Packages/src/Documentation~/custom-tools.md)**.
+```csharp
+using System.ComponentModel;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
+public static class MyCommands
+{
+    [UnityCliLoopTool, Description("Place enemies in a row.")]
+    public static string PlaceEnemies([Description("How many enemies")] int count = 5)
+    {
+        return count + " enemies placed";
+    }
+}
+```
+
+```bash
+uloop place-enemies --count 10
+# {"Result":"10 enemies placed","Success":true}
+```
+
+`uloop list` and `uloop place-enemies --help` show the new command with its options. Write the tool as a class instead when its response should have fields of its own.
+
+Ship a `Skill/SKILL.md` alongside your tool and AI agents discover it automatically.
+
+For the rules of both forms and how to write Skills, see the **[Custom Tool Development Guide](Packages/src/Documentation~/custom-tools.md)**.
 
 ## Other
 

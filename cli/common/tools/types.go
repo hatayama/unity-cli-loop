@@ -1,5 +1,11 @@
 package tools
 
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+)
+
 type ToolCatalog struct {
 	ServerVersion string           `json:"serverVersion,omitempty"`
 	UpdatedAt     string           `json:"updatedAt,omitempty"`
@@ -38,6 +44,20 @@ type ToolProperty struct {
 	} `json:"items,omitempty"`
 }
 
+// UnmarshalJSON keeps the digits of a default value: decoded the usual way, a large whole number would be shown as another
+// one.
+func (property *ToolProperty) UnmarshalJSON(content []byte) error {
+	type plainProperty ToolProperty
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber()
+	if err := decoder.Decode((*plainProperty)(property)); err != nil {
+		return err
+	}
+	property.Default = exactNumber(property.Default)
+	property.DefaultValue = exactNumber(property.DefaultValue)
+	return nil
+}
+
 func (tool ToolDefinition) EffectiveInputSchema() ToolInputSchema {
 	if tool.InputSchema.HasValues() {
 		return tool.InputSchema
@@ -47,6 +67,11 @@ func (tool ToolDefinition) EffectiveInputSchema() ToolInputSchema {
 
 func (schema ToolInputSchema) HasValues() bool {
 	return schema.Type != "" || len(schema.Properties) > 0 || len(schema.Required) > 0
+}
+
+// Requires reports whether the tool refuses a call without the property.
+func (schema ToolInputSchema) Requires(propertyName string) bool {
+	return slices.Contains(schema.Required, propertyName)
 }
 
 func (property ToolProperty) EffectiveDefault() any {
