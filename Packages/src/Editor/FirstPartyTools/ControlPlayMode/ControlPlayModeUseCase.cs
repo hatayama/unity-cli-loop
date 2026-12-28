@@ -368,10 +368,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // leaves the player paused, independent of Time.timeScale.
             if (!wasPlaying)
             {
-                return ControlPlayModeActionResult.FromState(
+                ControlPlayModeResponse response = CreateResponse(
                     "Play mode is not running. Step requires PlayMode; start it with --action Play first.",
                     false,
-                    false);
+                    false,
+                    action: PlayModeAction.Step);
+                response.Success = false;
+                return ControlPlayModeActionResult.FromResponse(response, false);
             }
 
             _editorStateService.Step();

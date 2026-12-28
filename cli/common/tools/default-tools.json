@@ -163,7 +163,7 @@
         "properties": {
           "RootPath": {
             "type": "string",
-            "description": "Root GameObject path to start from"
+            "description": "Root GameObject path to start from (case-sensitive); a path that matches no object is an error"
           },
           "MaxDepth": {
             "type": "integer",
@@ -560,23 +560,19 @@
           },
           "X": {
             "type": "number",
-            "description": "Target X position in screen pixels (origin: top-left). For Drag action, this is the destination.",
-            "default": 0
+            "description": "Target X in screen pixels (origin: top-left); the destination for Drag. Required, except for Click and LongPress with --bypass-raycast."
           },
           "Y": {
             "type": "number",
-            "description": "Target Y position in screen pixels (origin: top-left). For Drag action, this is the destination.",
-            "default": 0
+            "description": "Target Y, as for --x."
           },
           "FromX": {
             "type": "number",
-            "description": "Start X position for Drag action (origin: top-left). Drag starts here and moves to --x,--y.",
-            "default": 0
+            "description": "Start X for Drag (origin: top-left), which requires it."
           },
           "FromY": {
             "type": "number",
-            "description": "Start Y position for Drag action (origin: top-left). Drag starts here and moves to --x,--y.",
-            "default": 0
+            "description": "Start Y for Drag (origin: top-left), which requires it."
           },
           "DragSpeed": {
             "type": "number",
@@ -605,7 +601,7 @@
           },
           "TargetPath": {
             "type": "string",
-            "description": "Hierarchy path of the target GameObject, for example Canvas/Panel/Button. Required when --bypass-raycast is used with Click, LongPress, Drag, or DragStart; prefer AnnotatedElements[].Path from screenshot JSON.",
+            "description": "Hierarchy path of the target GameObject, for example Canvas/Panel/Button. Required when --bypass-raycast is used with Click, LongPress, Drag, or DragStart, and an error without --bypass-raycast; prefer AnnotatedElements[].Path from screenshot JSON.",
             "default": ""
           },
           "DropTargetPath": {
