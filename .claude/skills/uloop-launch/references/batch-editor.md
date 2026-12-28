@@ -19,6 +19,7 @@ On Linux with no X display (`DISPLAY` unset), `--batch` adds `-nographics` and r
 A `-batchmode` process without `-launchedByUloop` in its command line belongs to another tool: the official Unity CLI (`unity open --batchmode`), a CI script, a build, or a test run.
 
 - `uloop launch`, with or without `--batch`, `--restart`, or `--quit`, fails with `UNITY_PROJECT_ALREADY_OPEN` and exit code 1. The process may be a build or a test run, so uloop does not stop it, and it deletes nothing of the project. `Details.ProcessId` is its process ID.
+- When its command line gives a relative project path or none, uloop takes it as this project's while a process holds `Temp/UnityLockfile`, and ignores it otherwise. With several such processes, the named process ID can be that of another one: check it before you stop anything.
 - The other commands work on it as on any batch Editor, script reloads included, if its uloop server answers. `uloop status` tells.
 - A build or a test run may never start the server. `uloop status` then reports `ServerUnavailable`, and other commands fail with `UNITY_NOT_REACHABLE` after about a minute. Both name the process ID. Wait until the process ends.
 - To close it, use the tool that started it: `unity close <project path>` for the official Unity CLI. Then run `uloop launch`.
