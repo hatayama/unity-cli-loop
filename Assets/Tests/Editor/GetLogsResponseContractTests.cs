@@ -22,8 +22,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Verifies C# does not add, remove, or rename fields without updating the shared CLI contract.
             JObject expected = ReadSharedContractFieldShape();
             GetLogsResponse response = new(
+                message: "The Console was cleared.",
                 totalCount: 3,
                 displayedCount: 2,
+                next: "3-3-9f3a",
                 logType: "Error",
                 maxCount: 2,
                 searchText: "pause-point-id",

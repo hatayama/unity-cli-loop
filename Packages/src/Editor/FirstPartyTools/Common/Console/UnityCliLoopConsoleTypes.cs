@@ -7,7 +7,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         UnityCliLoopConsoleLogResult GetLogs(string logType);
 
-        UnityCliLoopConsoleLogResult GetLogsWithSearch(
+        /// <summary>
+        /// Reads the logs of a type that came after a position and contain a text; empty text finds every log. Without a
+        /// position, or when the Console no longer holds the logs in front of it, it goes through all logs of the Console.
+        /// </summary>
+        UnityCliLoopConsoleLogReading GetLogsAfter(
+            ConsoleLogPosition position,
             string logType,
             string searchText,
             bool useRegex,
@@ -62,6 +67,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             LogEntries = logEntries ?? new UnityCliLoopConsoleLogEntry[0];
             TotalCount = totalCount;
+        }
+    }
+
+    /// <summary>
+    /// Logs of one read, and the position to go on from with the next one.
+    /// </summary>
+    public sealed class UnityCliLoopConsoleLogReading
+    {
+        public readonly UnityCliLoopConsoleLogEntry[] LogEntries;
+
+        /// <summary>
+        /// Position behind the newest log of the Console, also when the read left that log out.
+        /// </summary>
+        public readonly ConsoleLogPosition Next;
+
+        /// <summary>
+        /// Whether the Console no longer held the logs in front of the given position, so that all its logs were read.
+        /// </summary>
+        public readonly bool IsPositionLost;
+
+        public UnityCliLoopConsoleLogReading(
+            UnityCliLoopConsoleLogEntry[] logEntries,
+            ConsoleLogPosition next,
+            bool isPositionLost)
+        {
+            LogEntries = logEntries;
+            Next = next;
+            IsPositionLost = isPositionLost;
         }
     }
 

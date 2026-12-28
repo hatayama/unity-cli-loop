@@ -1,7 +1,9 @@
 {
   "Success": true,
+  "Message": "The Console was cleared.",
   "TotalCount": 3,
   "DisplayedCount": 2,
+  "Next": "3-3-9f3a",
   "LogType": "Error",
   "MaxCount": 2,
   "SearchText": "pause-point-id",

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using UnityEditor;
 using UnityEngine;
 
@@ -18,12 +19,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Values of Unity's internal ConsoleWindow.ConsoleFlags.
         private const int CollapseFlag = 1 << 0;
         private const int EveryLogLevelFlags = 1 << 7 | 1 << 8 | 1 << 9;
+        private const int ShowTimestampFlag = 1 << 10;
+
+        // Entries came within 2 milliseconds when measured.
+        private const int EntryDelayLimitMilliseconds = 20;
 
         private readonly Type _logEntriesType;
         private readonly Type _logEntryType;
         private readonly PropertyInfo _consoleFlagsProperty;
         private readonly MethodInfo _getCountMethod;
         private readonly MethodInfo _getEntryInternalMethod;
+        private readonly MethodInfo _getLinesMethod;
         private readonly MethodInfo _getFilteringTextMethod;
         private readonly MethodInfo _setFilteringTextMethod;
         private readonly FieldInfo _messageField;
@@ -56,6 +62,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _consoleFlagsProperty = _logEntriesType.GetProperty("consoleFlags", BindingFlags.Public | BindingFlags.Static);
             _getCountMethod = _logEntriesType.GetMethod("GetCount", BindingFlags.Public | BindingFlags.Static);
             _getEntryInternalMethod = _logEntriesType.GetMethod("GetEntryInternal", BindingFlags.Public | BindingFlags.Static);
+            _getLinesMethod = _logEntriesType.GetMethod("GetLinesAndModeFromEntryInternal", BindingFlags.Public | BindingFlags.Static);
             _getFilteringTextMethod = _logEntriesType.GetMethod(GetFilteringTextMethodName, BindingFlags.Public | BindingFlags.Static);
             _setFilteringTextMethod = _logEntriesType.GetMethod(SetFilteringTextMethodName, BindingFlags.Public | BindingFlags.Static);
             _messageField = _logEntryType.GetField("message", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
@@ -66,7 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Missing members would otherwise surface as silently empty or zeroed log data,
             // so an internal Unity API change must fail here instead.
             if (_consoleFlagsProperty == null || _getCountMethod == null || _getEntryInternalMethod == null ||
-                _messageField == null || _modeField == null || _callstackTextStartField == null)
+                _getLinesMethod == null || _messageField == null || _modeField == null || _callstackTextStartField == null)
             {
                 throw new InvalidOperationException(
                     "Required LogEntries/LogEntry members not found. Unity version compatibility issue.");
@@ -78,7 +85,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public List<LogEntryDto> GetAllLogs()
         {
-            return ReadEveryEntry(ReadEntries);
+            return ReadEveryEntry(() => ReadEntries(0, GetLogCount()));
+        }
+
+        /// <summary>
+        /// Gets the console logs behind a position, and the position behind the newest one. Without a position, or when the
+        /// Console no longer holds the logs in front of it, all console logs are read
+        /// </summary>
+        internal (List<LogEntryDto> logs, ConsoleLogPosition next, bool isPositionLost) GetLogsAfter(
+            ConsoleLogPosition position,
+            Func<int> countReportedLogs)
+        {
+            return ReadEveryEntry(() =>
+            {
+                bool isPositionLost = position != null && !StillHolds(position, countReportedLogs);
+                int firstIndex = position == null || isPositionLost ? 0 : position.EntryCount;
+                int entryCount = GetLogCount();
+                // Counted after the entries, so that none of their logs counts as a later one.
+                ConsoleLogPosition next = ConsoleLogPosition.AtEndOf(entryCount, countReportedLogs(), IdentifyEnd);
+                return (ReadEntries(firstIndex, entryCount), next, isPositionLost);
+            });
+        }
+
+        private bool StillHolds(ConsoleLogPosition position, Func<int> countReportedLogs)
+        {
+            // Unity reports a log of another thread first and adds its entry a moment later. In between it looks as if an
+            // older entry had gone, so only a loss that lasts is one.
+            return SpinWait.SpinUntil(() =>
+            {
+                int reportedLogCount = countReportedLogs();
+                return position.IsStillIn(GetLogCount(), reportedLogCount, IdentifyEnd);
+            }, EntryDelayLimitMilliseconds);
         }
 
         /// <summary>
@@ -92,8 +129,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 try
                 {
-                    // Collapsed logs share one entry.
-                    int everyEntryMask = (originalMask | EveryLogLevelFlags) & ~CollapseFlag;
+                    // Collapsed logs share one entry, and the entry gives its time only while the Console shows times.
+                    int everyEntryMask = (originalMask | EveryLogLevelFlags | ShowTimestampFlag) & ~CollapseFlag;
                     _consoleFlagsProperty.SetValue(null, everyEntryMask);
                     return read();
                 }
@@ -105,11 +142,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private List<LogEntryDto> ReadEntries()
+        private List<LogEntryDto> ReadEntries(int firstIndex, int entryCount)
         {
-            int entryCount = GetLogCount();
-            List<LogEntryDto> logs = new(entryCount);
-            for (int i = 0; i < entryCount; i++)
+            List<LogEntryDto> logs = new(entryCount - firstIndex);
+            for (int i = firstIndex; i < entryCount; i++)
             {
                 LogEntryDto entry = GetLogEntryAt(i);
                 if (entry != null)
@@ -119,6 +155,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return logs;
+        }
+
+        /// <summary>
+        /// Returns text that no log but the last of the first entries has: the Editor process, the time of the log, and all
+        /// it says
+        /// </summary>
+        private string IdentifyEnd(int entryCount)
+        {
+            using System.Diagnostics.Process editor = System.Diagnostics.Process.GetCurrentProcess();
+            string lastEntry = entryCount == 0 ? string.Empty : GetTextWithTime(entryCount - 1);
+            return $"{editor.Id}\n{lastEntry}";
+        }
+
+        private string GetTextWithTime(int index)
+        {
+            object[] parameters = new object[] { index, int.MaxValue, 0, string.Empty };
+            _getLinesMethod.Invoke(null, parameters);
+            return (string)parameters[3];
         }
 
         /// <summary>

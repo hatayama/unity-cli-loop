@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -126,6 +127,54 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             Assert.That(retriever.GetAllLogs().Count(log => log.Message == message), Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies a log of another thread, which Unity reports a moment before it adds the entry, is not taken for a loss.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithAnEntryThatComesAfterItsReport_KeepsThePosition()
+        {
+            Debug.Log("before");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            int looks = 0;
+
+            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            {
+                looks++;
+                if (looks == 2)
+                {
+                    Debug.Log("late");
+                }
+
+                return 1;
+            });
+
+            Assert.That(isPositionLost, Is.False);
+            Assert.That(logs.Select(log => log.Message), Is.EqualTo(new[] { "late" }));
+        }
+
+        /// <summary>
+        /// Verifies the time of a log tells it from the same log before a clear, when Unity reported neither of them and the
+        /// Console shows no times.
+        /// </summary>
+        [Test]
+        public async Task GetLogsAfter_WithTheSameUnreportedLogASecondLater_NoticesTheClear()
+        {
+            retriever.RestoreMask(retriever.GetCurrentMask() & ~(1 << 10)); // Unity's Show Timestamp flag
+            // The stack traces would tell the two logs apart as well.
+            UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, UnityEngine.StackTraceLogType.None);
+
+            ConsoleUtility.ClearConsole();
+            Debug.Log("the same log");
+            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+
+            await Task.Delay(1100);
+            ConsoleUtility.ClearConsole();
+            Debug.Log("the same log");
+            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+
+            Assert.That(isPositionLost, Is.True);
         }
 
         /// <summary>
