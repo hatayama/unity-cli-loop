@@ -13,12 +13,27 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
-const runTestsCompileNote = "A compile ran before the tests and succeeded. Pass --skip-compile to run the tests without this compile step."
+const (
+	runTestsCheckOnlyParam = "CheckOnly"
+	// Unity's Status for a check that refuses nothing (RunTestsExecutionStatus.ReadyToRun).
+	runTestsReadyToRunStatus = "ReadyToRun"
+)
+
+// The note also goes on a --list-only answer, so it must not say that tests ran.
+const runTestsCompileNote = "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out."
+
+// runTestsAfterCompileWork is what run-tests did before its test request.
+var runTestsAfterCompileWork = earlierWork{
+	done:       "The compile before the tests ran; no test ran.",
+	nextAction: "Run `uloop run-tests` again when you need the test results; --skip-compile leaves out the compile that already ran.",
+	repeatable: true,
+}
 
 var runTestsImplicitCompile = runTestsImplicitCompileDefault
 
-// runTestsWithImplicitCompile compiles before resolving the run-tests schema so an imported user
-// script cannot leave this invocation using a stale cached parameter definition.
+// runTestsWithImplicitCompile asks Unity whether it would refuse the run, compiles, and then runs the
+// tests. The compile comes before resolving the run-tests schema for the run, so an imported user script
+// cannot leave this invocation using a stale cached parameter definition.
 func runTestsWithImplicitCompile(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -32,13 +47,17 @@ func runTestsWithImplicitCompile(
 		return runDynamicProjectToolWithCompileNote(ctx, connection, clicore.RunTestsCommandName, remainingArgs, startPath, stdout, stderr, false, "")
 	}
 
+	if exitCode, stopped := stopRunTestsRefusedBeforeCompile(ctx, connection, remainingArgs, startPath, stdout, stderr); stopped {
+		return exitCode
+	}
+
 	compileResult := runTestsImplicitCompile(ctx, connection, stderr)
 	if compileResult.exitCode != 0 {
 		return writeCompileExecutionResult(stdout, compileResult)
 	}
 
 	return runDynamicProjectToolWithCompileNote(
-		ctx,
+		withEarlierWork(ctx, runTestsAfterCompileWork),
 		connection,
 		clicore.RunTestsCommandName,
 		remainingArgs,
@@ -46,7 +65,63 @@ func runTestsWithImplicitCompile(
 		stdout,
 		stderr,
 		true,
-		extractCompileWarning(compileResult.result))
+		extractCompileNoteDetails(compileResult.result))
+}
+
+// stopRunTestsRefusedBeforeCompile has Unity check the request without running anything, and writes the
+// answer when the run would be refused.
+// Why before the compile: a compile can end Play Mode and reloads the domain, which drops pause points and
+// hot-reload changes, and a refused request must change nothing.
+func stopRunTestsRefusedBeforeCompile(
+	ctx context.Context,
+	connection unityipc.Connection,
+	commandArgs []string,
+	startPath string,
+	stdout io.Writer,
+	stderr io.Writer,
+) (int, bool) {
+	// Why arguments that do not resolve go on: the cached catalog can be older than the scripts on disk, so
+	// only the resolution after the compile may report them.
+	params, ok := resolveDynamicToolParams(connection, clicore.RunTestsCommandName, commandArgs, startPath, io.Discard)
+	if !ok {
+		return 0, false
+	}
+	params[runTestsCheckOnlyParam] = true
+
+	result, outcome, err := sendPlainTool(ctx, connection, clicore.RunTestsCommandName, params, stderr, defaultConnectionRetryDeps())
+	if err != nil {
+		if isRunTestsCheckLeftToCompile(err, outcome) {
+			return 0, false
+		}
+		clierrors.WriteToolFailure(stderr, err, outcome, clierrors.ErrorContext{
+			ProjectRoot: connection.ProjectRoot,
+			Command:     clicore.RunTestsCommandName,
+		})
+		return 1, true
+	}
+	if isRunTestsReadyToRun(result.result) {
+		return 0, false
+	}
+	clicore.WriteJSON(stdout, result.result)
+	return result.exitCode, true
+}
+
+// isRunTestsCheckLeftToCompile reports whether a failed check says nothing about the run: a domain reload cut
+// the connection, or Unity cannot run the tool as it is loaded now. The compile waits out the first and
+// reports or repairs the second. Every other failure would hit the compile too, after another full wait.
+func isRunTestsCheckLeftToCompile(err error, outcome unityipc.UnitySendOutcome) bool {
+	if outcome.RequestDispatched && clierrors.IsTransportDisconnectError(err) {
+		return true
+	}
+	var rpcErr *unityipc.RPCError
+	return errors.As(err, &rpcErr) && !isUnityServerBusyRPCError(err)
+}
+
+func isRunTestsReadyToRun(result json.RawMessage) bool {
+	answer := struct {
+		Status string `json:"Status"`
+	}{}
+	return json.Unmarshal(result, &answer) == nil && answer.Status == runTestsReadyToRunStatus
 }
 
 func runTestsImplicitCompileDefault(
@@ -81,23 +156,24 @@ func extractRunTestsSkipCompileFlag(args []string) ([]string, bool) {
 	return remaining, skipCompile
 }
 
-func extractCompileWarning(raw json.RawMessage) string {
+// extractCompileStringField returns the field, or "" when it is missing or not a string.
+func extractCompileStringField(raw json.RawMessage, name string) string {
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return ""
 	}
-	warningRaw, ok := fields["Warning"]
+	valueRaw, ok := fields[name]
 	if !ok {
 		return ""
 	}
-	warning := ""
-	if err := json.Unmarshal(warningRaw, &warning); err != nil {
+	value := ""
+	if err := json.Unmarshal(valueRaw, &value); err != nil {
 		return ""
 	}
-	return warning
+	return value
 }
 
-func injectRunTestsCompileNote(raw []byte, compileWarning string) ([]byte, error) {
+func injectRunTestsCompileNote(raw []byte, compileDetails string) ([]byte, error) {
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, err
@@ -106,8 +182,8 @@ func injectRunTestsCompileNote(raw []byte, compileWarning string) ([]byte, error
 		return nil, errors.New("run-tests response must be a JSON object")
 	}
 	noteText := runTestsCompileNote
-	if compileWarning != "" {
-		noteText = runTestsCompileNote + " " + compileWarning
+	if compileDetails != "" {
+		noteText = runTestsCompileNote + " " + compileDetails
 	}
 	note, err := json.Marshal(noteText)
 	if err != nil {

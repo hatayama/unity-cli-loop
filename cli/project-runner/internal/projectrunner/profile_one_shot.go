@@ -43,6 +43,12 @@ const (
 	profileStopDialogClosed    = "After the dialog is closed, run uloop profile --action stop to get the measurement."
 )
 
+// profileStartedWork is what a one-shot did before its stop request.
+var profileStartedWork = earlierWork{
+	done:       "The measurement was started and goes on in Unity; only its stop did not run.",
+	nextAction: "Run `uloop profile --action stop` to end the measurement and get its numbers.",
+}
+
 var validateProfileTrigger = oneShotTriggerValidator("its own measurement", "no frame runs while it is paused")
 
 // profileOptions is what the CLI-only flags ask for.
@@ -162,9 +168,14 @@ func runProfileOneShot(
 	if outcome.cancelled || outcome.triggerFailed {
 		stopRequest = stopRequest.withParam(profileInterruptedParam, true)
 	}
-	stopResult, err := stopOneShot(connection, stopRequest, profileStopTimeout, oneShotStopBlockedText{
-		stillRunning:     profileStopBlockedSentence,
-		closedNextAction: profileStopDialogClosed,
+	stopResult, err := stopOneShot(ctx, connection, oneShotStop{
+		request: stopRequest,
+		timeout: profileStopTimeout,
+		started: profileStartedWork,
+		whenBlocked: oneShotStopBlockedText{
+			stillRunning:     profileStopBlockedSentence,
+			closedNextAction: profileStopDialogClosed,
+		},
 	})
 	spinner.Stop()
 	if err == nil {

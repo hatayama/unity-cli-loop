@@ -52,18 +52,7 @@ func stripDebugTimingResult(command string, result json.RawMessage) json.RawMess
 		return result
 	}
 
-	var payload map[string]any
-	if err := json.Unmarshal(result, &payload); err != nil {
-		return result
-	}
-
-	delete(payload, "timings")
-	delete(payload, "Timings")
-	sanitized, err := json.Marshal(payload)
-	if err != nil {
-		return result
-	}
-	return sanitized
+	return removeResultField(removeResultField(result, "timings"), "Timings")
 }
 
 func extractUnityDebugTimings(command string, result json.RawMessage) []string {

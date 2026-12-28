@@ -12,19 +12,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     public sealed class GenericConsoleWindowUtilityTests
     {
         private ConsoleLogRetriever _retriever;
-        private int _originalSimpleMask;
+        private int _originalMask;
 
         [SetUp]
         public void SetUp()
         {
             _retriever = new ConsoleLogRetriever();
-            _originalSimpleMask = ToSimpleMask(_retriever.GetCurrentMask());
+            _originalMask = _retriever.GetCurrentMask();
         }
 
         [TearDown]
         public void TearDown()
         {
-            _retriever.SetMask(_originalSimpleMask);
+            _retriever.RestoreMask(_originalMask);
         }
 
         /// <summary>
@@ -49,8 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a filter that shows errors and logs but hides warnings is put back exactly, so each type's
-        /// flag is mapped back on its own.
+        /// Verifies counting puts back a filter that shows errors and logs but hides warnings.
         /// </summary>
         [Test]
         public void GetConsoleLogCounts_WithOnlyWarningsHidden_KeepsWarningsHidden()
@@ -61,28 +60,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             GenericConsoleWindowUtility.GetConsoleLogCounts(out int _, out int _, out int _);
 
             Assert.That(_retriever.GetCurrentMask(), Is.EqualTo(errorAndLogMask));
-        }
-
-        private static int ToSimpleMask(int unityMask)
-        {
-            // Mirrors the Console's internal error, warning, and log flag bits.
-            int simpleMask = 0;
-            if ((unityMask & 0x200) != 0)
-            {
-                simpleMask |= 1;
-            }
-
-            if ((unityMask & 0x100) != 0)
-            {
-                simpleMask |= 2;
-            }
-
-            if ((unityMask & 0x80) != 0)
-            {
-                simpleMask |= 4;
-            }
-
-            return simpleMask;
         }
     }
 }

@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { Warning("Assets/A.cs", "CS0414: unused"), Warning("Assets/A.cs", "CS0414: unused") },
-                isForceCompile: false);
+                canMissWarnings: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(1));
             Assert.That(result.Warnings.Length, Is.EqualTo(1));
@@ -36,33 +36,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { Warning("Assets/A.cs", "CS0414: unused"), Warning("Assets/B.cs", "CS0414: unused") },
-                isForceCompile: false);
+                canMissWarnings: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(2));
             Assert.That(result.Warnings.Length, Is.EqualTo(2));
-        }
-
-        /// <summary>
-        /// What: a forced recompile, which reports counts without details, counts a duplicated
-        /// error once.
-        /// </summary>
-        [Test]
-        public void CreateCompileResult_ForcedWithTheSameErrorTwice_CountsOne()
-        {
-            CompilerMessage error = new CompilerMessage
-            {
-                type = CompilerMessageType.Error,
-                message = "CS0103: missing",
-                file = "Assets/A.cs",
-                line = 3,
-                column = 5
-            };
-
-            CompileResult result = CompileResultFactory.CreateCompileResult(
-                new[] { error, error },
-                isForceCompile: true);
-
-            Assert.That(result.ErrorCount, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -78,7 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     WarningAtLine("Assets/A.cs", "CS0414: unused", 10),
                     WarningAtLine("Assets/A.cs", "CS0414: unused", 11)
                 },
-                isForceCompile: false);
+                canMissWarnings: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(2));
             Assert.That(result.Warnings.Length, Is.EqualTo(2));
@@ -104,7 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { first, second, first, third, second },
-                isForceCompile: false);
+                canMissWarnings: false);
 
             Assert.That(
                 result.Messages,
@@ -140,7 +117,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.Details["PendingSeconds"], Is.EqualTo(60d));
             Assert.That(result.Details["CanReloadAssemblies"], Is.False);
             Assert.That(result.Details["EditorWindowActive"], Is.True);
-            Assert.That(result.PreserveDetailsWhenForceRecompile, Is.True);
         }
 
         /// <summary>

@@ -265,7 +265,7 @@ func TestWaitForCompileCompletionWritesPollLifecycleVibeLogs(t *testing.T) {
 // Verifies force compile waits for Unity's stored result instead of fabricating one from idle status.
 func TestWaitForCompileCompletionForceCompileWaitsForStoredResult(t *testing.T) {
 	connection := compileWaitTestConnection(t)
-	requestID := "compile_force_unknown"
+	requestID := "compile_force_stored_result"
 	callCount := 0
 	deps := compileWaitTestDeps(func(context.Context, unityipc.Connection, string) (compileStatusResponse, error) {
 		callCount++
@@ -275,7 +275,7 @@ func TestWaitForCompileCompletionForceCompileWaitsForStoredResult(t *testing.T) 
 		return compileStatusResponse{
 			Ready:     true,
 			HasResult: true,
-			Result:    json.RawMessage(`{"Success":false,"ErrorCount":null,"Message":"Force compilation completed"}`),
+			Result:    json.RawMessage(`{"Success":true,"ErrorCount":0,"WarningCount":2}`),
 		}, nil
 	})
 
@@ -300,15 +300,8 @@ func TestWaitForCompileCompletionForceCompileWaitsForStoredResult(t *testing.T) 
 	if err := json.Unmarshal(result, &payload); err != nil {
 		t.Fatalf("force compile result is not JSON: %v", err)
 	}
-	if payload["Success"] != false {
-		t.Fatalf("force compile must fail closed when the result is unknown: %#v", payload["Success"])
-	}
-	if payload["ErrorCount"] != nil || payload["WarningCount"] != nil {
-		t.Fatalf("force compile counts should be unknown: %#v", payload)
-	}
-	message, ok := payload["Message"].(string)
-	if !ok || !strings.Contains(message, "Force compilation completed") {
-		t.Fatalf("force compile message mismatch: %#v", payload["Message"])
+	if payload["Success"] != true || payload["ErrorCount"] != float64(0) || payload["WarningCount"] != float64(2) {
+		t.Fatalf("force compile should return the stored result unchanged: %#v", payload)
 	}
 }
 
@@ -818,7 +811,7 @@ func TestCompileWaitTimeoutError(t *testing.T) {
 	}
 	expectedActions := []string{
 		"Run a light command such as `uloop get-logs --max-count 1` to check whether Unity is responsive before treating this as a freeze.",
-		"Unity keeps compiling and refuses other commands with UNITY_SERVER_BUSY until it finishes. Re-run `uloop compile`: it will reattach to the in-flight compile and wait for its result instead of starting a new one. That result covers the scripts as they were when that compile started, so if scripts changed since then, run `uloop compile` once more after it returns. The result stays retrievable for roughly 18 more minutes.",
+		"Unity keeps compiling, and other commands wait until it finishes. Re-run `uloop compile`: it will reattach to the in-flight compile and wait for its result instead of starting a new one. That result covers the scripts as they were when that compile started, so if scripts changed since then, run `uloop compile` once more after it returns. The result stays retrievable for roughly 18 more minutes.",
 		clierrors.ApiUpdateConsentModalNextAction,
 		"Only if Unity does not respond to any command, restart it with `uloop launch -r`.",
 		"If repeated waits keep showing is_compiling=true with no progress, check for a modal dialog uloop could not report (run `uloop get-dialogs` on macOS or Windows; elsewhere ask the user to look at the Unity window); if there is none, the Editor's compile pipeline may be stalled, so restart Unity with 'uloop launch -r' and rerun 'uloop compile'.",

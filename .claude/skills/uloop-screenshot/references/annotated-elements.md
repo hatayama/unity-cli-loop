@@ -60,7 +60,7 @@ Clicking:
 
 When a single `PhysicsCollider` GameObject's reachable raycast samples form multiple 4-connected regions on screen — typically because UI occlusion splits them apart — each region becomes its own `AnnotatedElements` entry. `Path`, `Name`, `Layer`, and `Components` are identical across those entries (they describe the same GameObject), while `Label`, `Bounds`, `SimX`, `SimY`, and `RaycastOutlineSegments` are independent per region so each closed area is separately addressable.
 
-When multiple entries share the same `Path`, use `SimX`/`SimY` (or the label position drawn on the PNG) to click a specific region. `simulate-mouse-ui --target-path <Path>` still works and reaches the GameObject through whichever region is clickable, so use it when the region choice does not matter.
+When multiple entries share the same `Path`, use `SimX`/`SimY` (or the label position drawn on the PNG) to click a specific region. When the region does not matter, `simulate-mouse-ui --action Click --bypass-raycast --target-path <Path>` needs no point: it sends the pointer events straight to that GameObject, or to the nearest parent that handles them, without a raycast. It therefore also works while something covers the object, and does not show that a user could click it there. `--target-path` without `--bypass-raycast` is an error.
 
 ## RaycastLayerSummaries Fields
 

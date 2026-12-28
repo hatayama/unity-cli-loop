@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,7 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             "io.github.hatayama.UnityCliLoop.Tests.Editor.RunTestsUnfilteredFilterEchoTests.ApplyIfRetrieved_WhenFilterMisses_AppendsExactMessageAndEchoFields";
 
         /// <summary>
-        /// What: RetrieveTestList for EditMode returns a catalog that includes a known leaf test full name.
+        /// What: RetrieveTestList for EditMode returns a catalog that includes a known leaf test with its assembly.
         /// </summary>
         [Test]
         public async Task RetrieveAsync_WhenEditModeCatalogIsAvailable_IncludesKnownLeafFullName()
@@ -26,20 +28,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RunTestsUnfilteredTestListResult result =
                 await RunTestsUnfilteredTestListRetriever.RetrieveAsync(
                     UnityCliLoopTestMode.EditMode,
+                    TimeSpan.FromSeconds(60),
                     CancellationToken.None);
 
             Assert.That(result.Retrieved, Is.EqualTo(true));
-            bool found = false;
-            for (int index = 0; index < result.FullNames.Count; index++)
-            {
-                if (result.FullNames[index] == KnownLeafFullName)
-                {
-                    found = true;
-                    break;
-                }
-            }
-
-            Assert.That(found, Is.EqualTo(true));
+            RunTestsListedTest known = result.Tests.Single(test => test.FullName == KnownLeafFullName);
+            Assert.That(known.Assembly, Is.EqualTo("UnityCLILoop.Tests.Editor"));
         }
     }
 }

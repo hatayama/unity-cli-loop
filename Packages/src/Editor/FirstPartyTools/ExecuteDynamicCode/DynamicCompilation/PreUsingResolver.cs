@@ -38,13 +38,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HashSet<string> existingNamespaces = ExtractExistingNamespaces(wrappedSource);
             string userCodeSection = ExtractUserCodeSection(wrappedSource);
             IReadOnlyList<string> candidateTypes = ExtractTypeIdentifiers(userCodeSection);
+            string declaredTypes = WrappedDynamicCodeUserSnippetExtractor.ExtractDeclaredTypes(wrappedSource);
+            HashSet<string> declaredTypeNames = ExtractDeclaredTypeNames(declaredTypes);
             HashSet<string> qualifiedTypeIdentifiers = ExtractQualifiedTypeIdentifiers(userCodeSection);
+            // Unqualified names are not collected from the types: most of them are their own members, which
+            // would import unrelated namespaces. AutoUsingResolver adds what the compiler really misses.
+            qualifiedTypeIdentifiers.UnionWith(ExtractQualifiedTypeIdentifiers(declaredTypes));
 
             HashSet<string> namespacesToAdd = new(System.StringComparer.Ordinal);
             List<AutoInjectedNamespace> attributions = new();
             List<string> assemblyReferencesToAdd = new();
             foreach (string typeName in candidateTypes)
             {
+                if (declaredTypeNames.Contains(typeName))
+                {
+                    continue;
+                }
+
                 if (!index.IsKnownNamespaceOrLeadingSegment(typeName))
                 {
                     List<string> namespaces = index.FindNamespacesForType(typeName);
@@ -85,6 +95,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new PreUsingResult(updatedSource, namespacesToAdd, assemblyReferencesToAdd, attributions);
         }
 
+        private static HashSet<string> ExtractDeclaredTypeNames(string declaredTypes)
+        {
+            HashSet<string> names = new(System.StringComparer.Ordinal);
+            int position = 0;
+            while (position < declaredTypes.Length)
+            {
+                if (TopLevelTypeDeclarationParser.TryParse(declaredTypes, position, out TopLevelTypeDeclaration declaration))
+                {
+                    names.Add(declaration.Name);
+                    position = declaration.End;
+                    continue;
+                }
+
+                position = SourceTokenScanner.AdvanceOneToken(declaredTypes, position);
+            }
+
+            return names;
+        }
+
         private static HashSet<string> ExtractExistingNamespaces(string source)
         {
             HashSet<string> namespaces = new(System.StringComparer.Ordinal);
@@ -103,23 +132,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                // Handle "global using Ns;" — advance past "global" to reach "using"
-                int usingPos = GetUsingKeywordPosition(source, pos);
-                if (!SourceShaper.StartsWithKeyword(source, usingPos, "using"))
+                TopLevelUsing topLevelUsing = TopLevelUsingParser.Parse(source, pos);
+                if (!topLevelUsing.IsDirective)
                 {
                     break;
                 }
 
-                int afterUsing = SourceShaper.SkipWhitespace(source, usingPos + 5);
-                if (ShouldSkipUsingDirective(source, afterUsing, length))
+                int semicolonPosition = SourceTokenScanner.FindSemicolon(source, topLevelUsing.OperandPosition);
+                if (topLevelUsing.Kind != TopLevelUsingKind.StaticDirective)
                 {
-                    pos = SkipToSemicolon(source, pos);
-                    continue;
+                    namespaces.Add(TopLevelUsingParser.ReadDirectiveTarget(source, topLevelUsing, semicolonPosition));
                 }
 
-                int semiPos = source.IndexOf(';', afterUsing);
-                AddExistingNamespaceFromUsing(source, afterUsing, semiPos, namespaces);
-                pos = semiPos >= 0 ? semiPos + 1 : length;
+                pos = semicolonPosition + 1;
             }
 
             return namespaces;
@@ -137,43 +162,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return skipped > pos + 1 && !char.IsLetterOrDigit(source[pos]) && source[pos] != '_'
                 ? skipped
                 : pos;
-        }
-
-        private static int GetUsingKeywordPosition(string source, int pos)
-        {
-            return SourceShaper.StartsWithKeyword(source, pos, "global")
-                ? SourceShaper.SkipWhitespace(source, pos + 6)
-                : pos;
-        }
-
-        private static bool ShouldSkipUsingDirective(string source, int afterUsing, int length)
-        {
-            return SourceShaper.StartsWithKeyword(source, afterUsing, "static") ||
-                SourceShaper.StartsWithKeyword(source, afterUsing, "var") ||
-                (afterUsing < length && source[afterUsing] == '(');
-        }
-
-        private static void AddExistingNamespaceFromUsing(
-            string source,
-            int afterUsing,
-            int semiPos,
-            HashSet<string> namespaces)
-        {
-            if (semiPos <= afterUsing)
-            {
-                return;
-            }
-
-            string ns = source.Substring(afterUsing, semiPos - afterUsing).Trim();
-            int eqIdx = ns.IndexOf('=');
-            if (eqIdx >= 0)
-            {
-                ns = ns.Substring(eqIdx + 1).Trim();
-            }
-            if (ns.Length > 0)
-            {
-                namespaces.Add(ns);
-            }
         }
 
         internal static IReadOnlyList<string> ExtractTypeIdentifiers(string source)
@@ -367,12 +355,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             while (pos < s.Length && s[pos] != '\n') pos++;
             if (pos < s.Length) pos++;
             return pos;
-        }
-
-        private static int SkipToSemicolon(string s, int pos)
-        {
-            int semi = s.IndexOf(';', pos);
-            return semi >= 0 ? semi + 1 : s.Length;
         }
 
         private static void AddAssemblyReferenceIfMissing(

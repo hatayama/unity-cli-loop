@@ -260,10 +260,11 @@ first thing to look for behind BUSY. Details: `docs/vibe-logs.md`.
 ## Unity Freeze Prevention
 
 Unity EditMode tests can freeze the Editor. `uloop` is single-flight per Editor: a command sent
-while another is still running is rejected with a BUSY error after a bounded retry, so two
-`uloop run-tests` runs never overlap in one Editor. `uloop hot-reload` is the one exception: it
-waits for the running command to finish (up to 10 minutes) and then sends once. When you see BUSY, wait for the running
-command to finish and run yours once — do not retry in a loop. Separate Unity projects run in
+while another is still running waits for it to finish and then runs, so two `uloop run-tests` runs
+never overlap in one Editor. One stderr line says what it waits for. After 10 minutes of waiting
+(10 seconds when Play Mode is paused under the running command) it fails with a BUSY error; then
+find out why the running command does not finish — do not retry in a loop. Rules:
+`docs/adr/0027-a-command-waits-for-the-running-one.md`. Separate Unity projects run in
 separate Editors and do not block each other. Before adding or modifying Unity EditMode
 tests (especially anything touching async execution, cancellation, threads, or dynamic-code
 runtime paths), read `docs/unity-editmode-test-guardrails.md` and follow its rules. If a new

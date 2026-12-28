@@ -18,14 +18,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             CompileResult result,
             bool isFollowedByReload,
             string correlationId,
-            string playModeStopWarning = null)
+            string playModeStopWarning = null,
+            string packagesNote = null)
         {
             Debug.Assert(compileResultSessionRepository != null, "compileResultSessionRepository must not be null");
             Debug.Assert(pendingCompileSessionRepository != null, "pendingCompileSessionRepository must not be null");
             Debug.Assert(!string.IsNullOrWhiteSpace(requestId), "requestId must not be null or whitespace");
             Debug.Assert(result != null, "result must not be null");
 
-            CompileResponse response = CompileResponseFactory.CreateResponse(result, forceRecompile, playModeStopWarning);
+            CompileResponse response = CompileResponseFactory.CreateResponse(result, playModeStopWarning);
+            CompilePackageResponses.AppendNote(response, packagesNote);
             return RecordCompileResponse(
                 compileResultSessionRepository,
                 pendingCompileSessionRepository,

@@ -16,8 +16,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     internal static class CompileStatusBridgeCommand
     {
         private const string RequestIdParamName = "RequestId";
-        private const string RecoveredCompileResultMessage =
+        private const string UnknownResultMessage =
             "Compilation completed, but Unity reloaded scripts before " + UnityCliLoopConstants.DISPLAY_NAME + " could record detailed errors or warnings. Use get-logs to inspect the compiler output.";
+        private const string UnknownResultNextAction =
+            "Run `uloop compile` to learn whether the scripts compile; add --force-recompile to also get the warnings of every assembly.";
 
         public static GetCompileStatusResponse Execute(JToken paramsToken)
         {
@@ -76,8 +78,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             // The hot reload snapshot capture must finish before compile returns, or an edit made
             // right after the CLI returns could be captured as the source the compiler read.
             bool isEditorSettled = !isUpdating && !isDomainReloadInProgress && !isSnapshotCaptureHolding;
-            bool ready = !isCompiling && isEditorSettled;
             compileSessionLifecycleService.ClearExpiredPendingCompileRequest(DateTime.UtcNow);
+            bool ready = !isCompiling && isEditorSettled &&
+                !IsStillLoadingPackages(requestId, pendingCompileSessionRepository);
             UnityCliLoopStoredCompileResult storedResult = string.IsNullOrWhiteSpace(requestId)
                 ? UnityCliLoopStoredCompileResult.None()
                 : compileResultSessionRepository.GetCompileResult(requestId);
@@ -126,6 +129,26 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 Result = result,
                 Message = CreateMessage(ready, storedResult.HasResult)
             };
+        }
+
+        /// <summary>
+        /// Whether the request is alive and waits for Unity to load packages. Unity is neither compiling nor
+        /// updating while it resolves them, so the Editor flags alone would call such a request ready without a
+        /// result, which tells the CLI that it is gone.
+        /// </summary>
+        private static bool IsStillLoadingPackages(
+            string requestId,
+            IPendingCompileSessionRepository pendingCompileSessionRepository)
+        {
+            if (string.IsNullOrWhiteSpace(requestId))
+            {
+                return false;
+            }
+
+            UnityCliLoopPendingCompileRequest pendingRequest =
+                pendingCompileSessionRepository.GetPendingCompileRequestForRequestId(requestId);
+            // Why not after a reload: the reload ended the request, which is reported as interrupted then.
+            return pendingRequest.IsLoadingPackages && !pendingRequest.ReloadObserved;
         }
 
         private static bool IsResultBesideAHeldCompile(JToken result)
@@ -247,7 +270,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return UnityCliLoopStoredCompileResult.None();
             }
 
-            JObject recoveredResult = CreateRecoveredCompileResult(pendingRequest);
+            JObject recoveredResult = pendingRequest.IsLoadingPackages
+                ? CreateInterruptedByPackageLoadResult()
+                : CreateUnknownCompileResult();
             // Why from when the request was marked: this result is created after the reload the request observed,
             // so its own time would exclude that reload, and the first reload since the request is that one.
             long markedAtUtcTicks = pendingRequest.ExpiresAtUtcTicks -
@@ -268,19 +293,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             return compileResultSessionRepository.GetCompileResult(requestId);
         }
 
-        private static JObject CreateRecoveredCompileResult(
-            UnityCliLoopPendingCompileRequest pendingRequest)
+        /// <summary>
+        /// The answer to a request that ended with the domain reload its package load caused, before it compiled.
+        /// </summary>
+        private static JObject CreateInterruptedByPackageLoadResult()
         {
-            Debug.Assert(pendingRequest != null, "pendingRequest must not be null");
-
-            string message = RecoveredCompileResultMessage;
-            if (pendingRequest.ForceRecompile)
-            {
-                ForceCompileUnknownResult unknownForceCompileResult =
-                    ForceCompileUnknownResult.Create();
-                message = unknownForceCompileResult.Message;
-            }
-
             return new JObject
             {
                 ["Success"] = false,
@@ -288,9 +305,25 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 ["WarningCount"] = JValue.CreateNull(),
                 ["Errors"] = JValue.CreateNull(),
                 ["Warnings"] = JValue.CreateNull(),
-                ["Message"] = message,
-                ["ErrorCode"] = ForceCompileUnknownResult.ErrorCodeText,
-                ["NextActions"] = new JArray(ForceCompileUnknownResult.NextActionText),
+                ["Message"] = "Unity loaded edited packages and reloaded scripts, but the project was not compiled yet.",
+                ["ErrorCode"] = CompileLifecycleErrorCodes.CompileInterruptedByPackageLoadErrorCodeText,
+                ["NextActions"] = new JArray("Run 'uloop compile' again to get the result."),
+                ["ProjectRoot"] = UnityCliLoopPathResolver.GetProjectRoot()
+            };
+        }
+
+        private static JObject CreateUnknownCompileResult()
+        {
+            return new JObject
+            {
+                ["Success"] = false,
+                ["ErrorCount"] = JValue.CreateNull(),
+                ["WarningCount"] = JValue.CreateNull(),
+                ["Errors"] = JValue.CreateNull(),
+                ["Warnings"] = JValue.CreateNull(),
+                ["Message"] = UnknownResultMessage,
+                ["ErrorCode"] = CompileLifecycleErrorCodes.CompileResultUnknownErrorCodeText,
+                ["NextActions"] = new JArray(UnknownResultNextAction),
                 ["ProjectRoot"] = UnityCliLoopPathResolver.GetProjectRoot()
             };
         }
@@ -299,7 +332,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             if (!ready)
             {
-                return "Unity is still compiling, updating assets, or reloading scripts.";
+                return "Unity is still loading packages, compiling, updating assets, or reloading scripts.";
             }
 
             if (!hasResult)

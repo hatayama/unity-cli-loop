@@ -82,7 +82,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenUnrelatedFailure_RelaysItReformat
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			_, _ = writer.Write(raw)
 			return 1
@@ -133,7 +133,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenReleaseError_RecoversAndJoinsWarn
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -191,7 +191,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenEmptyWarnings_AppendsSwitchEntry(
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -245,7 +245,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenResendFails_ReturnsFailureWithout
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -448,7 +448,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileFails_WritesStdoutAndDoesN
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -501,7 +501,7 @@ func TestCompleteEnableWithReleaseRecovery_WhenCompileRefusedInPlayMode_PointsBa
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
 			return 1
 		},
@@ -595,7 +595,7 @@ func runReleaseRecoveryEnable(t *testing.T, successJSON string) string {
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		io.Discard,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))
@@ -713,102 +713,8 @@ func TestWaitContextDuration(t *testing.T) {
 	}
 }
 
-const serverBusyRPCErrorJSON = `{"code":-32603,"message":"busy","data":{"type":"server_busy"}}`
-
-func serverBusyRPCError(t *testing.T) error {
-	t.Helper()
-	rpcErr := &unityipc.RPCError{}
-	if err := json.Unmarshal([]byte(serverBusyRPCErrorJSON), rpcErr); err != nil {
-		t.Fatalf("failed to build busy error: %v", err)
-	}
-	if !isUnityServerBusyRPCError(rpcErr) {
-		t.Fatal("fixture must be recognized as server_busy")
-	}
-	return rpcErr
-}
-
-// stubFreshCompileSends returns a compile sender that returns the given errors in order, then
-// succeeds, and replaces the retry wait with one that records the waits requested in between.
-func stubFreshCompileSends(t *testing.T, errs []error, waitErr error) (compileSendFunc, *int, *[]time.Duration) {
-	t.Helper()
-	originalWait := waitDebugSwitchBusyRetry
-	t.Cleanup(func() { waitDebugSwitchBusyRetry = originalWait })
-	sends := 0
-	waits := []time.Duration{}
-	send := func(context.Context, unityipc.Connection, string, map[string]any, unityipc.ProgressFunc, time.Duration) (unityipc.UnitySendOutcome, error) {
-		sends++
-		if sends <= len(errs) {
-			return unityipc.UnitySendOutcome{}, errs[sends-1]
-		}
-		return unityipc.UnitySendOutcome{RequestDispatched: true, Result: json.RawMessage(`{"Success":true}`)}, nil
-	}
-	waitDebugSwitchBusyRetry = func(_ context.Context, duration time.Duration) error {
-		waits = append(waits, duration)
-		return waitErr
-	}
-	return send, &sends, &waits
-}
-
-// Verifies busy compile sends are retried within the budget, with each wait capped by the time left.
-func TestSendCompileWithBusyRetryRetriesBusyUntilSuccess(t *testing.T) {
-	send, sends, waits := stubFreshCompileSends(t, []error{serverBusyRPCError(t)}, nil)
-
-	outcome, err := sendCompileWithBusyRetry(context.Background(), unityipc.Connection{}, send, "compile", map[string]any{}, nil, 0, time.Second)
-
-	if err != nil || string(outcome.Result) != `{"Success":true}` {
-		t.Fatalf("unexpected result: outcome=%#v err=%v", outcome, err)
-	}
-	if *sends != 2 {
-		t.Fatalf("sends = %d, want 2", *sends)
-	}
-	if len(*waits) != 1 || (*waits)[0] > time.Second || (*waits)[0] <= 0 {
-		t.Fatalf("retry wait must be capped by the remaining budget: %v", *waits)
-	}
-}
-
-// Verifies a busy send with no budget left, a non-busy error, and a cancelled retry wait all stop retrying.
-func TestSendCompileWithBusyRetryStopsRetrying(t *testing.T) {
-	t.Run("budget exhausted", func(t *testing.T) {
-		busy := serverBusyRPCError(t)
-		send, sends, waits := stubFreshCompileSends(t, []error{busy, busy}, nil)
-		_, err := sendCompileWithBusyRetry(context.Background(), unityipc.Connection{}, send, "compile", map[string]any{}, nil, 0, 0)
-		if err != busy || *sends != 1 || len(*waits) != 0 {
-			t.Fatalf("err=%v sends=%d waits=%v", err, *sends, *waits)
-		}
-	})
-	t.Run("non-busy error", func(t *testing.T) {
-		failure := io.ErrUnexpectedEOF
-		send, sends, _ := stubFreshCompileSends(t, []error{failure}, nil)
-		_, err := sendCompileWithBusyRetry(context.Background(), unityipc.Connection{}, send, "compile", map[string]any{}, nil, 0, time.Minute)
-		if err != failure || *sends != 1 {
-			t.Fatalf("err=%v sends=%d", err, *sends)
-		}
-	})
-	t.Run("retry wait cancelled", func(t *testing.T) {
-		send, sends, _ := stubFreshCompileSends(t, []error{serverBusyRPCError(t)}, context.Canceled)
-		_, err := sendCompileWithBusyRetry(context.Background(), unityipc.Connection{}, send, "compile", map[string]any{}, nil, 0, time.Minute)
-		if err != context.Canceled || *sends != 1 {
-			t.Fatalf("err=%v sends=%d", err, *sends)
-		}
-	})
-}
-
 // A successful compile result.
 const pausePointRecoveryCompileSuccess = `{"Success":true}`
-
-// stubPausePointRecoveryBusyRetryWaits makes the wait between server_busy sends return at once and
-// records each wait it was asked for.
-func stubPausePointRecoveryBusyRetryWaits(t *testing.T) *[]time.Duration {
-	t.Helper()
-	originalWait := waitDebugSwitchBusyRetry
-	t.Cleanup(func() { waitDebugSwitchBusyRetry = originalWait })
-	waits := []time.Duration{}
-	waitDebugSwitchBusyRetry = func(_ context.Context, duration time.Duration) error {
-		waits = append(waits, duration)
-		return nil
-	}
-	return &waits
-}
 
 // runPausePointRecoveryCompile runs the pause-point recovery compile with the given deps and returns
 // its exit code, stdout, and stderr.
@@ -862,11 +768,10 @@ func TestPausePointRecoveryCompileResendsWhenUnityLostTheRequest(t *testing.T) {
 }
 
 // Verifies the recovery compile sends a compile Unity rejected as busy again under a new request ID
-// once Unity is Ready, without the fixed wait it uses between server_busy sends.
+// once Unity is Ready.
 func TestPausePointRecoveryCompileResendsAfterABusyRejection(t *testing.T) {
 	for _, errorCode := range []string{"COMPILE_ALREADY_IN_PROGRESS", "COMPILE_EDITOR_UPDATING"} {
 		t.Run(errorCode, func(t *testing.T) {
-			waits := stubPausePointRecoveryBusyRetryWaits(t)
 			scenario := newCompileRecoveryScenario(t,
 				[]compileRecoverySend{recoverySendAnswered(), recoverySendAnswered()},
 				compileRecoveryBusyRejectionAnswers(errorCode),
@@ -886,9 +791,6 @@ func TestPausePointRecoveryCompileResendsAfterABusyRejection(t *testing.T) {
 			}
 			if stdout != "" {
 				t.Fatalf("a successful recovery compile must leave stdout to the enable response: %q", stdout)
-			}
-			if len(*waits) != 0 {
-				t.Fatalf("a busy rejection is sent again once Unity is Ready, not after a fixed wait: %v", *waits)
 			}
 		})
 	}
@@ -932,51 +834,6 @@ func TestPausePointRecoveryCompileWritesADefinitiveFailureOnce(t *testing.T) {
 	fields := decodeSingleJSONObject(t, stdout)
 	if errorCount := string(fields["ErrorCount"]); errorCount != "1" {
 		t.Fatalf("ErrorCount = %s, want 1", errorCount)
-	}
-}
-
-// Verifies a send refused as server_busy, because another tool held Unity's execution slot, is sent
-// again after one wait that the time left in the compile wait caps below the retry interval.
-func TestPausePointRecoveryCompileRetriesAServerBusySend(t *testing.T) {
-	waits := stubPausePointRecoveryBusyRetryWaits(t)
-	scenario := newCompileRecoveryScenario(t,
-		[]compileRecoverySend{recoverySendAnswered()},
-		[]compileRecoveryAnswer{recoveryDone(pausePointRecoveryCompileSuccess)},
-	)
-	deps := scenario.deps()
-	scriptedSend := deps.sendCompile
-	busy := serverBusyRPCError(t)
-	sends := 0
-	deps.sendCompile = func(
-		sendCtx context.Context,
-		connection unityipc.Connection,
-		method string,
-		params map[string]any,
-		progress unityipc.ProgressFunc,
-		responseTimeout time.Duration,
-	) (unityipc.UnitySendOutcome, error) {
-		sends++
-		if sends == 1 {
-			return unityipc.UnitySendOutcome{}, busy
-		}
-		return scriptedSend(sendCtx, connection, method, params, progress, responseTimeout)
-	}
-
-	// Why a 1s wait: it is shorter than the retry interval, so only a budget taken from the time left
-	// in the compile wait keeps the retry wait at or under 1s.
-	code, stdout, stderr := runPausePointRecoveryCompile(t, context.Background(), map[string]any{compileWaitTimeoutParam: 1}, deps)
-
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", code, stderr)
-	}
-	if sends != 2 {
-		t.Fatalf("sends = %d, want 2", sends)
-	}
-	if len(*waits) != 1 || (*waits)[0] <= 0 || (*waits)[0] > time.Second {
-		t.Fatalf("waits = %v, want one wait capped by the 1s compile wait", *waits)
-	}
-	if stdout != "" {
-		t.Fatalf("a successful recovery compile must leave stdout to the enable response: %q", stdout)
 	}
 }
 
@@ -1063,7 +920,7 @@ func TestCompleteEnableWithReleaseRecoveryFailsWhenRewriteFails(t *testing.T) {
 		unityipc.Connection{ProjectRoot: t.TempDir()},
 		&stdout,
 		&stderr,
-		func(writer io.Writer) int {
+		func(_ context.Context, writer io.Writer) int {
 			sendCount++
 			if sendCount == 1 {
 				_, _ = writer.Write([]byte(releaseCodeOptimizationEnableFailureJSON))

@@ -60,8 +60,10 @@ param(
     [switch]$KeepCodeOptimization,
     # Kill bound for a single uloop call. Raise it for a large project, and
     # especially for parallel soaks: a full recompile of one large project took
-    # over 10 minutes with three editors compiling at once.
-    [int]$CommandTimeoutSeconds = 600,
+    # over 10 minutes with three editors compiling at once. The default has to stay
+    # above the 10 minutes a command waits for the running one, or the kill hides
+    # the UNITY_SERVER_BUSY that ends that wait and that this harness retries.
+    [int]$CommandTimeoutSeconds = 720,
     # Passed to every compile as --timeout-seconds, or --compile-wait-timeout-seconds
     # when the pinned runner predates the rename (0 = leave the runner's own default
     # alone). Raise it on a project whose forced recompile outlives the runner's
@@ -298,8 +300,8 @@ function Invoke-Uloop {
 # CSV stays the unfiltered record, the log and the summary stay signal.
 [hashtable]$ToleratedCounts = @{}
 
-# uloop is single-flight: while Unity runs one tool, every other command is
-# refused at dispatch with UNITY_SERVER_BUSY. That is back-pressure from work
+# uloop is single-flight: while Unity runs one tool, every other command waits
+# for it, and is refused with UNITY_SERVER_BUSY after 10 minutes. That is back-pressure from work
 # the harness itself started - a compile that outlived the runner's own wait
 # keeps the editor busy for minutes - not a defect, and counting it would fail
 # a whole iteration's worth of commands over one slow compile. Such attempts
@@ -382,11 +384,8 @@ function Get-PayloadErrorCode {
     return $match.Groups[1].Value
 }
 
-# Documented outcomes that are expected to fail without being a defect.
-# CompileCollisionPattern is the only one worth retrying - the others describe
-# a finished command whose result is simply not a clean success.
+# A documented outcome that is expected to fail without being a defect, and worth retrying.
 [string]$CompileCollisionPattern = "Compilation is already in progress"
-[string]$ForcedUnknownResultPattern = "definitive result"
 
 # A failing command's payload is the only thing that identifies which of the
 # several exit-1 paths a command actually took, and the run log deliberately
@@ -552,11 +551,7 @@ function Invoke-CompileWithRetry {
             $attemptLabel = "$Label-retry"
         }
 
-        # A plain compile issued after a forced one that outlived the runner's
-        # wait attaches to it and returns the forced compile's own unknown
-        # result. That is the recovery working, not a collision, so it is
-        # tolerated but must not be retried.
-        $result = Invoke-TimedUloop -Iteration $Iteration -Label $attemptLabel -CommandArguments $CompileArguments -ToleratedPatterns @($CompileCollisionPattern, $ForcedUnknownResultPattern)
+        $result = Invoke-TimedUloop -Iteration $Iteration -Label $attemptLabel -CommandArguments $CompileArguments -ToleratedPatterns @($CompileCollisionPattern)
         if ($result.ExitCode -eq 0 -or $result.ToleratedPattern -ne $CompileCollisionPattern) {
             return $result
         }
@@ -1147,13 +1142,10 @@ try {
         [bool]$forcedThisIteration = $ForceEvery -gt 0 -and ($i % $ForceEvery) -eq 0
         # Forced recompiles rebuild every assembly - a heavier reload path
         # worth soaking, but far too slow to run on every iteration of a large
-        # project. Unity may legitimately report an unknown forced result after
-        # the domain reload (ForceCompileUnknownResult); the tool's own
-        # guidance is to follow up with a plain compile, so only that follow-up
-        # counts against the iteration and any other forced failure still does.
+        # project.
         if ($forcedThisIteration) {
-            [pscustomobject]$forcedResult = Invoke-TimedUloop -Iteration $i -Label "compile-forced" -CommandArguments (@("compile") + $CompileWaitArguments + @("--force-recompile")) -ToleratedPatterns @($ForcedUnknownResultPattern)
-            if ($forcedResult.ExitCode -ne 0 -and -not $forcedResult.Tolerated) {
+            [pscustomobject]$forcedResult = Invoke-TimedUloop -Iteration $i -Label "compile-forced" -CommandArguments (@("compile") + $CompileWaitArguments + @("--force-recompile"))
+            if ($forcedResult.ExitCode -ne 0) {
                 $iterationFailed = $true
             }
         }

@@ -106,6 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         // Built with Path.Combine so Windows never receives an embedded "/" that Path.Combine would keep as-is.
         public static readonly string OUTPUT_ROOT_DIR = Path.Combine(ULOOP_DIR, OUTPUTS_DIR);
         public const string TEST_RESULTS_DIR = "TestResults";
+        public const string TEST_LISTS_DIR = "TestLists";
         public const string HIERARCHY_RESULTS_DIR = "HierarchyResults";
         public const string FIND_GAMEOBJECTS_RESULTS_DIR = "FindGameObjectsResults";
         public const string SCREENSHOTS_DIR = "Screenshots";
@@ -140,25 +141,26 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         
         public const string ERROR_MESSAGE_DUPLICATE_ASMDEF = "Duplicate asmdef assembly name detected. Unity may not start compilation until duplicates are removed.";
         public const string ERROR_MESSAGE_ASSEMBLY_DEFINITION_IMPORT_ERROR = "Assembly Definition or Assembly Reference import error detected. Unity may not start compilation until asmdef or asmref errors are removed.";
-        public const string ERROR_MESSAGE_EXECUTION_IN_PROGRESS = "Another execution is already in progress";
+        public const string ERROR_MESSAGE_EXECUTION_IN_PROGRESS = 
+            "An earlier snippet is still running inside Unity, so this one did not run. Run it again in a few seconds; " +
+            "if the answer repeats, `uloop compile --force-recompile` reloads the scripts and ends the earlier snippet.";
         public const string ERROR_MESSAGE_EXECUTION_CANCELLED = "Execution was cancelled or timed out";
         public const string ERROR_MESSAGE_DYNAMIC_CODE_RUNTIME_RESTARTING =
             "Dynamic-code runtime was disposed during a server reset or domain reload; retry the same command shortly.";
         public const string ERROR_MESSAGE_NO_COMPILED_ASSEMBLY = "No compiled assembly provided";
         public const string ERROR_MESSAGE_NO_EXECUTE_METHOD =
-            "No Execute method found in compiled assembly. --code is compiled as the body of a generated Execute method, " +
-            "so write top-level statements directly (no class, namespace, or entry-point method); 'return' is optional " +
-            "and 'using' directives may appear at the top.";
+            "The snippet has nothing to run: it has no statements, and none of its types has a public instance method " +
+            "Execute() or ExecuteAsync(). Statements can stand next to the types they use; 'return' is optional.";
         public const string ERROR_MESSAGE_FAILED_TO_CREATE_INSTANCE = "Failed to create instance of target type";
         public const string ERROR_MESSAGE_UNSUPPORTED_SIGNATURE = "Execute method signature not supported";
 
         /// <summary>
-        /// Recovery step when execute-dynamic-code receives an entry-point wrapper instead of statements.
+        /// Recovery step when execute-dynamic-code receives type declarations without statements.
         /// </summary>
         public static readonly string[] DYNAMIC_CODE_NO_EXECUTE_METHOD_NEXT_ACTIONS =
         {
-            "Remove the class, namespace, and method wrapper and pass the statements themselves, e.g. " +
-            "--code \"return GameObject.Find(\\\"Player\\\").transform.position;\"",
+            "Keep the types, without a namespace around them, and add the statements that use them, e.g. " +
+            "--code \"class Probe { public int X = 1; } return new Probe().X;\"",
         };
 
         /// <summary>

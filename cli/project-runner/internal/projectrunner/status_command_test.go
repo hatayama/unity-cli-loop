@@ -117,7 +117,7 @@ func TestRunStatusCommandReportsBusyBeforeMainThreadBlocked(t *testing.T) {
 func TestRunStatusCommandBusyNextActionsOfferCancelOnlyForCancellableTools(t *testing.T) {
 	waitSteps := []string{
 		"Wait for the running command to finish, then run uloop status again.",
-		"Another command sent now is rejected as busy.",
+		"Another command sent now waits until this one has finished.",
 	}
 	cases := []struct {
 		toolName string
@@ -510,6 +510,28 @@ func TestRunStatusCommandReportsServerUnavailableWhenProcessRuns(t *testing.T) {
 		"Unity is starting, reloading scripts, or was started in Safe Mode because of compile errors (uloop cannot run in Safe Mode).")
 	assertStatusValue(t, report, "UnityProcessRunning", true)
 	assertStatusConnectionError(t, report, "")
+}
+
+// Verifies a refused connection while a batch Unity of another tool has the project open is ServerUnavailable, names its
+// process ID, and advises no restart, which launch refuses for it.
+func TestRunStatusCommandReportsServerUnavailableForAForeignBatchEditor(t *testing.T) {
+	projectRoot := writeFakeUnityProject(t)
+	deps := statusTestDeps(t)
+	deps.findUnityProcess = func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: 4321, Batch: true, ForeignBatch: true}, nil
+	}
+
+	run := runStatusForTest(context.Background(), unreachableConnection(projectRoot), nil, deps)
+
+	report := assertStatusReport(t, run, "ServerUnavailable")
+	assertStatusFields(t, report, "ConnectionError", "UnityProcessRunning")
+	assertStatusValue(t, report, "UnityProcessRunning", true)
+	if message, _ := report["Message"].(string); !strings.Contains(message, "in batch mode, started by another tool (PID 4321)") {
+		t.Fatalf("Message = %q", message)
+	}
+	if strings.Contains(run.stdout, "launch -r") || strings.Contains(run.stdout, "Safe Mode") {
+		t.Fatalf("the report advises what does not apply to this process:\n%s", run.stdout)
+	}
 }
 
 // Verifies a refused connection with no Unity process for this project is NotRunning.

@@ -99,5 +99,5 @@ input whose response looks inconsistent.
 ## Prerequisites
 
 - Unity must be in **PlayMode**. `Press`/`KeyDown`/`KeyUp` additionally require PlayMode to be unpaused; `ReleaseAll` is allowed while paused.
-- **Input System package** (`com.unity.inputsystem`) must be installed; this tool only works with the New Input System.
+- **Input System package** (`com.unity.inputsystem`) must be installed, with Active Input Handling set to 'Input System Package (New)' or 'Both'; the command refuses under 'Input Manager (Old)'.
 - Game code must read input via Input System API (e.g. `Keyboard.current[Key.W].isPressed`), not legacy `Input.GetKey()`

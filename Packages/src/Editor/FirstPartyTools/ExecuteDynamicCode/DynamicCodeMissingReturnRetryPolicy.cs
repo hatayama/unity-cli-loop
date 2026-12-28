@@ -11,6 +11,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class DynamicCodeMissingReturnRetryPolicy
     {
+        private const string GeneratedMethodPrefix =
+            "'" + DynamicCodeConstants.DEFAULT_CLASS_NAME + "." + WrapperTemplate.ExecuteMethodName + "(";
+
         internal static async Task<ExecutionResult> RetryMissingReturnIfNeeded(
             ExecutionResult executionResult,
             string originalCode,
@@ -22,8 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return executionResult;
             }
 
-            bool looksLikeMissingReturn = LooksLikeMissingReturn(executionResult);
-            if (!looksLikeMissingReturn || !CanRetryMissingReturn(originalCode))
+            if (!IsMissingReturnOfSnippet(executionResult) || !CanRetryMissingReturn(originalCode))
             {
                 return executionResult;
             }
@@ -70,31 +72,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return logs == null ? null : new List<string>(logs);
         }
 
-        internal static bool LooksLikeMissingReturn(ExecutionResult executionResult)
+        /// <summary>
+        /// Whether the statements of the snippet lack a return. The compiler names the method, and only the
+        /// generated one ends where the snippet ends: a local function or a method of a declared type does not.
+        /// </summary>
+        internal static bool IsMissingReturnOfSnippet(ExecutionResult executionResult)
         {
-            if (executionResult.CompilationErrors?.Any() == true)
-            {
-                return executionResult.CompilationErrors.Any(error =>
-                    error.ErrorCode == "CS0161" || error.ErrorCode == "CS0127");
-            }
-
-            if (executionResult.Logs?.Any() == true)
-            {
-                return executionResult.Logs.Any(log =>
-                    log.Contains("CS0161") ||
-                    log.Contains("CS0127") ||
-                    log.Contains("must return a value"));
-            }
-
-            return false;
+            return executionResult.CompilationErrors?.Any(error =>
+                error?.ErrorCode == "CS0161"
+                && error.Message?.Contains(GeneratedMethodPrefix) == true) == true;
         }
 
         internal static bool CanRetryMissingReturn(string originalCode)
         {
             SourceShapeResult shape = SourceShaper.Analyze(originalCode ?? string.Empty);
             return shape.HasTopLevelStatements
-                   && !shape.HasNamespaceDeclaration
-                   && !shape.HasTypeDeclaration;
+                   && !shape.HasNamespaceDeclaration;
         }
 
         internal static string AppendReturnIfMissing(string originalCode)

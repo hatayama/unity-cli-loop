@@ -4,8 +4,8 @@ Cancel the uloop command that holds the Editor's command slot, from another term
 
 ## When to Use
 
-- Every command is rejected with `UNITY_SERVER_BUSY`, `uloop status` keeps reporting `Busy`, and the running command shows no sign of finishing.
-  `MAIN_THREAD_BLOCKED`, and a `BLOCKED_BY_DIALOG` whose Message says the command `was not run` (follow its `NextActions`), mean the command never ran and released its hold on the slot (one that says the command `had already started` does not: the command keeps the slot until it finishes once the dialog is closed, so run `uloop status` after closing the dialog to see when it is free), so `uloop cancel` is not needed for it (an `execute-dynamic-code` run sharing the slot may still hold it).
+- Other commands keep waiting for the running one (stderr names it) or fail with `UNITY_SERVER_BUSY` after 10 minutes of waiting, and the running command shows no sign of finishing.
+  `MAIN_THREAD_BLOCKED`, and a `BLOCKED_BY_DIALOG` whose Message says the command `was not run` (follow its `NextActions`), mean the command never ran and released its hold on the slot (one that says the command `had already started` does not: the command keeps the slot until it finishes once the dialog is closed, so run `uloop status` after closing the dialog to see when it is free), so `uloop cancel` is not needed for it (another command may hold the slot by then).
 - A command you started does not return, for example an `execute-dynamic-code` snippet that awaits something that never completes.
 
 ## Usage
@@ -58,4 +58,4 @@ With `Stopped: true` send the next command right away. Otherwise run `uloop stat
 
 Code that blocks Unity's main thread keeps every other command from running too: one sent meanwhile fails with `MAIN_THREAD_BLOCKED`. The Editor is `Ready` again as soon as that code returns. Code that never returns, such as an endless loop, needs a restart with `uloop launch -r`.
 
-If `uloop status` still names a cancelled `execute-dynamic-code` although the main thread runs, send any other tool command (such as `uloop get-logs`). Status only reads the slot, but a tool command takes it back 5 seconds after it first finds it held, and the CLI retries through those 5 seconds.
+If `uloop status` still names a cancelled `execute-dynamic-code` although the main thread runs, send any other tool command (such as `uloop get-logs`). Status only reads the slot, but a tool command takes it back 5 seconds after it first finds it held, and runs then.

@@ -108,6 +108,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new System.ArgumentNullException(nameof(parameters));
             }
 
+            // Why fail: running every test, after saving the scenes, is the opposite of what a list request asks for.
+            if (parameters.ListOnly)
+            {
+                throw new ArgumentException("A --list-only request must not reach the run.", nameof(parameters));
+            }
+
             if (!IsSupportedTestMode(parameters.TestMode))
             {
                 return CreateFailureResponse(
@@ -130,10 +136,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // 1. Test filter creation
             // Why before the Editor-state validation: that validation saves or discards unsaved
             // changes, which a request that runs no tests must not do.
-            RunTestsExecutionTarget target = ResolveExecutionTarget(parameters);
+            RunTestsExecutionTarget target = await ResolveExecutionTargetAsync(parameters, ct).ConfigureAwait(false);
             if (target.EarlyResponse != null)
             {
                 return target.EarlyResponse;
+            }
+
+            // Why switch: reading the test list can resume off-thread, and the validation and the run use Unity.
+            await MainThreadSwitcher.SwitchToMainThread(ct);
+            if (parameters.CheckOnly)
+            {
+                ValidationResult check =
+                    _validationService.ValidateWithoutChanges(parameters.TestMode, parameters.UnsavedChanges);
+                return check.IsValid
+                    ? RunTestsResponse.CreateReadyToRun()
+                    : CreateFailureResponse(check.ErrorMessage, NoHotReloadChangesObserved);
             }
 
             ValidationResult validation = _validationService.Validate(parameters.TestMode, parameters.UnsavedChanges);
@@ -148,22 +165,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Why every rejection is decided here, by reading only: a request that is rejected or has
         // nothing to rerun must change nothing, so it has to stop before unsaved changes are saved or
         // discarded and before the record or the pause points are touched.
-        private RunTestsExecutionTarget ResolveExecutionTarget(RunTestsSchema parameters)
+        private async Task<RunTestsExecutionTarget> ResolveExecutionTargetAsync(
+            RunTestsSchema parameters,
+            CancellationToken ct)
         {
             if (parameters.RerunFailed)
             {
                 return RunTestsRerunFailedResolver.Resolve(parameters, _lastRunRecordStore);
             }
 
-            if (parameters.FilterType == TestFilterType.all)
-            {
-                return RunTestsExecutionTarget.Run(null, null);
-            }
-
             (TestExecutionFilter createdFilter, string filterError) = _filterService.TryCreateFilter(parameters.FilterType, parameters.FilterValue);
             if (filterError != null)
             {
                 return RunTestsExecutionTarget.Stop(CreateFailureResponse(filterError, NoHotReloadChangesObserved));
+            }
+
+            // Why not for a check: the compile that follows it can add tests with the category.
+            if (createdFilter.FilterType == TestExecutionFilterType.Category && !parameters.CheckOnly)
+            {
+                return await RunTestsCategoryResolver.ResolveAsync(parameters, createdFilter, _executionService, ct)
+                    .ConfigureAwait(false);
             }
 
             return RunTestsExecutionTarget.Run(createdFilter, null);
@@ -419,7 +440,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             RunTestsUnfilteredTestListResult unfiltered =
-                await _executionService.RetrieveUnfilteredTestNamesAsync(parameters.TestMode, ct)
+                await _executionService.RetrieveUnfilteredTestListAsync(
+                        parameters.TestMode,
+                        TimeSpan.FromMilliseconds(RunTestsConstants.UnfilteredTestListRetrieveTimeoutMilliseconds),
+                        ct)
                     .ConfigureAwait(false);
             RunTestsUnfilteredFilterEcho.ApplyIfRetrieved(
                 response,
@@ -443,7 +467,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 DateTime.UtcNow.AddSeconds(parameters.TimeoutSeconds + 120));
         }
 
-        private static bool IsSupportedTestMode(UnityCliLoopTestMode testMode)
+        internal static bool IsSupportedTestMode(UnityCliLoopTestMode testMode)
         {
             return Enum.IsDefined(typeof(UnityCliLoopTestMode), testMode);
         }

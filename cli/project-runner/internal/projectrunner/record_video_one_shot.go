@@ -36,6 +36,12 @@ const (
 		"Use --mode trace when recording."
 )
 
+// recordVideoStartedWork is what a one-shot did before its stop request.
+var recordVideoStartedWork = earlierWork{
+	done:       "The recording was started and goes on in Unity; only its stop did not run.",
+	nextAction: "Run `uloop record-video --action stop` to stop the recording and get its files.",
+}
+
 // waitForRecordVideoLead is an injection point so tests need not wait.
 var waitForRecordVideoLead = waitContextDuration
 
@@ -120,9 +126,14 @@ func runRecordVideoOneShot(
 
 	spinner := clicore.NewToolSpinner(stderr, recordVideoOneShotSpinnerName)
 	outcome := runRecordVideoOneShotBetweenStartAndStop(ctx, connection, options, requests, startPath, &report)
-	stopResult, stopErr := stopOneShot(connection, requests.stop, recordVideoOneShotStopTimeout, oneShotStopBlockedText{
-		stillRunning:     recordVideoStopBlockedSentence,
-		closedNextAction: recordVideoStopDialogClosedNextAction,
+	stopResult, stopErr := stopOneShot(ctx, connection, oneShotStop{
+		request: requests.stop,
+		timeout: recordVideoOneShotStopTimeout,
+		started: recordVideoStartedWork,
+		whenBlocked: oneShotStopBlockedText{
+			stillRunning:     recordVideoStopBlockedSentence,
+			closedNextAction: recordVideoStopDialogClosedNextAction,
+		},
 	})
 	spinner.Stop()
 

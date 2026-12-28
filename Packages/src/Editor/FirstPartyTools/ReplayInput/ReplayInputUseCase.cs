@@ -22,6 +22,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         // Wire-visible fragment of the paused preflight message; tests pin the composed string.
         public const string PausedActionDescription = "replaying input";
+        private readonly bool _isInputSystemEnabled;
+
+        public ReplayInputUseCase(
+            bool isInputSystemEnabled = ActiveInputHandlingRequirement.IsInputSystemEnabled)
+        {
+            _isInputSystemEnabled = isInputSystemEnabled;
+        }
 
 #if !ULOOP_HAS_INPUT_SYSTEM
 #pragma warning disable CS1998
@@ -43,6 +50,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Action = request.Action.ToString()
             };
 #else
+            if (!_isInputSystemEnabled)
+            {
+                return ReplayInputResponseFactory.PreflightRejectedResult(
+                    request.Action,
+                    PlayModeToolPreflightResult.Failure(ActiveInputHandlingRequirement.Format("replay-input")));
+            }
+
             string correlationId = UnityCliLoopConstants.GenerateCorrelationId();
 
             VibeLogger.LogInfo(

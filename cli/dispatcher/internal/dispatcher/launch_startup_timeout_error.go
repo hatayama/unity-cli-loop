@@ -58,7 +58,7 @@ func waitForLaunchReadinessWithDeps(
 	ctx context.Context, projectRoot string, restart bool, batch bool, deps launchDeps,
 ) (launchReadiness, error) {
 	answerer := newSafeModePromptAnswerer(projectRoot, deps)
-	err := deps.waitForToolReadiness(ctx, projectRoot, launchReadinessTimeout, answerer.findDialogs, launchDialogLookSchedule())
+	err := deps.waitForToolReadiness(ctx, projectRoot, launchReadinessTimeout, answerer.findDialogs, launchDialogLookSchedule(), deps.findAwaitedEditor)
 	readiness := launchReadiness{safeModePromptIgnored: answerer.ignored}
 	if err == nil {
 		// Why after readiness: an Editor with compile errors still becomes ready, and only it knows the count.

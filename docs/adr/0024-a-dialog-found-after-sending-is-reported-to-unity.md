@@ -51,10 +51,9 @@ command `report-blocking-dialog`, which carries the name of the command the send
   looks at Unity's windows; that is the time the reuse saves.
 - A send refused as busy, while the request holding the slot waits for a main thread that has been
   still for a second, looks for a dialog once. When it finds one it ends with the same
-  `BLOCKED_BY_DIALOG` (`was not run`) as the check before sending, instead of retrying and then
-  answering `UNITY_SERVER_BUSY`. It only looks and never reports, so the holder is not failed.
-  This covers sends that retry on busy; hot reload hands busy straight back to its own wait,
-  which already watches for dialogs.
+  `BLOCKED_BY_DIALOG` (`was not run`) as the check before sending, instead of waiting for the holder.
+  It only looks and never reports, so the holder is not failed. The wait of ADR 0027 that follows a
+  refusal without such a dialog keeps watching for one.
 - The 30-second limit of ADR 0020 does not change. It still applies when no dialog is reported.
 
 ### Compile

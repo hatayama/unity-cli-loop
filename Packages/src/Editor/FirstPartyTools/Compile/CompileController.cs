@@ -264,7 +264,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     // Why skip: requesting a compilation with nothing to compile still makes Unity
                     // reload the domain, and each reload makes the next one slower over an Editor session.
-                    CompileResult upToDateResult = CompileResultFactory.CreateUpToDateResult();
+                    CompileResult upToDateResult = CompileResultFactory.CreateUpToDateResult(
+                        LoadedPackageChangeDescriber.ReportsLoad(_resultRecordingContext.PackagesNote));
                     VibeLogger.LogInfo(
                         "compile_skipped_up_to_date",
                         upToDateResult.Message,
@@ -511,7 +512,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 result,
                 isFollowedByReload,
                 _resultRecordingContext.RequestId,
-                playModeStopWarning);
+                playModeStopWarning,
+                _resultRecordingContext.PackagesNote);
         }
 
         /// <summary>
@@ -552,11 +554,36 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="context">The compilation context.</param>
         private void HandleCompileFinished(object context)
         {
-            CompileResult result = CompileResultFactory.CreateCompileResult(_compileMessages.ToArray(), _isForceCompile);
+            bool canMissWarnings = _isForceCompile && !TryCollectEveryMessage(context);
+            CompileResult result =
+                CompileResultFactory.CreateCompileResult(_compileMessages.ToArray(), canMissWarnings);
             LogCompileFinishCallbackReceived(result);
             // Why only without errors: Unity reloads the domain after a compile it ran, even one with nothing
             // to compile, unless the compile has errors.
             CompleteCompileRequest(result, unregisterEvents: true, isFollowedByReload: result.ErrorCount == 0);
+        }
+
+        /// <summary>
+        /// Replaces the messages collected from the assembly callbacks with every message of the finished
+        /// compilation. Returns false and keeps the collected ones when Unity does not expose them.
+        /// Why a forced recompile needs this: it compiles every assembly, but Unity raises no callback for one
+        /// whose output did not change, so the warnings of nearly the whole project would be missing.
+        /// </summary>
+        private bool TryCollectEveryMessage(object compilationContext)
+        {
+            CompilerMessage[] messages = _pipeline.ReadFinishedCompilationMessages(compilationContext);
+            if (messages == null)
+            {
+                VibeLogger.LogWarning(
+                    "compile_messages_not_exposed",
+                    "Unity did not expose the messages of assemblies without an assembly-finished callback.",
+                    BuildCompileControllerStateContext(null));
+                return false;
+            }
+
+            _compileMessages.Clear();
+            _compileMessages.AddRange(messages);
+            return true;
         }
 
         private void LogCompileFinishCallbackReceived(CompileResult result)

@@ -802,7 +802,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Task<UnityCliLoopToolResponse> holderTask = executionService.ExecuteToolAsync(
                     registry,
                     UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE,
-                    null,
+                    new JObject { ["YieldToForegroundRequests"] = true },
                     CancellationToken.None);
                 dispatcher.RunQueued();
                 Assert.That(polls.Latest.IsCanceled, Is.True);
@@ -1028,7 +1028,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
-        // Shares the execute-dynamic-code slot and awaits the main thread inside its code, as a
+        // Runs as execute-dynamic-code and awaits the main thread inside its code, as a
         // snippet that keeps the main thread busy would.
         private sealed class DynamicCodeMainThreadSwitchingTool : IUnityCliLoopTool
         {

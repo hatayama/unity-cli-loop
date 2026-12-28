@@ -1,3 +1,6 @@
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -86,6 +89,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(result, Is.Null);
             Assert.That(errorMessage, Does.Contain("Unsupported filter type"));
+        }
+
+        /// <summary>
+        /// Verifies a --list-only request to the tool is answered by the listing, not by a run.
+        /// </summary>
+        // Why a request that both refuse: if it reached the run, a valid one would start a test run inside this one.
+        [Test]
+        public async Task ExecuteAsync_WithListOnly_IsAnsweredByTheListing()
+        {
+            JObject request = new JObject
+            {
+                ["ListOnly"] = true,
+                ["LogStackTraces"] = true,
+                ["FilterType"] = "regex",
+                ["FilterValue"] = "["
+            };
+
+            UnityCliLoopToolResponse response = await runTestsTool.ExecuteAsync(request, CancellationToken.None);
+
+            Assert.That(response, Is.InstanceOf<RunTestsListResponse>());
+            Assert.That(((RunTestsListResponse)response).Message, Does.StartWith("--list-only runs no tests"));
         }
 
         [Test]

@@ -475,6 +475,42 @@ func TestSendWithTransientConnectionRetryReportsTheDialErrorWhenTheProcessProbeT
 	}
 }
 
+// Verifies that when the window ends while a process lookup is still running, the error names the Editor the last finished
+// lookup found, with its process ID and that another tool started it, instead of the plain connection error.
+func TestSendWithTransientConnectionRetryNamesTheEditorAnEarlierLookupFound(t *testing.T) {
+	deps := defaultConnectionRetryDeps()
+	lookups := 0
+	deps.findRunningUnityProcess = func(ctx context.Context, projectRoot string) (*clicore.UnityProcess, error) {
+		lookups++
+		if lookups == 1 {
+			return &clicore.UnityProcess{Pid: 77, Batch: true, ForeignBatch: true}, nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	deps.retryTimeout = 50 * time.Millisecond
+	deps.retryPoll = time.Millisecond
+
+	connection := unityipc.Connection{
+		Endpoint: unityipc.Endpoint{
+			Network: "unix",
+			Address: endpointDirectoryWithRequiredMode(t) + "/missing.sock",
+		},
+		ProjectRoot: t.TempDir(),
+	}
+
+	_, err := sendWithTransientConnectionRetryWithDeps(
+		context.Background(), connection, "get-logs", map[string]any{}, nil, 0, deps)
+
+	var notRespondingErr clierrors.UnityServerNotRespondingError
+	if !errors.As(err, &notRespondingErr) || notRespondingErr.ForeignBatchPid != 77 {
+		t.Fatalf("expected the error to name the Editor found before (PID 77), got %v", err)
+	}
+	if lookups != 2 {
+		t.Fatalf("lookups = %d, want the window to end during the second one", lookups)
+	}
+}
+
 // Endpoint validation rejects any directory that is not 0700, which a plain t.TempDir() is not.
 // Tests that need the dial itself to fail must get past that check first.
 func endpointDirectoryWithRequiredMode(t *testing.T) string {
@@ -1038,303 +1074,6 @@ func TestSendWithTransientConnectionRetryKeepsUnityFocusedAfterPreAcceptTimeout(
 	}
 }
 
-// Verifies a server_busy response is retried, because the request was never executed
-// and Unity frees the execution slot when the running tool completes.
-func TestSendWithTransientConnectionRetryRetriesBusyResponses(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	deps.retryPoll = 5 * time.Millisecond
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	busy := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unity is busy running 'compile'.","data":{"type":"server_busy","runningToolName":"compile","requestedToolName":"get-logs","message":"busy"}}}`
-	ok := `{"jsonrpc":"2.0","result":{"ok":true},"id":1}`
-	go func() {
-		for _, payload := range []string{busy, ok} {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			if _, err := unityipc.Read(bufio.NewReader(conn)); err != nil {
-				_ = conn.Close()
-				return
-			}
-			_ = unityipc.Write(conn, []byte(payload))
-			_ = conn.Close()
-		}
-	}()
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: listener.Addr().String(),
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	outcome, err := sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"get-logs",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	if err != nil {
-		t.Fatalf("busy response should be retried to success: %v", err)
-	}
-	if string(outcome.Result) != `{"ok":true}` {
-		t.Fatalf("final result mismatch: %s", outcome.Result)
-	}
-}
-
-// Verifies that returnBusyWithoutRetry hands the first busy answer back at once without a
-// resend, because hot reload waits for the Editor on its status instead.
-func TestSendWithTransientConnectionRetryReturnsTheFirstBusyAnswerWhenAsked(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	deps.returnBusyWithoutRetry = true
-	deps.retryPoll = 5 * time.Millisecond
-	processLookups := 0
-	focusCalls := 0
-	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
-		processLookups++
-		return &clicore.UnityProcess{Pid: 123}, nil
-	}
-	deps.focusUnityProcess = func(context.Context, int) (clicore.RestoreFocusFunc, error) {
-		focusCalls++
-		return func(context.Context) error { return nil }, nil
-	}
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	busy := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unity is busy running 'compile'.","data":{"type":"server_busy","runningToolName":"compile","requestedToolName":"hot-reload","message":"busy"}}}`
-	serverErr := make(chan error, 1)
-	go func() {
-		conn, acceptErr := listener.Accept()
-		if acceptErr != nil {
-			return
-		}
-		if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
-			_ = conn.Close()
-			return
-		}
-		_ = unityipc.Write(conn, []byte(busy))
-		_ = conn.Close()
-		extra, acceptErr := listener.Accept()
-		if acceptErr != nil {
-			return
-		}
-		_ = extra.Close()
-		serverErr <- errors.New("a second request arrived after the busy answer")
-	}()
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: listener.Addr().String(),
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	_, err = sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"hot-reload",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	if !isUnityServerBusyRPCError(err) {
-		t.Fatalf("expected the busy answer back, got %v", err)
-	}
-	_ = listener.Close()
-	select {
-	case extraErr := <-serverErr:
-		t.Fatal(extraErr)
-	default:
-	}
-	if focusCalls != 0 {
-		t.Fatalf("expected no focus attempt, got %d (process lookups %d)", focusCalls, processLookups)
-	}
-}
-
-// Verifies that returnBusyWithoutRetry leaves the undispatched-connection retry alone: a dial
-// that fails before the server is up is still retried until the request gets through.
-func TestSendWithTransientConnectionRetryStillRetriesAnUndispatchedFailureWhenBusyReturnsAtOnce(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	deps.returnBusyWithoutRetry = true
-	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
-		return &clicore.UnityProcess{Pid: 123}, nil
-	}
-	deps.focusUnityProcess = func(context.Context, int) (clicore.RestoreFocusFunc, error) {
-		return func(context.Context) error { return nil }, nil
-	}
-	deps.retryTimeout = 2 * time.Second
-	deps.retryPoll = 10 * time.Millisecond
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	address := listener.Addr().String()
-	// Nothing accepts until the server comes back at 100ms, so the first dials fail undispatched.
-	_ = listener.Close()
-
-	serverReady := make(chan net.Listener, 1)
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		lateListener, listenErr := net.Listen("tcp", address)
-		if listenErr != nil {
-			serverReady <- nil
-			return
-		}
-		serverReady <- lateListener
-		success := `{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`
-		for {
-			conn, acceptErr := lateListener.Accept()
-			if acceptErr != nil {
-				return
-			}
-			go func() {
-				defer func() {
-					_ = conn.Close()
-				}()
-				if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
-					return
-				}
-				_ = unityipc.Write(conn, []byte(success))
-			}()
-		}
-	}()
-	t.Cleanup(func() {
-		if lateListener := <-serverReady; lateListener != nil {
-			_ = lateListener.Close()
-		}
-	})
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: address,
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	outcome, err := sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"hot-reload",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	if err != nil {
-		t.Fatalf("expected the undispatched dial to be retried to success, got %v", err)
-	}
-	if string(outcome.Result) != `{"ok":true}` {
-		t.Fatalf("final result mismatch: %s", outcome.Result)
-	}
-}
-
-// Verifies a persistently busy Unity still surfaces the busy error after the retry window.
-func TestSendWithTransientConnectionRetryReturnsBusyAfterRetryWindow(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	// The busy assertion only holds once at least one busy response lands inside the
-	// retry window. A narrow window can expire before the first dial completes on a
-	// loaded CI machine, surfacing a dial timeout instead of the busy RPC error.
-	deps.retryTimeout = 500 * time.Millisecond
-	deps.retryPoll = 5 * time.Millisecond
-	// A dial cut short by the expiring window probes for a running Unity process.
-	// The dial deadline is a separate timer that can fire microseconds before
-	// retryContext reports expiry, so an instant probe would reach the busy-masking
-	// guard while retryContext.Err() is still nil and surface the dial error instead.
-	// Block until the context is done, like a real OS process scan that always
-	// outlasts those microseconds, so the busy guard sees the expired context.
-	deps.findRunningUnityProcess = func(ctx context.Context, projectRoot string) (*clicore.UnityProcess, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	busy := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unity is busy running 'compile'.","data":{"type":"server_busy","runningToolName":"compile","requestedToolName":"get-logs","message":"busy"}}}`
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			// Serve concurrently so rapid retry reconnects never queue behind a slow handler.
-			go func() {
-				defer func() {
-					_ = conn.Close()
-				}()
-				if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
-					return
-				}
-				_ = unityipc.Write(conn, []byte(busy))
-			}()
-		}
-	}()
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: listener.Addr().String(),
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	_, err = sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"get-logs",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	if err == nil {
-		t.Fatal("expected busy error after retry window")
-	}
-	var rpcErr *unityipc.RPCError
-	if !errors.As(err, &rpcErr) {
-		t.Fatalf("busy must surface as the original RPC error, got: %v", err)
-	}
-}
-
 // Verifies persistent server_busy answers never bring the Editor to the front: the request
 // never ran, and the running command holds the activity (ADR 0012), so there is nothing to
 // rescue.
@@ -1346,6 +1085,7 @@ func TestSendWithTransientConnectionRetryNeverFocusesWhileBusy(t *testing.T) {
 	deps := defaultConnectionRetryDeps()
 	deps.retryTimeout = 500 * time.Millisecond
 	deps.retryPoll = 5 * time.Millisecond
+	deps.busyWait = busyWaitOptions{pollInterval: 5 * time.Millisecond, budget: 100 * time.Millisecond, probeTimeout: time.Second}
 	focusCallCount := 0
 	restoreCallCount := 0
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
@@ -1403,7 +1143,7 @@ func TestSendWithTransientConnectionRetryNeverFocusesWhileBusy(t *testing.T) {
 		0,
 		deps)
 	if err == nil {
-		t.Fatal("expected busy error after retry window")
+		t.Fatal("expected busy error after the wait")
 	}
 	if focusCallCount != 0 {
 		t.Fatalf("expected no focus attempt while Unity answered busy, got %d", focusCallCount)
@@ -1498,160 +1238,9 @@ func TestSendWithTransientConnectionRetryExtendsWindowWhileUnityProcessRuns(t *t
 	}
 }
 
-// Verifies busy responses still stop retrying at the base window even though the
-// unity-alive window for dial failures is longer.
-func TestSendWithTransientConnectionRetryKeepsBusyBoundedByBaseWindow(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	deps.retryTimeout = 200 * time.Millisecond
-	deps.retryPoll = 10 * time.Millisecond
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	busy := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unity is busy running 'compile'.","data":{"type":"server_busy","runningToolName":"compile","requestedToolName":"get-logs","message":"busy"}}}`
-	go func() {
-		for {
-			conn, acceptErr := listener.Accept()
-			if acceptErr != nil {
-				return
-			}
-			go func() {
-				defer func() {
-					_ = conn.Close()
-				}()
-				if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
-					return
-				}
-				_ = unityipc.Write(conn, []byte(busy))
-			}()
-		}
-	}()
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: listener.Addr().String(),
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	startedAt := time.Now()
-	_, err = sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"get-logs",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	elapsed := time.Since(startedAt)
-
-	var rpcErr *unityipc.RPCError
-	if !errors.As(err, &rpcErr) {
-		t.Fatalf("busy must surface as the original RPC error, got: %v", err)
-	}
-	// Generous CI margin: the assertion only needs to prove busy did not run for the
-	// full extended window (base * factor = 1200ms here).
-	if elapsed >= unityAliveRetryWindow(deps) {
-		t.Fatalf("busy retries ran into the extended window: %v", elapsed)
-	}
-}
-
-// Verifies a dispatched RPC failure arriving after the retry window expires is not
-// masked by a busy response seen earlier in the window.
-func TestSendWithTransientConnectionRetrySurfacesDispatchedFailureAfterBusy(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("TCP endpoint injection is only used by this non-Windows client test")
-	}
-
-	deps := defaultConnectionRetryDeps()
-	retryWindow := 150 * time.Millisecond
-	deps.retryTimeout = retryWindow
-	deps.retryPoll = 5 * time.Millisecond
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to listen: %v", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	busy := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unity is busy running 'compile'.","data":{"type":"server_busy","runningToolName":"compile","requestedToolName":"get-logs","message":"busy"}}}`
-	failure := `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"tool execution failed","data":{"type":"tool_error","message":"tool execution failed"}}}`
-	go func() {
-		first := true
-		for {
-			conn, acceptErr := listener.Accept()
-			if acceptErr != nil {
-				return
-			}
-			sendBusy := first
-			first = false
-			go func(conn net.Conn, sendBusy bool) {
-				defer func() {
-					_ = conn.Close()
-				}()
-				if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
-					return
-				}
-				if sendBusy {
-					_ = unityipc.Write(conn, []byte(busy))
-					return
-				}
-				accepted := `{"jsonrpc":"2.0","result":{"accepted":true},"uloop":{"phase":"accepted"},"id":1}`
-				if writeErr := unityipc.Write(conn, []byte(accepted)); writeErr != nil {
-					return
-				}
-				// The delay starts only after the accepted ack is on the wire, and twice
-				// the retry window guarantees the window has expired before the failure
-				// response arrives, regardless of scheduler jitter.
-				time.Sleep(retryWindow * 2)
-				_ = unityipc.Write(conn, []byte(failure))
-			}(conn, sendBusy)
-		}
-	}()
-
-	connection := unityipc.Connection{
-		Endpoint: unityipc.Endpoint{
-			Network: "tcp",
-			Address: listener.Addr().String(),
-		},
-		ProjectRoot: t.TempDir(),
-	}
-
-	_, err = sendWithTransientConnectionRetryWithDeps(
-		context.Background(),
-		connection,
-		"get-logs",
-		map[string]any{},
-		nil,
-		0,
-		deps)
-	if err == nil {
-		t.Fatal("expected the dispatched failure to surface")
-	}
-	if isUnityServerBusyRPCError(err) {
-		t.Fatalf("dispatched failure must not be masked by the earlier busy response, got: %v", err)
-	}
-	var rpcErr *unityipc.RPCError
-	if !errors.As(err, &rpcErr) {
-		t.Fatalf("dispatched failure must surface as the original RPC error, got: %v", err)
-	}
-}
-
 // busyFirstServerConnection starts a TCP stand-in for Unity that answers the first connection with
-// a busy error and hands every later connection, once its request has been read, to
-// handleDispatched. The returned connection points at the stand-in.
+// a busy error, every status request with a ready Editor, and hands every other connection, once its
+// request has been read, to handleDispatched. The returned connection points at the stand-in.
 func busyFirstServerConnection(t *testing.T, handleDispatched func(conn net.Conn)) unityipc.Connection {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -1676,11 +1265,16 @@ func busyFirstServerConnection(t *testing.T, handleDispatched func(conn net.Conn
 				defer func() {
 					_ = conn.Close()
 				}()
-				if _, readErr := unityipc.Read(bufio.NewReader(conn)); readErr != nil {
+				request, readErr := readScriptedIPCRequest(conn)
+				if readErr != nil {
 					return
 				}
 				if sendBusy {
 					_ = unityipc.Write(conn, []byte(busy))
+					return
+				}
+				if request.method == editorStatusBridgeCommandName {
+					_ = unityipc.Write(conn, []byte(`{"jsonrpc":"2.0","result":`+editorReadyRetryStatusReady+`,"id":1}`))
 					return
 				}
 				handleDispatched(conn)

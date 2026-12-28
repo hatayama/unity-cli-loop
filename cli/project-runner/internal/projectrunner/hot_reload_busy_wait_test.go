@@ -3,13 +3,10 @@ package projectrunner
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
 const (
@@ -31,7 +28,7 @@ const (
 		`"CompileFallback":"NotNeeded","Message":"applied","Timing":{"TotalMs":34}}`
 	busyWaitFallbackRequested = `{"Success":false,"Outcome":"Failed","RetryAfterEditorReady":false,` +
 		`"CompileFallback":"Requested","Message":"applied","Timing":{"TotalMs":34}}`
-	busyWaitWaitingLine = "the Editor is busy running 'compile'; waiting for it to finish"
+	busyWaitWaitingLine = "uloop: 'compile' is running in this Editor; 'hot-reload' waits for it to finish and then runs."
 )
 
 func busyWaitParams() map[string]any {
@@ -49,16 +46,6 @@ func busyWaitT1Steps() []scriptedIPCStep {
 		{method: editorStatusBridgeCommandName, result: editorReadyRetryStatusReady},
 		{method: hotReloadCommandName, result: busyWaitApplied},
 	}
-}
-
-func (run editorReadyRetryRun) statusRequests() int {
-	count := 0
-	for _, request := range run.requests {
-		if request.method == editorStatusBridgeCommandName {
-			count++
-		}
-	}
-	return count
 }
 
 func assertHotReloadRequestsUnchanged(t *testing.T, run editorReadyRetryRun, want int) {
@@ -107,6 +94,23 @@ func assertFailedWithEmptyStdout(t *testing.T, run editorReadyRetryRun, stderrFr
 	}
 }
 
+// Verifies the reported wait ends when the request that got in is sent: the time the reload itself took is
+// in neither the note nor EditorReadyWaitMs.
+func TestRunHotReloadDoesNotCountItsOwnRunAsWaiting(t *testing.T) {
+	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
+	const ownRun = 1100 * time.Millisecond
+	steps := busyWaitT1Steps()
+	steps[len(steps)-1].answerDelay = ownRun
+
+	run := runScriptedHotReload(t, context.Background(), t.TempDir(), busyWaitParams(), steps, editorReadyRetryNoCompile())
+
+	fields := run.stdoutFields(t)
+	assertBusyWaitNote(t, fields, "waited 0s")
+	if waited := editorReadyWaitMs(t, fields); waited >= float64(ownRun.Milliseconds()) {
+		t.Fatalf("Timing.EditorReadyWaitMs = %v, want less than the %v the reload itself took", waited, ownRun)
+	}
+}
+
 // Verifies a request refused because another uloop command holds the Editor waits for the Editor
 // to be ready through a domain reload, then is sent once more, unchanged, and that answer is reported.
 func TestRunHotReloadWaitsForTheRunningCommandAndAppliesOnce(t *testing.T) {
@@ -129,32 +133,6 @@ func TestRunHotReloadWaitsForTheRunningCommandAndAppliesOnce(t *testing.T) {
 	}
 	if !strings.Contains(run.stderr, busyWaitWaitingLine) {
 		t.Fatalf("stderr must carry the waiting line: %q", run.stderr)
-	}
-}
-
-// Verifies a busy answer to the request sent after the wait is reported as UNITY_SERVER_BUSY
-// without a second wait, and the wait's end entry says no answer came back.
-func TestRunHotReloadReportsASecondBusyAnswerWithoutWaitingAgain(t *testing.T) {
-	enableCliVibeLog(t)
-	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
-	projectRoot := t.TempDir()
-	run := runScriptedHotReload(t, context.Background(), projectRoot, busyWaitParams(),
-		[]scriptedIPCStep{
-			{method: hotReloadCommandName, rpcError: busyWaitRunningCompile},
-			{method: editorStatusBridgeCommandName, result: editorReadyRetryStatusReady},
-			{method: hotReloadCommandName, rpcError: busyWaitRunningCompile},
-		},
-		editorReadyRetryNoCompile())
-
-	assertHotReloadRequestsUnchanged(t, run, 2)
-	if statuses := run.statusRequests(); statuses != 1 {
-		t.Fatalf("status requests = %d, want 1", statuses)
-	}
-	assertFailedWithEmptyStdout(t, run, "UNITY_SERVER_BUSY")
-	complete := cliVibeEntryContext(t, singleCliVibeEntry(t, readOnlyCliVibeLog(t, projectRoot), hotReloadBusyWaitCompleteOperation))
-	assertCliVibeContextValues(t, complete, map[string]any{"ready": true, "second_result": false})
-	if second, _ := complete["second_correlation_id"].(string); second == "" {
-		t.Fatalf("second_correlation_id must name the request sent after the wait: %#v", complete)
 	}
 }
 
@@ -188,41 +166,8 @@ func TestRunHotReloadReportsACancelWhileWaitingForTheBusyEditor(t *testing.T) {
 	if sent := cliVibeEntriesForOperation(t, logContent, "cli_tool_request_sent"); len(sent) != 1 {
 		t.Fatalf("cli_tool_request_sent entries = %d, want 1", len(sent))
 	}
-	complete := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, hotReloadBusyWaitCompleteOperation))
-	assertCliVibeContextValues(t, complete, map[string]any{
-		"second_correlation_id": "",
-		"ready":                 false,
-		"second_result":         false,
-	})
-}
-
-// Verifies the request is sent once more when the budget ends before the Editor reports ready,
-// and the note says the Editor did not report ready.
-func TestRunHotReloadAppliesOnceMoreWhenTheBudgetEndsBeforeTheEditorIsReady(t *testing.T) {
-	options := fastEditorReadyWaitOptions()
-	options.budget = 0
-	useFastEditorReadyWait(t, options)
-	run := runScriptedHotReload(t, context.Background(), t.TempDir(), busyWaitParams(),
-		[]scriptedIPCStep{
-			{method: hotReloadCommandName, rpcError: busyWaitRunningCompile},
-			{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyCompile},
-			{method: hotReloadCommandName, result: busyWaitApplied},
-		},
-		editorReadyRetryNoCompile())
-
-	assertHotReloadRequestsUnchanged(t, run, 2)
-	if statuses := run.statusRequests(); statuses != 1 {
-		t.Fatalf("status requests = %d, want 1", statuses)
-	}
-	if run.code != 0 {
-		t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
-	}
-	fields := run.stdoutFields(t)
-	if fields["Outcome"] != "Applied" {
-		t.Fatalf("Outcome = %#v, want Applied", fields["Outcome"])
-	}
-	assertBusyWaitNote(t, fields, "did not report ready")
-	editorReadyWaitMs(t, fields)
+	complete := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, busyWaitCompleteOperation))
+	assertCliVibeContextValues(t, complete, map[string]any{"resends": float64(0), "result": "cancelled"})
 }
 
 // Verifies an apply after the busy wait that is refused for compiling runs the settle wait too,
@@ -304,70 +249,11 @@ func TestRunHotReloadKeepsBothNotesWhenTheEditorDoesNotSettleAfterTheBusyWait(t 
 	// Each wait logs the same whole milliseconds it adds to Timing, so the field is exactly their
 	// sum: keeping only one wait leaves out the other, and neither is zero.
 	logContent := readOnlyCliVibeLog(t, projectRoot)
-	busyWaited, _ := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, hotReloadBusyWaitCompleteOperation))["waited_ms"].(float64)
+	busyWaited, _ := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, busyWaitCompleteOperation))["waited_ms"].(float64)
 	settleWaited, _ := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, hotReloadEditorReadyRetryCompleteOperation))["waited_ms"].(float64)
 	if waited := editorReadyWaitMs(t, fields); waited != busyWaited+settleWaited {
 		t.Fatalf("Timing.EditorReadyWaitMs = %v, want the busy wait %v plus the settle wait %v", waited, busyWaited, settleWaited)
 	}
-}
-
-// Verifies the busy wait writes its decision and end entries under the first request's ID, and the
-// later entries follow the request sent after the wait.
-func TestRunHotReloadWritesBusyWaitVibeLogs(t *testing.T) {
-	enableCliVibeLog(t)
-	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
-	projectRoot := t.TempDir()
-	run := runScriptedHotReload(t, context.Background(), projectRoot, busyWaitParams(), busyWaitT1Steps(),
-		editorReadyRetryNoCompile())
-	if run.code != 0 {
-		t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
-	}
-
-	logContent := readOnlyCliVibeLog(t, projectRoot)
-	sent := cliVibeEntriesForOperation(t, logContent, "cli_tool_request_sent")
-	if len(sent) != 2 {
-		t.Fatalf("cli_tool_request_sent entries = %d, want 2\n%s", len(sent), logContent)
-	}
-	failed := cliVibeEntriesForOperation(t, logContent, "cli_tool_request_failed")
-	if len(failed) == 0 {
-		t.Fatalf("cli_tool_request_failed entries = 0, want the busy answer\n%s", logContent)
-	}
-	assertCliVibeContextValues(t, cliVibeEntryContext(t, failed[0]), map[string]any{
-		"error_kind":        "rpc:server_busy",
-		"running_tool_name": "compile",
-	})
-
-	decided := singleCliVibeEntry(t, logContent, hotReloadBusyWaitDecidedOperation)
-	assertSharedCliVibeCorrelationID(t, sent[0], decided)
-	assertCliVibeContextValues(t, cliVibeEntryContext(t, decided), map[string]any{
-		"running_tool_name":            "compile",
-		"running_tool_phase":           "WaitingForMainThread",
-		"running_tool_elapsed_seconds": float64(11),
-		"resend_interval_ms":           float64(0),
-	})
-
-	complete := singleCliVibeEntry(t, logContent, hotReloadBusyWaitCompleteOperation)
-	if complete["level"] != "INFO" {
-		t.Fatalf("complete entry level must be INFO: %#v", complete)
-	}
-	assertSharedCliVibeCorrelationID(t, sent[0], complete)
-	completeContext := cliVibeEntryContext(t, complete)
-	assertCliVibeContextValues(t, completeContext, map[string]any{
-		"second_correlation_id": vibeLogContextString(t, sent[1], "correlation_id"),
-		"ready":                 true,
-		"resends":               float64(0),
-		"second_result":         true,
-		"second_success":        true,
-		"second_outcome":        "Applied",
-	})
-	if resent := completeContext["resend_correlation_ids"]; !reflect.DeepEqual(resent, []any{}) {
-		t.Fatalf("resend_correlation_ids = %#v, want an empty array", resent)
-	}
-	if _, isNumber := completeContext["waited_ms"].(float64); !isNumber {
-		t.Fatalf("waited_ms = %#v, want a number", completeContext["waited_ms"])
-	}
-	assertSharedCliVibeCorrelationID(t, sent[1], singleCliVibeEntry(t, logContent, "cli_hot_reload_editor_ready_retry_decided"))
-	assertSharedCliVibeCorrelationID(t, sent[1], singleCliVibeEntry(t, logContent, "cli_hot_reload_compile_fallback_decided"))
 }
 
 // Verifies an error other than busy is reported as before, with no wait.
@@ -385,41 +271,10 @@ func TestRunHotReloadWritesANonBusyErrorWithoutWaiting(t *testing.T) {
 		t.Fatalf("requests = %d, want 1", len(run.requests))
 	}
 	assertFailedWithEmptyStdout(t, run, "boom")
-	if strings.Contains(run.stderr, "waiting for it to finish") {
+	if strings.Contains(run.stderr, "waits for it to finish") {
 		t.Fatalf("stderr must not carry the waiting line: %q", run.stderr)
 	}
-	assertNoCliVibeEntry(t, readOnlyCliVibeLog(t, projectRoot), hotReloadBusyWaitDecidedOperation)
-}
-
-// Verifies the running tool's name is read from the busy data, and anything unreadable falls back
-// to a generic name.
-func TestHotReloadBusyRunningToolNameFallsBackWhenTheBusyDataNamesNone(t *testing.T) {
-	busyError := func(rpcError string) error {
-		parsed := struct {
-			Code    int             `json:"code"`
-			Message string          `json:"message"`
-			Data    json.RawMessage `json:"data"`
-		}{}
-		if err := json.Unmarshal([]byte(rpcError), &parsed); err != nil {
-			t.Fatal(err)
-		}
-		return &unityipc.RPCError{Code: parsed.Code, Message: parsed.Message, Data: parsed.Data}
-	}
-	cases := map[string]struct {
-		err  error
-		want string
-	}{
-		"named":   {err: busyError(busyWaitRunningCompile), want: "compile"},
-		"unnamed": {err: busyError(busyWaitRunningUnnamed), want: hotReloadBusyUnknownToolName},
-		"not rpc": {err: errors.New("x"), want: hotReloadBusyUnknownToolName},
-	}
-	for name, testCase := range cases {
-		t.Run(name, func(t *testing.T) {
-			if got := hotReloadBusyRunningToolName(testCase.err); got != testCase.want {
-				t.Fatalf("hotReloadBusyRunningToolName = %q, want %q", got, testCase.want)
-			}
-		})
-	}
+	assertNoCliVibeEntry(t, readOnlyCliVibeLog(t, projectRoot), busyWaitStartedOperation)
 }
 
 // Verifies --status waits the same way and carries the note, without creating a Timing the
@@ -524,77 +379,4 @@ func TestRunHotReloadRunsTheFallbackCompileAfterTheBusyWait(t *testing.T) {
 	if timing, _ := fields["Timing"].(map[string]any); timing["FallbackCompileMs"] == nil {
 		t.Fatalf("Timing.FallbackCompileMs missing: %#v", fields["Timing"])
 	}
-}
-
-// Verifies the request is sent again while a cancelled execute-dynamic-code holds the Editor, since
-// the Editor takes that slot back only when a tool request arrives, and the resend that gets in is
-// the answer.
-func TestRunHotReloadSendsAgainWhileACancelledExecuteDynamicCodeHoldsTheEditor(t *testing.T) {
-	enableCliVibeLog(t)
-	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
-	projectRoot := t.TempDir()
-	run := runScriptedHotReload(t, context.Background(), projectRoot, busyWaitParams(),
-		[]scriptedIPCStep{
-			{method: hotReloadCommandName, rpcError: busyWaitRunningDynamicCode},
-			{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyDynamicCode},
-			{method: hotReloadCommandName, rpcError: busyWaitRunningDynamicCode},
-			{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyDynamicCode},
-			{method: hotReloadCommandName, result: busyWaitApplied},
-		},
-		editorReadyRetryNoCompile())
-
-	assertHotReloadRequestsUnchanged(t, run, 3)
-	if statuses := run.statusRequests(); statuses != 2 {
-		t.Fatalf("status requests = %d, want 2", statuses)
-	}
-	if run.code != 0 {
-		t.Fatalf("exit code = %d, want 0\nstderr=%s", run.code, run.stderr)
-	}
-	fields := run.stdoutFields(t)
-	if fields["Outcome"] != "Applied" {
-		t.Fatalf("Outcome = %#v, want Applied", fields["Outcome"])
-	}
-	assertBusyWaitNote(t, fields, "'execute-dynamic-code'", "for it to finish")
-	editorReadyWaitMs(t, fields)
-
-	logContent := readOnlyCliVibeLog(t, projectRoot)
-	sent := cliVibeEntriesForOperation(t, logContent, "cli_tool_request_sent")
-	if len(sent) != 3 {
-		t.Fatalf("cli_tool_request_sent entries = %d, want 3", len(sent))
-	}
-	complete := cliVibeEntryContext(t, singleCliVibeEntry(t, logContent, hotReloadBusyWaitCompleteOperation))
-	assertCliVibeContextValues(t, complete, map[string]any{
-		"resends":               float64(2),
-		"ready":                 true,
-		"second_correlation_id": vibeLogContextString(t, sent[2], "correlation_id"),
-	})
-	wantResent := []any{
-		vibeLogContextString(t, sent[1], "correlation_id"),
-		vibeLogContextString(t, sent[2], "correlation_id"),
-	}
-	if resent := complete["resend_correlation_ids"]; !reflect.DeepEqual(resent, wantResent) {
-		t.Fatalf("resend_correlation_ids = %#v, want %#v", resent, wantResent)
-	}
-}
-
-// Verifies no request is sent again before the resend interval has passed, even while
-// execute-dynamic-code holds the Editor.
-func TestRunHotReloadDoesNotSendAgainBeforeTheResendInterval(t *testing.T) {
-	enableCliVibeLog(t)
-	options := fastEditorReadyWaitOptions()
-	options.busyResendInterval = time.Hour
-	useFastEditorReadyWait(t, options)
-	projectRoot := t.TempDir()
-	run := runScriptedHotReload(t, context.Background(), projectRoot, busyWaitParams(),
-		[]scriptedIPCStep{
-			{method: hotReloadCommandName, rpcError: busyWaitRunningDynamicCode},
-			{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyDynamicCode},
-			{method: editorStatusBridgeCommandName, result: editorReadyRetryStatusReady},
-			{method: hotReloadCommandName, result: busyWaitApplied},
-		},
-		editorReadyRetryNoCompile())
-
-	assertHotReloadRequestsUnchanged(t, run, 2)
-	complete := cliVibeEntryContext(t, singleCliVibeEntry(t, readOnlyCliVibeLog(t, projectRoot), hotReloadBusyWaitCompleteOperation))
-	assertCliVibeContextValues(t, complete, map[string]any{"resends": float64(0)})
 }

@@ -13,6 +13,12 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             DateTime expiresAtUtc,
             bool reloadObserved);
 
+        /// <summary>
+        /// Records whether the pending request is loading edited packages, so a domain reload that ends it
+        /// is told apart from one that ends its compile.
+        /// </summary>
+        void SetPendingCompileRequestLoadingPackages(string requestId, bool isLoadingPackages);
+
         UnityCliLoopPendingCompileRequest[] GetPendingCompileRequests();
         bool MarkPendingCompileRequestReloadObserved();
         UnityCliLoopPendingCompileRequest GetPendingCompileRequestForRequestId(string requestId);

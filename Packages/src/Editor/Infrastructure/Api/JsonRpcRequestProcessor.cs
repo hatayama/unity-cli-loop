@@ -195,7 +195,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             }
             catch (UnityCliLoopToolParameterValidationException ex)
             {
-                LogUnityCliLoopToolParameterValidationException(ex);
+                TraceRefusedParameter(request.Method, ex);
                 return JsonRpcResponseFactory.CreateErrorResponse(request.Id, ex);
             }
             catch (Exception ex) when (!(ex is OperationCanceledException))
@@ -243,10 +243,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             return currentProtocolVersion.Value != CliConstants.REQUIRED_CLI_PROTOCOL_VERSION;
         }
 
-        private static void LogUnityCliLoopToolParameterValidationException(UnityCliLoopToolParameterValidationException exception)
+        // Why not the Console: the caller gets the reason as the answer, and an error there would read as a problem of
+        // the project.
+        private static void TraceRefusedParameter(string method, UnityCliLoopToolParameterValidationException exception)
         {
-            UnityEngine.Debug.LogError(
-                $"[JsonRpcRequestProcessor] Parameter validation error: {exception.Message}\nStack trace: {exception.StackTrace}");
+            VibeLogger.LogInfo("rpc_parameter_refused", exception.Message, new { method });
         }
 
         /// <summary>

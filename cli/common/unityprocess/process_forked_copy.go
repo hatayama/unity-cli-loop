@@ -20,7 +20,9 @@ func FindForkedEditorCopies(ctx context.Context, projectRoot string) ([]int, err
 	}
 	copyPids := []int{}
 	for _, process := range processes {
-		if process.isForkedCopy && process.projectPath != "" && isProjectPath(process.projectPath, projectRoot) {
+		// Why not a copy of a batch Editor uloop did not start: callers stop what is listed here, and that Editor belongs
+		// to someone else.
+		if process.isForkedCopy && !process.ForeignBatch && process.projectPath != "" && isProjectPath(process.projectPath, projectRoot) {
 			copyPids = append(copyPids, process.Pid)
 		}
 	}

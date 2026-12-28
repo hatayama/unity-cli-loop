@@ -1,3 +1,5 @@
+using UnityEditor.PackageManager;
+
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -11,6 +13,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ExternalSceneChangeCoordination.ResolveBeforeRefresh =
                 reloadExternalSceneChanges =>
                     ExternalSceneChangeTracker.ResolveForCompile(reloadExternalSceneChanges);
+            EditedPackagesLoader editedPackages =
+                new(new UnityPackageManagerPort(), new SessionEditedPackagesStateStore());
+            editedPackages.RememberFilesLoadedAtEditorStart();
+            // Why subscribe: Unity also loads packages without compile, and those are loaded for compile too.
+            Events.registeringPackages += _ => editedPackages.NoteRegistrationStarted();
+            Events.registeredPackages += _ => editedPackages.RememberRegisteredFiles();
         }
     }
 }

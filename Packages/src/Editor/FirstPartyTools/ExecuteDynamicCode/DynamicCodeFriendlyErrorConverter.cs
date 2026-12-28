@@ -11,21 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public DynamicCodeFriendlyError Convert(ExecutionResult result)
         {
             string originalMessage = BuildOriginalMessage(result);
-            if (Contains(originalMessage, "Top-level statements must precede"))
-            {
-                return DynamicCodeFriendlyError.WithGuidance(
-                    "There is an issue with the code structure",
-                    "In the Dynamic Tool, class and namespace declarations are not required. Write Unity API processing directly.",
-                    "GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);\nreturn \"Cube creation completed\";",
-                    new List<string>
-                    {
-                        "Remove class definition and write only the code inside the method",
-                        "Remove namespace declaration",
-                        "Keep using statements and extract only the main processing"
-                    });
-            }
-
-            if (Contains(originalMessage, "not all code paths return"))
+            if (result != null && DynamicCodeMissingReturnRetryPolicy.IsMissingReturnOfSnippet(result))
             {
                 return DynamicCodeFriendlyError.WithGuidance(
                     "A return value is required at the end of the code",

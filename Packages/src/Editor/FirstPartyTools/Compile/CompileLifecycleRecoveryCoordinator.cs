@@ -280,18 +280,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AssemblyDefinitionConsoleErrorResult assemblyDefinitionErrors =
                 _findAssemblyDefinitionErrors(consoleErrorEntries);
             CompilerMessage[] compileMessages = _getCompileMessages();
-            bool isForceCompile = _getIsForceCompile();
             CompileResult result = CompileResultFactory.CreateStoppedWithoutFinishResult(
                 assemblyDefinitionErrors,
                 compileMessages,
-                isForceCompile,
                 message);
             VibeLogger.LogWarning(
                 "compile_finish_callback_missing",
                 result.Message ?? message,
                 new
                 {
-                    force_recompile = isForceCompile,
+                    force_recompile = _getIsForceCompile(),
                     stopped_ms = stoppedMs,
                     message_count = compileMessages.Length,
                     assembly_definition_error_count = assemblyDefinitionErrors.Errors.Length,

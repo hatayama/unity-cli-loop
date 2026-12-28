@@ -121,7 +121,7 @@ run_step launch-again launch --batch
 # in Play Mode, as the harnesses do, and Unity leaves Release only in Edit Mode.
 run_step debug-optimization set-code-optimization debug
 # Why right after the switch: leaving Release makes Unity compile every script and reload the domain, and the switch must
-# not answer before that is done, because every command sent until then is rejected as busy.
+# not answer before that is done, because every command sent until then only waits for it.
 run_step status status
 run_step compile compile
 run_step list list --names
@@ -143,9 +143,12 @@ run_step clear-console clear-console
 run_step get-logs-after-clear get-logs --log-type Log --search-text "batch tool check"
 run_step get-dialogs get-dialogs
 
+# Why without a capture mode: a batch Editor in Edit Mode has no Game tab, and the default must then still render the game.
+run_step screenshot-in-edit-mode screenshot
+
 # These commands must refuse: they need a window or Play Mode, which a batch Editor in Edit Mode does not have.
 run_step refuse-focus-window focus-window
-run_step refuse-edit-mode-capture screenshot --capture-mode rendering
+run_step refuse-edit-mode-annotation screenshot --annotate-elements
 run_step refuse-window-capture screenshot --window-name Inspector
 run_step refuse-window-recording record-video --window-name Inspector --seconds 1
 

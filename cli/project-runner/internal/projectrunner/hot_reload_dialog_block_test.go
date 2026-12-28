@@ -174,9 +174,7 @@ func TestRunHotReloadStopsTheSettleWaitWithCloseWindowGuidanceForADialogWithoutB
 // Verifies the busy wait stops at once when the Editor reports a dialog: stdout stays empty,
 // stderr carries BLOCKED_BY_DIALOG, and the request is not sent again.
 func TestRunHotReloadStopsTheBusyWaitWhenTheEditorReportsADialog(t *testing.T) {
-	options := fastEditorReadyWaitOptions()
-	options.dialogWatch.canPressDialogs = true
-	useFastEditorReadyWait(t, options)
+	useFastEditorReadyWait(t, fastEditorReadyWaitOptions())
 	run := runScriptedHotReload(t, context.Background(), t.TempDir(), busyWaitParams(),
 		[]scriptedIPCStep{
 			{method: hotReloadCommandName, rpcError: busyWaitRunningCompile},
@@ -186,8 +184,10 @@ func TestRunHotReloadStopsTheBusyWaitWhenTheEditorReportsADialog(t *testing.T) {
 
 	assertFailedWithEmptyStdout(t, run, clierrors.ErrorCodeBlockedByDialog)
 	assertHotReloadRequestsUnchanged(t, run, 1)
-	cliError := assertBlockedByDialogError(t, run.stderr, hotReloadMessageBoxDialogs())
-	assertPressGuidance(t, cliError.NextActions)
+	cliError := hotReloadErrorEnvelope(t, run.stderr).Error
+	if !strings.Contains(cliError.Message, "was not run") || !cliError.SafeToRetry {
+		t.Fatalf("error = %+v, want a command that was not run and is safe to retry", cliError)
+	}
 }
 
 // Verifies the error asks the user to answer the dialog where uloop cannot press a button, even

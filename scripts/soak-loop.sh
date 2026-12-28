@@ -116,8 +116,10 @@ now_ms() {
 # connection but never answers — must surface as one failed, finite sample so
 # the consecutive-failure recovery can fire, instead of blocking the
 # unattended soak forever. The bound sits well above the slowest legitimate
-# command observed under parallel load (forced recompile / run-tests, ~4 min).
-CMD_TIMEOUT_SECONDS=600
+# command observed under parallel load (forced recompile / run-tests, ~4 min),
+# and above the 10 minutes a command waits for the running one, so that the
+# UNITY_SERVER_BUSY that ends that wait is recorded instead of a bare kill.
+CMD_TIMEOUT_SECONDS=720
 run_uloop() {
     "$ULOOP_BIN" "$@" --project-path "$PROJECT_PATH" &
     _cmd_pid=$!
@@ -364,14 +366,8 @@ while [ "$i" -le "$ITERATIONS" ]; do
     ITER_FAILED=0
     # Forced recompiles rebuild every assembly — a heavier reload path worth
     # soaking, but far too slow to run on every iteration of a large project.
-    # Unity may legitimately report an unknown forced result after the domain
-    # reload (ForceCompileUnknownResult); the tool's own guidance is to follow
-    # up with a plain compile, so only that follow-up counts against the
-    # iteration and any other forced failure still does.
     if [ "$FORCE_EVERY" -gt 0 ] && [ $((i % FORCE_EVERY)) -eq 0 ]; then
-        if ! timed "$i" compile-forced compile $COMPILE_WAIT_FLAG --force-recompile; then
-            grep -q "definitive result" "$CAPTURE_FILE" || ITER_FAILED=1
-        fi
+        timed "$i" compile-forced compile $COMPILE_WAIT_FLAG --force-recompile || ITER_FAILED=1
     fi
     # Right after an editor (re)start, an explicit compile can collide with
     # Unity's own startup compilation ("Compilation is already in progress",

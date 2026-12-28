@@ -71,13 +71,5 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 
             return gameObject.layer == layer.Value;
         }
-        
-        public static bool MatchesActiveState(GameObject gameObject, bool includeInactive)
-        {
-            if (includeInactive)
-                return true;
-                
-            return gameObject.activeInHierarchy;
-        }
     }
 }

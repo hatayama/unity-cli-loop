@@ -93,15 +93,35 @@ func waitOutOneShot(ctx context.Context, seconds int, triggerFailed bool) oneSho
 	}
 }
 
-// stopOneShot sends the stop with a context of its own: it must outlive the caller's, so a cancelled one-shot never
-// leaves anything running in Unity. timeout bounds how long that last request may take.
-func stopOneShot(
-	connection unityipc.Connection, request oneShotRequest, timeout time.Duration, whenBlocked oneShotStopBlockedText,
-) (toolExecutionResult, error) {
-	stopCtx, cancel := context.WithTimeout(context.Background(), timeout)
+// oneShotStop is how a one-shot ends what it started.
+type oneShotStop struct {
+	request oneShotRequest
+	// timeout bounds how long the stop may still take after an interrupt.
+	timeout time.Duration
+	// started is what goes on in Unity when the stop did not get to run.
+	started     earlierWork
+	whenBlocked oneShotStopBlockedText
+}
+
+// stopOneShot sends the stop, also after an interrupt: a cancelled one-shot never leaves anything running in Unity.
+func stopOneShot(ctx context.Context, connection unityipc.Connection, stop oneShotStop) (toolExecutionResult, error) {
+	stopCtx, cancel := oneShotStopContext(ctx, stop.timeout)
 	defer cancel()
-	result, err := sendOneShotRequest(stopCtx, connection, request)
-	return result, oneShotStopBlockedByDialog(err, request.command, whenBlocked)
+	result, err := sendOneShotRequest(withEarlierWork(stopCtx, stop.started), connection, stop.request)
+	return result, oneShotStopBlockedByDialog(err, stop.request.command, stop.whenBlocked)
+}
+
+// oneShotStopContext outlives an interrupt by timeout. Why no limit before an interrupt: a command that got in
+// between may hold the Editor, and a stop that gave up on it would leave running what the one-shot started.
+func oneShotStopContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	stopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stopWatching := context.AfterFunc(ctx, func() {
+		time.AfterFunc(timeout, cancel)
+	})
+	return stopCtx, func() {
+		stopWatching()
+		cancel()
+	}
 }
 
 // oneShotTriggerFailed treats every Success:false as a failure, unlike the pause-point wait (which only gives up on

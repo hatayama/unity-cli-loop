@@ -270,9 +270,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public async Task ProcessRequest_WhenExecuteDynamicCodeWaitsForMainThread_AllowsSecondExecuteDynamicCode()
+        public async Task ProcessRequest_WhenAYieldingSnippetWaitsForMainThread_AllowsOnlyASecondSnippet()
         {
-            // Verifies dynamic-code handoff stays inside the dynamic-code scheduler while other tools stay single-flight.
+            // Verifies a snippet that gives way lets the next snippet in, while every other tool is refused as busy.
             CapturingMainThreadDispatcher dispatcher = new();
             MainThreadSwitcher.RegisterService(dispatcher);
             UnityCliLoopEditorStateSnapshot.SetPlayStateForTesting(isPlaying: false, isPaused: false);
@@ -288,7 +288,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             try
             {
                 firstDynamicCodeTask = processor.ProcessRequestWithEarlyResponseAsync(
-                    BuildToolRequest(UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE, 1),
+                    BuildToolRequestWithParams(
+                        UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE,
+                        "{\"YieldToForegroundRequests\":true}",
+                        1),
                     CancellationToken.None,
                     (_, _, _) => Task.CompletedTask);
 
@@ -538,7 +541,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 logsResponseTask = processor.ProcessRequestWithEarlyResponseAsync(
                     BuildToolRequestWithParams(
                         UnityCliLoopConstants.TOOL_NAME_GET_LOGS,
-                        "{\"MaxCount\":0}",
+                        "{\"SearchText\":\"text that no log holds\"}",
                         2),
                     CancellationToken.None,
                     (_, _, _) => Task.CompletedTask);

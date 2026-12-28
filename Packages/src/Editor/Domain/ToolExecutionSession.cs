@@ -14,8 +14,8 @@ namespace io.github.hatayama.UnityCliLoop.Domain
     internal sealed class ToolExecutionSession
     {
         private const string UnknownToolName = "unknown";
-        // Shorter than the CLI's 10-second busy retry window, so a command that starts waiting
-        // when the stuck request is first seen still gets in before its retries run out.
+        // The CLI sends a waiting command's request again at this interval while execute-dynamic-code
+        // holds the slot (resendInterval in busy_wait.go), so the second request takes the slot back.
         internal const int CancelledLeaseGraceSeconds = 5;
         private static readonly long CancelledLeaseGraceTicks = CancelledLeaseGraceSeconds * Stopwatch.Frequency;
 
@@ -34,7 +34,8 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             UnityCliLoopToolRegistry registry,
             string toolName,
             CancellationToken ct,
-            bool cancellableByUser = true)
+            bool cancellableByUser = true,
+            bool yieldsToForeground = false)
         {
             Debug.Assert(registry != null, "registry must not be null");
             Debug.Assert(!string.IsNullOrWhiteSpace(toolName), "toolName must not be null or whitespace");
@@ -55,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 throw new UnityCliLoopSecurityException(toolName, "Tool is blocked by security settings");
             }
 
-            ToolExecutionSessionEnterResult enterResult = TryEnter(toolName, ct, cancellableByUser);
+            ToolExecutionSessionEnterResult enterResult = TryEnter(toolName, ct, cancellableByUser, yieldsToForeground);
             if (!enterResult.IsEntered)
             {
                 return ToolExecutionSessionBeginResult.Busy(
@@ -70,7 +71,8 @@ namespace io.github.hatayama.UnityCliLoop.Domain
         internal ToolExecutionSessionEnterResult TryEnter(
             string requestedToolName,
             CancellationToken ct = default,
-            bool cancellableByUser = true)
+            bool cancellableByUser = true,
+            bool yieldsToForeground = false)
         {
             Debug.Assert(!string.IsNullOrWhiteSpace(requestedToolName), "requestedToolName must not be null or whitespace");
 
@@ -78,8 +80,8 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             List<RevokedLeaseRecord> revokedLeases;
             lock (_executionStateLock)
             {
-                revokedLeases = RevokeCancelledLeasesPastGraceInsideLock(requestedToolName);
-                result = TryEnterInsideLock(requestedToolName, ct, cancellableByUser);
+                revokedLeases = RevokeCancelledLeasesPastGraceInsideLock();
+                result = TryEnterInsideLock(requestedToolName, ct, cancellableByUser, yieldsToForeground);
             }
 
             // Why not log inside the lock: the log call writes a file, and every other request
@@ -91,20 +93,21 @@ namespace io.github.hatayama.UnityCliLoop.Domain
         private ToolExecutionSessionEnterResult TryEnterInsideLock(
             string requestedToolName,
             CancellationToken ct,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            bool yieldsToForeground)
         {
             if (_activeLeases.Count == 0)
             {
                 _runningToolName = requestedToolName;
                 _runningStartedTimestamp = _timestampProvider();
-                return ToolExecutionSessionEnterResult.Entered(IssueLeaseInsideLock(requestedToolName, ct, cancellableByUser));
+                return ToolExecutionSessionEnterResult.Entered(IssueLeaseInsideLock(requestedToolName, ct, cancellableByUser, yieldsToForeground));
             }
 
-            if (CanShareExecutionSlot(_runningToolName, requestedToolName))
+            if (CanTakeOverSlotInsideLock(requestedToolName, yieldsToForeground))
             {
                 // Why not refresh the start timestamp: shared-slot re-entry is the same
                 // flight, so elapsed must keep measuring from the first Begin.
-                return ToolExecutionSessionEnterResult.Entered(IssueLeaseInsideLock(requestedToolName, ct, cancellableByUser));
+                return ToolExecutionSessionEnterResult.Entered(IssueLeaseInsideLock(requestedToolName, ct, cancellableByUser, yieldsToForeground));
             }
 
             return ToolExecutionSessionEnterResult.Busy(
@@ -135,9 +138,9 @@ namespace io.github.hatayama.UnityCliLoop.Domain
         // middle of that. The cancellation is timed from when a waiting request first sees it,
         // not from the cancel itself, because ct.Register callbacks would have to take this lock
         // and could deadlock against a Dispose.
-        private List<RevokedLeaseRecord> RevokeCancelledLeasesPastGraceInsideLock(string requestedToolName)
+        private List<RevokedLeaseRecord> RevokeCancelledLeasesPastGraceInsideLock()
         {
-            if (_activeLeases.Count == 0 || CanShareExecutionSlot(_runningToolName, requestedToolName))
+            if (_activeLeases.Count == 0)
             {
                 return null;
             }
@@ -272,17 +275,30 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             }
         }
 
-        private ToolExecutionLease IssueLeaseInsideLock(string toolName, CancellationToken ct, bool cancellableByUser)
+        private ToolExecutionLease IssueLeaseInsideLock(
+            string toolName,
+            CancellationToken ct,
+            bool cancellableByUser,
+            bool yieldsToForeground)
         {
-            ToolExecutionLease lease = new ToolExecutionLease(this, toolName, ct, _timestampProvider(), cancellableByUser);
+            ToolExecutionLease lease = new ToolExecutionLease(
+                this,
+                toolName,
+                ct,
+                _timestampProvider(),
+                cancellableByUser,
+                yieldsToForeground);
             _activeLeases.Add(lease);
             return lease;
         }
 
-        private static bool CanShareExecutionSlot(string runningToolName, string requestedToolName)
+        // A snippet sent to yield is cancelled by the next snippet, and only execute-dynamic-code can do
+        // that, so the next snippet must get in while the yielding one still holds the slot.
+        private bool CanTakeOverSlotInsideLock(string requestedToolName, bool yieldsToForeground)
         {
-            return runningToolName == UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE
-                   && requestedToolName == UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE;
+            return requestedToolName == UnityCliLoopConstants.TOOL_NAME_EXECUTE_DYNAMIC_CODE
+                   && !yieldsToForeground
+                   && _activeLeases.All(lease => lease.YieldsToForeground);
         }
 
         private string GetRunningToolNameInsideLock()
@@ -327,7 +343,8 @@ namespace io.github.hatayama.UnityCliLoop.Domain
             string toolName,
             CancellationToken requestCancellation,
             long issuedTimestamp,
-            bool cancellableByUser)
+            bool cancellableByUser,
+            bool yieldsToForeground)
         {
             Debug.Assert(session != null, "session must not be null");
             Debug.Assert(!string.IsNullOrWhiteSpace(toolName), "toolName must not be null or whitespace");
@@ -339,11 +356,15 @@ namespace io.github.hatayama.UnityCliLoop.Domain
                 _explicitCancellation.Token);
             IssuedTimestamp = issuedTimestamp;
             CancellableByUser = cancellableByUser;
+            YieldsToForeground = yieldsToForeground;
         }
 
         // False for calls that did not come from the CLI: their callers manage cancellation with
         // their own token, and uloop cancel only stops what a CLI asked for.
         internal bool CancellableByUser { get; }
+
+        // True for an execute-dynamic-code request sent with --yield-to-foreground-requests.
+        internal bool YieldsToForeground { get; }
 
         // Fires when the request is cancelled (client disconnect, server stop) or uloop cancel
         // fires this lease. Tools run with this token instead of the raw request token.

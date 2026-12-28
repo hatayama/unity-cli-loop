@@ -307,7 +307,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             CompileResult result = CompileResultFactory.CreateStoppedWithoutFinishResult(
                 assemblyDefinitionResult,
                 compilerMessages,
-                false,
                 "Compilation stopped before the finish callback.");
 
             Assert.That(result.Success, Is.False);
@@ -337,7 +336,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             CompileResult result = CompileResultFactory.CreateStoppedWithoutFinishResult(
                 assemblyDefinitionResult,
                 compilerMessages,
-                false,
                 "Compilation stopped before the finish callback.");
 
             Assert.That(result.Success, Is.Null);

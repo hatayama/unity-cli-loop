@@ -77,7 +77,7 @@ func tryAttachToPendingCompile(
 	if probeErr != nil {
 		// Why wait: Unity acknowledged the query, so its server is alive and only the main thread
 		// that answers status queries stayed blocked. While the pending compile holds the
-		// single-flight slot a new compile request is rejected as busy, so polling its status is the
+		// single-flight slot a new compile request only waits behind it, so polling its status is the
 		// only way to reach its result. Why check ctx: the caller's own deadline passing after the
 		// ack ends the query the same way, and then there is no time left to wait.
 		if ctx.Err() == nil && isUnansweredStatusProbe(probeErr) {
@@ -95,6 +95,11 @@ func tryAttachToPendingCompile(
 	// stored only after that request finishes — so a result is definitive even when
 	// the editor is busy with unrelated work.
 	if status.HasResult && len(status.Result) > 0 {
+		// Why: that request only loaded packages, so it has no compile result to hand over.
+		if isCompileInterruptedByPackageLoad(status.Result) {
+			clearCompilePendingRecord(connection.ProjectRoot)
+			return false, compileExecutionResult{}
+		}
 		if reattach == compileReattachRequiresCurrentSources && !status.Ready {
 			return attachWaitForPendingCompile(ctx, connection, record, params, reattach, waitTimeout, stderr, deps)
 		}
@@ -236,7 +241,7 @@ func attachWaitForPendingCompile(
 	case attachWaitCompleted:
 		clearCompilePendingRecord(connection.ProjectRoot)
 		logCompileAttachResult(connection, record.RequestID, "completed", true)
-		if reattach == compileReattachRequiresCurrentSources {
+		if reattach == compileReattachRequiresCurrentSources || isCompileInterruptedByPackageLoad(result) {
 			spinner.Stop()
 			return false, compileExecutionResult{}
 		}

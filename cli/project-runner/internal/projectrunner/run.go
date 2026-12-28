@@ -137,7 +137,7 @@ func runPlainTool(ctx context.Context, connection unityipc.Connection, command s
 }
 
 // sendPlainTool sends one tool request and returns what came back. A failure is logged but not
-// written to stderr, so a caller that recovers from it (hot reload waiting out a busy Editor)
+// written to stderr, so a caller that has more to say about it (hot reload, a one-shot recording)
 // decides what the user sees. The failed result still carries the request's correlation ID.
 func sendPlainTool(
 	ctx context.Context,
@@ -150,6 +150,7 @@ func sendPlainTool(
 	applyDebugTimingParams(command, params)
 	correlationID := vibelog.NewCLIVibeCorrelationID()
 	logPlainToolRequestSent(connection, command, params, correlationID)
+	deps.correlationID = correlationID
 	startedAt := time.Now()
 	spinner := clicore.NewToolSpinner(stderr, command)
 	outcome, err := sendWithTransientConnectionRetryWithDeps(
@@ -368,9 +369,9 @@ func runFreshCompileAttempt(
 		))
 		return compileExecutionResult{exitCode: 1}, freshCompileAttemptFinal
 	}
-	if canResendCompile(options.resendBefore) && isCompileEditorBusyRejection(result) {
+	if resend := compileResendOutcome(result); resend != freshCompileAttemptFinal && canResendCompile(options.resendBefore) {
 		spinner.Stop()
-		return compileExecutionResult{}, freshCompileAttemptEditorBusy
+		return compileExecutionResult{}, resend
 	}
 	return completeCompileResult(result, stderr, spinner, startedAt, outcome), freshCompileAttemptFinal
 }

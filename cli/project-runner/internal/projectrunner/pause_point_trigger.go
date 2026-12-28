@@ -327,6 +327,8 @@ func init() {
 type pausePointTriggerHandle struct {
 	command string
 	done    chan *pausePointTriggerResult
+	// busyWait says whether the trigger still waits for a command that holds the Editor.
+	busyWait *busyWaitSignal
 }
 
 // startPausePointTrigger dispatches the trigger command in-process, through the command dispatch
@@ -342,12 +344,14 @@ func startPausePointTrigger(
 	handle := &pausePointTriggerHandle{
 		command: pausePointTriggerCommandString(triggerCommand, triggerArgs),
 		done:    make(chan *pausePointTriggerResult, 1),
+
+		busyWait: &busyWaitSignal{},
 	}
 
 	// Why the pause-point interval: the trigger runs while the pause point may hold the main thread on
 	// purpose, so its send's look for a dialog would find none most of the time. Only here: other
 	// triggers, such as record-video's, run without a pause point.
-	triggerContext := withHeartbeatDialogInterval(ctx, pausePointDialogWatchInterval)
+	triggerContext := withBusyWaitSignal(withHeartbeatDialogInterval(ctx, pausePointDialogWatchInterval), handle.busyWait)
 	go func() {
 		handle.done <- runPausePointTriggerSync(triggerContext, connection, startPath, triggerCommand, triggerArgs, handle.command)
 	}()
@@ -379,11 +383,16 @@ func (h *pausePointTriggerHandle) join() *pausePointTriggerResult {
 	case result := <-h.done:
 		return result
 	case <-time.After(pausePointFinalStatusProbeTimeout):
-		return &pausePointTriggerResult{
-			Command:     h.command,
-			Completed:   false,
-			Explanation: pausePointTriggerUnreportedExplanation,
-		}
+	}
+	explanation := pausePointTriggerUnreportedExplanation
+	// Why call it off: the caller is told that the trigger did not run, so it must not run afterwards.
+	if runningToolName, calledOff := h.busyWait.callOff(); calledOff {
+		explanation = fmt.Sprintf(pausePointTriggerNeverSentFormat, runningToolName)
+	}
+	return &pausePointTriggerResult{
+		Command:     h.command,
+		Completed:   false,
+		Explanation: explanation,
 	}
 }
 
@@ -426,3 +435,7 @@ func pausePointTriggerCommandString(triggerCommand string, triggerArgs []string)
 // trigger goroutine reported. Why a dedicated field rather than Error: Error means dispatch
 // failed before execution, and this case is the opposite — the command may still be running.
 const pausePointTriggerUnreportedExplanation = "The pause-point wait settled (hit, expiry, or clear) before the trigger command reported its result. The triggered command keeps running inside Unity and its input may still have been delivered; judge by the wait outcome and captured state instead of re-running the trigger."
+
+// pausePointTriggerNeverSentFormat replaces the explanation above when the trigger still waited for the
+// Editor: it had no effect, and telling the caller that its input may have arrived would be wrong.
+const pausePointTriggerNeverSentFormat = "The pause-point wait settled (hit, expiry, or clear) while the trigger command still waited for '%s' to finish, so the trigger was never run. Wait again with the same --trigger once that command has finished."

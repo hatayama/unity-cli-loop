@@ -553,7 +553,9 @@ Wire details:
   the target's other components is not guaranteed.
 - In-flight async methods and coroutines keep running the old code until re-entered.
 - Callers whose call sites were JIT-inlined may not observe the detour (`IsLikelyJitInlined`
-  heuristic produces a warning, as with pause points).
+  heuristic produces a warning, as with pause points). A direct call from an
+  `execute-dynamic-code` snippet always observes it: snippet assemblies turn the JIT optimizer
+  off with `Debuggable(false, true)`, so Mono inlines nothing into them.
 - Pause points on a hot-reload patched method follow the patch instead of being
   rejected: applying a patch re-targets armed markers onto the patched body
   (`RetargetedToHotReloadPatch: true`) and reverting re-targets them back onto the
