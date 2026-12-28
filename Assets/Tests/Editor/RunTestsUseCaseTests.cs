@@ -2036,7 +2036,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new RunTestsSchema { FilterValue = " " });
 
             Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.Passed));
-            Assert.That(executionService.WasCalled, Is.True);
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.All));
+        }
+
+        /// <summary>
+        /// What: a pattern with a leading "!", which excludes the matching tests, reaches the Test Runner with the "!".
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithExcludingRegex_HandsTheWholePatternOver()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+            RunTestsUseCase useCase = CreateRecordingUseCase(executionService);
+
+            await ExecuteToCompletionAsync(
+                useCase,
+                new RunTestsSchema { FilterType = TestFilterType.regex, FilterValue = "!Foo" });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.Regex));
+            Assert.That(executionService.LastFilter.FilterValue, Is.EqualTo("!Foo"));
         }
 
         private async Task AssertRerunFilterConflictAsync(TestFilterType filterType, string filterValue)
