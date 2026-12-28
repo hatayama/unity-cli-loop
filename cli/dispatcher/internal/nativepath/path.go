@@ -105,28 +105,37 @@ func ConfigRoot(goos string, environment Environment) (string, error) {
 		return explicitConfigRoot, nil
 	}
 
+	userConfigRoot, err := UserConfigRoot(goos, environment)
+	if err != nil {
+		return "", err
+	}
+	return Join(goos, userConfigRoot, ProductDirectoryName), nil
+}
+
+// UserConfigRoot returns the directory in which every program of the target OS keeps its per-user configuration.
+func UserConfigRoot(goos string, environment Environment) (string, error) {
 	switch goos {
 	case "darwin":
 		home, err := userHomeDir(environment)
 		if err != nil {
 			return "", err
 		}
-		return Join(goos, home, "Library", "Application Support", ProductDirectoryName), nil
+		return Join(goos, home, "Library", "Application Support"), nil
 	case "windows":
 		appData := strings.TrimSpace(getEnvironmentValue(environment, AppDataEnvName))
 		if appData == "" {
-			return "", errors.New("APPDATA is required to resolve the uloop config directory")
+			return "", errors.New("APPDATA is required to resolve the per-user configuration directory")
 		}
-		return Join(goos, appData, ProductDirectoryName), nil
+		return Join(goos, appData), nil
 	default:
 		if xdgConfigHome := strings.TrimSpace(getEnvironmentValue(environment, "XDG_CONFIG_HOME")); xdgConfigHome != "" {
-			return Join(goos, xdgConfigHome, ProductDirectoryName), nil
+			return Join(goos, xdgConfigHome), nil
 		}
 		home, err := userHomeDir(environment)
 		if err != nil {
 			return "", err
 		}
-		return Join(goos, home, ".config", ProductDirectoryName), nil
+		return Join(goos, home, ".config"), nil
 	}
 }
 

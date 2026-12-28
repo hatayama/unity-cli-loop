@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -34,8 +33,6 @@ const (
 	launchTempDirectoryName    = unityprocess.TempDirectoryName
 	unityLockfileName          = unityprocess.LockfileName
 )
-
-var editorVersionPattern = regexp.MustCompile(`(?m)^m_EditorVersion:\s*(.+)$`)
 
 type launchOptions struct {
 	projectPath    string
@@ -126,8 +123,10 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		return code
 	}
 
+	var editor requestedEditor
 	if launchStartsEditor(options, runningProcess) {
-		if err := prepareLaunchLogFile(options.logFile); err != nil {
+		editor, err = prepareLaunchedEditor(options, projectRoot, deps)
+		if err != nil {
 			clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 			return 1
 		}
@@ -154,7 +153,18 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 		return writeLaunchQuitResponse(stdout, stderr, projectRoot, previousPid, previousStop)
 	}
 
-	return startUnityAndWaitForReadiness(ctx, options, projectRoot, runningProcess, previousStop, v2Project.IsV2, previousV2ServerSessionID, stdout, stderr, deps)
+	return startUnityAndWaitForReadiness(ctx, options, editor, projectRoot, runningProcess, previousStop, v2Project.IsV2, previousV2ServerSessionID, stdout, stderr, deps)
+}
+
+// prepareLaunchedEditor finds the Editor this launch starts and makes sure it can write its log.
+// Why before the running Editor is stopped: stopping it cannot be undone, and an Editor found to be missing or a log
+// path found to be unusable afterwards would leave the project with no Editor at all.
+func prepareLaunchedEditor(options launchOptions, projectRoot string, deps launchDeps) (requestedEditor, error) {
+	editor, err := findRequestedEditor(projectRoot, options.editorVersion, deps.resolveUnityExecutablePath)
+	if err != nil {
+		return requestedEditor{}, err
+	}
+	return editor, prepareLaunchLogFile(options.logFile)
 }
 
 func writeLaunchProjectSearch(stdout io.Writer, options launchOptions, startPath string) {
@@ -287,6 +297,7 @@ func waitForExistingLaunchReadiness(
 func startUnityAndWaitForReadiness(
 	ctx context.Context,
 	options launchOptions,
+	editor requestedEditor,
 	projectRoot string,
 	runningProcess *unityprocess.UnityProcess,
 	previousStop launchStopMethod,
@@ -308,24 +319,12 @@ func startUnityAndWaitForReadiness(
 		writeStaleUnityTempLeftoverWarning(stderr, cleanupResult.leftoverError)
 	}
 
-	unityVersion, err := resolveLaunchEditorVersion(projectRoot, options)
-	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
-		return 1
-	}
-
-	unityPath, err := deps.resolveUnityExecutablePath(unityVersion)
-	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
-		return 1
-	}
-
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 
 	clicore.WriteLine(stdout, "Opening Unity...")
 	clicore.WriteFormat(stdout, "Project Path: %s\n", projectRoot)
-	clicore.WriteFormat(stdout, "Detected Unity version: %s\n", unityVersion)
+	clicore.WriteFormat(stdout, "Detected Unity version: %s\n", editor.version)
 	if options.logFile != "" {
 		clicore.WriteFormat(stdout, "Editor Log: %s\n", options.logFile)
 	}
@@ -334,7 +333,7 @@ func startUnityAndWaitForReadiness(
 	writeLaunchEditorMode(stdout, options)
 
 	launchStartedAt := deps.now()
-	command := newUnityLaunchCommand(unityPath, buildUnityLaunchArgs(projectRoot, options))
+	command := newUnityLaunchCommand(editor.executablePath, buildUnityLaunchArgs(projectRoot, options))
 	if err := command.Start(); err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1

@@ -34,6 +34,7 @@ func TestMatchMacUnityProcessFindsEditorWhoseArgumentOnlyContainsTheWords(t *tes
 		{"relative log path starting with an import worker name", []string{macEditorForTest, "-projectPath", "/work/game", "-logFile", "AssetImportWorker.log"}, "/work/game"},
 		{"name that is not an import worker", []string{macEditorForTest, "-projectPath", "/work/game", "-name", "Nightly"}, "/work/game"},
 		{"name flag with no value", []string{macEditorForTest, "-projectPath", "/work/game", "-name"}, "/work/game"},
+		{"application in another place under another name", []string{"/Volumes/Work/Kept/Unity 6000 renamed.app/Contents/MacOS/Unity", "-projectPath", "/work/game"}, "/work/game"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -62,6 +63,8 @@ func TestMatchMacUnityProcessSkipsImportWorkersAndOtherPrograms(t *testing.T) {
 		{"shell running a batch mode command", []string{"/bin/zsh", "-c", macEditorForTest + " -batchmode -projectPath /work/game"}},
 		{"shell naming the project", []string{"/bin/sh", "-c", macEditorForTest + " -projectPath /work/game; true"}},
 		{"another program given the Editor's path", []string{"/usr/bin/tail", "-f", macEditorForTest}},
+		{"Unity Hub", []string{"/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"}},
+		{"licensing client", []string{"/Applications/Unity Hub.app/Contents/Frameworks/UnityLicensingClient_V1.app/Contents/MacOS/Unity.Licensing.Client"}},
 		{"no arguments", nil},
 	}
 	for _, testCase := range cases {
