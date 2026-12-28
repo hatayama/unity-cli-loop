@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,14 @@ type oneShotRequest struct {
 	command string
 	action  string
 	params  map[string]any
+}
+
+// withParam returns the request with one more parameter: one that only a one-shot sends and no help shows.
+func (request oneShotRequest) withParam(name string, value any) oneShotRequest {
+	params := map[string]any{name: value}
+	maps.Copy(params, request.params)
+	request.params = params
+	return request
 }
 
 // oneShotTrigger is the command a one-shot runs after start.

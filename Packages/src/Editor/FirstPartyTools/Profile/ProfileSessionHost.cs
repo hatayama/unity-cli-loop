@@ -144,7 +144,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Session session = _session;
             try
             {
-                _answers.Save(session.Recording.WriteAnswer(session.MeasuredSeconds, WriteNotes(session)));
+                bool isWhole = session.EndReason != ProfileEndReason.Interrupted;
+                _answers.Save(session.Recording.WriteAnswer(session.MeasuredSeconds, WriteNotes(session), isWhole));
             }
             finally
             {

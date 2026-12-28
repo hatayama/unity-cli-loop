@@ -46,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return parameters.Action == ProfileAction.stop
-                ? await StopAsync(ct).ConfigureAwait(false)
+                ? await StopAsync(parameters.Interrupted, ct).ConfigureAwait(false)
                 : await StartAsync(ProfileOptions.FromStart(parameters), ct).ConfigureAwait(false);
         }
 
@@ -144,10 +144,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private async Task<ProfileResponse> StopAsync(CancellationToken ct)
+        private async Task<ProfileResponse> StopAsync(bool isInterrupted, CancellationToken ct)
         {
             bool wasMeasuring = _host.IsBusy;
-            _host.End(ProfileEndReason.StopCommand);
+            _host.End(isInterrupted ? ProfileEndReason.Interrupted : ProfileEndReason.StopCommand);
             while (_host.IsBusy)
             {
                 await EditorFrameWaiter

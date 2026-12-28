@@ -22,7 +22,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Writes the answer. <paramref name="notes"/> are whole sentences about what happened to the measurement.
+        /// <paramref name="keepForComparison"/> is false when it was cut short: a later --compare must not read it.
         /// </summary>
-        ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes);
+        ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes, bool keepForComparison);
     }
 }

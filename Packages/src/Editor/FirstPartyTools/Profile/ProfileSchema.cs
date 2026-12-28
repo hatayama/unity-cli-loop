@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -19,5 +21,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>The method whose lines are measured, as Type.Method. Empty measures the frames.</summary>
         public string Lines { get; set; } = "";
+
+        /// <summary>
+        /// Sent with a stop by the one-shot of the CLI when it was cancelled or its trigger failed. The measurement then does
+        /// not show what was asked for, so a later --compare must not read it.
+        /// </summary>
+        [Browsable(false)]
+        public bool Interrupted { get; set; }
     }
 }

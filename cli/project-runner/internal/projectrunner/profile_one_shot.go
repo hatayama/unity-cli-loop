@@ -24,6 +24,9 @@ const (
 	// profileMaxSeconds is where Unity ends a measurement by itself.
 	profileMaxSeconds = 60
 
+	// profileInterruptedParam tells Unity that the measurement was cut short, so that a later --compare does not read it.
+	profileInterruptedParam = "Interrupted"
+
 	// The stop evaluates every measured frame, which takes several seconds for a big game.
 	profileStopTimeout = 60 * time.Second
 
@@ -153,6 +156,9 @@ func runProfileOneShot(
 		trigger.Command, trigger.Result, triggerFailed = runOneShotTrigger(ctx, connection, *options.trigger, startPath)
 	}
 	outcome := waitOutOneShot(ctx, options.seconds, triggerFailed)
+	if outcome.cancelled || outcome.triggerFailed {
+		stopRequest = stopRequest.withParam(profileInterruptedParam, true)
+	}
 	stopResult, err := stopOneShot(connection, stopRequest, profileStopTimeout, oneShotStopBlockedText{
 		stillRunning:     profileStopBlockedSentence,
 		closedNextAction: profileStopDialogClosed,

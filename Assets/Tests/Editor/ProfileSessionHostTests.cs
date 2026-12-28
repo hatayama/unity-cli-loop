@@ -47,6 +47,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a measurement that was cut short still answers but is not kept for a later comparison, and any other is.
+        /// </summary>
+        [TestCase(nameof(ProfileEndReason.Interrupted), false)]
+        [TestCase(nameof(ProfileEndReason.StopCommand), true)]
+        [TestCase(nameof(ProfileEndReason.PlayModeExit), true)]
+        public void End_KeepsOnlyAWholeMeasurementForAComparison(string reason, bool isKept)
+        {
+            _host.Start(() => _recording);
+
+            _host.End((ProfileEndReason)Enum.Parse(typeof(ProfileEndReason), reason));
+            _host.OnEditorUpdate();
+
+            Assert.That(_answers.Take(), Is.Not.Null);
+            Assert.That(_recording.IsKeptForComparison, Is.EqualTo(isKept));
+        }
+
+        /// <summary>
         /// Verifies a measurement nobody stops ends after 60 seconds and says so, and not before.
         /// </summary>
         [Test]
@@ -204,6 +221,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             internal bool IsDisposed { get; private set; }
 
+            internal bool? IsKeptForComparison { get; private set; }
+
             public void End()
             {
                 FailAt("end");
@@ -212,9 +231,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             public bool IsSettled() => --UpdatesUntilSettled <= 0;
 
-            public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes)
+            public ProfileResponse WriteAnswer(
+                double measuredSeconds, IReadOnlyList<string> notes, bool keepForComparison)
             {
                 FailAt("answer");
+                IsKeptForComparison = keepForComparison;
                 return new ProfileResponse { Message = string.Join(" ", notes.Prepend(measuredSeconds.ToString("0"))) };
             }
 

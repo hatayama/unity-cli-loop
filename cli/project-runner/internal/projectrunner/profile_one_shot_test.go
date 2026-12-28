@@ -57,6 +57,9 @@ func TestRunProfile_WithoutAction_MeasuresWaitsAndAnswers(t *testing.T) {
 			if run.code != 0 || !jsonEqual(t, run.stdout, profileTestAnswer) {
 				t.Fatalf("run = %+v, want Unity's answer unchanged", run)
 			}
+			if _, isMarked := fake.stopParams["Interrupted"]; isMarked {
+				t.Fatalf("stop params = %v, want no mark on a whole measurement", fake.stopParams)
+			}
 		})
 	}
 }
@@ -109,7 +112,7 @@ func TestRunProfile_TriggerOutsideTheFrames_IsNamedInTheMessage(t *testing.T) {
 }
 
 // Verifies a failed trigger and an interrupt end the measurement at once with a request the caller's cancellation does
-// not reach, and report the failure with the measurement attached.
+// not reach, tell Unity that it was cut short, and report the failure with the measurement attached.
 func TestRunProfile_FailedTriggerOrInterrupt_EndsTheMeasurement(t *testing.T) {
 	cases := map[string]struct {
 		args      []string
@@ -146,6 +149,9 @@ func TestRunProfile_FailedTriggerOrInterrupt_EndsTheMeasurement(t *testing.T) {
 			requireRecordVideoCalls(t, fake, testCase.wantCalls...)
 			if fake.stopCtxErr != nil {
 				t.Fatalf("the stop was sent with a cancelled context: %v", fake.stopCtxErr)
+			}
+			if fake.stopParams["Interrupted"] != true {
+				t.Fatalf("stop params = %v, want Interrupted, or --compare reads this measurement later", fake.stopParams)
 			}
 			cliError := hotReloadErrorEnvelope(t, run.stderr).Error
 			measurement, _ := cliError.Details["Measurement"].(map[string]any)

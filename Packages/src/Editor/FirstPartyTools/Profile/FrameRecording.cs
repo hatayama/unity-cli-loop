@@ -89,7 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _quietUpdates >= quietUpdates || IsPastEnd(lastFrameIndex);
         }
 
-        public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes)
+        public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes, bool keepForComparison)
         {
             ProjectCode code = new ProjectCode();
             AllocationPlaces places = _options.RecordAllocations
@@ -121,7 +121,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 site => places?.PlaceOf(site),
                 _options.Compare,
                 earlier);
-            if (measurement.Numbers.Frames > 0)
+            if (keepForComparison && measurement.Numbers.Frames > 0)
             {
                 _store.Write(measurement);
             }

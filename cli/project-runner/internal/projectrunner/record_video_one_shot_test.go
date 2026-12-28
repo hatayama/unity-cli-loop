@@ -37,6 +37,7 @@ type recordVideoOneShotFake struct {
 	waitDuration        time.Duration
 	startArgs           []string
 	stopCtxErr          error
+	stopParams          map[string]any
 }
 
 func newRecordVideoOneShotFake() *recordVideoOneShotFake {
@@ -84,6 +85,7 @@ func (fake *recordVideoOneShotFake) install(t *testing.T) {
 		fake.calls = append(fake.calls, action)
 		if action == "stop" {
 			fake.stopCtxErr = ctx.Err()
+			fake.stopParams = request.params
 			return fakeToolResult(fake.stopResponse), nil
 		}
 		if fake.onMark != nil {

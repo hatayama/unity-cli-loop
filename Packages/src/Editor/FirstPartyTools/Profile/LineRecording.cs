@@ -27,7 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _report != null;
         }
 
-        public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes)
+        // --compare never reads the lines of a method, so there is nothing to keep.
+        public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes, bool keepForComparison)
         {
             return LineAnswer.Write(_report, measuredSeconds, notes);
         }
