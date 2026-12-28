@@ -62,7 +62,8 @@ type launchWatchedEditor struct {
 
 // startLaunchStallWatch looks at the Editor every interval and shows notice while it seems stuck: its
 // main thread still past launchStallNoticeSeconds, or, while its server cannot be asked yet, its log
-// silent past launchLogSilenceNoticeSeconds. The returned stop ends the watch and returns the last look.
+// silent past launchLogSilenceNoticeSeconds. endsWait takes every look and returns true once it ended the wait, which
+// ends the watch as well. The returned stop ends the watch and returns the last look.
 func startLaunchStallWatch(
 	ctx context.Context,
 	projectRoot string,
@@ -70,6 +71,7 @@ func startLaunchStallWatch(
 	readLog editorLogReader,
 	interval time.Duration,
 	notice func(string),
+	endsWait func(launchStallReading) bool,
 ) func() launchStallReading {
 	watchContext, cancel := context.WithCancel(ctx)
 	var mutex sync.Mutex
@@ -89,6 +91,9 @@ func startLaunchStallWatch(
 			mutex.Lock()
 			last = reading
 			mutex.Unlock()
+			if endsWait(reading) {
+				return
+			}
 			if message != "" {
 				notice(message)
 			}
@@ -141,7 +146,8 @@ func launchLogSilenceNotice(activity unityprocess.EditorLogActivity) string {
 
 // waitForLaunchReadinessWatchingStall is waitForLaunchReadinessWithDeps that also watches editor while it
 // waits: it shows notice while editor seems stuck, a startup timeout carries the last look, and the error of an
-// editor that ended names its log.
+// editor that ended names its log. The wait ends with launchUloopNotLoadedError when editor opened the project without
+// uloop's code.
 func waitForLaunchReadinessWatchingStall(
 	ctx context.Context,
 	projectRoot string,
@@ -154,12 +160,28 @@ func waitForLaunchReadinessWatchingStall(
 	readLog := func() (unityprocess.EditorLogActivity, bool) {
 		return unityprocess.ReadEditorLogActivity(projectRoot, launchEditorLogPath(projectRoot, editor), deps.now())
 	}
-	stop := startLaunchStallWatch(ctx, projectRoot, deps.readMainThreadStall, readLog, deps.launchStallWatchInterval, notice)
+	waitContext, endWait := context.WithCancelCause(ctx)
+	defer endWait(nil)
+	uloopWatch := newUloopLoadWatch(projectRoot, editor, batch, deps.now)
+	endsWait := func(look launchStallReading) bool {
+		reason := uloopWatch.look(look)
+		if reason != nil {
+			endWait(reason)
+		}
+		return reason != nil
+	}
+	stop := startLaunchStallWatch(ctx, projectRoot, deps.readMainThreadStall, readLog, deps.launchStallWatchInterval, notice, endsWait)
 	if editor.startedHere {
 		deps.findAwaitedEditor = startedEditorLookup(editor.pid, deps)
 	}
-	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, restart, batch, deps)
+	readiness, err := waitForLaunchReadinessWithDeps(waitContext, projectRoot, restart, batch, deps)
 	last := stop()
+	var notLoaded launchUloopNotLoadedError
+	// Why only for a cancelled wait: any other end came with an answer of its own just before the watch gave up.
+	if errors.Is(err, context.Canceled) && errors.As(context.Cause(waitContext), &notLoaded) {
+		notLoaded.safeModePromptIgnored = readiness.safeModePromptIgnored
+		return readiness, notLoaded
+	}
 	var startupErr launchStartupTimeoutError
 	if errors.As(err, &startupErr) {
 		startupErr.lastLook = last
