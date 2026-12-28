@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -36,6 +37,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             Assert.That(response.CompilationErrors, Is.Empty);
             Assert.That(response.ErrorMessage, Is.Empty);
             Assert.That(response.Timings, Is.EqualTo(new[] { "compile_ms=1" }));
+        }
+
+        /// <summary>
+        /// Verifies a JSON result is written into the answer as JSON together with what was left out of it.
+        /// </summary>
+        [Test]
+        public void ConvertExecutionResultToResponse_WhenTheResultIsJson_KeepsItAsJson()
+        {
+            DynamicCodeExecutionResponseFactory factory = new();
+            ExecutionResult result = new()
+            {
+                Success = true,
+                Result = new JArray(1, 2),
+                ResultOmitted = "the rest"
+            };
+
+            JObject response = JObject.FromObject(factory.ConvertExecutionResultToResponse(result));
+
+            Assert.That(response["Result"], Is.EqualTo(new JArray(1, 2)));
+            Assert.That((string)response["ResultOmitted"], Is.EqualTo("the rest"));
         }
 
         /// <summary>
