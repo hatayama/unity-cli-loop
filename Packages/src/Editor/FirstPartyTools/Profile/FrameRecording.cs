@@ -100,10 +100,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public ProfileResponse WriteAnswer(double measuredSeconds, IReadOnlyList<string> notes, bool keepForComparison)
         {
-            ProjectCode code = new ProjectCode();
-            AllocationPlaces places = _options.RecordAllocations
-                ? new AllocationPlaces(UnityCliLoopPathResolver.GetProjectRoot(), code)
-                : null;
+            ProjectSources sources = ProjectSources.Read();
+            ProjectCode code = new ProjectCode(sources);
+            AllocationPlaces places = _options.RecordAllocations ? new AllocationPlaces(sources, code) : null;
             ProfileFrameAnalyzer analyzer = new ProfileFrameAnalyzer(_options.SlowFrameMs);
             ulong coveredNs = new ProfilerFrameReader(code, places).Read(_startNs, _endNs, analyzer);
             ProfileMeasurement measurement = new ProfileMeasurement

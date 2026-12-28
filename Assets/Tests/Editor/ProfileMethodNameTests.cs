@@ -29,7 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("Game::Pool`2.Tick() [Invoke]", "Game.Pool.Tick()")]
         public void FromMarker_WritesTheNameAsCSharpDoes(string marker, string expected)
         {
-            ScriptMethodName name = ScriptMethodName.FromMarker(ThisAssembly + marker, new ProjectCode());
+            ScriptMethodName name = ScriptMethodName.FromMarker(ThisAssembly + marker, new ProjectCode(ProjectSources.Read()));
 
             Assert.That(name.Display, Is.EqualTo(expected));
             Assert.That(name.AssemblyName, Is.EqualTo("UnityCLILoop.Tests.Editor"));
@@ -44,7 +44,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("Game::Spiker.Rebuild__shim0()", "Game.Spiker.Rebuild__shim0()")]
         public void FromMarker_NamesReloadedCodeAfterItsMethod(string marker, string expected)
         {
-            ScriptMethodName name = ScriptMethodName.FromMarker(ThisAssembly + marker, new ProjectCode());
+            ScriptMethodName name = ScriptMethodName.FromMarker(ThisAssembly + marker, new ProjectCode(ProjectSources.Read()));
 
             Assert.That(name.Display, Is.EqualTo(expected));
         }
@@ -62,7 +62,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 type => type.Name.StartsWith("<" + method + ">")).Name;
 
             ScriptMethodName name = ScriptMethodName.FromMarker(
-                $"{ThisAssembly}::{generatedType}.MoveNext()", new ProjectCode());
+                $"{ThisAssembly}::{generatedType}.MoveNext()", new ProjectCode(ProjectSources.Read()));
 
             Assert.That(name.Display, Is.EqualTo($"{ThisClass}.ProfileNested.{method}()"));
         }
@@ -102,7 +102,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void FromMarker_WhenTwoTypesFit_KeepsTheShortName()
         {
             ScriptMethodName name = ScriptMethodName.FromMarker(
-                ThisAssembly + "::ProfileTwin.Tick() [Invoke]", new ProjectCode());
+                ThisAssembly + "::ProfileTwin.Tick() [Invoke]", new ProjectCode(ProjectSources.Read()));
 
             Assert.That(name.Display, Is.EqualTo("ProfileTwin.Tick()"));
         }
@@ -114,7 +114,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Target_IsTheFullNameWithoutTypeParameters()
         {
             ScriptMethodName name = ScriptMethodName.FromMarker(
-                ThisAssembly + "::ProfileInner`1.Tick() [Invoke]", new ProjectCode());
+                ThisAssembly + "::ProfileInner`1.Tick() [Invoke]", new ProjectCode(ProjectSources.Read()));
 
             Assert.That(name.Target, Is.EqualTo(ThisClass + ".ProfileGeneric.ProfileInner.Tick"));
         }

@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .Where(entry => times.TotalsOf(entry.Slot).Runs > 0)
                 .GroupBy(entry => (entry.File, entry.Statement.StartLine))
                 .Select(line => new LineTime(
-                    line.Key.File.AssetPath,
+                    line.Key.File.Path,
                     line.Key.File.GetCurrentLine(line.Key.StartLine),
                     line.Key.File.GetCode(line.Key.StartLine, line.Max(entry => entry.Statement.EndLine)),
                     line.Sum(entry => GetMilliseconds(times, cost, entry.Slot)),

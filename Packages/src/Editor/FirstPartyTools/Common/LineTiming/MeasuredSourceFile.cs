@@ -21,14 +21,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly string[] _builtLines;
         private readonly EditedLineMap _map;
 
-        /// <summary>The path as Unity names it, for example <c>Assets/Spawner.cs</c>.</summary>
-        internal string AssetPath { get; }
+        /// <summary>The path from the project folder, for example <c>Assets/Spawner.cs</c>.</summary>
+        internal string Path { get; }
 
         /// <param name="builtText">What the running code was built from, or null when nobody kept it.</param>
         /// <param name="currentText">What the file says now, or null when it is gone.</param>
-        internal MeasuredSourceFile(string assetPath, string builtText, string currentText)
+        internal MeasuredSourceFile(string path, string builtText, string currentText)
         {
-            AssetPath = assetPath;
+            Path = path;
             _builtLines = SourceLines.Split(builtText);
             _map = builtText == null || currentText == null ? null : EditedLineMap.BuildOrNull(builtText, currentText);
         }
@@ -36,12 +36,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static MeasuredSourceFile Open(Assembly assembly, Document document, ScriptFiles scripts)
         {
             string assetPath = scripts.GetAssetPath(document.Url);
-            byte[] current = scripts.ReadSource(assetPath);
+            string path = scripts.GetPathOnDisk(assetPath);
+            byte[] current = scripts.ReadSource(path);
             string currentText = current == null ? null : Decode(current);
             string builtText = scripts.IsCompiled(assembly)
                 ? GetCompiledText(assetPath, document, current, currentText, scripts.GetAssemblyPath(assembly))
                 : GetReloadedText(assetPath, currentText);
-            return new MeasuredSourceFile(assetPath, builtText, currentText);
+            return new MeasuredSourceFile(path, builtText, currentText);
         }
 
         /// <summary>

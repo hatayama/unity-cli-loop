@@ -6,8 +6,6 @@ using UnityEditor.Compilation;
 
 using CompiledAssembly = UnityEditor.Compilation.Assembly;
 using LoadedAssembly = System.Reflection.Assembly;
-using PackageInfo = UnityEditor.PackageManager.PackageInfo;
-using PackageSource = UnityEditor.PackageManager.PackageSource;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -19,9 +17,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const BindingFlags DeclaredMembers = BindingFlags.Public | BindingFlags.NonPublic
             | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        private readonly Lazy<HashSet<string>> _projectAssemblies = new Lazy<HashSet<string>>(FindProjectAssemblies);
+        private readonly ProjectSources _sources;
+        private readonly Lazy<HashSet<string>> _projectAssemblies;
         private readonly Dictionary<string, ILookup<string, Type>> _typesByName =
             new Dictionary<string, ILookup<string, Type>>(StringComparer.Ordinal);
+
+        internal ProjectCode(ProjectSources sources)
+        {
+            _sources = sources ?? throw new ArgumentNullException(nameof(sources));
+            _projectAssemblies = new Lazy<HashSet<string>>(FindProjectAssemblies);
+        }
 
         public bool IsProjectAssembly(string assemblyName)
         {
@@ -84,29 +89,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private static HashSet<string> FindProjectAssemblies()
+        private HashSet<string> FindProjectAssemblies()
         {
             return new HashSet<string>(
                 CompilationPipeline.GetAssemblies().Where(IsCompiledFromProject).Select(assembly => assembly.name),
                 StringComparer.Ordinal);
         }
 
-        private static bool IsCompiledFromProject(CompiledAssembly assembly)
+        private bool IsCompiledFromProject(CompiledAssembly assembly)
         {
-            string source = assembly.sourceFiles.FirstOrDefault();
-            if (source == null)
-            {
-                return false;
-            }
-
-            if (source.StartsWith("Assets/", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            PackageInfo package = PackageInfo.FindForAssetPath(source);
-            return package != null
-                && (package.source == PackageSource.Embedded || package.source == PackageSource.Local);
+            return _sources.FindPath(assembly.sourceFiles.FirstOrDefault()) != null;
         }
     }
 }

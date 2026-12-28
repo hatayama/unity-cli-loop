@@ -61,11 +61,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Returns the path that leads to the file from the project folder. For a package it can differ from the asset path,
+        /// and it is absolute when the package is outside the project.
+        /// </summary>
+        internal string GetPathOnDisk(string assetPath)
+        {
+            return ScriptPathNormalizer.ToPhysicalProjectRelative(
+                assetPath, _projectRoot, _packageRoots, ScriptPathNormalizer.PathComparison);
+        }
+
+        /// <summary>
         /// Returns the content of a source file as it is now, or null when it does not exist.
         /// </summary>
-        internal byte[] ReadSource(string assetPath)
+        internal byte[] ReadSource(string pathOnDisk)
         {
-            string path = Path.Combine(_projectRoot, assetPath);
+            string path = Path.Combine(_projectRoot, pathOnDisk);
             return File.Exists(path) ? File.ReadAllBytes(path) : null;
         }
     }

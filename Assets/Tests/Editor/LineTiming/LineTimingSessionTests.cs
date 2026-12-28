@@ -310,6 +310,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the path of a line in a package leads to the file from the project folder, also when the folder of the
+        /// package has another name than the package.
+        /// </summary>
+        [Test]
+        public void Stop_ForCodeOfAPackage_NamesTheFileOnDisk()
+        {
+            LineTimingReport report = Measure(
+                "ScriptPathNormalizer.ToAssetPath",
+                () => ScriptPathNormalizer.ToAssetPath("Assets/A.cs", "/project", new ScriptPackageRoot[0]));
+
+            Assert.That(report.Lines[0].File, Does.EndWith("/ScriptPathNormalizer.cs"));
+            Assert.That(File.Exists(report.Lines[0].File), Is.True);
+            Assert.That(report.Lines[0].File, Does.Not.Contain("io.github.hatayama.uloopmcp"));
+        }
+
+        /// <summary>
         /// Verifies a method that cannot be measured is refused with the reason, and that nothing stays patched.
         /// </summary>
         [TestCase("LineTimingFixture.ReturnAnything", "it is generic")]

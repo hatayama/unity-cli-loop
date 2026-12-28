@@ -11,19 +11,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class AllocationPlaces
     {
-        private readonly string _projectRoot;
+        private readonly ProjectSources _sources;
         private readonly IProfiledCode _code;
         private readonly Dictionary<ulong, AllocationPlace> _placesByAddress = new Dictionary<ulong, AllocationPlace>();
         private readonly List<ulong> _stack = new List<ulong>();
 
-        internal AllocationPlaces(string projectRoot, IProfiledCode code)
+        internal AllocationPlaces(ProjectSources sources, IProfiledCode code)
         {
-            if (string.IsNullOrEmpty(projectRoot))
-            {
-                throw new ArgumentException("The project root is needed for project-relative paths.", nameof(projectRoot));
-            }
-
-            _projectRoot = projectRoot.Replace('\\', '/').TrimEnd('/') + "/";
+            _sources = sources ?? throw new ArgumentNullException(nameof(sources));
             _code = code ?? throw new ArgumentNullException(nameof(code));
         }
 
@@ -69,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // The Profiler does not know the source of generic code, and of other code only the first line of the method,
             // which would name a place that does not allocate.
             (string file, int line)? source = ManagedCodeLine.Find(address);
-            string path = ToProjectPath(source?.file ?? method.sourceFileName);
+            string path = _sources.FindPath(source?.file ?? method.sourceFileName);
             if (path == null)
             {
                 return null;
@@ -85,31 +80,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // The compiled lines would be wrong for it, so the file has to do.
         private AllocationPlace FindPlaceOfChangedMethod(MethodBase method)
         {
-            string path = ToProjectPath(ManagedCodeLine.FindSourceFile(method));
+            string path = _sources.FindPath(ManagedCodeLine.FindSourceFile(method));
             return path == null ? null : new AllocationPlace(ScriptMethodName.FromMethod(method).Display, path);
-        }
-
-        // Generated code, for example of a uloop snippet, is under Temp and is no project code either.
-        private string ToProjectPath(string sourceFile)
-        {
-            if (string.IsNullOrEmpty(sourceFile))
-            {
-                return null;
-            }
-
-            string normalized = sourceFile.Replace('\\', '/');
-            string relative = normalized.StartsWith(_projectRoot, StringComparison.OrdinalIgnoreCase)
-                ? normalized.Substring(_projectRoot.Length)
-                : normalized;
-            if (relative.StartsWith("./", StringComparison.Ordinal))
-            {
-                relative = relative.Substring(2);
-            }
-
-            return relative.StartsWith("Assets/", StringComparison.Ordinal)
-                || relative.StartsWith("Packages/", StringComparison.Ordinal)
-                    ? relative
-                    : null;
         }
     }
 }
