@@ -151,7 +151,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void RemovedMethodHeader_NoSequencePointAtOrAfterLine_DropsNearbySpansWhoseBoundaryWasRemoved()
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(
+            EditedLineMap map = EditedLineMap.BuildOrNull(
                 Join(CompiledLines),
                 Join(RemovedMethodHeader()));
             Assert.That(map.ToEditedLineOrZero(10), Is.EqualTo(0), "Second's declaration must have no edited line.");
@@ -792,7 +792,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             FakeOutcome outcome = FakeOutcome.Resolve,
             PausePointHotReloadFileState fileState = null)
         {
-            PausePointEditedLineMap map = PausePointEditedLineMap.BuildOrNull(Join(CompiledLines), Join(editedLines));
+            EditedLineMap map = EditedLineMap.BuildOrNull(Join(CompiledLines), Join(editedLines));
             EnablePausePointSchema parameters = new EnablePausePointSchema { File = TestFile, Line = line, Method = method };
             FakeCompiledResolver resolver = new FakeCompiledResolver(CompiledLines, MethodSpans, outcome);
             PausePointEditedLineResolveContext context = new PausePointEditedLineResolveContext(
