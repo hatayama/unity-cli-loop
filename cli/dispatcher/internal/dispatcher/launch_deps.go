@@ -93,7 +93,7 @@ func defaultLaunchDeps() launchDeps {
 		probeProjectIpcFallback:  clicore.ProbeToolReadinessSequence,
 		removePath:               os.RemoveAll,
 		statPath:                 os.Stat,
-		isUnityLockfileHeld:      unityprocess.IsLockfileHeld,
+		isUnityLockfileHeld:      isUnityLockfileHeld,
 		sleep:                    time.Sleep,
 		lacksXDisplay: func() bool {
 			return launchLacksXDisplay(runtime.GOOS, os.Getenv("DISPLAY"))
