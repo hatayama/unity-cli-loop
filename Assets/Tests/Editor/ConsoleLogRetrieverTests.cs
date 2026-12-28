@@ -97,35 +97,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
 
+        /// <summary>
+        /// Verifies a read leaves the Console filter as the person using this Editor set it.
+        /// </summary>
         [Test]
-        public void GetLogsByType_TemporarilyChangeMask_RestoresOriginalMask()
+        public void GetAllLogs_WithWarningsOnlyShown_LeavesTheFilterAsItWas()
         {
-            // This test verifies that GetLogsByType() temporarily changes the mask internally
-            // to retrieve logs of a specific type, then properly restores the original mask.
-            // This ensures the method doesn't interfere with other operations.
-            
-            // Arrange - Set initial mask to a specific value
-            int testMask = 2; // Warning only
-            retriever.SetMask(testMask);
+            retriever.SetMask(2); // Warning only
             int maskBeforeCall = retriever.GetCurrentMask();
 
-            string uniqueTestId = System.Guid.NewGuid().ToString("N")[..8];
-            string testLogMessage = $"TestTypeLog_{uniqueTestId}";
-            
-            LogAssert.Expect(UnityEngine.LogType.Log, testLogMessage);
-            Debug.Log(testLogMessage);
+            retriever.GetAllLogs();
 
-            // Act - Get logs of Log type (internally changes mask temporarily)
-            List<LogEntryDto> logTypeLogs = retriever.GetLogsByType(LogType.Log);
+            Assert.That(retriever.GetCurrentMask(), Is.EqualTo(maskBeforeCall));
+        }
 
-            // Assert - Mask should be restored after the call
-            int maskAfterCall = retriever.GetCurrentMask();
-            Assert.AreEqual(maskBeforeCall, maskAfterCall, 
-                "Mask should be restored after GetLogsByType call");
+        /// <summary>
+        /// Verifies a Console that collapses repeated logs into one still gives each of them.
+        /// </summary>
+        [Test]
+        public void GetAllLogs_WithRepeatedLogsCollapsed_ReturnsEachOfThem()
+        {
+            string message = $"Collapsed_{System.Guid.NewGuid().ToString("N")[..8]}";
+            retriever.RestoreMask(retriever.GetCurrentMask() | 1); // Unity's Collapse flag
 
-            // Log should be retrieved correctly
-            Assert.IsNotNull(logTypeLogs);
-            Assert.IsTrue(logTypeLogs.Any(log => log.Message.Contains(testLogMessage) && log.LogType == UnityCliLoopLogType.Log));
+            for (int i = 0; i < 3; i++)
+            {
+                Debug.Log(message);
+            }
+
+            Assert.That(retriever.GetAllLogs().Count(log => log.Message == message), Is.EqualTo(3));
         }
 
         /// <summary>

@@ -85,7 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             List<string> rawMessages = new List<string>();
             // Unity tags csc compiler diagnostics as LogType.Log internally, not LogType.Error,
             // so LogGetter's message-based Error-family reclassification (matching ": error CSxxxx")
-            // is required here — a bare ConsoleLogRetriever.GetLogsByType(LogType.Error) call misses
+            // is required here — going by the LogType of the ConsoleLogRetriever entries misses
             // every genuine compile error.
             LogDisplayDto errorLogs = LogGetter.GetConsoleLogsByType(UnityCliLoopLogType.Error);
             foreach (LogEntryDto logEntry in errorLogs.LogEntries)

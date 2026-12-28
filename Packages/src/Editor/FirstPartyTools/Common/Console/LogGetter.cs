@@ -175,28 +175,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return familyEntries;
         }
 
-        private static List<LogEntryDto> GetLogsByUnityCliLoopLogType(string logType)
+        private static List<LogEntryDto> SelectByType(List<LogEntryDto> allEntries, string logType)
         {
             string normalizedLogType = NormalizeUnityCliLoopLogType(logType);
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.All, StringComparison.Ordinal))
             {
-                return LogRetriever.GetAllLogs();
+                return allEntries;
             }
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.Error, StringComparison.Ordinal))
             {
-                List<LogEntryDto> allEntries = LogRetriever.GetAllLogs();
                 return GetFamilyEntries(allEntries, IsErrorFamilyEntry, UnityCliLoopLogType.Error);
             }
 
             if (string.Equals(normalizedLogType, UnityCliLoopLogType.Warning, StringComparison.Ordinal))
             {
-                List<LogEntryDto> allEntries = LogRetriever.GetAllLogs();
                 return GetFamilyEntries(allEntries, IsWarningFamilyEntry, UnityCliLoopLogType.Warning);
             }
 
-            return LogRetriever.GetLogsByType(LogType.Log);
+            return allEntries.FindAll(entry => entry.LogType == UnityCliLoopLogType.Log);
         }
 
         /// <summary>
@@ -225,8 +223,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <returns>The filtered log data.</returns>
         public static LogDisplayDto GetConsoleLogsByType(string logType)
         {
-            List<LogEntryDto> allEntries = GetLogsByUnityCliLoopLogType(logType);
-            return new LogDisplayDto(allEntries.ToArray(), allEntries.Count);
+            List<LogEntryDto> entries = SelectByType(LogRetriever.GetAllLogs(), logType);
+            return new LogDisplayDto(entries.ToArray(), entries.Count);
         }
 
         /// <summary>
@@ -240,7 +238,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public static LogDisplayDto SearchConsoleLogs(string logType, string searchText, bool useRegex, bool searchInStackTrace)
         {
             // Get logs based on type
-            List<LogEntryDto> allEntries = GetLogsByUnityCliLoopLogType(logType);
+            List<LogEntryDto> allEntries = SelectByType(LogRetriever.GetAllLogs(), logType);
             
             // Filter by search text if provided
             if (!string.IsNullOrEmpty(searchText))
