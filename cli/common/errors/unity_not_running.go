@@ -15,9 +15,11 @@ type UnityNotRunningError struct {
 	// LockfileLeftBehind is true when Temp/UnityLockfile, which Unity removes when it shuts down normally,
 	// is still there.
 	LockfileLeftBehind bool
-	// EditorLogPath is the log this Editor wrote at Unity's default location; empty when no log there is
-	// this Editor's.
+	// EditorLogPath is the log this Editor wrote; empty when the Editor shut down normally outside of a launch,
+	// or when no log is known to be this Editor's.
 	EditorLogPath string
+	// EditorLogLastLines is how the log at EditorLogPath ends; empty when nobody read it.
+	EditorLogLastLines []string
 	// ExitedDuringCommand is true when this command had reached Unity before it went away, so the command
 	// may have partly run.
 	ExitedDuringCommand bool
@@ -79,14 +81,18 @@ func (err UnityNotRunningError) nextActions(launching bool, safeToRetry bool) []
 }
 
 // EditorLogNextActions returns the step that sends the caller to this Editor's log before launching Unity
-// again, or no step when the Editor shut down normally or no log of it was found.
+// again, or no step when no log is worth reading or known.
 // Why before the launch step: every Editor start renames Editor.log to Editor-prev.log and replaces the
 // previous Editor-prev.log, so launching first can lose the record of why the Editor went away.
 func (err UnityNotRunningError) EditorLogNextActions() []string {
-	if !err.LockfileLeftBehind || err.EditorLogPath == "" {
+	if err.EditorLogPath == "" {
 		return []string{}
 	}
-	return []string{"Before launching, read the end of this Editor's log for why it exited: " + err.EditorLogPath +
+	shown := ""
+	if len(err.EditorLogLastLines) > 0 {
+		shown = " (EditorLogLastLines has its last lines)"
+	}
+	return []string{"Before launching, read the end of this Editor's log for why it exited" + shown + ": " + err.EditorLogPath +
 		" (the next Editor start moves or replaces it)."}
 }
 
@@ -98,8 +104,11 @@ func (err UnityNotRunningError) details() map[string]any {
 	if err.Cause != nil {
 		details["Cause"] = err.Cause.Error()
 	}
-	if err.LockfileLeftBehind && err.EditorLogPath != "" {
+	if err.EditorLogPath != "" {
 		details["EditorLog"] = err.EditorLogPath
+	}
+	if len(err.EditorLogLastLines) > 0 {
+		details["EditorLogLastLines"] = err.EditorLogLastLines
 	}
 	return details
 }

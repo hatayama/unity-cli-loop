@@ -30,3 +30,23 @@ The uloop server is not up yet, and Unity has not written to its Editor log for 
 The error is `UNITY_STARTUP_TIMEOUT`. When the main thread was still for 30 seconds or more at that point, `Details.MainThreadStalledSeconds` gives the seconds; when the server never came up and the log was silent for 60 seconds or more, `Details.EditorLogSilentSeconds` and `Details.EditorLogLastLine` do. Either way the first next action names the `sample` command with the Editor's process ID. On macOS, `sample <pid> 5` prints every thread's native stack; C# methods appear as `???` in it, so it shows where Unity waits but not which package's code.
 
 If Unity started with plain `-batchmode`, without uloop, stalls the same way, the cause is in the project or a package.
+
+## When the Editor ends before it is ready
+
+launch stops a few seconds later with `UNITY_NOT_RUNNING`. Its first next action sends you to that Editor's log, and `Details` has:
+
+- `EditorLog`: where that log is. This is the `--log-file`, or else the log every Editor shares, or, from Unity 6000.5 on, `Logs/Editor.log` in the project.
+- `EditorLogLastLines`: the last eight lines of it that have text.
+
+What the last lines show depends on why the Editor ended:
+
+| Why it ended | `EditorLogLastLines` |
+|---|---|
+| A package or `Packages/manifest.json` cannot be resolved | The reason, for example `com.example.missing: The file [...] cannot be found` |
+| Code quit it with `EditorApplication.Exit` | Shutdown messages only. Search the project and its packages for that call |
+| A native crash | On macOS, the outermost stack frames. The code that crashed stands in the first frames, below `Obtained <N> stack frames.` in the log |
+| It was killed | Whatever Unity wrote last |
+
+- Read the log before the next launch, which renames or overwrites it.
+- "may have crashed" in the message only means that the Editor left `Temp/UnityLockfile` behind. It also does that when it gives up on a package.
+- Both fields are missing when launch cannot tell which log is that Editor's, for example because the Editor ended before it wrote one.

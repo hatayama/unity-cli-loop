@@ -279,12 +279,14 @@ func waitForExistingLaunchReadiness(
 	stderr io.Writer,
 	deps launchDeps,
 ) int {
+	// Why read now: an Editor that ends in an orderly way takes its lockfile with it.
+	startedAt := runningEditorStartedAt(projectRoot, deps.now())
 	focusExistingLaunchProcess(ctx, projectRoot, runningProcess, deps)
 	spinner := ui.NewLaunchSpinner(stdout, stderr)
 	defer spinner.Stop()
 	writeLaunchReadinessWait(stdout, spinner)
 	readiness, err := waitForLaunchReadinessWatchingStall(ctx, projectRoot, false, runningProcess.Batch,
-		launchWatchedEditor{pid: runningProcess.Pid, logFile: runningProcess.LogFile}, spinner.Notice, deps)
+		launchWatchedEditor{pid: runningProcess.Pid, logFile: runningProcess.LogFile, startedAt: startedAt}, spinner.Notice, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1
@@ -357,7 +359,7 @@ func startUnityAndWaitForReadiness(
 	}
 	writeLaunchReadinessWait(stdout, spinner)
 	readiness, err := waitForLaunchReadinessWatchingStall(ctx, projectRoot, options.restart, options.batch,
-		launchWatchedEditor{pid: currentPid, logFile: options.logFile, startedHere: true}, spinner.Notice, deps)
+		launchWatchedEditor{pid: currentPid, logFile: options.logFile, startedHere: true, startedAt: launchStartedAt}, spinner.Notice, deps)
 	if err != nil {
 		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 		return 1

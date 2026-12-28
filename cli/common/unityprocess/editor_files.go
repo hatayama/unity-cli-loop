@@ -33,6 +33,7 @@ func DefaultEditorLogPath() string {
 }
 
 const (
+	editorLogName         = "Editor.log"
 	previousEditorLogName = "Editor-prev.log"
 	// editorLogProjectPathMarker starts the line an Editor writes near the top of its log once it has
 	// opened a project.
@@ -42,41 +43,45 @@ const (
 	editorLogHeadBytes = 64 * 1024
 )
 
-// EditorLogPathFor returns the log the Editor of the project at projectRoot wrote at the default location,
-// or an empty string when no log there is that Editor's.
-// Why either log can miss: every Editor start renames Editor.log to Editor-prev.log, so the log moves once
-// any other Editor starts and is gone after a second start, and -logFile writes it elsewhere.
+// EditorLogPathFor returns the log of the Editor that has the project at projectRoot open, or that ended without
+// removing its lockfile, or an empty string when no log is known to be that Editor's. It does not know -logFile.
 func EditorLogPathFor(projectRoot string) string {
-	return projectEditorLogPath(DefaultEditorLogPath(), projectRoot)
+	startedAt, ok := SessionStartedAt(projectRoot)
+	if !ok {
+		return projectEditorLogPath(DefaultEditorLogPath(), projectRoot)
+	}
+	return EditorLogPathSince(projectRoot, startedAt)
 }
 
+// projectEditorLogPath returns the log at the default location, or the one renamed from there, that names the project.
+// Why either log can miss: every Editor start renames Editor.log to Editor-prev.log, so the log moves once
+// any other Editor starts and is gone after a second start, and -logFile writes it elsewhere.
 func projectEditorLogPath(editorLogPath string, projectRoot string) string {
 	if editorLogPath == "" {
 		return ""
 	}
-	previousLogPath := filepath.Join(filepath.Dir(editorLogPath), previousEditorLogName)
-	for _, candidate := range []string{editorLogPath, previousLogPath} {
-		if editorLogBelongsTo(candidate, projectRoot) {
+	for _, candidate := range []string{editorLogPath, previousEditorLogPath(editorLogPath)} {
+		if editorLogOwnerOf(candidate, projectRoot) == editorLogOfProject {
 			return candidate
 		}
 	}
 	return ""
 }
 
-func editorLogBelongsTo(logPath string, projectRoot string) bool {
-	file, err := os.Open(logPath)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = file.Close() }()
+// previousEditorLogPath returns where the log at editorLogPath goes when the next Editor starts.
+func previousEditorLogPath(editorLogPath string) string {
+	return filepath.Join(filepath.Dir(editorLogPath), previousEditorLogName)
+}
 
+// editorLogHead returns the beginning of the log, where Unity writes the Editor's command line and its project, or an
+// empty string when it cannot be read.
+func editorLogHead(file io.ReaderAt) string {
 	head := make([]byte, editorLogHeadBytes)
-	readBytes, err := io.ReadFull(file, head)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		return false
+	readBytes, err := file.ReadAt(head, 0)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return ""
 	}
-	loggedProjectPath := loggedEditorProjectPath(string(head[:readBytes]))
-	return loggedProjectPath != "" && isProjectPath(loggedProjectPath, projectRoot)
+	return string(head[:readBytes])
 }
 
 // loggedEditorProjectPath returns the project path a log head records, or an empty string when it records
@@ -99,11 +104,11 @@ func loggedEditorProjectPath(head string) string {
 func editorLogPathFor(goos string, homeDir string, localAppData string) string {
 	switch goos {
 	case "darwin":
-		return joinUnderBase(homeDir, "Library", "Logs", "Unity", "Editor.log")
+		return joinUnderBase(homeDir, "Library", "Logs", "Unity", editorLogName)
 	case "windows":
-		return joinUnderBase(localAppData, "Unity", "Editor", "Editor.log")
+		return joinUnderBase(localAppData, "Unity", "Editor", editorLogName)
 	case "linux":
-		return joinUnderBase(homeDir, ".config", "unity3d", "Editor.log")
+		return joinUnderBase(homeDir, ".config", "unity3d", editorLogName)
 	default:
 		return ""
 	}

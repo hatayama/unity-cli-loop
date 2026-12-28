@@ -78,6 +78,9 @@ func TestUnityNotRunningErrorPointsAtTheEditorLogWhenTheLockfileWasLeftBehind(t 
 	if cliErr.Details["EditorLog"] != unityNotRunningTestEditorLog {
 		t.Fatalf("expected the Editor log path in Details, got %#v", cliErr.Details)
 	}
+	if _, found := cliErr.Details["EditorLogLastLines"]; found || strings.Contains(cliErr.NextActions[0], "EditorLogLastLines") {
+		t.Fatalf("lines nobody read must not be announced, got %#v and %#v", cliErr.NextActions, cliErr.Details)
+	}
 }
 
 // Verifies no Editor log step appears when no log at the default location is this Editor's, since
@@ -188,5 +191,31 @@ func TestUnityNotRunningErrorAfterUnityExitedDuringLaunch(t *testing.T) {
 	}
 	if cliErr.NextActions[1] != "Run `uloop launch` again." {
 		t.Fatalf("expected launch to be run again, got %q", cliErr.NextActions[1])
+	}
+}
+
+// Verifies an Editor that shut down in an orderly way while launch waited for it still sends the reader to its log before
+// the next launch, with the end of that log in Details, and that nothing calls it a crash.
+func TestUnityNotRunningErrorNamesTheLogOfAnEditorThatShutDownDuringLaunch(t *testing.T) {
+	err := UnityNotRunningError{
+		ExitedDuringCommand: true,
+		EditorLogPath:       unityNotRunningTestEditorLog,
+		EditorLogLastLines:  []string{"com.example.missing: cannot be found", "[Package Manager] Server process was shutdown"},
+	}
+
+	cliErr := err.ToCLIError(ErrorContext{Command: "launch"})
+
+	if strings.Contains(cliErr.Message, "crash") || strings.Contains(cliErr.Message, "UnityLockfile") {
+		t.Fatalf("an orderly shutdown must not read as a crash, got %q", cliErr.Message)
+	}
+	if len(cliErr.NextActions) != 2 || !strings.Contains(cliErr.NextActions[0], unityNotRunningTestEditorLog) ||
+		!strings.Contains(cliErr.NextActions[0], "EditorLogLastLines") || cliErr.NextActions[1] != "Run `uloop launch` again." {
+		t.Fatalf("expected the log step with its last lines before the launch step, got %#v", cliErr.NextActions)
+	}
+	if cliErr.Details["EditorLog"] != unityNotRunningTestEditorLog {
+		t.Fatalf("expected the log path in Details, got %#v", cliErr.Details)
+	}
+	if lines, ok := cliErr.Details["EditorLogLastLines"].([]string); !ok || len(lines) != 2 || lines[0] != err.EditorLogLastLines[0] {
+		t.Fatalf("expected the last lines in Details, got %#v", cliErr.Details)
 	}
 }
