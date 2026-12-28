@@ -53,7 +53,7 @@ func TestLaunchStartupTimeoutAdviceMatchesEditorMode(t *testing.T) {
 func TestWaitForLaunchReadinessMarksStartupTimeoutWithBatch(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		deps := defaultLaunchDeps()
-		deps.waitForToolReadiness = func(_ context.Context, projectRoot string, _ time.Duration, _ clicore.DialogFinder, _ clicore.DialogLookSchedule) error {
+		deps.waitForToolReadiness = func(_ context.Context, projectRoot string, _ time.Duration, _ clicore.DialogFinder, _ clicore.DialogLookSchedule, _ clicore.EditorLookup) error {
 			return clierrors.UnityServerNotRespondingError{
 				ProjectRoot: projectRoot,
 				Endpoint:    "/tmp/uloop/UnityCliLoop-sample.sock",

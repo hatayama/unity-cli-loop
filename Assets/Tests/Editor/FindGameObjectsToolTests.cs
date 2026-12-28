@@ -76,6 +76,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public async Task ExecuteAsync_WithEmptyParameters_ReturnsError()
         {
+            // Verifies a search without any criterion is a failure, not an empty result.
             // Arrange
             JObject paramsJson = new();
             
@@ -86,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Assert
             Assert.That(response, Is.Not.Null);
             Assert.That(response.TotalFound, Is.EqualTo(0));
-            Assert.That(response.ErrorMessage, Is.Not.Null);
+            Assert.That(response.Success, Is.False);
             Assert.That(response.ErrorMessage, Does.Contain("At least one search criterion"));
         }
 

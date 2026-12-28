@@ -11,6 +11,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class ScreenshotCaptureResults
     {
+        /// <summary>
+        /// Timeout of a rendering capture, naming the frames it waited for: outside Play Mode it reads no Play Mode view.
+        /// </summary>
+        internal static ScreenshotResponse CreateRenderingTimedOutResult(bool isPlaying, string correlationId)
+        {
+            string waitName = isPlaying ? "Play Mode view rendering capture" : "Editor update";
+            return CreateTimedOutResult(waitName, correlationId, new List<ScreenshotInfo>());
+        }
+
         internal static ScreenshotResponse CreateTimedOutResult(
             string waitName,
             string correlationId,

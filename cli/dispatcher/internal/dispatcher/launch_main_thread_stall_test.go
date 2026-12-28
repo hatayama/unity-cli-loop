@@ -162,7 +162,7 @@ func TestWaitForLaunchReadinessCarriesTheStallIntoTheStartupTimeout(t *testing.T
 	deps := defaultLaunchDeps()
 	deps.readMainThreadStall = reader.readStall
 	deps.launchStallWatchInterval = time.Millisecond
-	deps.waitForToolReadiness = func(_ context.Context, projectRoot string, _ time.Duration, _ clicore.DialogFinder, _ clicore.DialogLookSchedule) error {
+	deps.waitForToolReadiness = func(_ context.Context, projectRoot string, _ time.Duration, _ clicore.DialogFinder, _ clicore.DialogLookSchedule, _ clicore.EditorLookup) error {
 		reader.waitForReads(t, 2)
 		return clierrors.UnityServerNotRespondingError{ProjectRoot: projectRoot, Cause: errors.New("timed out")}
 	}

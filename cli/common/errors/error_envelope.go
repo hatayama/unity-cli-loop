@@ -280,23 +280,23 @@ func disconnectedAfterDispatchError(err error, context ErrorContext) CLIError {
 }
 
 func unityServerNotRespondingAfterDispatchError(err UnityServerNotRespondingError, context ErrorContext) CLIError {
+	nextActions := []string{
+		"Check Unity Console logs and project state because Unity may have received the request.",
+		"Retry only after confirming the previous command did not run or has finished.",
+	}
+	if err.ForeignBatchPid == 0 {
+		nextActions = append(nextActions, "If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.")
+	}
 	return CLIError{
 		ErrorCode:   ErrorCodeUnityNotReachable,
 		Phase:       ErrorPhaseResponseWaiting,
-		Message:     "Unity is running for this project, but the " + product.DisplayName + " server did not acknowledge the dispatched request.",
+		Message:     err.runningClause() + ", but the " + product.DisplayName + " server did not acknowledge the dispatched request.",
 		Retryable:   true,
 		SafeToRetry: false,
 		ProjectRoot: firstNonEmpty(context.ProjectRoot, err.ProjectRoot),
 		Command:     context.Command,
-		NextActions: []string{
-			"Check Unity Console logs and project state because Unity may have received the request.",
-			"Retry only after confirming the previous command did not run or has finished.",
-			"If a GUI Unity Editor appears stalled in the background, run `uloop focus-window`.",
-		},
-		Details: map[string]any{
-			"Endpoint": err.Endpoint,
-			"Cause":    err.causeText(),
-		},
+		NextActions: nextActions,
+		Details:     err.details(),
 	}
 }
 

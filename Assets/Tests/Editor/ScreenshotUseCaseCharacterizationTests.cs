@@ -38,6 +38,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a rendering capture that got no frames names the Play Mode view only when it waited for that view.
+        /// </summary>
+        [TestCase(true, "Play Mode view rendering capture")]
+        [TestCase(false, "Editor update")]
+        public void CreateRenderingTimedOutResult_NamesWhatTheCaptureWaitedFor(bool isPlaying, string expectedWaitName)
+        {
+            ScreenshotResponse response = ScreenshotCaptureResults.CreateRenderingTimedOutResult(isPlaying, "corr-1");
+
+            Assert.That(response.TimedOut, Is.True);
+            Assert.That(response.Screenshots, Is.Empty);
+            Assert.That(
+                response.Message,
+                Is.EqualTo(
+                    $"Timed out after {UnityCliLoopConstants.EDITOR_FRAME_WAIT_TIMEOUT_MS}ms while waiting for {expectedWaitName} frames."));
+        }
+
+        /// <summary>
         /// Pins rendering-mode coordinate metadata fields written onto ScreenshotInfo.
         /// </summary>
         [Test]
