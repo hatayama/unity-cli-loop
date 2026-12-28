@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -113,6 +114,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a read that fails half way also leaves the Console filter as the person using this Editor set it.
+        /// </summary>
+        [Test]
+        public void GetLogs_WhenAMatchFails_LeavesTheFilterAsItWas()
+        {
+            Debug.Log("any log");
+            retriever.SetMask(2); // Warning only
+            int maskBeforeCall = retriever.GetCurrentMask();
+
+            Assert.Throws<TimeoutException>(() => retriever.GetLogs(_ => throw new TimeoutException()));
+
+            Assert.That(retriever.GetCurrentMask(), Is.EqualTo(maskBeforeCall));
+        }
+
+        /// <summary>
+        /// Verifies an entry is split where its stack trace starts, whatever the message looks like, and that both parts come
+        /// without the space around them.
+        /// </summary>
+        [TestCase("two\nlines")]
+        [TestCase("  space around it  ")]
+        [TestCase("a line break at the end\n")]
+        [TestCase("日本語と🎮の\n二行")]
+        public void GetAllLogs_WithAStackTrace_SplitsTheEntryWhereItStarts(string message)
+        {
+            Debug.Log(message);
+
+            LogEntryDto log = retriever.GetAllLogs().Last();
+
+            Assert.That(log.Message, Is.EqualTo(message.Trim()));
+            Assert.That(log.StackTrace, Does.StartWith("UnityEngine.Debug:Log (object)\n"));
+            Assert.That(log.StackTrace, Does.EndWith(")"));
+        }
+
+        /// <summary>
+        /// Verifies the whole text of an entry without a stack trace is its message.
+        /// </summary>
+        [TestCase("two\nlines")]
+        [TestCase("")]
+        public void GetAllLogs_WithoutAStackTrace_ReturnsTheWholeTextAsTheMessage(string message)
+        {
+            UnityEngine.Application.SetStackTraceLogType(UnityEngine.LogType.Log, UnityEngine.StackTraceLogType.None);
+            Debug.Log(message);
+
+            LogEntryDto log = retriever.GetAllLogs().Last();
+
+            Assert.That(log.Message, Is.EqualTo(message));
+            Assert.That(log.StackTrace, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies an empty log is returned with its stack trace as the message, which tells where the log came from.
+        /// </summary>
+        [Test]
+        public void GetAllLogs_WithAnEmptyLog_ReturnsItsStackTraceAsTheMessage()
+        {
+            Debug.Log("");
+
+            LogEntryDto log = retriever.GetAllLogs().Last();
+
+            Assert.That(log.Message, Does.StartWith("UnityEngine.Debug:Log (object)\n"));
+            Assert.That(log.StackTrace, Is.Empty);
+        }
+
+        /// <summary>
         /// Verifies a Console that collapses repeated logs into one still gives each of them.
         /// </summary>
         [Test]
@@ -130,16 +195,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the reader itself stops at the limit, because an answer looks the same when it reads all logs and only the
+        /// newest ones are shown.
+        /// </summary>
+        [Test]
+        public void GetLogsAfter_WithMoreLogsThanMaxCount_ReturnsTheNewestAndCountsAll()
+        {
+            ConsoleUtility.ClearConsole();
+            Debug.Log("oldest");
+            Debug.Log("middle");
+            Debug.Log("newest");
+
+            (LogDisplayDto logs, _, _) = retriever.GetLogsAfter(null, _ => true, 2, () => 0);
+
+            Assert.That(logs.LogEntries.Select(log => log.Message), Is.EqualTo(new[] { "middle", "newest" }));
+            Assert.That(logs.TotalCount, Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// Verifies a log of another thread, which Unity reports a moment before it adds the entry, is not taken for a loss.
         /// </summary>
         [Test]
         public void GetLogsAfter_WithAnEntryThatComesAfterItsReport_KeepsThePosition()
         {
             Debug.Log("before");
-            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            (_, ConsoleLogPosition position, _) = ReadLogsAfter(null, () => 0);
             int looks = 0;
 
-            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            (LogEntryDto[] logs, _, bool isPositionLost) = ReadLogsAfter(position, () =>
             {
                 looks++;
                 if (looks == 2)
@@ -162,13 +245,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             ConsoleUtility.ClearConsole();
             Debug.Log("before");
-            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            (_, ConsoleLogPosition position, _) = ReadLogsAfter(null, () => 0);
 
             double fastest = double.MaxValue;
             for (int i = 0; i < 3; i++)
             {
                 System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-                retriever.GetLogsAfter(position, () => 0);
+                ReadLogsAfter(position, () => 0);
                 fastest = System.Math.Min(fastest, watch.Elapsed.TotalMilliseconds);
             }
 
@@ -182,12 +265,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void GetLogsAfter_WithLogsThatComeDuringTheCheck_NoticesTheClear()
         {
             ConsoleUtility.ClearConsole();
-            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            (_, ConsoleLogPosition position, _) = ReadLogsAfter(null, () => 0);
 
             Debug.Log("cleared");
             ConsoleUtility.ClearConsole();
             int reported = 1;
-            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () =>
+            (_, _, bool isPositionLost) = ReadLogsAfter(position, () =>
             {
                 int reportedBefore = reported;
                 if (reported < 4)
@@ -214,12 +297,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             ConsoleUtility.ClearConsole();
             Debug.Log("old");
             Debug.Log("the same log");
-            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            (_, ConsoleLogPosition position, _) = ReadLogsAfter(null, () => 0);
 
             ConsoleUtility.ClearConsole();
             Debug.Log("new");
             Debug.Log("the same log");
-            (List<LogEntryDto> logs, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+            (LogEntryDto[] logs, _, bool isPositionLost) = ReadLogsAfter(position, () => 0);
 
             Assert.That(isPositionLost, Is.True);
             Assert.That(logs.Select(log => log.Message), Is.EqualTo(new[] { "new", "the same log" }));
@@ -238,12 +321,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             ConsoleUtility.ClearConsole();
             Debug.Log("the same log");
-            (_, ConsoleLogPosition position, _) = retriever.GetLogsAfter(null, () => 0);
+            (_, ConsoleLogPosition position, _) = ReadLogsAfter(null, () => 0);
 
             await Task.Delay(1100);
             ConsoleUtility.ClearConsole();
             Debug.Log("the same log");
-            (_, _, bool isPositionLost) = retriever.GetLogsAfter(position, () => 0);
+            (_, _, bool isPositionLost) = ReadLogsAfter(position, () => 0);
 
             Assert.That(isPositionLost, Is.True);
         }
@@ -298,7 +381,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void LogEntry_MessageSeparation_WorksCorrectly()
         {
-            // This test verifies that callstackTextStartUTF8 correctly separates
+            // This test verifies that callstackTextStartUTF16 correctly separates
             // message content from stack trace content, regardless of whether
             // stack trace is present or not.
             // NOTE: Please check that Console settings are configured to show stack traces
@@ -343,7 +426,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void LogEntry_MessageWithStackTrace_SeparatedCorrectly()
         {
             // This test verifies that Debug.Log with context object generates stack trace
-            // and that callstackTextStartUTF8 correctly separates message from stack trace.
+            // and that callstackTextStartUTF16 correctly separates message from stack trace.
             // NOTE: Please check that Console settings are configured to show stack traces
             
             // Arrange - Generate log with stack trace by providing context
@@ -375,14 +458,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 "Message should not contain stack trace content");
             
             // Cleanup
-            Object.DestroyImmediate(testObject);
+            UnityEngine.Object.DestroyImmediate(testObject);
         }
 
         [Test]
         public void LogEntry_MessageWithColons_NotConfusedWithStackTrace()
         {
             // This test verifies that messages containing colons (like timestamps, URLs, etc.)
-            // are not incorrectly treated as stack traces when using callstackTextStartUTF8.
+            // are not incorrectly treated as stack traces when using callstackTextStartUTF16.
             
             // Arrange - Generate message with colons that could confuse string-based parsing
             string uniqueTestId = System.Guid.NewGuid().ToString("N")[..8];
@@ -416,7 +499,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void LogEntry_ErrorWithStackTrace_SeparatedCorrectly()
         {
             // This test verifies that error logs with automatic stack traces
-            // are correctly separated using callstackTextStartUTF8.
+            // are correctly separated using callstackTextStartUTF16.
             // NOTE: Please check that Console settings are configured to show stack traces
             
             // Arrange - Generate error log (errors automatically include stack trace)
@@ -498,10 +581,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void LogEntry_MultiByte_JapaneseMessage_SeparatedCorrectly()
         {
-            // Unity's callstackTextStartUTF8 returns UTF-8 byte position, but
-            // string.Substring() requires character position. For multi-byte characters
-            // like Japanese (3 bytes per char in UTF-8), the boundary will be wrong
-            // if byte position is used directly as character position.
+            // Unity gives the start of the stack trace both in UTF-8 bytes and in characters, and
+            // string.Substring() requires characters. For multi-byte characters like Japanese
+            // (3 bytes per char in UTF-8), the boundary will be wrong if the bytes are used.
 
             // Arrange - Generate log with Japanese message
             string uniqueTestId = System.Guid.NewGuid().ToString("N")[..8];
@@ -566,6 +648,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Full message should match exactly
             Assert.AreEqual(mixedMessage, testLog.Message.Trim(),
                 $"Mixed message should match exactly. Expected: '{mixedMessage}', Actual: '{testLog.Message.Trim()}'");
+        }
+
+        private (LogEntryDto[] logs, ConsoleLogPosition next, bool isPositionLost) ReadLogsAfter(
+            ConsoleLogPosition position,
+            Func<int> countReportedLogs)
+        {
+            (LogDisplayDto logs, ConsoleLogPosition next, bool isPositionLost) =
+                retriever.GetLogsAfter(position, _ => true, int.MaxValue, countReportedLogs);
+            return (logs.LogEntries, next, isPositionLost);
         }
 
         /// <summary>

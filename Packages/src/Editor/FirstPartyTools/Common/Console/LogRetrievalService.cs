@@ -28,18 +28,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Retrieve logs behind a position with search conditions
+        /// Retrieve the newest logs behind a position with search conditions
         /// </summary>
         public UnityCliLoopConsoleLogReading GetLogsAfter(
             ConsoleLogPosition position,
             string logType,
             string searchText,
             bool useRegex,
-            bool searchInStackTrace)
+            bool searchInStackTrace,
+            int maxCount)
         {
-            (List<LogEntryDto> logs, ConsoleLogPosition next, bool isPositionLost) =
-                LogGetter.GetConsoleLogsAfter(position, logType, searchText, useRegex, searchInStackTrace);
-            return new UnityCliLoopConsoleLogReading(ToSnapshots(logs), next, isPositionLost);
+            (LogDisplayDto logs, ConsoleLogPosition next, bool isPositionLost) =
+                LogGetter.GetConsoleLogsAfter(position, logType, searchText, useRegex, searchInStackTrace, maxCount);
+            return new UnityCliLoopConsoleLogReading(ToSnapshots(logs.LogEntries), logs.TotalCount, next, isPositionLost);
         }
 
         UnityCliLoopConsoleLogResult IUnityCliLoopConsoleLogService.GetLogs(string logType)

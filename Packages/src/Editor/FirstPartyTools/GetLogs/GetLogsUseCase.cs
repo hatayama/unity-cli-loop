@@ -42,7 +42,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 parameters.LogType.ToString(),
                 parameters.SearchText,
                 parameters.UseRegex,
-                parameters.SearchInStackTrace);
+                parameters.SearchInStackTrace,
+                parameters.MaxCount);
             ct.ThrowIfCancellationRequested();
 
             LogEntry[] logs = _filteringService.FilterAndLimitLogs(
@@ -53,7 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             GetLogsResponse response = new(
                 message: reading.IsPositionLost ? PositionLostMessage : null,
-                totalCount: reading.LogEntries.Length,
+                totalCount: reading.TotalCount,
                 displayedCount: logs.Sum(log => log.Count),
                 next: reading.Next.ToString(),
                 logType: parameters.LogType.ToString(),

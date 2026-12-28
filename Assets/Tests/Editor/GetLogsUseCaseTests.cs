@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,6 +24,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     {
         private GetLogsUseCase _useCase;
         private CancellationTokenSource _cancellationTokenSource;
+        private StackTraceLogType _originalLogStackTraceType;
 
         [SetUp]
         public void SetUp()
@@ -33,11 +35,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             // Clean setup for each test
             _useCase = new GetLogsUseCase(new LogRetrievalService(), new LogFilteringService());
             _cancellationTokenSource = new CancellationTokenSource();
+            // uloop run-tests turns the stack traces of plain logs off by default, and some of these tests search them.
+            _originalLogStackTraceType = UnityEngine.Application.GetStackTraceLogType(LogType.Log);
+            UnityEngine.Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.ScriptOnly);
         }
 
         [TearDown]
         public void TearDown()
         {
+            UnityEngine.Application.SetStackTraceLogType(LogType.Log, _originalLogStackTraceType);
             _cancellationTokenSource?.Dispose();
         }
 
@@ -461,6 +467,87 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.DisplayedCount, Is.EqualTo(3));
         }
 
+        /// <summary>
+        /// Verifies a limit leaves the newest logs that were asked for, and that TotalCount still counts all of them
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithMoreLogsThanMaxCount_ShowsTheNewestAndCountsAll()
+        {
+            ConsoleUtility.ClearConsole();
+            Debug.LogWarning("oldest");
+            Debug.LogWarning("middle");
+            Debug.Log("of another type");
+            Debug.LogWarning("newest");
+            Debug.Log("of another type");
+
+            GetLogsResponse result = await _useCase.ExecuteAsync(
+                new GetLogsSchema { LogType = ConsoleLogTypeFilter.Warning, MaxCount = 2 }, _cancellationTokenSource.Token);
+
+            Assert.That(result.Logs.Select(log => log.Message), Is.EqualTo(new[] { "newest", "middle" }));
+            Assert.That(result.DisplayedCount, Is.EqualTo(2));
+            Assert.That(result.TotalCount, Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies a plain log written inside an assertion method is found as an error by its stack trace, and that a message
+        /// that only names such a method is not
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithErrorLogType_FindsLogsOfAnAssertionMethodByTheirStackTrace()
+        {
+            string message = $"Assertion_{Guid.NewGuid().ToString("N")[..8]}";
+            OtherDebug.Assert(message);
+            Debug.Log($"{message} was not written by Debug:Assert");
+
+            GetLogsResponse result = await _useCase.ExecuteAsync(
+                new GetLogsSchema { LogType = ConsoleLogTypeFilter.Error, SearchText = message }, _cancellationTokenSource.Token);
+
+            Assert.That(result.Logs.Select(log => $"{log.Type}: {log.Message}"), Is.EqualTo(new[] { $"Error: {message}" }));
+        }
+
+        /// <summary>
+        /// Verifies the stack traces are searched only when asked for, and as texts of their own: ^ and $ are the start and the
+        /// end of a stack trace, not of the entry it shares with the message
+        /// </summary>
+        [TestCase("debug:log (object)", false, false, 0)]
+        [TestCase("debug:log (object)", false, true, 1)]
+        [TestCase("^UnityEngine\\.Debug:Log", true, false, 0)]
+        [TestCase("^UnityEngine\\.Debug:Log", true, true, 1)]
+        [TestCase("^message\\n", true, true, 0)]
+        [TestCase("\\)$", true, true, 1)]
+        public async Task ExecuteAsync_WithSearchInStackTrace_SearchesItAsATextOfItsOwn(
+            string searchText,
+            bool useRegex,
+            bool searchInStackTrace,
+            int expectedCount)
+        {
+            ConsoleUtility.ClearConsole();
+            Debug.Log("message");
+
+            GetLogsResponse result = await _useCase.ExecuteAsync(
+                new GetLogsSchema { SearchText = searchText, UseRegex = useRegex, SearchInStackTrace = searchInStackTrace },
+                _cancellationTokenSource.Token);
+
+            Assert.That(result.TotalCount, Is.EqualTo(expectedCount));
+        }
+
+        /// <summary>
+        /// Verifies a pattern that matches empty text does not find a log by the stack trace it does not have
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithSearchInStackTrace_DoesNotMatchAMissingOne()
+        {
+            ConsoleUtility.ClearConsole();
+            UnityEngine.Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+            Debug.Log("message");
+
+            GetLogsResponse result = await _useCase.ExecuteAsync(
+                new GetLogsSchema { SearchText = "^$", UseRegex = true, SearchInStackTrace = true },
+                _cancellationTokenSource.Token);
+
+            Assert.That(result.TotalCount, Is.Zero);
+        }
+
         #endregion
 
         #region Reading On From A Position
@@ -834,6 +921,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         #endregion
 
         /// <summary>
+        /// Ends with the name of Unity's own class, so that a log written by its assertion looks like one of Unity's.
+        /// </summary>
+        private static class OtherDebug
+        {
+            // Without this, the method can be missing in the stack trace.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            internal static void Assert(string message)
+            {
+                Debug.Log(message);
+            }
+        }
+
+        /// <summary>
         /// Console that always holds the given logs, so a test does not depend on what else was logged.
         /// </summary>
         private sealed class FixedConsoleLogService : IUnityCliLoopConsoleLogService
@@ -855,10 +955,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 string logType,
                 string searchText,
                 bool useRegex,
-                bool searchInStackTrace)
+                bool searchInStackTrace,
+                int maxCount)
             {
                 ConsoleLogPosition next = ConsoleLogPosition.AtEndOf(_entries.Length, 0, _ => string.Empty);
-                return new UnityCliLoopConsoleLogReading(_entries, next, isPositionLost: false);
+                return new UnityCliLoopConsoleLogReading(_entries, _entries.Length, next, isPositionLost: false);
             }
         }
     }

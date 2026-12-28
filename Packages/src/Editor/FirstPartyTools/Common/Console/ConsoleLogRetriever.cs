@@ -33,17 +33,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int EndLineCount = 1000;
 
         private readonly Type _logEntriesType;
-        private readonly Type _logEntryType;
         private readonly PropertyInfo _consoleFlagsProperty;
         private readonly MethodInfo _getCountMethod;
-        private readonly MethodInfo _getEntryInternalMethod;
-        private readonly MethodInfo _getLinesMethod;
         private readonly MethodInfo _getFilteringTextMethod;
         private readonly MethodInfo _setFilteringTextMethod;
-        private readonly FieldInfo _messageField;
-        private readonly FieldInfo _modeField;
-        private readonly FieldInfo _callstackTextStartField;
-        private readonly ConsoleLogModeClassifier _logModeClassifier;
+        private readonly ConsoleEntryReader _entryReader;
 
         /// <summary>
         /// Initializes the retriever with necessary reflection types
@@ -59,32 +53,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new InvalidOperationException("LogEntries type not found. Unity version compatibility issue.");
             }
 
-            _logEntryType = editorAssembly.GetType("UnityEditor.LogEntry");
-            if (_logEntryType == null)
+            Type logEntryType = editorAssembly.GetType("UnityEditor.LogEntry");
+            if (logEntryType == null)
             {
                 throw new InvalidOperationException("LogEntry type not found. Unity version compatibility issue.");
             }
 
-            // GetLogEntryAt runs once per console entry, so member lookups are resolved once here
-            // instead of per entry; repeated GetMethod/GetField calls dominated get-logs latency.
             _consoleFlagsProperty = _logEntriesType.GetProperty("consoleFlags", BindingFlags.Public | BindingFlags.Static);
             _getCountMethod = _logEntriesType.GetMethod("GetCount", BindingFlags.Public | BindingFlags.Static);
-            _getEntryInternalMethod = _logEntriesType.GetMethod("GetEntryInternal", BindingFlags.Public | BindingFlags.Static);
-            _getLinesMethod = _logEntriesType.GetMethod("GetLinesAndModeFromEntryInternal", BindingFlags.Public | BindingFlags.Static);
             _getFilteringTextMethod = _logEntriesType.GetMethod(GetFilteringTextMethodName, BindingFlags.Public | BindingFlags.Static);
             _setFilteringTextMethod = _logEntriesType.GetMethod(SetFilteringTextMethodName, BindingFlags.Public | BindingFlags.Static);
-            _messageField = _logEntryType.GetField("message", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            _modeField = _logEntryType.GetField("mode", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            _callstackTextStartField = _logEntryType.GetField("callstackTextStartUTF8", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            _logModeClassifier = new ConsoleLogModeClassifier();
+            _entryReader = new ConsoleEntryReader(_logEntriesType, logEntryType);
 
             // Missing members would otherwise surface as silently empty or zeroed log data,
             // so an internal Unity API change must fail here instead.
-            if (_consoleFlagsProperty == null || _getCountMethod == null || _getEntryInternalMethod == null ||
-                _getLinesMethod == null || _messageField == null || _modeField == null || _callstackTextStartField == null)
+            if (_consoleFlagsProperty == null || _getCountMethod == null)
             {
                 throw new InvalidOperationException(
-                    "Required LogEntries/LogEntry members not found. Unity version compatibility issue.");
+                    "Required LogEntries members not found. Unity version compatibility issue.");
             }
         }
 
@@ -93,15 +79,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public List<LogEntryDto> GetAllLogs()
         {
-            return ReadEveryEntry(() => ReadEntries(0, GetLogCount()));
+            return new List<LogEntryDto>(GetLogs(_ => true).LogEntries);
         }
 
         /// <summary>
-        /// Gets the console logs behind a position, and the position behind the newest one. Without a position, or when the
-        /// Console no longer holds the logs in front of it, all console logs are read
+        /// Gets the console logs that are wanted, whatever the Console window shows of them
         /// </summary>
-        internal (List<LogEntryDto> logs, ConsoleLogPosition next, bool isPositionLost) GetLogsAfter(
+        internal LogDisplayDto GetLogs(Func<ConsoleEntry, bool> isWanted)
+        {
+            return ReadEveryEntry(() => ReadNewestEntries(0, GetLogCount(), isWanted, int.MaxValue));
+        }
+
+        /// <summary>
+        /// Gets the newest of the wanted console logs behind a position, at most maxCount, with the count of all of them, and
+        /// the position behind the newest log of the Console. Without a position, or when the Console no longer holds the logs
+        /// in front of it, it goes through all console logs
+        /// </summary>
+        internal (LogDisplayDto logs, ConsoleLogPosition next, bool isPositionLost) GetLogsAfter(
             ConsoleLogPosition position,
+            Func<ConsoleEntry, bool> isWanted,
+            int maxCount,
             Func<int> countReportedLogs)
         {
             return ReadEveryEntry(() =>
@@ -111,7 +108,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 int entryCount = GetLogCount();
                 // Counted after the entries, so that none of their logs counts as a later one.
                 ConsoleLogPosition next = ConsoleLogPosition.AtEndOf(entryCount, countReportedLogs(), IdentifyEnd);
-                return (ReadEntries(firstIndex, entryCount), next, isPositionLost);
+                return (ReadNewestEntries(firstIndex, entryCount, isWanted, maxCount), next, isPositionLost);
             });
         }
 
@@ -151,19 +148,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private List<LogEntryDto> ReadEntries(int firstIndex, int entryCount)
+        /// <summary>
+        /// Reads the newest of the wanted entries, at most maxCount, and counts all of them
+        /// </summary>
+        private LogDisplayDto ReadNewestEntries(
+            int firstIndex,
+            int entryCount,
+            Func<ConsoleEntry, bool> isWanted,
+            int maxCount)
         {
-            List<LogEntryDto> logs = new(entryCount - firstIndex);
-            for (int i = firstIndex; i < entryCount; i++)
+            List<LogEntryDto> logs = new();
+            int wantedCount = 0;
+            // From the newest one on, so that the older ones only have to be counted once there are enough logs.
+            for (int i = entryCount - 1; i >= firstIndex; i--)
             {
-                LogEntryDto entry = GetLogEntryAt(i);
-                if (entry != null)
+                ConsoleEntry entry = new(_entryReader, i);
+                if (!isWanted(entry))
                 {
-                    logs.Add(entry);
+                    continue;
+                }
+
+                wantedCount++;
+                if (logs.Count < maxCount)
+                {
+                    logs.Add(entry.ToLog());
                 }
             }
 
-            return logs;
+            logs.Reverse();
+            return new LogDisplayDto(logs.ToArray(), wantedCount);
         }
 
         /// <summary>
@@ -176,17 +189,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             StringBuilder end = new($"{editor.Id}\n");
             for (int i = Math.Max(0, entryCount - EndEntryCount); i < entryCount; i++)
             {
-                end.Append(GetTextWithTime(i));
+                end.Append(_entryReader.ReadShownLines(i, EndLineCount));
             }
 
             return end.ToString();
-        }
-
-        private string GetTextWithTime(int index)
-        {
-            object[] parameters = new object[] { index, EndLineCount, 0, string.Empty };
-            _getLinesMethod.Invoke(null, parameters);
-            return (string)parameters[3];
         }
 
         /// <summary>
@@ -195,22 +201,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public void RestoreMask(int maskFromGetCurrentMask)
         {
             _consoleFlagsProperty.SetValue(null, maskFromGetCurrentMask);
-        }
-
-        /// <summary>
-        /// Converts Unity LogType to UnityCliLoopLogType
-        /// </summary>
-        private string ConvertLogTypeToUnityCliLoopLogType(LogType logType)
-        {
-            return logType switch
-            {
-                LogType.Error => UnityCliLoopLogType.Error,
-                LogType.Assert => UnityCliLoopLogType.Error,
-                LogType.Exception => UnityCliLoopLogType.Error,
-                LogType.Warning => UnityCliLoopLogType.Warning,
-                LogType.Log => UnityCliLoopLogType.Log,
-                _ => UnityCliLoopLogType.Log  // Default unknown types to Log
-            };
         }
 
         /// <summary>
@@ -311,16 +301,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             int count = 0;
             int logCount = GetLogCount();
-            object logEntryInstance = Activator.CreateInstance(_logEntryType);
             for (int i = 0; i < logCount; i++)
             {
-                object[] parameters = new object[] { i, logEntryInstance };
-                if (!(bool)_getEntryInternalMethod.Invoke(null, parameters))
-                {
-                    continue;
-                }
-
-                if (_logModeClassifier.IsScriptCompileError((int)_modeField.GetValue(logEntryInstance)))
+                if (_entryReader.IsScriptCompileError(i))
                 {
                     count++;
                 }
@@ -336,82 +319,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             object result = _getCountMethod.Invoke(null, null);
             return result != null ? (int)result : 0;
-        }
-
-
-        /// <summary>
-        /// Gets a log entry at the specified index using reflection
-        /// </summary>
-        private LogEntryDto GetLogEntryAt(int index)
-        {
-            // Create LogEntry instance
-            object logEntryInstance = Activator.CreateInstance(_logEntryType);
-
-            // Call GetEntryInternal(int row, LogEntry outputEntry)
-            object[] parameters = new object[] { index, logEntryInstance };
-            bool success = (bool)_getEntryInternalMethod.Invoke(null, parameters);
-
-            if (!success)
-            {
-                Debug.LogWarning($"GetEntryInternal failed for index {index}");
-                return null;
-            }
-
-            // Extract data from LogEntry instance using cached field handles
-            string fullMessage = _messageField.GetValue(logEntryInstance)?.ToString() ?? "";
-            int mode = (int)_modeField.GetValue(logEntryInstance);
-            int callstackTextStart = (int)_callstackTextStartField.GetValue(logEntryInstance);
-
-            LogType logType = _logModeClassifier.Classify(mode);
-
-            // Separate message and stack trace using Unity's internal boundary
-            (string message, string stackTrace) = SeparateMessageAndStackTrace(fullMessage, callstackTextStart);
-
-            string unityCliLoopLogType = ConvertLogTypeToUnityCliLoopLogType(logType);
-            return new LogEntryDto(unityCliLoopLogType, message, stackTrace);
-        }
-
-        /// <summary>
-        /// Converts a UTF-8 byte position to a character position in a string.
-        /// Unity's LogEntry.callstackTextStartUTF8 provides byte offset, but
-        /// string.Substring() requires character offset.
-        /// </summary>
-        private int ConvertUtf8BytePositionToCharPosition(string text, int utf8BytePosition)
-        {
-            if (string.IsNullOrEmpty(text) || utf8BytePosition <= 0)
-            {
-                return 0;
-            }
-
-            byte[] utf8Bytes = Encoding.UTF8.GetBytes(text);
-
-            if (utf8BytePosition >= utf8Bytes.Length)
-            {
-                return text.Length;
-            }
-
-            string decodedPortion = Encoding.UTF8.GetString(utf8Bytes, 0, utf8BytePosition);
-            return decodedPortion.Length;
-        }
-
-        /// <summary>
-        /// Separates message and stack trace using Unity's internal callstack boundary
-        /// </summary>
-        private (string message, string stackTrace) SeparateMessageAndStackTrace(string fullMessage, int callstackTextStartUtf8)
-        {
-            if (string.IsNullOrEmpty(fullMessage)) return ("", "");
-
-            int charPosition = ConvertUtf8BytePositionToCharPosition(fullMessage, callstackTextStartUtf8);
-
-            if (charPosition <= 0 || charPosition >= fullMessage.Length)
-            {
-                return (fullMessage.Trim(), "");
-            }
-
-            string message = fullMessage.Substring(0, charPosition).Trim();
-            string stackTrace = fullMessage.Substring(charPosition).Trim();
-
-            return (message, stackTrace);
         }
     }
 
