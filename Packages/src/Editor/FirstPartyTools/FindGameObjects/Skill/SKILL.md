@@ -32,6 +32,8 @@ uloop find-game-objects [options]
 
 Pass at least one of `--name-pattern`, `--required-components`, `--tag`, or `--layer`, unless `--search-mode` is `selected`.
 
+In Play Mode every search also covers the objects in the `DontDestroyOnLoad` scene.
+
 ## Search Modes
 
 | Mode | Description |
@@ -78,4 +80,4 @@ For `selected` mode with **multiple** successfully serialized GameObjects, inlin
 - `ResultsFilePath` (string): Relative path under `.uloop/outputs/FindGameObjectsResults/`
 - `Message` (string): Human-readable summary (e.g., "5 GameObjects exported")
 
-Single-selection and search-mode calls (`exact`, `path`, `regex`, `contains`) always return inline. No selection (`selected` mode with empty selection) returns empty `Results` plus a `Message`.
+Single-selection and search-mode calls (`exact`, `path`, `regex`, `contains`) always return inline. `selected` mode returns empty `Results` plus a `Message` when nothing is selected, or when every selected object is inactive and `--include-inactive` was not passed.

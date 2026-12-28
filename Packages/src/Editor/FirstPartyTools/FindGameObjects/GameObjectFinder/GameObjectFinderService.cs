@@ -226,6 +226,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
+            foreach (GameObject root in DontDestroyOnLoadScene.GetRootGameObjects())
+            {
+                AddGameObjectAndChildren(root, allGameObjects, includeInactive);
+            }
+
             return allGameObjects;
         }
         
@@ -258,6 +263,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return GameObjectSearchFilters.HasRequiredComponents(gameObject, options.RequiredComponents) &&
                    GameObjectSearchFilters.MatchesTag(gameObject, options.Tag) &&
                    GameObjectSearchFilters.MatchesLayer(gameObject, options.Layer);
+        }
+
+        /// <summary>
+        /// Whether at least one GameObject, active or inactive, is selected in the Editor.
+        /// </summary>
+        public bool HasSelectedGameObjects()
+        {
+            return Selection.gameObjects.Length > 0;
         }
 
         /// <summary>

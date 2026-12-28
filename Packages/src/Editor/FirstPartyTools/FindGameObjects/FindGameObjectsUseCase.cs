@@ -117,6 +117,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Underlying services are synchronous; wrapping in Task.FromResult for API consistency.
                 return Task.FromResult(response);
             }
+            catch (System.OperationCanceledException)
+            {
+                // A cancel is what the user asked for, not a search that failed.
+                throw;
+            }
             catch (System.Exception ex)
             {
                 // Log full exception details for debugging
@@ -198,7 +203,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Results = new FindGameObjectResult[0],
                     TotalFound = 0,
-                    Message = "No GameObjects are currently selected in Unity Editor."
+                    Message = _finderService.HasSelectedGameObjects()
+                        ? "Every selected GameObject is inactive in the hierarchy. Pass --include-inactive to read them."
+                        : "No GameObjects are currently selected in Unity Editor."
                 };
             }
 

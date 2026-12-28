@@ -96,6 +96,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies an empty tree says that the requested object is inactive, for a root path and for the root of the asset.
+        /// </summary>
+        [TestCase("ReadPanel/Off/UnderOff", "--root-path 'ReadPanel/Off/UnderOff' is inactive")]
+        [TestCase(null, "The root of '" + PanelPath + "' is inactive")]
+        public void GetHierarchy_WithoutInactiveObjects_SaysThatTheRequestedObjectIsInactive(string rootPath, string expectedText)
+        {
+            GameObject contents = PrefabUtility.LoadPrefabContents(PanelPath);
+            contents.SetActive(false);
+            PrefabUtility.SaveAsPrefabAsset(contents, PanelPath);
+            PrefabUtility.UnloadPrefabContents(contents);
+
+            GetHierarchyResponse response = GetHierarchy(new GetHierarchySchema
+            {
+                PrefabPath = PanelPath,
+                RootPath = rootPath,
+                IncludeInactive = false
+            });
+
+            Assert.That(response.Hierarchy, Is.Empty);
+            Assert.That(response.Message, Does.StartWith(expectedText));
+        }
+
+        /// <summary>
         /// Verifies a root path that is not in the asset is refused with a search that looks in the same asset.
         /// </summary>
         [Test]
@@ -104,7 +127,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string message = RefuseHierarchy(new GetHierarchySchema { PrefabPath = PanelPath, RootPath = "ReadPanel/on" });
 
             Assert.That(message, Does.Contain("--root-path 'ReadPanel/on'"));
-            Assert.That(message, Does.Contain($"find-game-objects --prefab-path '{PanelPath}'"));
+            Assert.That(
+                message,
+                Does.Contain($"find-game-objects --prefab-path '{PanelPath}' --search-mode regex --name-pattern '(?i)on'"));
         }
 
         /// <summary>

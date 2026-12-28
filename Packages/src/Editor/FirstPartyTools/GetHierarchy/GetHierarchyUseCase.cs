@@ -78,9 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return Task.FromResult(GetHierarchyResponse.NothingSelected(result.Context));
                 }
 
-                string missingContent = options.PrefabAssetRoot == null
-                    ? null
-                    : PrefabAssetReader.DescribeMissingContent(options.PrefabAssetRoot);
+                string missingContent = DescribeMissingContent(options);
 
                 // 3. Return a small hierarchy inline and save a large one to a file
                 ct.ThrowIfCancellationRequested();
@@ -113,6 +111,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 VibeLogger.LogError("get_hierarchy_failed", $"Failed to get hierarchy: {ex.Message}", ex);
                 throw new System.InvalidOperationException($"Failed to retrieve hierarchy: {ex.Message}", ex);
             }
+        }
+
+        // Says what the caller asked for but does not find in the answer, or returns null when nothing is missing.
+        private string DescribeMissingContent(HierarchyOptions options)
+        {
+            string unreadable = options.PrefabAssetRoot == null
+                ? null
+                : PrefabAssetReader.DescribeMissingContent(options.PrefabAssetRoot);
+            string inactive = _hierarchyService.DescribeInactiveRootsLeftOut(options);
+            return unreadable == null || inactive == null ? unreadable ?? inactive : $"{unreadable} {inactive}";
         }
 
         /// <summary>
