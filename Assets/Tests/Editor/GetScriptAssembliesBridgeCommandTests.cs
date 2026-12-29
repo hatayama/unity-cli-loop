@@ -4,8 +4,12 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using io.github.hatayama.UnityCliLoop.Infrastructure;
+using io.github.hatayama.UnityCliLoop.Presentation;
+using io.github.hatayama.UnityCliLoop.Runtime;
+using io.github.hatayama.UnityCliLoop.Tests.PausePointToolsFixtures;
 using io.github.hatayama.UnityCliLoop.Tests.SerializedFieldFixtures;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -67,14 +71,50 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a component that a prefab can hold is named, once.
+        /// Verifies a component that a prefab can hold is named.
         /// </summary>
         [Test]
         public void Execute_NamesAComponentWithAScriptOfItsOwn()
         {
+            Type component = typeof(InputVisualizationCanvas);
+
+            string[] assetTypes = FindAssembly(component.Assembly.GetName().Name).AssetTypes;
+
+            Assert.That(assetTypes, Does.Contain(component.FullName));
+        }
+
+        /// <summary>
+        /// Verifies a component is named once, although the classes inside it that Unity stores by reference count for
+        /// it as well.
+        /// </summary>
+        [Test]
+        public void Execute_NamesATypeForEverythingInsideItOnce()
+        {
             string[] assetTypes = FindAssembly("UnityCLILoop.Tests.SerializedFieldFixtures").AssetTypes;
 
             Assert.That(assetTypes, Is.EqualTo(new[] { typeof(ManagedReferenceFixture).FullName }));
+        }
+
+        /// <summary>
+        /// Verifies a ScriptableObject that an asset can hold is named, also when only the Editor compiles it.
+        /// </summary>
+        [Test]
+        public void Execute_NamesAScriptableObjectWithAScriptOfItsOwn()
+        {
+            string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
+
+            Assert.That(assetTypes, Does.Contain(typeof(ScriptAssembliesAssetFixture).FullName));
+        }
+
+        /// <summary>
+        /// Verifies a UI element, which a UXML file names by its class, needs no script of its own to be named.
+        /// </summary>
+        [Test]
+        public void Execute_NamesAUIElement()
+        {
+            string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
+
+            Assert.That(assetTypes, Does.Contain(typeof(ScriptAssembliesElement).FullName));
         }
 
         /// <summary>
@@ -90,7 +130,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a test class is not named for an asset type declared inside it, which Unity cannot store.
+        /// Verifies a test class is not named for the asset types declared inside it, which Unity cannot store.
         /// </summary>
         [Test]
         public void Execute_LeavesOutTheHelpersInsideAFixture()
@@ -98,6 +138,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
 
             Assert.That(assetTypes, Does.Not.Contain(typeof(GetScriptAssembliesBridgeCommandTests).FullName));
+        }
+
+        /// <summary>
+        /// Verifies what no scene and no asset holds is not named, although it has a script and derives from a class
+        /// whose objects they can hold: a window, an inspector, a singleton of the Editor, and a component that only
+        /// the Editor compiles, which Unity attaches to no object.
+        /// </summary>
+        [TestCase(typeof(UnityCliLoopSettingsWindow))]
+        [TestCase(typeof(ScriptAssembliesInspectorFixture))]
+        [TestCase(typeof(TestSessionManager))]
+        [TestCase(typeof(EnableBySourceLocationPhysicsFixture))]
+        public void Execute_LeavesOutWhatNoAssetHolds(Type type)
+        {
+            string[] assetTypes = FindAssembly(type.Assembly.GetName().Name).AssetTypes;
+
+            Assert.That(assetTypes, Does.Not.Contain(type.FullName));
         }
 
         private static ScriptAssemblyInfo FindAssembly(string name)
@@ -111,12 +167,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// A component without a script of its own.
+        /// </summary>
+        private sealed class NestedComponent : MonoBehaviour
+        {
+        }
+
+        /// <summary>
         /// An asset type without a script of its own, with a field that keeps the class of what it holds.
         /// </summary>
         private sealed class NestedAsset : ScriptableObject
         {
             [SerializeReference] public List<IScriptAssembliesStoredPart> parts = new List<IScriptAssembliesStoredPart>();
         }
+    }
+
+    /// <summary>
+    /// A UI element that a UXML file could name.
+    /// </summary>
+    internal sealed class ScriptAssembliesElement : VisualElement
+    {
     }
 
     /// <summary>

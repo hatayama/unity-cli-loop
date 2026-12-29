@@ -207,7 +207,7 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : IKControl, ILatch { } interface ILatch { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
-		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { } class Small : Plain { }",
+		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { } class Small : Plain { } class Store : ScriptableSingleton<Store> { }",
 		"Assets/Game/Twins.cs":             "namespace One { using Two; class Twin : Other { } } namespace Two { using One; class Twin { } class Other : Twin { } }",
 		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",

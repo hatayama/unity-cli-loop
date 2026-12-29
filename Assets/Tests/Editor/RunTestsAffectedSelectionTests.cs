@@ -38,7 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a changed set-up fixture selects the tests it sets up.
+        /// Verifies a changed set-up fixture selects the tests it sets up, and is the only class reported for them.
         /// </summary>
         [Test]
         public void Create_SelectsTheTestsOfAnAffectedSetUpFixture()
@@ -46,6 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RunTestsAffectedSelection selection = Create("Ns.SetUp, Example.Tests");
 
             Assert.That(selection.Tests, Is.EqualTo(new[] { Spawn }));
+            Assert.That(selection.Report.Classes, Is.EqualTo(new[] { "Ns.SetUp, Example.Tests" }));
         }
 
         /// <summary>

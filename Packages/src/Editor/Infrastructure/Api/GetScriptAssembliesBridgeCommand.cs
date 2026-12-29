@@ -25,9 +25,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public static GetScriptAssembliesResponse Execute()
         {
             HashSet<string> namesWithTests = FindAssembliesUsingTestLibraries();
-            ILookup<string, string> assetTypes = FindAssetTypes().ToLookup(
-                type => type.Assembly.GetName().Name,
-                SourceClassName.Of);
+            ILookup<string, Type> typesWithoutScript = FindAssetTypesWithoutScript().ToLookup(
+                type => type.Assembly.GetName().Name);
             List<ScriptAssemblyInfo> assemblies = new List<ScriptAssemblyInfo>();
             foreach (Assembly assembly in CompilationPipeline.GetAssemblies(AssembliesType.Editor))
             {
@@ -43,7 +42,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                     Sources = sources,
                     References = assembly.assemblyReferences.Select(reference => reference.name).ToArray(),
                     HasTests = namesWithTests.Contains(assembly.name),
-                    AssetTypes = assetTypes[assembly.name].Distinct().ToArray()
+                    AssetTypes = FindAssetTypesWithScript(assembly)
+                        .Concat(typesWithoutScript[assembly.name])
+                        .Select(SourceClassName.Of)
+                        .Distinct()
+                        .ToArray()
                 });
             }
 
@@ -71,21 +74,31 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 .Select(assembly => assembly.GetName().Name));
         }
 
-        private static IEnumerable<Type> FindAssetTypes()
+        // Why by script and not by base class: Unity stores a component or a ScriptableObject by its script, so it
+        // cannot store one whose class has none, such as the helpers that tests declare inside their fixture.
+        private static IEnumerable<Type> FindAssetTypesWithScript(Assembly assembly)
         {
-            return FindTypesWithScriptAsset()
-                .Concat(TypeCache.GetTypesDerivedFrom<VisualElement>())
-                .Concat(FindManagedReferenceTypes());
+            bool isEditorOnly = (assembly.flags & AssemblyFlags.EditorAssembly) != 0;
+            return assembly.sourceFiles
+                .Select(AssetDatabase.LoadAssetAtPath<MonoScript>)
+                .Where(script => script != null)
+                .Select(script => script.GetClass())
+                .Where(type => IsStoredScriptableObject(type)
+                    || (!isEditorOnly && typeof(MonoBehaviour).IsAssignableFrom(type)));
         }
 
-        // Why by script asset and not by base class: Unity stores a component or a ScriptableObject by its script,
-        // so it cannot store one whose class has none, such as the helpers that tests declare inside their fixture.
-        private static IEnumerable<Type> FindTypesWithScriptAsset()
+        // The Editor creates its windows, inspectors, and singletons itself, so no asset holds one.
+        private static bool IsStoredScriptableObject(Type type)
         {
-            return MonoImporter.GetAllRuntimeMonoScripts()
-                .Select(script => script.GetClass())
-                .Where(type => typeof(MonoBehaviour).IsAssignableFrom(type) || typeof(ScriptableObject).IsAssignableFrom(type))
-                .Where(type => !typeof(EditorWindow).IsAssignableFrom(type) && !typeof(UnityEditor.Editor).IsAssignableFrom(type));
+            return typeof(ScriptableObject).IsAssignableFrom(type)
+                && !typeof(EditorWindow).IsAssignableFrom(type)
+                && !typeof(UnityEditor.Editor).IsAssignableFrom(type)
+                && !IsConstructedFrom(type.BaseType, typeof(ScriptableSingleton<>));
+        }
+
+        private static IEnumerable<Type> FindAssetTypesWithoutScript()
+        {
+            return TypeCache.GetTypesDerivedFrom<VisualElement>().Concat(FindManagedReferenceTypes());
         }
 
         // Assets name the class of the object behind such a field, which the code around the field does not.
@@ -105,7 +118,12 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return type.GetElementType();
             }
 
-            return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GetGenericArguments()[0] : type;
+            return IsConstructedFrom(type, typeof(List<>)) ? type.GetGenericArguments()[0] : type;
+        }
+
+        private static bool IsConstructedFrom(Type type, Type definition)
+        {
+            return type.IsGenericType && type.GetGenericTypeDefinition() == definition;
         }
     }
 }

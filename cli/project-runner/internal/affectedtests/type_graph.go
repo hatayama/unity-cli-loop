@@ -212,7 +212,7 @@ func (graph *typeGraph) canBeStored(index int, beforeChange bool, seen map[int]b
 
 // neverStoredBases are bases outside the project whose objects no asset holds. Every other one there can be a component.
 var neverStoredBases = wordSet(`AssetPostprocessor Attribute DecoratorDrawer Editor EditorWindow EventArgs Exception
-PropertyDrawer`)
+PropertyDrawer ScriptableSingleton`)
 
 // interfaceName leaves out a class like IKControl, whose name begins with an abbreviation.
 var interfaceName = regexp.MustCompile(`^I[A-Z][a-z]`)
