@@ -21,7 +21,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { Warning("Assets/A.cs", "CS0414: unused"), Warning("Assets/A.cs", "CS0414: unused") },
-                canMissWarnings: false);
+                canMissWarnings: false,
+                repeatsFailedCompile: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(1));
             Assert.That(result.Warnings.Length, Is.EqualTo(1));
@@ -36,7 +37,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { Warning("Assets/A.cs", "CS0414: unused"), Warning("Assets/B.cs", "CS0414: unused") },
-                canMissWarnings: false);
+                canMissWarnings: false,
+                repeatsFailedCompile: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(2));
             Assert.That(result.Warnings.Length, Is.EqualTo(2));
@@ -55,7 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     WarningAtLine("Assets/A.cs", "CS0414: unused", 10),
                     WarningAtLine("Assets/A.cs", "CS0414: unused", 11)
                 },
-                canMissWarnings: false);
+                canMissWarnings: false,
+                repeatsFailedCompile: false);
 
             Assert.That(result.WarningCount, Is.EqualTo(2));
             Assert.That(result.Warnings.Length, Is.EqualTo(2));
@@ -81,7 +84,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             CompileResult result = CompileResultFactory.CreateCompileResult(
                 new[] { first, second, first, third, second },
-                canMissWarnings: false);
+                canMissWarnings: false,
+                repeatsFailedCompile: false);
 
             Assert.That(
                 result.Messages,
