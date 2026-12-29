@@ -224,10 +224,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a number outside Unity's 32 layers is refused with the named layers of the project, and that the last
-        /// layer, which has no name, is not.
+        /// Verifies a number outside Unity's 32 layers is refused with the named layers of the project, and that the first
+        /// layer and the last one, which has no name, are not.
         /// </summary>
         [TestCase(-1, false)]
+        [TestCase(0, true)]
         [TestCase(31, true)]
         [TestCase(32, false)]
         public void ExecuteAsync_WithALayerNumber_RefusesOnlyWhatIsNoLayer(int layer, bool isLayer)
@@ -239,7 +240,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             });
 
             Assert.That(response.Success, Is.EqualTo(isLayer));
-            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Results.Length, Is.EqualTo(layer == 0 ? 1 : 0));
             if (!isLayer)
             {
                 Assert.That(response.ErrorMessage, Does.StartWith($"--layer {layer} "));

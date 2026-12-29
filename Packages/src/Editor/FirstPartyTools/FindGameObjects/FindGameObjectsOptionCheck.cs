@@ -65,7 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 given.Add("--name-pattern");
             }
 
-            if (parameters.RequiredComponents != null && parameters.RequiredComponents.Length > 0)
+            if (parameters.RequiredComponents != null && parameters.RequiredComponents.Any(name => !string.IsNullOrEmpty(name)))
             {
                 given.Add("--required-components");
             }

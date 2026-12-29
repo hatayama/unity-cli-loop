@@ -54,21 +54,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("IConstraint")]
         public void ExecuteAsync_WithANameOfItsComponent_FindsTheObject(string componentName)
         {
-            FindGameObjectsResponse response = Execute(componentName, SearchMode.exact);
+            FindGameObjectsResponse response = Search(SearchMode.exact, componentName);
 
-            Assert.That(response.Results.Select(result => result.Name).ToArray(), Is.EqualTo(new[] { HolderName }));
+            Assert.That(GetNames(response), Is.EqualTo(new[] { HolderName }));
         }
 
         /// <summary>
-        /// Verifies the full name picks one of two component types that share a short name.
+        /// Verifies the full name picks one of two component types that share a short name, and the short name finds both.
         /// </summary>
         [Test]
-        public void ExecuteAsync_WithTheFullNameOfANamesake_LeavesTheOtherTypeOut()
+        public void ExecuteAsync_WithTwoComponentTypesOfOneName_TellsThemApartByTheFullName()
         {
-            FindGameObjectsResponse response =
-                Execute(typeof(TrackDuplicateB.RecordingTrackDuplicate).FullName, SearchMode.contains);
+            FindGameObjectsResponse byFullName =
+                Search(SearchMode.contains, typeof(TrackDuplicateB.RecordingTrackDuplicate).FullName);
+            FindGameObjectsResponse byShortName =
+                Search(SearchMode.contains, nameof(TrackDuplicateB.RecordingTrackDuplicate));
 
-            Assert.That(response.Results.Select(result => result.Name).ToArray(), Is.EqualTo(new[] { NamesakeHolderName }));
+            Assert.That(GetNames(byFullName), Is.EqualTo(new[] { NamesakeHolderName }));
+            Assert.That(GetNames(byShortName), Is.EquivalentTo(new[] { HolderName, NamesakeHolderName }));
+        }
+
+        /// <summary>
+        /// Verifies a component type that the object does not have is a search without a match, not an error.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithATypeTheObjectDoesNotHave_FindsNothing()
+        {
+            FindGameObjectsResponse response = Search(SearchMode.exact, nameof(WindZone));
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Results, Is.Empty);
         }
 
         /// <summary>
@@ -83,7 +98,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("RecordingTrackOuterFixture.Inner", SearchMode.exact, " Did you mean " + InnerFullName + "?")]
         public void ExecuteAsync_WithANameNoComponentTypeHas_RefusesIt(string componentName, SearchMode searchMode, string hint)
         {
-            FindGameObjectsResponse response = Execute(componentName, searchMode);
+            FindGameObjectsResponse response = Search(searchMode, componentName);
 
             Assert.That(response.Success, Is.False);
             Assert.That(response.Results, Is.Empty);
@@ -93,17 +108,53 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             LogAssert.NoUnexpectedReceived();
         }
 
-        private static FindGameObjectsResponse Execute(string componentName, SearchMode searchMode)
+        /// <summary>
+        /// Verifies a name without a compiled type is not called unknown while an object has such a component: the unknown
+        /// one of two names is reported, and an object that another filter holds back keeps its explanation.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithANameOnlyUnityKnows_DoesNotCallItUnknown()
+        {
+            FindGameObjectsResponse withAnUnknownName = Search(SearchMode.exact, "IConstraint", "NoSuchComponent");
+            _holder.SetActive(false);
+            FindGameObjectsResponse heldBack = Search(SearchMode.path, "IConstraint");
+
+            Assert.That(withAnUnknownName.ErrorMessage, Does.StartWith("--required-components 'NoSuchComponent' "));
+            Assert.That(heldBack.Success, Is.True);
+            Assert.That(heldBack.Message, Does.Contain("--include-inactive"));
+        }
+
+        /// <summary>
+        /// Verifies an empty component name is no search criterion: every object would look like a match.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithOnlyAnEmptyName_AsksForACriterion()
+        {
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema { RequiredComponents = new[] { "" } });
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.ErrorMessage, Does.StartWith("At least one search criterion must be provided"));
+        }
+
+        private static string[] GetNames(FindGameObjectsResponse response)
+        {
+            return response.Results.Select(result => result.Name).ToArray();
+        }
+
+        private static FindGameObjectsResponse Search(SearchMode searchMode, params string[] componentNames)
+        {
+            return Execute(new FindGameObjectsSchema
+            {
+                NamePattern = searchMode == SearchMode.contains ? "FindComponentFixture" : HolderName,
+                SearchMode = searchMode,
+                RequiredComponents = componentNames
+            });
+        }
+
+        private static FindGameObjectsResponse Execute(FindGameObjectsSchema parameters)
         {
             FindGameObjectsUseCase useCase = new(new GameObjectFinderService(), new ComponentSerializer());
-            Task<FindGameObjectsResponse> task = useCase.ExecuteAsync(
-                new FindGameObjectsSchema
-                {
-                    NamePattern = searchMode == SearchMode.contains ? "FindComponentFixture" : HolderName,
-                    SearchMode = searchMode,
-                    RequiredComponents = new[] { componentName }
-                },
-                CancellationToken.None);
+            Task<FindGameObjectsResponse> task = useCase.ExecuteAsync(parameters, CancellationToken.None);
             Assert.That(task.IsCompletedSuccessfully, Is.True);
             return task.Result;
         }

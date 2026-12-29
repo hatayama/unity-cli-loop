@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
 using UnityEditor;
@@ -73,12 +72,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     PrefabAssetRoot = prefabAssetRoot
                 };
                 
-                GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
-                string unknownComponent = searchResult.Matches.Length == 0 ? DescribeUnknownComponent(options) : null;
+                RequiredComponent unknownComponent = _finderService.FindUnknownComponent(options);
                 if (unknownComponent != null)
                 {
-                    return Task.FromResult(CreateErrorResponse(unknownComponent));
+                    return Task.FromResult(CreateErrorResponse(unknownComponent.DescribeAsUnknown()));
                 }
+
+                GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
             
                 // 3. Result conversion and formatting
                 ct.ThrowIfCancellationRequested();
@@ -125,14 +125,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return prefabAssetRoot == null
                 ? message
                 : JoinMessages(message, PrefabAssetReader.DescribeMissingContent(prefabAssetRoot));
-        }
-
-        // Asked only when nothing matched, because Unity finds some components by names that no compiled type has.
-        private static string DescribeUnknownComponent(GameObjectSearchOptions options)
-        {
-            return options.RequiredComponents
-                .Select(component => component.DescribeUnknownName())
-                .FirstOrDefault(description => description != null);
         }
 
         // The only place that sets ErrorMessage, so a search that did not run can never be answered as a success.

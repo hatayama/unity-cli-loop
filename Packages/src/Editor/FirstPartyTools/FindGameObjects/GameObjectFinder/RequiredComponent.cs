@@ -24,6 +24,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _types = GetComponentTypes().Where(type => type.Name == name || type.FullName == name).ToArray();
         }
 
+        public bool HasCompiledType => _types.Length > 0;
+
         public static RequiredComponent[] FromNames(string[] names)
         {
             return (names ?? new string[0])
@@ -34,22 +36,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool IsOn(GameObject gameObject)
         {
-            // Unity itself also knows names that no compiled component type has, for example IConstraint.
-            return _types.Length == 0
-                ? gameObject.GetComponent(_name) != null
-                : _types.Any(type => gameObject.GetComponent(type) != null);
+            // Unity also finds components by names that no compiled type has: a type made at run time, or a native one such as
+            // IConstraint.
+            return HasCompiledType
+                ? _types.Any(type => gameObject.GetComponent(type) != null)
+                : gameObject.GetComponent(_name) != null;
         }
 
         /// <summary>
-        /// Says that no compiled component type has the name, and which types it may stand for instead. Null when one has it.
+        /// Says that no compiled component type has the name, and which types it may stand for instead.
         /// </summary>
-        public string DescribeUnknownName()
+        public string DescribeAsUnknown()
         {
-            if (_types.Length > 0)
-            {
-                return null;
-            }
-
             string lastName = _name.Substring(_name.LastIndexOfAny(NameSeparators) + 1);
             string[] similar = GetComponentTypes()
                 .Where(type => string.Equals(type.Name, lastName, StringComparison.OrdinalIgnoreCase))
