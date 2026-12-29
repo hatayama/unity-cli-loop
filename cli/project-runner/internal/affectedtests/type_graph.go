@@ -1,6 +1,9 @@
 package affectedtests
 
-import "slices"
+import (
+	"slices"
+	"unicode"
+)
 
 // typeGraph knows which types can behave differently when another one changes, as far as the code names them.
 type typeGraph struct {
@@ -179,11 +182,11 @@ func (graph *typeGraph) connectAssets() {
 // hasLeftAssets reports whether scenes and assets could hold objects of the type only before the change. Unity tells
 // which types they can hold now, so the bases of the earlier version have to.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
-	return graph.derivesFromStoredType(index, true, map[int]bool{}) && !graph.derivesFromStoredType(index, false, map[int]bool{})
+	return graph.canBeStored(index, true, map[int]bool{}) && !graph.canBeStored(index, false, map[int]bool{})
 }
 
-// derivesFromStoredType reports whether the type is a component or a ScriptableObject, before the change or now.
-func (graph *typeGraph) derivesFromStoredType(index int, beforeChange bool, seen map[int]bool) bool {
+// canBeStored reports whether the bases that the type has now, or had before the change, let assets hold its objects.
+func (graph *typeGraph) canBeStored(index int, beforeChange bool, seen map[int]bool) bool {
 	if seen[index] {
 		return false
 	}
@@ -192,10 +195,26 @@ func (graph *typeGraph) derivesFromStoredType(index int, beforeChange bool, seen
 	if beforeChange && graph.types[index].hasFormer {
 		names = graph.types[index].formerOwnBaseNames
 	}
-	if slices.Contains(names, "MonoBehaviour") || slices.Contains(names, "ScriptableObject") {
-		return true
-	}
-	return slices.ContainsFunc(graph.bases[index], func(base int) bool {
-		return slices.Contains(names, graph.types[base].name) && graph.derivesFromStoredType(base, beforeChange, seen)
+	return slices.ContainsFunc(names, func(name string) bool {
+		isInProject := false
+		for _, base := range graph.bases[index] {
+			if graph.types[base].name != name {
+				continue
+			}
+			isInProject = true
+			if graph.canBeStored(base, beforeChange, seen) {
+				return true
+			}
+		}
+		return !isInProject && !isNeverStored(name)
 	})
+}
+
+// neverStoredBases are bases outside the project whose objects no asset holds. Every other one there can be a component.
+var neverStoredBases = wordSet(`AssetPostprocessor Attribute DecoratorDrawer Editor EditorWindow EventArgs Exception
+PropertyDrawer`)
+
+func isNeverStored(base string) bool {
+	isInterface := len(base) > 1 && base[0] == 'I' && unicode.IsUpper(rune(base[1]))
+	return isInterface || neverStoredBases[base] || reservedWords[base]
 }

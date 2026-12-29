@@ -21,7 +21,7 @@ An edit counts until it is committed, also when its tests passed already. The pr
 `uloop` compiles first and asks the Editor which script belongs to which assembly. It then selects whole test classes:
 
 - **Scripts** are compared type by type. A type counts as changed when its code or its `using` directives differ. Comments, line breaks, and a move to another file do not count. A test class is selected when it changed or uses a changed type, directly or through other types: by name, as a base, as an attribute, through an extension method, through a string with the full name of the type, or by a search such as `TypeCache.GetTypesDerivedFrom`.
-- **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open scenes or assets, whichever they open. A changed component, ScriptableObject, or UI element, and what it uses, selects those that open scenes or assets that can hold scripts.
+- **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open scenes or assets, whichever they open. A changed or removed component, ScriptableObject, or UI element, and what it uses, selects those that open scenes or assets that can hold scripts.
 - **Files that code names**: A string with the name or path of a changed file selects the classes that use the code around it, wherever the file is.
 - **Assemblies**: A changed `.asmdef`, assembly attribute, or `global using` counts as a change to every type in the assembly.
 
@@ -50,4 +50,3 @@ A test can depend on a change in ways that no code shows, and is then not select
 
 - A type found by a name that is put together at run time
 - Code that Unity or another script calls through an event, or that runs when the Editor starts, such as `[InitializeOnLoad]` classes, and changes what the test sees
-- A removed component whose base class is in a `.dll`

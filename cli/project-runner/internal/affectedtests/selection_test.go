@@ -207,6 +207,7 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : Button { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
+		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { }",
 		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
@@ -226,6 +227,8 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "PrefabTests SceneTests"},
 		{"a removed component", files{"Assets/Game/Door.cs": ""}, "PrefabTests SceneTests"},
 		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "PrefabTests SceneTests"},
+		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "PrefabTests SceneTests"},
+		{"a removed class with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, ""},
 		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "PrefabTests SceneTests"},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
@@ -238,7 +241,9 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			layout := slices.Clone(testAssemblies)
-			layout[0].AssetTypes = []string{"Knob"}
+			if knob, isEdited := testCase.edit["Assets/Game/Knob.cs"]; !isEdited || knob != "" {
+				layout[0].AssetTypes = []string{"Knob"}
+			}
 			if door, isEdited := testCase.edit["Assets/Game/Door.cs"]; !isEdited || strings.Contains(door, "MonoBehaviour") {
 				layout[0].AssetTypes = append(layout[0].AssetTypes, "Door")
 			}
