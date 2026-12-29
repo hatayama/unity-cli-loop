@@ -216,7 +216,9 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 return;
             }
 
-            UnityEngine.Debug.LogError($"[JsonRpcRequestProcessor] Error: {ex.Message}\nStack trace: {ex.StackTrace}");
+            // Its own trace does not lead to the place in the tool when it wraps the exception thrown there.
+            string stackTrace = ex.InnerException == null ? ex.StackTrace : ex.ToString();
+            UnityEngine.Debug.LogError($"[JsonRpcRequestProcessor] Error: {ex.Message}\nStack trace: {stackTrace}");
         }
 
         private static bool ShouldCancelAcceptedRequestOnClientDisconnect(JsonRpcRequest request)

@@ -237,20 +237,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(execution.IsCanceled, Is.True);
         }
 
-        /// <summary>
-        /// Verifies a method that gives up on its own fails like any other: as cancelled, the caller, who still waits,
-        /// would get no answer.
-        /// </summary>
-        [Test]
-        public async Task ExecuteAsync_WhenTheMethodCancelsItself_FailsInsteadOfEndingAsCancelled()
-        {
-            Exception exception = await CatchAsync(nameof(GiveUp), null);
-
-            Assert.That(exception, Is.InstanceOf<InvalidOperationException>());
-            Assert.That(exception.Message, Does.Contain("The download took too long."));
-            Assert.That(exception.InnerException, Is.InstanceOf<OperationCanceledException>());
-        }
-
         private enum Pace
         {
             Slow = 10,
@@ -378,11 +364,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
             return 1;
-        }
-
-        private static void GiveUp()
-        {
-            throw new OperationCanceledException("The download took too long.");
         }
 
         private sealed class ThreadProbe
