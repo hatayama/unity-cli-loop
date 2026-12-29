@@ -108,13 +108,12 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		marks[user] = findMarks(types, user, used)
 		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
 			graph.addUser(index, user)
-			switch {
-			case !slices.Contains(types[user].baseNames, types[index].name):
-				// A type argument, which can be what a generic base looks for.
-				callers[index] = append(callers[index], user)
-			case index != user:
+			if slices.Contains(types[user].baseNames, types[index].name) {
 				graph.bases[user] = append(graph.bases[user], index)
+				continue
 			}
+			// A type argument, which can be what a generic base looks for.
+			callers[index] = append(callers[index], user)
 		}
 	}
 	graph.connectSearches(marks, callers)
@@ -143,7 +142,7 @@ func findMarks(types []typeNode, user int, used map[int]bool) []int {
 func (graph *typeGraph) connectSearches(marks [][]int, callers [][]int) {
 	searches := graph.findSearchingTypes()
 	for found := range graph.types {
-		seen := map[int]bool{found: true}
+		seen := map[int]bool{}
 		pending := slices.Concat(graph.bases[found], marks[found])
 		for len(pending) > 0 {
 			sought := pending[0]

@@ -39,10 +39,13 @@ type affectedProject struct {
 	check      string
 	assemblies string
 	answer     string
-	// failingStep is the request that Unity answers with an error; empty for none.
+	// failingStep is the request that Unity answers with failure; empty for none.
 	failingStep   string
+	failure       string
 	compileResult compileExecutionResult
 	onCompile     func()
+	// onWait is called when the command asks whether Unity is still busy.
+	onWait func()
 
 	mu sync.Mutex
 	// steps are what happened in Unity, in order: check, compile, assemblies, and run.
@@ -61,6 +64,7 @@ func newAffectedProject(t *testing.T) *affectedProject {
 		check:         `{"Success":true,"Status":"ReadyToRun"}`,
 		assemblies:    affectedTestAssemblies,
 		answer:        affectedTestAnswer,
+		failure:       `{"code":-32603,"message":"Unity gave up"}`,
 		compileResult: compileExecutionResult{result: json.RawMessage(`{"Success":true}`)},
 	}
 	project.write("Assets/Game/Door.cs", "public class Door { }")
@@ -93,11 +97,20 @@ func (project *affectedProject) write(path string, content string) {
 
 func (project *affectedProject) git(args ...string) {
 	project.t.Helper()
+	project.gitWith("", args...)
+}
+
+// gitWith runs git with an input and returns what it printed.
+func (project *affectedProject) gitWith(input string, args ...string) string {
+	project.t.Helper()
 	command := exec.Command("git", args...)
 	command.Dir = project.root
-	if output, err := command.CombinedOutput(); err != nil {
+	command.Stdin = strings.NewReader(input)
+	output, err := command.CombinedOutput()
+	if err != nil {
 		project.t.Fatalf("git %v: %v\n%s", args, err, output)
 	}
+	return strings.TrimSpace(string(output))
 }
 
 func (project *affectedProject) commit() {
@@ -146,6 +159,9 @@ func (project *affectedProject) answerRequest(conn net.Conn) {
 	switch {
 	case request.Method == "get-script-assemblies":
 		step, result = "assemblies", project.assemblies
+	case request.Method == editorStatusBridgeCommandName:
+		project.onWait()
+		step, result = "status", busyWaitStatusBusyCompile
 	case request.Method != clicore.RunTestsCommandName:
 		project.t.Errorf("unexpected request: %s", request.Method)
 	case request.Params["CheckOnly"] == true:
@@ -154,7 +170,7 @@ func (project *affectedProject) answerRequest(conn net.Conn) {
 	project.record(step, request.Params)
 	outcome := `"result":` + result
 	if step == project.failingStep {
-		outcome = `"error":{"code":-32603,"message":"Unity gave up"}`
+		outcome = `"error":` + project.failure
 	}
 	if err := unityipc.Write(conn, fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,%s}`, outcome)); err != nil {
 		project.t.Errorf("response: %v", err)
@@ -176,13 +192,18 @@ type affectedOutcome struct {
 
 func (project *affectedProject) run(args ...string) affectedOutcome {
 	project.t.Helper()
+	return project.runUnder(context.Background(), args...)
+}
+
+func (project *affectedProject) runUnder(ctx context.Context, args ...string) affectedOutcome {
+	project.t.Helper()
 	connection := unityipc.Connection{
 		Endpoint:    unityipc.Endpoint{Network: project.unity.Addr().Network(), Address: project.unity.Addr().String()},
 		ProjectRoot: project.root,
 	}
 	var stdout, stderr bytes.Buffer
 	outcome := affectedOutcome{}
-	outcome.code = runTestsWithImplicitCompile(context.Background(), connection, args, project.root, &stdout, &stderr)
+	outcome.code = runTestsWithImplicitCompile(ctx, connection, args, project.root, &stdout, &stderr)
 	outcome.stdout, outcome.stderr = stdout.String(), stderr.String()
 	if stdout.Len() > 0 {
 		if err := json.Unmarshal(stdout.Bytes(), &outcome.answer); err != nil {
@@ -310,8 +331,41 @@ func TestRunTestsAffectedStopsAtAFailedStep(t *testing.T) {
 			if outcome.answer.Affected != nil {
 				t.Fatalf("no test ran, so there is nothing to say about them: %s", outcome.stdout)
 			}
+			if count := strings.Count(outcome.stderr, `"ErrorCode"`); count > 1 {
+				t.Fatalf("one failure was reported %d times: %s", count, outcome.stderr)
+			}
 		})
 	}
+}
+
+// Verifies that an option that run-tests does not have ends the command without a run.
+func TestRunTestsAffectedStopsAtAnUnknownOption(t *testing.T) {
+	project := newAffectedProject(t)
+	project.write("Assets/Game/Door.cs", "public class Door { int width; }")
+
+	outcome := project.run("--affected", "--skip-compile", "--no-such-option")
+
+	project.requireSteps("assemblies")
+	if outcome.code != 1 || !strings.Contains(outcome.stderr, "--no-such-option") {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+}
+
+// Verifies that an interrupt while the look-up after the compile waits says that the compile ran and no test did.
+func TestRunTestsAffectedInterruptedAfterTheCompileSaysThatItRan(t *testing.T) {
+	useBusyWait(t, fastBusyWaitOptions())
+	useRunningUnityProcess(t)
+	project := newAffectedProject(t)
+	project.write("Assets/Game/Door.cs", "public class Door { int width; }")
+	project.failingStep, project.failure = "assemblies", refusedBy("screenshot", getScriptAssembliesCommandName)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	project.onWait = cancel
+
+	outcome := project.runUnder(ctx, "--affected")
+
+	project.requireSteps("check", "compile", "assemblies", "status")
+	assertReportsEarlierWork(t, hotReloadErrorEnvelope(t, outcome.stderr).Error, "compile before the tests ran; no test ran", "--skip-compile")
 }
 
 // Verifies that --since also covers what the branch committed, and that the answer names the commit.
@@ -529,12 +583,31 @@ func TestRunTestsAffectedRunsEverythingForMoreClassesThanARequestCarries(t *test
 	}
 }
 
-// Verifies that more removed scripts than one request can carry turn into a run of every test too.
+// Verifies that more removed scripts than one request can carry turn into a run of every test too, because Unity is
+// asked about those that fit only.
 func TestRunTestsAffectedRunsEverythingForMoreRemovedScriptsThanARequestCarries(t *testing.T) {
-	scripts := []string{"Assets/A.cs", strings.Repeat("N", maxNamesSize), "Assets/B.cs"}
+	project := newAffectedProject(t)
+	const nameLength = 250
+	count := maxNamesSize/nameLength + 1
+	// Only the commit has these scripts, because such paths are too long for some file systems.
+	code := project.gitWith("", "rev-parse", "HEAD:Assets/Game/Door.cs")
+	entries := strings.Builder{}
+	for index := range count {
+		fmt.Fprintf(&entries, "100644 %s\tAssets/Game/%0*d.cs\n", code, nameLength, index)
+	}
+	project.gitWith(entries.String(), "update-index", "--index-info")
+	project.git("commit", "-q", "-m", "Change")
+	project.assemblies = strings.TrimSuffix(affectedTestAssemblies, "}") + `,"RemovedScriptAssemblies":["Game"]}`
 
-	if got := takeNamesThatFit(scripts); !slices.Equal(got, scripts[:1]) {
-		t.Fatalf("%d names fit, want 1", len(got))
+	outcome := project.run("--affected")
+
+	asked, _ := project.asked["RemovedScripts"].([]any)
+	if len(asked) == 0 || len(asked) >= count {
+		t.Fatalf("asked about %d of %d scripts", len(asked), count)
+	}
+	project.requireSentClasses(nil)
+	if reason, _ := outcome.answer.Affected["WholeSuiteReason"].(string); reason == "" {
+		t.Fatalf("the answer must say why every test ran: %s", outcome.stdout)
 	}
 }
 

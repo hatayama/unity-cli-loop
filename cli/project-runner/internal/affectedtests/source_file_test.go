@@ -37,6 +37,8 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"one body for two conditional headers", "#if A\nclass B : C {\n#else\nclass B {\n#endif\n int i; } class D { }", "B D"},
 		{"conditional block inside a body", "class A { void F() {\n#if B\n if (c) {\n#else\n {\n#endif\n } } } class D { }", "A D"},
 		{"conditions without a space", "class A { void F() {\n#if(B)\n if (c) {\n#elif!C\n {\n#endif\n } } } class D { }", "A D"},
+		{"conditional lines without their beginning", "#endif\n#else\nclass A { }", "A"},
+		{"a condition in the name of a namespace", "namespace N\n#if A\n.M\n#endif\n{ class B { } } class C { }", "N.M.B C"},
 		{"conditional types", "#if A\nclass B { }\n#elif C\nclass D { }\n#else\nclass E { }\n#endif\nclass F { }", "B D E F"},
 		{"braces and colons in the header of a record", "record A([field: B] int i) : C(new[] { i }), D; record E(int[] i = default) { } class F { }", "A E F"},
 		{"words that are no keywords there", "class A { void record(int record) { } int @class; } class B { }", "A B"},
@@ -164,6 +166,9 @@ func TestReadSourceFileDigestsEachTypeOnItsOwn(t *testing.T) {
 	if imported := readTypes("using Y; class A { int i = 1; }"); imported.types[0].digest == before.types[0].digest {
 		t.Error("another using directive can bind the names of A to other types")
 	}
+	if marked := readTypes("using X; [assembly: Y] class A { int i = 1; }"); marked.types[0].digest != before.types[0].digest {
+		t.Error("an attribute of the assembly is no code of A")
+	}
 }
 
 // Verifies that a type counts as changed when a preprocessor line outside it decides otherwise whether it, or a using
@@ -177,6 +182,7 @@ func TestReadSourceFileDigestsTheConditionsOfAType(t *testing.T) {
 	}{
 		{"a symbol of the file", "#define X\nclass A { }\nclass B { }", "class A { }\nclass B { }", "A B"},
 		{"a removed symbol", "class A { }", "#undef X\nclass A { }", "A"},
+		{"a condition around a symbol", "#if X\n#define Y\n#endif\nclass A { }", "#if Z\n#define Y\n#endif\nclass A { }", "A"},
 		{"a condition around some types", "#if X\nclass A { }\nclass B { }\n#endif\nclass C { }", "#if Y\nclass A { }\nclass B { }\n#endif\nclass C { }", "A B"},
 		{"a condition around a namespace", "#if X\nnamespace N { class A { } }\n#endif", "#if Y\nnamespace N { class A { } }\n#endif", "N.A"},
 		{"a condition moved over types", "class A { }\nclass B { }\n#if X\nclass C { }\n#endif", "#if X\nclass A { }\nclass B { }\nclass C { }\n#endif", "A B"},

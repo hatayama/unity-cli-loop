@@ -1,6 +1,7 @@
 package affectedtests
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -132,6 +133,20 @@ func TestSelectFollowsWhichTypesUseTheChangedOnes(t *testing.T) {
 	}
 }
 
+// Verifies that the parts of a type count together, whichever files they are in.
+func TestSelectIgnoresPartsOfATypeThatChangePlaces(t *testing.T) {
+	before := files{"Assets/Game.Tests/EnemyTests.cs": "class EnemyTests { Enemy enemy; }"}
+	edit := files{}
+	parts := []string{"int a;", "int b;", "int c;", "int d;", "int e;"}
+	for index, part := range parts {
+		before[fmt.Sprintf("Assets/Game/Enemy%d.cs", index)] = "partial class Enemy { " + part + " }"
+		edit[fmt.Sprintf("Assets/Game/Enemy%d.cs", (index+1)%len(parts))] = "partial class Enemy { " + part + " }"
+	}
+	if got := classesOf(selectAfterEdit(t, before, edit)); got != "" {
+		t.Fatalf("classes = %q, want none", got)
+	}
+}
+
 // Verifies that a type is recognized in every way code can name it, and only in those.
 func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 	cases := []struct {
@@ -144,12 +159,15 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 		{"through an alias of the type", "using P = Game.Player; class T { P p; }", "T"},
 		{"through an alias of the namespace", "using G = Game; class T { G.Player p; }", "T"},
 		{"through an alias and a double colon", "using G = Game; class T { G::Player p; }", "T"},
+		{"in the global namespace", "namespace Game { class T { global::Loose l; } }", "Game.T"},
 		{"through a using directive from the global namespace", "using global::Game; class T { Player p; }", "T"},
 		{"through a using directive relative to its namespace", "namespace Game { using Parts; class T { Wheel w; } }", "Game.T"},
 		{"through a static using", "using static Game.Player; class T { int i = Make(); }", "T"},
+		{"with a name that is a keyword", "using Game; class T { @event e; }", "T"},
 		{"from a nested namespace", "namespace Game.Tests { class T { Player p; } }", "Game.Tests.T"},
 		{"as a base", "using Game; class T : Player { }", "T"},
 		{"as an attribute", "using Game; [Marker] class T { }", "T"},
+		{"as an attribute with its namespace", "[Game.Marker] class T { }", "T"},
 		{"as a generic attribute", "using Game; [Marker<int>] class T { }", "T"},
 		{"as the target of an extension method", "using Game; class T { int i = 1.Twice(); }", "T"},
 		{"as a string for reflection", `class T { object o = Type.GetType("Game.Player, Game"); }`, "T"},
@@ -158,16 +176,20 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 		{"inside an interpolated string", `using Game; class T { string s = $"{Player.Count}"; }`, "T"},
 		{"without its namespace", "class T { Player p; }", ""},
 		{"in another namespace", "class T { Other.Player p; }", ""},
+		{"in the global namespace, where it is not", "using Game; class T { global::Player p; }", ""},
+		{"as a method with the name of an extension method", "using Game; class T { int i = Twice(1); }", ""},
 		{"through a using directive relative to another namespace", "namespace Other { using Parts; class T { Wheel w; } }", ""},
 		{"in a comment", "using Game; class T { /* Player */ }", ""},
 		{"as the name of a type inside", "using Game; class T { class Player { } }", ""},
 	}
 	edited := `namespace Game {
 	public class Player { public static int Count = 1; }
+	public class @event { int i = 1; }
 	public class MarkerAttribute : Attribute { int i = 1; }
 	public static class Extensions { public static int Twice(this int i) { return i + i; } }
 	namespace Parts { public class Wheel { int i = 1; } }
-}`
+}
+public class Loose { int i = 1; }`
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			before := files{"Assets/Game/Code.cs": strings.ReplaceAll(edited, "1", "2"), "Assets/Game.Tests/T.cs": testCase.test}
@@ -330,6 +352,7 @@ func TestSelectFollowsStringsThatNameAFile(t *testing.T) {
 		"Assets/Game.Tests/PathTests.cs":  `class PathTests { string s = @"..\..\Docs\data.json"; }`,
 		"Assets/Game.Tests/PartTests.cs":  `class PartTests { string s = $"{Root}/Docs/data.json"; }`,
 		"Assets/Game.Tests/OtherTests.cs": `class OtherTests { string s = "Other/data.json"; string r = "data"; }`,
+		"Assets/Game.Tests/EndTests.cs":   `class EndTests { string s = "OldDocs/data.json"; string r = "ocs/data.json"; }`,
 	}
 	if got := classesOf(selectAfterEdit(t, before, files{"Docs/data.json": "after"})); got != "NameTests PartTests PathTests" {
 		t.Fatalf("classes = %q", got)
@@ -354,6 +377,7 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 		{"Packages/manifest.json", "edited", "", true},
 		{"Packages/packages-lock.json", "edited", "", true},
 		{"Assets/Plugins/Library.dll", "edited", "", true},
+		{"Assets/Plugins/Library.dll.meta", "edited", "", true},
 		{"Assets/csc.rsp", "edited", "", true},
 		{"Assets/Samples~/Player.cs", "class Player { }", "", false},
 		{"Assets/iOS/Native.cs", "class Player { }", "", false},

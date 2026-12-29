@@ -159,6 +159,8 @@ func TestSelectRunsEverythingForFilesThatGitDoesNotName(t *testing.T) {
 		t.Fatalf("changes = %s, want none", got)
 	}
 
+	project.git("clone", "-q", nested.root, "Packages/cloned")
+	project.checkWholeSuiteReason("Packages/cloned")
 	project.write("Packages/nested/New.cs", "class New { }")
 	project.checkWholeSuiteReason("Packages/nested")
 	project.git("rm", "-q", "-f", "Packages/nested")

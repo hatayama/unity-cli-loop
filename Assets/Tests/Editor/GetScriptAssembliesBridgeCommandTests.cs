@@ -167,6 +167,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("Assets/NoSuchFolder/Removed.cs", "Assembly-CSharp")]
         [TestCase("Assets/NoSuchFolder/Editor/Removed.cs", "Assembly-CSharp-Editor")]
         [TestCase("Packages/src/Editor/Domain/NoSuchFolder/Removed.cs", "UnityCLILoop.Domain")]
+        [TestCase("Packages/src/Removed.cs", "")]
         [TestCase("Packages/no-such-package/Editor/Removed.cs", "")]
         public void Execute_NamesTheAssemblyOfARemovedScript(string path, string expected)
         {

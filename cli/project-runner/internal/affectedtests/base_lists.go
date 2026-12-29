@@ -79,11 +79,9 @@ func startsTypeHeader(tokens []token, index int) bool {
 	if next.kind != tokenWord || next.escaped || index+1 >= len(tokens) {
 		return false
 	}
-	name := tokens[index+1]
 	switch next.text {
 	case "class", "struct", "interface", "record":
-		// A constraint can also be written "class", and another one can follow it.
-		return name.kind == tokenWord && !isKeyword(name, "where")
+		return tokens[index+1].kind == tokenWord
 	default:
 		return false
 	}
