@@ -56,9 +56,8 @@ func methodNameBefore(tokens []token, index int) string {
 // and "List<int>". It is negative when there is none.
 func findNameStart(tokens []token, index int) int {
 	for index >= 0 {
-		// Why not for "=>": nothing opens it, and the search would go through all the code before it.
-		if isMark(tokens[index], ">") && index > 0 && !isMark(tokens[index-1], "=") {
-			index = findOpening(tokens, index, "<", ">") - 1
+		if isMark(tokens[index], ">") {
+			index = findTypeArguments(tokens, index) - 1
 		}
 		if index < 1 || !isQualifierMark(tokens[index-1]) {
 			return index
@@ -66,6 +65,26 @@ func findNameStart(tokens []token, index int) int {
 		index -= 2
 	}
 	return index
+}
+
+// findTypeArguments returns the position of the "<" that the ">" at index belongs to, or -1 when it compares values.
+// Why it stops at the first token that no type argument has: each search would go through all the code before a comparison.
+func findTypeArguments(tokens []token, index int) int {
+	for depth := 0; index >= 0; index-- {
+		next := tokens[index]
+		switch {
+		case isMark(next, ">"):
+			depth++
+		case isMark(next, "<"):
+			depth--
+		case next.kind != tokenWord && !isAnyMark(next, ",", ".", "::", "?", "*", "(", ")", "[", "]"):
+			return -1
+		}
+		if depth == 0 {
+			return index
+		}
+	}
+	return -1
 }
 
 // findOpening returns the position of the mark that the closing one at index belongs to, or -1.

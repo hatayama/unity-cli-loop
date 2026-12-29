@@ -332,6 +332,9 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Gate.cs":              "partial class Gate : Door { }",
 		"Assets/Game/Gate.More.cs":         "partial class Gate { }",
 		"Assets/Game/Gate.More.cs.meta":    "guid: c2",
+		"Assets/Game/Posts.cs":             "class Posts { } partial class Gate { }",
+		"Assets/Game/Posts.cs.meta":        "guid: c3",
+		"Assets/Game/Modes.cs":             "enum Mode { }",
 		"Assets/Game/Portal.cs":            "class Portal : Gate { }",
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : IKControl, ILatch { } interface ILatch { }",
@@ -393,6 +396,10 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a moved component without its .meta file", files{"Assets/Game/Hatches.cs": "", "Assets/Game/Hatches.cs.meta": "", "Assets/Game/Parts/Hatches.cs": before["Assets/Game/Hatches.cs"], "Assets/Game/Parts/Hatches.cs.meta": "guid: b2"}, "Door Hatch", withScripts},
 		{"a moved component without its .meta file whose other part stays", files{"Assets/Game/Gate.cs": "", "Assets/Game/Gate.cs.meta": "", "Assets/Game/Parts/Gate.cs": before["Assets/Game/Gate.cs"], "Assets/Game/Parts/Gate.cs.meta": "guid: b2"}, "Door Gate", withScripts},
 		{"another part of a component moved without its .meta file", files{"Assets/Game/Gate.More.cs": "", "Assets/Game/Gate.More.cs.meta": "", "Assets/Game/Parts/Gate.More.cs": before["Assets/Game/Gate.More.cs"], "Assets/Game/Parts/Gate.More.cs.meta": "guid: b2"}, "Door Gate", ""},
+		{"a component whose parts moved to one script without their .meta files", files{
+			"Assets/Game/Gate.cs": "", "Assets/Game/Gate.cs.meta": "", "Assets/Game/Gate.More.cs": "", "Assets/Game/Gate.More.cs.meta": "", "Assets/Game/Posts.cs": "", "Assets/Game/Posts.cs.meta": "",
+			"Assets/Game/Parts/Gate.cs": before["Assets/Game/Gate.cs"] + before["Assets/Game/Gate.More.cs"] + before["Assets/Game/Posts.cs"], "Assets/Game/Parts/Gate.cs.meta": "guid: b2",
+		}, "Door Gate", withScripts},
 		{"a component in a script renamed in other letters without its .meta file", files{"Assets/Game/Hatches.cs": "", "Assets/Game/Hatches.cs.meta": "", "Assets/Game/hatches.cs": before["Assets/Game/Hatches.cs"], "Assets/Game/hatches.cs.meta": "guid: b2"}, "Door Hatch", withScripts},
 		{"a removed component with a base inside another type", files{"Assets/Game/Fence.cs": ""}, "Door", withScripts},
 		{"a removed class whose base only has a component inside", files{"Assets/Game/Track.cs": ""}, "Door", ""},
@@ -578,22 +585,28 @@ func TestSelectFindsScriptsBehindALink(t *testing.T) {
 	}
 }
 
-// Verifies that a script is found when git spells its path in other letter case than the file system.
+// Verifies that a script is found when git spells its path in other letter case than the file system, and that scenes do
+// not lose the component in it.
 func TestSelectIgnoresTheLetterCaseOfPaths(t *testing.T) {
 	root := resolveLinks(t.TempDir())
-	script := filepath.Join(root, "Assets", "Door.cs")
-	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+	sources := files{
+		"Assets/Door.cs":       "class DoorTests { int i; }",
+		"Assets/Hatch.cs":      "/* said */ class Hatch : MonoBehaviour { }",
+		"Assets/SceneTests.cs": `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
+	}
+	if err := os.MkdirAll(filepath.Join(root, "Assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(script, []byte("class DoorTests { int i; }"), 0o644); err != nil {
-		t.Fatal(err)
+	for name, text := range sources {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	changes := Changes{projectRoot: root, files: []changedFile{{
-		name:   "Assets/door.cs",
-		path:   filepath.Join(root, "Assets", "door.cs"),
-		former: "class DoorTests { }",
-	}}}
-	selection, err := changes.Select(Project{Assemblies: []Assembly{{Name: "Game", Sources: []string{"Assets/Door.cs"}, HasTests: true}}})
+	changes := Changes{projectRoot: root, files: []changedFile{
+		{name: "Assets/door.cs", path: filepath.Join(root, "Assets", "door.cs"), former: "class DoorTests { }"},
+		{name: "Assets/hatch.cs", path: filepath.Join(root, "Assets", "hatch.cs"), former: "class Hatch : MonoBehaviour { }"},
+	}}
+	selection, err := changes.Select(Project{Assemblies: []Assembly{{Name: "Game", Sources: slices.Sorted(maps.Keys(sources)), HasTests: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}

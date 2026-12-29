@@ -282,6 +282,7 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"b = o is Game.Line { Sum: 3, Start: (1, 2) };":                       "Deconstruct",
 		"b = all is [(1, 2), ..];":                                            "Deconstruct",
 		"b = o is Game.Box<int, Set<int>>.Part<int>(1, 2);":                   "Deconstruct",
+		"b = o is Game.Box<(int?, global::Game.Part<int*[]>)>(1, 2);":         "Deconstruct",
 		"b = o is 1 or (2, 3);":                                               "Deconstruct",
 		"b = o is Line { Sum: 3 } line && Run(line, (1, 2));":                 "",
 		"b = all is [1, (2, 3)];":                                             "Deconstruct",
@@ -298,6 +299,8 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"Run(new Box(), () => { Run(1); }); if (new Box().Any) { Run(1); }":   "",
 		"b = o is Point && Check(1, 2);":                                      "",
 		"switch (o) { case 1: Run(1, 2); break; }":                            "",
+		"i = all switch { [(1, 2)] => 1 };":                                   "Deconstruct",
+		"o = $\"select{o}await\";":                                            "",
 	} {
 		declared := readSourceFile("class A { void F() { "+source+" } }", wanted).types[0]
 		if got := sortedNames(declared.uses.accessed); got != want {
