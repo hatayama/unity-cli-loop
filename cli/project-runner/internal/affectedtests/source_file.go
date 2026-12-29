@@ -40,11 +40,10 @@ type declaredType struct {
 	digest uint64
 	// uses are the names in the whole declaration but its base lists.
 	uses *usedNames
-	// bases are the names in the base lists of the type and of those inside it, and baseNames are the parts of the bases
-	// themselves, without the names inside their type arguments.
-	bases     *usedNames
-	baseNames []string
-	// ownBaseNames are the bases of the type itself, the way the code writes them.
+	// bases are the names in the base lists of the type and of those inside it. baseNames are those of the bases themselves,
+	// the way the code writes them, without type arguments, and ownBaseNames those of the type without the ones inside it.
+	bases        *usedNames
+	baseNames    []string
 	ownBaseNames []string
 	// isClass says that it is a class without type parameters, the only kind that Unity stores by a script.
 	isClass bool

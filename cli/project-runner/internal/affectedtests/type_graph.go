@@ -67,10 +67,10 @@ func (node *typeNode) addDeclaration(declared declaredType, text sourceText, isS
 	}
 }
 
-// hasLostScript reports whether assets can no longer find the type by a script that they found it by before.
+// hasLostScript reports whether assets can no longer find the type by a script that they could find it by before.
+// Why one is enough: assets name only one of the scripts with the parts of a type.
 func (node *typeNode) hasLostScript() bool {
-	return len(node.former.scripts) > 0 &&
-		!slices.ContainsFunc(node.former.scripts, func(script string) bool { return slices.Contains(node.current.scripts, script) })
+	return slices.ContainsFunc(node.former.scripts, func(script string) bool { return !slices.Contains(node.current.scripts, script) })
 }
 
 // assemblyNames is what the names in the code of one assembly can refer to.
@@ -140,7 +140,8 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		marks[user] = findMarks(types, user, used)
 		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
 			graph.addUser(index, user)
-			if slices.Contains(types[user].baseNames, types[index].name) {
+			isBase := func(name string) bool { return hasPart(name, types[index].name) }
+			if slices.ContainsFunc(types[user].baseNames, isBase) {
 				graph.bases[user] = append(graph.bases[user], index)
 				continue
 			}
@@ -238,23 +239,29 @@ func (graph *typeGraph) hasLeftAssets(index int) bool {
 // couldBeStored reports whether one of the bases that a type had let scenes and assets hold its objects.
 func (graph *typeGraph) couldBeStored(index int, formerBases []string, seen map[int]bool) bool {
 	return slices.ContainsFunc(formerBases, func(name string) bool {
-		parts := strings.Split(name, ".")
+		last := name[strings.LastIndexByte(name, '.')+1:]
 		isInProject := false
 		for _, base := range graph.bases[index] {
-			// The base can be inside the type.
-			if !slices.Contains(parts, graph.types[base].name) {
+			node := &graph.types[base]
+			if !hasPart(name, node.name) {
 				continue
 			}
-			isInProject = true
+			inherited := node.former.baseNames
+			if node.name == last {
+				isInProject = true
+			} else {
+				// The base is one of the types inside this one, whose bases are among these.
+				inherited = node.baseNames
+			}
 			if seen[base] {
 				continue
 			}
 			seen[base] = true
-			if graph.referenced[base] || graph.couldBeStored(base, graph.types[base].former.baseNames, seen) {
+			if graph.referenced[base] || graph.couldBeStored(base, inherited, seen) {
 				return true
 			}
 		}
-		return !isInProject && !isNeverStored(parts[len(parts)-1])
+		return !isInProject && !isNeverStored(last)
 	})
 }
 

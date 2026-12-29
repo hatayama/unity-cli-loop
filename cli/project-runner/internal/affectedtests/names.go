@@ -12,7 +12,7 @@ type usedNames struct {
 	plain map[string]bool
 	// qualified names are "Qualifier.Name"; the qualifier of global::Name is "::".
 	qualified map[string]bool
-	// accessed names are extension methods called on something, also those that a keyword calls.
+	// accessed names are extension methods called on something, also without being named.
 	accessed map[string]bool
 	// quoted names are whole string literals that could be the full name of a type.
 	quoted map[string]bool
@@ -137,6 +137,7 @@ func (names *usedNames) addQuotedTypes(text string, wanted interest) {
 // collect adds the wanted names in tokens.
 func (names *usedNames) collect(tokens []token, wanted interest) {
 	attributes := attributeReader{tokens: tokens}
+	implicitCalls := implicitCallReader{patterns: patternReader{tokens: tokens}}
 	for index, used := range tokens {
 		if attributes.read(index) {
 			names.addAttribute(tokens, index, wanted)
@@ -150,8 +151,10 @@ func (names *usedNames) collect(tokens []token, wanted interest) {
 		case tokenText:
 			names.addNamedFiles(used.text, wanted)
 		}
-		if method := findImplicitMethod(tokens, index); wanted.extensionMethods[method] {
-			names.accessed[method] = true
+		for _, method := range implicitCalls.read(index) {
+			if wanted.extensionMethods[method] {
+				names.accessed[method] = true
+			}
 		}
 	}
 }

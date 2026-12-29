@@ -86,6 +86,7 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.write("Assets/Staged.cs", "before")
 	project.write("Assets/Removed 敵.cs", "before")
 	project.write("Assets/Moved.cs", "moved")
+	project.write("Assets/Moved.cs.meta", "moved")
 	project.write("Assets/Data.txt", "before")
 	project.write(".gitignore", "Ignored.cs\n")
 	project.commit("Assets", ".gitignore")
@@ -97,11 +98,13 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.git("add", "--", "Assets/Staged.cs")
 	project.remove("Assets/Removed 敵.cs")
 	project.git("mv", "Assets/Moved.cs", "Assets/Renamed.cs")
+	project.git("mv", "Assets/Moved.cs.meta", "Assets/Renamed.cs.meta")
 	project.write("Assets/Data.txt", "after")
 	project.write("Assets/New.cs", "new")
 	project.write("Assets/Ignored.cs", "new")
 
-	want := "+Assets/New.cs() +Assets/Renamed.cs() -Assets/Moved.cs(moved) -Assets/Removed 敵.cs(before) " +
+	want := "+Assets/New.cs() +Assets/Renamed.cs() +Assets/Renamed.cs.meta() " +
+		"-Assets/Moved.cs(moved) -Assets/Moved.cs.meta(moved) -Assets/Removed 敵.cs(before) " +
 		"~Assets/Data.txt() ~Assets/Data.txt.meta() ~Assets/Edited.cs(before) ~Assets/Edited.cs.meta(before) ~Assets/Staged.cs(before)"
 	if got := project.findChanges(""); got != want {
 		t.Fatalf("changes = %s\nwant      %s", got, want)

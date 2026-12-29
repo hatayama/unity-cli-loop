@@ -427,7 +427,7 @@ func (r *declarationReader) buildTypes(span typeSpan) []declaredType {
 			uses:             uses,
 			bases:            bases,
 			baseNames:        findBaseNames(baseLists),
-			ownBaseNames:     findFullBaseNames(findOwnBaseList(tokens)),
+			ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
 			isClass:          span.isClass,
 			extensionMethods: findExtensionMethods(tokens),
 		})

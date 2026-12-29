@@ -1,5 +1,10 @@
 package affectedtests
 
+import (
+	"slices"
+	"strings"
+)
+
 // headerPart is where a token stands in the header of a type.
 type headerPart int
 
@@ -104,31 +109,9 @@ func startsRecord(tokens []token, index int) bool {
 
 var typeModifiers = wordSet("public protected internal private file new sealed abstract partial readonly unsafe")
 
-// findBaseNames returns every part of the names in base lists, but not those inside type arguments.
+// findBaseNames returns the names in base lists the way the code writes them, without type arguments.
 func findBaseNames(baseLists []token) []string {
 	names := []string{}
-	for _, index := range findBaseParts(baseLists) {
-		names = append(names, baseLists[index].text)
-	}
-	return names
-}
-
-// findFullBaseNames returns the names in a base list the way the code writes them, without type arguments.
-func findFullBaseNames(baseList []token) []string {
-	names := []string{}
-	for _, index := range findBaseParts(baseList) {
-		if isQualifierMark(baseList[index-1]) && len(names) > 0 {
-			names[len(names)-1] += "." + baseList[index].text
-			continue
-		}
-		names = append(names, baseList[index].text)
-	}
-	return names
-}
-
-// findBaseParts returns the positions of the words in base lists that are not inside type arguments.
-func findBaseParts(baseLists []token) []int {
-	parts := []int{}
 	depth := 0
 	for index, next := range baseLists {
 		switch {
@@ -136,9 +119,17 @@ func findBaseParts(baseLists []token) []int {
 			depth++
 		case isMark(next, ">"):
 			depth--
-		case next.kind == tokenWord && depth == 0:
-			parts = append(parts, index)
+		case next.kind != tokenWord || depth > 0:
+		case isQualifierMark(baseLists[index-1]) && len(names) > 0:
+			names[len(names)-1] += "." + next.text
+		default:
+			names = append(names, next.text)
 		}
 	}
-	return parts
+	return names
+}
+
+// hasPart reports whether a name with dots has the given part.
+func hasPart(name string, part string) bool {
+	return slices.Contains(strings.Split(name, "."), part)
 }

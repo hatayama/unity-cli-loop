@@ -52,67 +52,17 @@ func methodNameBefore(tokens []token, index int) string {
 	return tokens[index].text
 }
 
-// keywordMethods are the methods that a keyword calls.
-var keywordMethods = map[string]string{
-	"await":      "GetAwaiter",
-	"descending": "OrderByDescending",
-	"foreach":    "GetEnumerator",
-	"from":       "SelectMany",
-	"group":      "GroupBy",
-	"join":       "Join",
-	"let":        "Select",
-	"orderby":    "OrderBy",
-	"select":     "Select",
-	"where":      "Where",
-}
-
-// findImplicitMethod returns the name of the extension method that code can call at index without naming it; "" for none.
-func findImplicitMethod(tokens []token, index int) string {
-	next := tokens[index]
-	switch {
-	case takesValueApart(tokens, index):
-		return "Deconstruct"
-	case isKeyword(next, "foreach") && index > 0 && isKeyword(tokens[index-1], "await"):
-		return "GetAsyncEnumerator"
-	case next.kind == tokenWord && !next.isEscaped():
-		return keywordMethods[next.text]
-	default:
-		return ""
-	}
-}
-
-// takesValueApart reports whether the mark at index is the "=" of "(a, b) = value", the first bracket in
-// "foreach ((int a, int b) in values)", or that of a pattern such as "is (1, 2)", "case Point(1, 2)", and
-// "switch { (1, 2) =>".
-func takesValueApart(tokens []token, index int) bool {
-	if isMark(tokens[index], "=") {
-		// Not in "(a) == b" and "(a, b) => c".
-		return index > 0 && isMark(tokens[index-1], ")") && index+1 < len(tokens) && !isAnyMark(tokens[index+1], "=", ">")
-	}
-	if !isMark(tokens[index], "(") {
-		return false
-	}
-	before := index - 1
-	if before >= 0 && tokens[before].kind == tokenWord && !patternWords[tokens[before].text] {
-		// The name of a type, or var.
-		before = findNameStart(tokens, before) - 1
-	}
-	if before < 0 {
-		return false
-	}
-	if tokens[before].kind == tokenWord {
-		return patternWords[tokens[before].text]
-	}
-	return before > 0 && (isMark(tokens[before], "(") && isKeyword(tokens[before-1], "foreach") ||
-		isMark(tokens[before], "{") && isKeyword(tokens[before-1], "switch"))
-}
-
-// patternWords are those that a pattern can follow.
-var patternWords = wordSet("and case is not or")
-
-// findNameStart returns the position where the name begins whose last part is at index, as in "Outer.Name".
+// findNameStart returns the position where the name of a type begins whose last token is at index, as in "Outer<int>.Name"
+// and "List<int>". It is negative when there is none.
 func findNameStart(tokens []token, index int) int {
-	for index >= 2 && isQualifierMark(tokens[index-1]) {
+	for index >= 0 {
+		// Not the end of "=>".
+		if isMark(tokens[index], ">") && index > 0 && !isMark(tokens[index-1], "=") {
+			index = findOpening(tokens, index, "<", ">") - 1
+		}
+		if index < 2 || !isQualifierMark(tokens[index-1]) {
+			return index
+		}
 		index -= 2
 	}
 	return index

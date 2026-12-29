@@ -86,9 +86,13 @@ func (reader *namespaceReader) leave() {
 func (reader *namespaceReader) followDirective(line string) {
 	keyword := directiveKeyword(line)
 	condition := line[len(keyword):]
-	if keyword == "if" {
+	switch keyword {
+	case "if":
 		reader.blocks = append(reader.blocks, namespaceBlock{others: reader.alternatives})
 		reader.enterBranch(condition)
+		return
+	case "define", "undef":
+		reader.forgetConditions()
 		return
 	}
 	if len(reader.blocks) == 0 {
@@ -105,6 +109,13 @@ func (reader *namespaceReader) followDirective(line string) {
 	case "endif":
 		reader.alternatives = mergeAlternatives(slices.Concat(block.finished, reader.alternatives, block.others))
 		reader.blocks = reader.blocks[:len(reader.blocks)-1]
+	}
+}
+
+// forgetConditions drops what is known about the conditions, which a changed symbol can turn into the opposite.
+func (reader *namespaceReader) forgetConditions() {
+	for index := range reader.alternatives {
+		reader.alternatives[index].conditions = map[string]bool{}
 	}
 }
 

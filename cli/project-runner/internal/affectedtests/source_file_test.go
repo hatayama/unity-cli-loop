@@ -53,6 +53,8 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"a branch that ends a namespace", "namespace N {\n#if A\n}\nnamespace M {\n#endif\nclass B { } }", "M.B N.B"},
 		{"a branch with two namespaces", "#if A\nnamespace N {\n#else\nnamespace M { }\nnamespace O {\n#endif\nclass B { } }", "N.B O.B"},
 		{"two blocks with the same condition", "#if A\n#endif\n#if A\n#else\nclass B { }\n#endif", "B"},
+		{"a symbol defined between two blocks with the same condition", "#if A\n#else\n#define A\n#if A\nclass B { }\n#endif\n#endif", "B"},
+		{"a symbol removed between two blocks with the same condition", "#if A\n#undef A\n#if A\n#else\nclass B { }\n#endif\n#endif", "B"},
 		{"a namespace in one branch around another block", "#if A\nnamespace N {\n#if B\n#endif\n#else\nnamespace M {\n#endif\nclass C { } }", "N.C M.C"},
 		{"a type that ends another conditional block", "#if A\nclass B {\n#else\nclass B : C {\n#endif\n}\n#if A\nnamespace N {\n#else\nnamespace M {\n#endif\nclass D { } }", "B N.D M.D"},
 		{"unfinished type", "class A { void F() {", "A"},
@@ -102,7 +104,7 @@ namespace N.M {
 			t.Errorf("%s names = %q, want %q", title, got, want)
 		}
 	}
-	if want := []string{"B", "Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
+	if want := []string{"B.Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
 		t.Errorf("base names = %v, want %v", declared.baseNames, want)
 	}
 	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
@@ -129,7 +131,7 @@ func TestReadSourceFileFindsAttributes(t *testing.T) {
 		"[C.X.Mark] class T { }":                                                                "C",
 		"class T { void F([A] [B] int i) { } }":                                                 "A BAttribute",
 		"class T { int i = all[0][C.Size]; }":                                                   "",
-		"class T { int i = all[C.Size](1) + all![C.Size](1); }":                                 "",
+		"class T { int i = all[C.Size](1) + all![C.Size](1) + all[0][C.Size](1); }":             "",
 		"class T { int[] all = [C.Size]; object o = new[] { [C.One], [C.Two] }; }":              "",
 		"class T { int i = all switch { [C.One] when true => 1, [C.Two] => 2 }; }":              "",
 		"class T { Func<int> f = [A] () => 1; object F() { return [B] static (int i) => i; } }": "A BAttribute",
@@ -178,7 +180,7 @@ func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
 		if got := strings.Join(declared.ownBaseNames, " "); got != "Game.Base IOther" {
 			t.Errorf("own bases = %q in %s", got, source)
 		}
-		if got := strings.Join(declared.baseNames, " "); got != "Game Base IOther Inner" {
+		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther Inner" {
 			t.Errorf("all bases = %q in %s", got, source)
 		}
 	}
@@ -252,27 +254,46 @@ func TestReadSourceFileReadsManyConditionalNamespaces(t *testing.T) {
 
 // Verifies which extension methods code calls without naming them.
 func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
-	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator GetAsyncEnumerator Deconstruct Select SelectMany Where Join OrderBy OrderByDescending GroupBy")}
+	wanted := interest{extensionMethods: wordSet("Add GetAwaiter GetEnumerator GetAsyncEnumerator Deconstruct Select SelectMany Cast Where Join GroupJoin OrderBy OrderByDescending ThenBy ThenByDescending GroupBy")}
 	for source, want := range map[string]string{
-		"await operation;":                      "GetAwaiter",
-		"foreach (int i in range) { }":          "GetEnumerator",
-		"var (x, y) = point;":                   "Deconstruct",
-		"(int x, int y) = point;":               "Deconstruct",
-		"foreach (var (x, y) in points) { }":    "Deconstruct GetEnumerator",
-		"if ((x) == y) { Run((a, b) => a); }":   "",
-		"var x = point; int @await = @foreach;": "",
-		"o = from x in a from y in b select x;": "Select SelectMany",
-		"o = from x in a where x join y in b on x equals y orderby x descending group x by y;": "GroupBy Join OrderBy OrderByDescending SelectMany Where",
-		"o = from x in a let y = x;":               "Select SelectMany",
-		"(int, int) F(int i = 1) { return i; } ":   "",
-		"await foreach (int i in range) { }":       "GetAsyncEnumerator GetAwaiter",
-		"foreach ((int x, int y) in points) { }":   "Deconstruct GetEnumerator",
-		"b = point is (1, 2);":                     "Deconstruct",
-		"b = point is not Game.Point(1, _);":       "Deconstruct",
-		"switch (o) { case (1, 2): break; }":       "Deconstruct",
-		"i = point switch { (1, 2) => 1 };":        "Deconstruct",
-		"b = o is Point && Check(1, 2);":           "",
-		"switch (o) { case 1: Run(1, 2); break; }": "",
+		"await operation;":                          "GetAsyncEnumerator GetAwaiter",
+		"foreach (int i in range) { }":              "GetEnumerator",
+		"var (x, y) = point;":                       "Deconstruct",
+		"(int x, int y) = point;":                   "Deconstruct",
+		"foreach (var (x, y) in points) { }":        "Deconstruct GetEnumerator",
+		"foreach (int i in Find((1, 2))) { }":       "GetEnumerator",
+		"if ((x) == y) { Run((a, b) => a); }":       "",
+		"var x = point; int @await = @foreach;":     "",
+		"o = from x in a from int y in b select x;": "Cast Select SelectMany",
+		"o = from x in a where x join y in b on x equals y orderby x descending group x by y;": "Cast GroupBy GroupJoin Join OrderBy OrderByDescending SelectMany ThenBy ThenByDescending Where",
+		"o = from x in a let y = x;":                                          "Cast Select SelectMany",
+		"(int, int) F(int i = 1) { return i; } ":                              "",
+		"await foreach (int i in range) { }":                                  "GetAsyncEnumerator GetAwaiter GetEnumerator",
+		"foreach ((int x, int y) in points) { }":                              "Deconstruct GetEnumerator",
+		"b = point is (1, 2);":                                                "Deconstruct",
+		"b = point is not Game.Point(1, _);":                                  "Deconstruct",
+		"switch (o) { case (1, 2): break; }":                                  "Deconstruct",
+		"i = point switch { (1, 2) => 1 };":                                   "Deconstruct",
+		"i = point switch { null => 0, (1, 2) => 1 };":                        "Deconstruct",
+		"i = point switch { null => Run(1, 2), Point(1, 2) => 1 };":           "Deconstruct",
+		"i = point switch { 1 => Run(1, 2), 2 => b ? c : (3) };":              "",
+		"b = o is { Start: (1, 2) };":                                         "Deconstruct",
+		"b = o is Game.Line { Sum: 3, Start: (1, 2) };":                       "Deconstruct",
+		"b = all is [(1, 2), ..];":                                            "Deconstruct",
+		"b = o is Game.Box<int, Set<int>>.Part<int>(1, 2);":                   "Deconstruct",
+		"b = o is 1 or (2, 3);":                                               "Deconstruct",
+		"b = o is Line { Sum: 3 } line && Run(line, (1, 2));":                 "",
+		"int @is = Run(a => (a, 1), b < c, d > (3));":                         "",
+		"o = new List<int> { 1, 2 };":                                         "Add",
+		"o = new Game.Map<int, Set<int>>(3) { { 1, null } };":                 "Add",
+		"Map map = new() { { 1, 2 } };":                                       "Add",
+		"o = new List<bool> { a == b };":                                      "Add",
+		"o = new List<Func<int, int>> { a => a };":                            "Add",
+		"o = new Box { Size = 3 }; o = new Map { [1] = 2 }; o = new Box { };": "",
+		"o = new[] { 1, 2 }; o = new int[] { 1, 2 }; o = new { a, b };":       "",
+		"Run(new Box(), () => { Run(1); }); if (new Box().Any) { Run(1); }":   "",
+		"b = o is Point && Check(1, 2);":                                      "",
+		"switch (o) { case 1: Run(1, 2); break; }":                            "",
 	} {
 		declared := readSourceFile("class A { void F() { "+source+" } }", wanted).types[0]
 		if got := sortedNames(declared.uses.accessed); got != want {
