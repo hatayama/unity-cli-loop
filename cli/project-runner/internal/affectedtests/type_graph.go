@@ -10,6 +10,8 @@ type typeGraph struct {
 	users [][]int
 	// bases holds, for each type, the types that it and the types inside it derive from.
 	bases [][]int
+	// inherited are the types that another one derives from, or from a type inside them.
+	inherited map[int]bool
 	// referenced are the types with a serialized reference and those that they use. It can hold objects of any type derived
 	// from one of them, or from a type inside one.
 	referenced map[int]bool
@@ -17,11 +19,12 @@ type typeGraph struct {
 
 // typeNode is one outermost type with all of its declarations, former ones included.
 type typeNode struct {
-	assembly         int
-	namespace        string
-	name             string
-	uses             *usedNames
-	bases            *usedNames
+	assembly  int
+	namespace string
+	name      string
+	uses      *usedNames
+	bases     *usedNames
+	// baseNames are those of the bases of the type and of those inside it.
 	baseNames        []string
 	extensionMethods []string
 	// isAssetType says that scenes and assets can hold objects of the type.
@@ -38,13 +41,13 @@ func (node *typeNode) fullName() string {
 func (node *typeNode) addDeclaration(declared declaredType, text sourceText, link scriptLink) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
-	node.baseNames = append(node.baseNames, declared.baseNames...)
+	node.baseNames = slices.Concat(node.baseNames, declared.baseNames, declared.innerBaseNames)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
 	if text.version != currentText {
-		node.former.add(declared.ownBaseNames, text.script, link)
+		node.former.add(declared, text.script, link)
 	}
 	if text.version != formerText {
-		node.current.add(declared.ownBaseNames, text.script, link)
+		node.current.add(declared, text.script, link)
 	}
 }
 
@@ -89,6 +92,7 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		types:      types,
 		users:      make([][]int, len(types)+2),
 		bases:      make([][]int, len(types)),
+		inherited:  map[int]bool{},
 		referenced: map[int]bool{},
 	}
 	resolver := newNameResolver(types, assemblies)
@@ -118,6 +122,7 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 			isBase := func(name string) bool { return hasPart(name, types[index].name) }
 			if slices.ContainsFunc(types[user].baseNames, isBase) {
 				graph.bases[user] = append(graph.bases[user], index)
+				graph.inherited[index] = graph.inherited[index] || index != user
 				continue
 			}
 			// A type argument, which can be what a generic base looks for.

@@ -65,6 +65,10 @@ func fillsCollection(tokens []token, index int) bool {
 		return false
 	}
 	created := index - 1
+	if isMark(tokens[created], "=") {
+		// As in "new Bag { Items = { 1, 2 } }". An array looks the same, as in "int[] ids = { 1, 2 }", and counts as well.
+		return true
+	}
 	if isMark(tokens[created], ")") {
 		created = findOpening(tokens, created, "(", ")") - 1
 		if created >= 0 && isKeyword(tokens[created], "new") {
@@ -77,7 +81,14 @@ func fillsCollection(tokens []token, index int) bool {
 
 // startsElement tells the first element of a collection from "Name = value", "[key] = value", and the end.
 func startsElement(tokens []token, index int) bool {
-	return index < len(tokens) && !isAnyMark(tokens[index], "}", "[") && !isAssignment(tokens, index+1)
+	if index >= len(tokens) || isMark(tokens[index], "}") {
+		return false
+	}
+	end := index + 1
+	if isMark(tokens[index], "[") {
+		end = findClosing(tokens, index)
+	}
+	return !isAssignment(tokens, end)
 }
 
 // patternReader follows the patterns in tokens, as in "is Point(1, 2)", "case { Start: (1, 2) }", and
@@ -139,7 +150,8 @@ func (reader *patternReader) startsPattern(index int) bool {
 	}
 	switch around {
 	case patternContent:
-		return isAnyMark(previous, "[", ",", ":")
+		// The dot is that of "..", which a pattern for the rest of a list can follow.
+		return isAnyMark(previous, "[", ",", ":", ".")
 	case armContent:
 		return isAnyMark(previous, "{", ",")
 	default:

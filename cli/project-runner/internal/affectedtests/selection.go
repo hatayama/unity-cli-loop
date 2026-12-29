@@ -53,7 +53,7 @@ func (changes Changes) Select(project Project) (Selection, error) {
 	seeds := []int{}
 	for index, file := range changes.files {
 		touched := slices.Concat(changedTypes[index], code.findTypesNaming(index))
-		if slices.ContainsFunc(versions.findFormerTypes(index, code, files), code.graph.hasLeftAssets) {
+		if slices.ContainsFunc(slices.Concat(versions.findFormerTypes(index, code, files), changedTypes[index]), code.graph.hasLeftAssets) {
 			touched = append(touched, code.graph.assetScriptNode())
 		}
 		if roles[index] == roleIdleScript || len(changedTypes[index]) > 0 && file.status != fileDeleted {

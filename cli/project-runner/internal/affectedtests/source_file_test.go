@@ -104,8 +104,8 @@ namespace N.M {
 			t.Errorf("%s names = %q, want %q", title, got, want)
 		}
 	}
-	if want := []string{"B.Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
-		t.Errorf("base names = %v, want %v", declared.baseNames, want)
+	if got, want := slices.Concat(declared.baseNames, declared.innerBaseNames), []string{"B.Base", "Outer"}; !slices.Equal(got, want) {
+		t.Errorf("base names = %v, want %v", got, want)
 	}
 	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
 	// name one relative to it.
@@ -178,11 +178,11 @@ func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
 		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { class B : Inner { } }",
 	} {
 		declared := readSourceFile(source, interest{}).types[0]
-		if got := strings.Join(declared.ownBaseNames, " "); got != "Game.Base IOther" {
+		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther" {
 			t.Errorf("own bases = %q in %s", got, source)
 		}
-		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther Inner" {
-			t.Errorf("all bases = %q in %s", got, source)
+		if got := strings.Join(declared.innerBaseNames, " "); got != "Inner" {
+			t.Errorf("bases of the types inside = %q in %s", got, source)
 		}
 	}
 }
@@ -284,6 +284,10 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"b = o is Game.Box<int, Set<int>>.Part<int>(1, 2);":                   "Deconstruct",
 		"b = o is Game.Box<(int?, global::Game.Part<int*[]>)>(1, 2);":         "Deconstruct",
 		"b = o is 1 or (2, 3);":                                               "Deconstruct",
+		"b = o is var (x, y);":                                                "Deconstruct",
+		"i = o switch { null => 0, var (x, y) => 1 };":                        "Deconstruct",
+		"b = all is [0, .. (1, 2)];":                                          "Deconstruct",
+		"b = all is [0, .. { Length: (1, 2) }];":                              "Deconstruct",
 		"b = o is Line { Sum: 3 } line && Run(line, (1, 2));":                 "",
 		"b = all is [1, (2, 3)];":                                             "Deconstruct",
 		"b = o is not null and (2, 3);":                                       "Deconstruct",
@@ -293,6 +297,9 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"o = new Game.Map<int, Set<int>>(3) { { 1, null } };":                 "Add",
 		"Map map = new() { { 1, 2 } };":                                       "Add",
 		"o = new List<bool> { a == b };":                                      "Add",
+		"o = new Box { Items = { 1, 2 } };":                                   "Add",
+		"o = new Map { [1] = { 1, 2 } };":                                     "Add",
+		"o = new List<int[]> { [1, 2], [3] };":                                "Add",
 		"o = new List<Func<int, int>> { a => a };":                            "Add",
 		"o = new Box { Size = 3 }; o = new Map { [1] = 2 }; o = new Box { };": "",
 		"o = new[] { 1, 2 }; o = new int[] { 1, 2 }; o = new { a, b };":       "",
