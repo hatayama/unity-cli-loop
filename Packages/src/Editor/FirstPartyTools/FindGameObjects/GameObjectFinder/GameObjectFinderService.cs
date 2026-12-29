@@ -27,6 +27,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return GetFullPath(gameObject.transform.parent.gameObject) + "/" + gameObject.name;
         }
         
+        /// <summary>
+        /// Returns the first required component that is neither a compiled component type nor on any object, inactive ones
+        /// included, so that no search can match it. Null when there is none.
+        /// </summary>
+        public RequiredComponent FindUnknownComponent(GameObjectSearchOptions options)
+        {
+            return options.RequiredComponents.FirstOrDefault(component =>
+                !component.HasCompiledType && !GetAllGameObjects(options.PrefabAssetRoot, true).Any(component.IsOn));
+        }
+
         public GameObjectSearchResult FindGameObjectsAdvanced(GameObjectSearchOptions options)
         {
             if (options.SearchMode == SearchMode.path && !string.IsNullOrEmpty(options.NamePattern))

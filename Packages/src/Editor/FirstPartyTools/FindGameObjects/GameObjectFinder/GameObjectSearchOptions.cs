@@ -9,7 +9,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         public string NamePattern { get; set; } = "";
         public SearchMode SearchMode { get; set; } = SearchMode.exact;
-        public string[] RequiredComponents { get; set; } = new string[0];
+        public RequiredComponent[] RequiredComponents { get; set; } = new RequiredComponent[0];
         public string Tag { get; set; } = "";
         public int? Layer { get; set; } = null;
         public bool IncludeInactive { get; set; } = false;

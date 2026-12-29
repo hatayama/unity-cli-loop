@@ -1,10 +1,7 @@
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Threading;
 using UnityEditor;
-using UnityEditorInternal;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -36,40 +33,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             FindGameObjectsSchema parameters,
             CancellationToken ct)
         {
-            // Handle Selected mode separately
+            // 1. Option validation
+            string optionError = FindGameObjectsOptionCheck.FindError(parameters);
+            if (optionError != null)
+            {
+                return Task.FromResult(CreateErrorResponse(optionError));
+            }
+
             if (parameters.SearchMode == SearchMode.selected)
             {
-                if (!string.IsNullOrEmpty(parameters.PrefabPath))
-                {
-                    return Task.FromResult(CreateErrorResponse(
-                        "--search-mode selected cannot be combined with --prefab-path: the selection is not part of the prefab asset. "
-                        + "Search the prefab with another --search-mode."));
-                }
-
                 return Task.FromResult(ExecuteSelectedMode(parameters, ct));
-            }
-
-            // 1. Search criteria validation (skip for Selected mode)
-            if (string.IsNullOrEmpty(parameters.NamePattern) &&
-                (parameters.RequiredComponents == null || parameters.RequiredComponents.Length == 0) &&
-                string.IsNullOrEmpty(parameters.Tag) &&
-                !parameters.Layer.HasValue)
-            {
-                return Task.FromResult(CreateErrorResponse(
-                    "At least one search criterion must be provided: --name-pattern, --required-components, --tag, or --layer. "
-                    + "To read the current selection, pass --search-mode selected."));
-            }
-
-            if (parameters.MaxCount < 1)
-            {
-                return Task.FromResult(CreateErrorResponse(
-                    $"--max-count must be at least 1 (got {parameters.MaxCount})."));
-            }
-
-            string valueError = FindRegexPatternError(parameters) ?? FindTagError(parameters);
-            if (valueError != null)
-            {
-                return Task.FromResult(CreateErrorResponse(valueError));
             }
 
             // 2. GameObject search execution
@@ -91,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 GameObjectSearchOptions options = new()                {
                     NamePattern = parameters.NamePattern,
                     SearchMode = parameters.SearchMode,
-                    RequiredComponents = parameters.RequiredComponents,
+                    RequiredComponents = RequiredComponent.FromNames(parameters.RequiredComponents),
                     Tag = parameters.Tag,
                     Layer = parameters.Layer,
                     IncludeInactive = parameters.IncludeInactive,
@@ -99,6 +72,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     PrefabAssetRoot = prefabAssetRoot
                 };
                 
+                RequiredComponent unknownComponent = _finderService.FindUnknownComponent(options);
+                if (unknownComponent != null)
+                {
+                    return Task.FromResult(CreateErrorResponse(unknownComponent.DescribeAsUnknown()));
+                }
+
                 GameObjectSearchResult searchResult = _finderService.FindGameObjectsAdvanced(options);
             
                 // 3. Result conversion and formatting
@@ -158,46 +137,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 TotalFound = 0,
                 ErrorMessage = errorMessage
             };
-        }
-
-        /// <summary>
-        /// Returns why the name pattern is not a usable regular expression, or null when there is nothing to report.
-        /// </summary>
-        private static string FindRegexPatternError(FindGameObjectsSchema parameters)
-        {
-            if (parameters.SearchMode != SearchMode.regex || string.IsNullOrEmpty(parameters.NamePattern))
-            {
-                return null;
-            }
-
-            try
-            {
-                _ = new Regex(parameters.NamePattern);
-                return null;
-            }
-            catch (System.ArgumentException ex)
-            {
-                // .NET offers no check that does not throw, and only the exception carries the parser's reason.
-                return $"--name-pattern '{parameters.NamePattern}' is not a valid regular expression: {ex.Message} " +
-                       "Fix the pattern, or pass --search-mode contains to search for it as plain text.";
-            }
-        }
-
-        /// <summary>
-        /// Returns why no object can have the tag, or null when there is nothing to report.
-        /// </summary>
-        private static string FindTagError(FindGameObjectsSchema parameters)
-        {
-            if (string.IsNullOrEmpty(parameters.Tag))
-            {
-                return null;
-            }
-
-            // No object can have an unknown tag, and an empty answer would look like one about a tag no object has.
-            string[] tags = InternalEditorUtility.tags;
-            return tags.Contains(parameters.Tag)
-                ? null
-                : $"--tag '{parameters.Tag}' is not a tag of this project. Its tags: {string.Join(", ", tags)}.";
         }
 
         /// <summary>

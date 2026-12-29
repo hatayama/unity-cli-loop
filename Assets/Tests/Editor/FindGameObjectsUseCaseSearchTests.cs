@@ -15,8 +15,9 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies GameObject search over nested children, the selection, the tag filter, what an answer says about things it
-    /// leaves out, and the failure response for an invalid regular expression, on uniquely named temporary GameObjects.
+    /// Verifies GameObject search over nested children, the selection, the tag and layer filters, what an answer says about
+    /// things it leaves out, and the failure response for options that cannot be searched with, on uniquely named temporary
+    /// GameObjects.
     /// </summary>
     public sealed class FindGameObjectsUseCaseSearchTests
     {
@@ -217,6 +218,54 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.ErrorMessage, Does.StartWith($"--tag '{tag}' "));
             Assert.That(response.ErrorMessage, Does.Contain("EditorOnly, MainCamera, Player"));
             LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Verifies a number outside Unity's 32 layers is refused with the named layers of the project, and that the first
+        /// layer and the last one, which has no name, are not.
+        /// </summary>
+        [TestCase(-1, false)]
+        [TestCase(0, true)]
+        [TestCase(31, true)]
+        [TestCase(32, false)]
+        public void ExecuteAsync_WithALayerNumber_RefusesOnlyWhatIsNoLayer(int layer, bool isLayer)
+        {
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = ChildName,
+                Layer = layer
+            });
+
+            Assert.That(response.Success, Is.EqualTo(isLayer));
+            Assert.That(response.Results.Length, Is.EqualTo(layer == 0 ? 1 : 0));
+            if (!isLayer)
+            {
+                Assert.That(response.ErrorMessage, Does.StartWith($"--layer {layer} "));
+                Assert.That(response.ErrorMessage, Does.Contain("4 Water, 5 UI"));
+            }
+        }
+
+        /// <summary>
+        /// Verifies the selected mode refuses each search option it does not use: the whole selection would look like the
+        /// objects that match it.
+        /// </summary>
+        [TestCase("--name-pattern")]
+        [TestCase("--required-components")]
+        [TestCase("--tag")]
+        [TestCase("--layer")]
+        public void ExecuteAsync_WithASearchOptionForTheSelection_RefusesIt(string option)
+        {
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                SearchMode = SearchMode.selected,
+                NamePattern = option == "--name-pattern" ? RootName : "",
+                RequiredComponents = option == "--required-components" ? new[] { "Transform" } : new string[0],
+                Tag = option == "--tag" ? "Untagged" : "",
+                Layer = option == "--layer" ? 0 : (int?)null
+            });
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.ErrorMessage, Does.Contain($"cannot be combined with {option}."));
         }
 
         /// <summary>
