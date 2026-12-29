@@ -76,7 +76,7 @@
     },
     {
       "name": "run-tests",
-      "description": "Run Unity Test Runner and report detailed results, or list the tests and categories that exist (--list-only). Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video.",
+      "description": "Run Unity Test Runner and report detailed results: all tests, a filter, or only those that the changed files can affect (--affected); or list the tests and categories that exist (--list-only). Use for EditMode/PlayMode tests or failure diagnosis; for runtime behavior the tests do not exercise, use pause-point (trace) or record-video.",
       "inputSchema": {
         "type": "object",
         "properties": {

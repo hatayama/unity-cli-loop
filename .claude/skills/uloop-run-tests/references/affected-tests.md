@@ -1,0 +1,53 @@
+# run-tests --affected
+
+Runs the tests that the changed files can affect and leaves out the others. Use it after an edit when the whole suite takes too long to run every time.
+
+```bash
+uloop run-tests --affected                        # what differs from the last commit
+uloop run-tests --affected --since origin/main    # what differs since the branch began
+uloop run-tests --affected --list-only            # only list the tests
+```
+
+The selection is read from the code, so it can miss a test whose link to the change no code shows (see Limits). Run the whole suite before you merge or release.
+
+## What it compares
+
+Every file that differs from `HEAD`: edited, deleted, and new ones, staged or not, without the files that git ignores. With `--since <branch, tag, or commit>`, every file that differs from the commit where the current branch left that revision, so the commits of the branch count as well.
+
+An edit counts until it is committed, also when its tests passed already. The project has to be in a git repository.
+
+## What it selects
+
+`uloop` compiles first and asks the Editor which script belongs to which assembly. It then selects whole test classes:
+
+- **Scripts** are compared type by type. A type counts as changed when its code or its `using` directives differ. Comments, line breaks, and a move to another file do not count. A test class is selected when it changed or uses a changed type, directly or through other types: by name, as a base, as an attribute, through an extension method, through a string with the full name of the type, or by a search such as `TypeCache.GetTypesDerivedFrom`.
+- **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open scenes or assets, whichever they open. A changed component, ScriptableObject, or UI element, and what it uses, selects those that open scenes or assets that can hold scripts.
+- **Files that code names**: A string with the name or path of a changed file selects the classes that use the code around it, wherever the file is.
+- **Assemblies**: A changed `.asmdef`, assembly attribute, or `global using` counts as a change to every type in the assembly.
+
+A change to `ProjectSettings`, `Packages/manifest.json`, `Packages/packages-lock.json`, an `.asmref` or `.rsp` file, a `.dll`, `.so`, or `.dylib` plugin, a removed `.asmdef`, or a git repository inside the project can affect any test, so the whole suite runs.
+
+Tests marked `[Explicit]` are not selected, and those of a selected class count as skipped, as in a run without a filter.
+
+## Response
+
+The answer has the fields of every run, and `Affected`:
+
+- `ComparedWith` (string): `HEAD`, or the commit that `--since` led to
+- `ChangedFiles` (number): Files that differ, those outside the project included
+- `Selected` (string): For example `12 of 340 EditMode tests`
+- `AlsoAffected` (string, optional): How many tests of the other mode the change can affect. This run left them out; run again with that `--test-mode`.
+- `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. `NoTestReachesCount` has their number when there are more.
+- `WholeSuiteReason` (string, optional): Why the whole suite ran, such as the file that changed
+
+A result recovered after a Domain Reload (`--respect-enter-play-mode-settings`) lacks `Selected`, `AlsoAffected`, and `NoTestReaches`.
+
+`Status` is `NothingAffected`, with `Success: true` and `TestCount: 0`, when the change can affect no test of this mode. When no file differs at all, nothing is compiled either, and `Message` says so.
+
+## Limits
+
+A test can depend on a change in ways that no code shows, and is then not selected:
+
+- A type found by a name that is put together at run time
+- Code that Unity or another script calls through an event, or that runs when the Editor starts, such as `[InitializeOnLoad]` classes, and changes what the test sees
+- A removed component whose base class is in a `.dll`

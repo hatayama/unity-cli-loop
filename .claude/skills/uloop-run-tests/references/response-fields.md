@@ -5,7 +5,7 @@ The answer of `--list-only` has its own fields: `references/test-list.md`.
 Returns JSON with:
 
 - `Success` (boolean): Whether every test passed or was skipped; `false` when a test or suite failed or a test was inconclusive
-- `Status` (string): Machine-readable execution status such as `Passed`, `Failed`, `Inconclusive`, `NoTestsFound`, `ExecutionFailed`, or `NothingToRerun` (`--rerun-failed` found nothing to rerun; `Success` is `true`)
+- `Status` (string): Machine-readable execution status such as `Passed`, `Failed`, `Inconclusive`, `NoTestsFound`, `ExecutionFailed`, `NothingToRerun` (`--rerun-failed` found nothing to rerun; `Success` is `true`), or `NothingAffected` (`--affected` found no test to run; `Success` is `true`)
 - `HasFailures` (boolean): Whether any discovered test or suite failed
 - `Message` (string): Summary message. When a failure has no `File` or `Line`, or the failure list was cut off and may hide one, and the run did not use `--log-stack-traces`, it also names the rerun command that keeps the project's stack trace settings. That adds them unless the project has stack traces off for that log type. A result recovered after a Domain Reload does not carry this, because that run keeps its stack traces.
 - `NoTestsFound` (boolean): Whether Unity Test Runner discovered zero matching tests
@@ -27,10 +27,11 @@ Returns JSON with:
 - `UnfilteredTestNames` (string[], optional): The first 20 tests that exist without that filter
 - `UnfilteredCategories` (array, optional): Instead of the names for a category filter, `Name` and `TestCount` of up to 50 categories that exist, those with the most tests first
 - `CompileNote` (string, optional): States that the automatic compile ran and succeeded first and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload) or loaded edited packages, the note repeats that. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.
+- `Affected` (object, optional): What `--affected` compared and selected, described in `references/affected-tests.md`. Omitted on other runs.
 - `RerunTargetCount` (number, optional): Number of tests and fixtures a `--rerun-failed` run asked Unity to run. Omitted on other runs.
 - `RerunSourceCompletedAt` (string, optional): `CompletedAt` of the recorded run whose failures `--rerun-failed` reran. Omitted on other runs.
 
-Both are absent when `--respect-enter-play-mode-settings` entered Play Mode with a Domain Reload: the result is then recovered after the reload (see `Warning`), and a rerun whose recorded tests are all gone reports the generic no-tests message.
+The last two are absent when `--respect-enter-play-mode-settings` entered Play Mode with a Domain Reload: the result is then recovered after the reload (see `Warning`), and a rerun whose recorded tests are all gone reports the generic no-tests message.
 
 ## XML Result File
 
