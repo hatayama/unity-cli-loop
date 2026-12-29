@@ -21,8 +21,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "No scripts changed since the last successful compile, so Unity did not compile " +
             "and the domain reload was skipped. Pass --force-recompile to rebuild anyway.";
 
-        private const string SameErrorsMessage =
-            "No scripts changed since Unity last compiled, so these are the same errors as then.";
+        // Why not "the same errors as before": Unity also compiles by itself, and then the caller has not seen them yet.
+        private const string RepeatedErrorsMessage =
+            "No scripts changed since Unity last compiled, so these are the errors of that compile.";
 
         // Why its own text: loading packages compiles every changed script, so the compile that follows finds
         // nothing to do although scripts did change, and it cannot report that compile's warnings.
@@ -37,7 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="canMissWarnings">True when Unity compiled assemblies whose messages it did not hand over,
         /// so the result has to say that its warnings are not complete.</param>
         /// <param name="repeatsFailedCompile">True when no script changed since a compile that failed, so the result
-        /// has to say that its errors are not new.</param>
+        /// has to say which compile its errors are from.</param>
         internal static CompileResult CreateCompileResult(
             CompilerMessage[] rawCompileMessages,
             bool canMissWarnings,
@@ -62,14 +63,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             );
         }
 
-        private static string DescribeCompile(bool canMissWarnings, bool hasSameErrors)
+        private static string DescribeCompile(bool canMissWarnings, bool hasRepeatedErrors)
         {
             if (canMissWarnings)
             {
                 return MissingWarningsMessage;
             }
 
-            return hasSameErrors ? SameErrorsMessage : null;
+            return hasRepeatedErrors ? RepeatedErrorsMessage : null;
         }
 
         /// <summary>

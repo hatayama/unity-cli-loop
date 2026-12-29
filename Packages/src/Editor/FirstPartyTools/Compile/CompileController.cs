@@ -329,7 +329,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            // Why not after a package load: it compiled the changed scripts itself, so its errors are new to the caller.
+            // Why not after a package load: it compiled the changed scripts itself, so scripts did change for the caller.
             return !LoadedPackageChangeDescriber.ReportsLoad(_resultRecordingContext.PackagesNote);
         }
 

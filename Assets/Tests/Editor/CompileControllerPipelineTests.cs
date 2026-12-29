@@ -317,12 +317,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a compile that finds no changed script after a failed one reports the errors again and says that
-        /// they are the same ones, also when the caller has state for a domain reload to discard.
+        /// What: a compile that finds no changed script after a failed one reports the errors again and says which
+        /// compile they are from, also when the caller has state for a domain reload to discard.
         /// </summary>
         [TestCase(false)]
         [TestCase(true)]
-        public async Task TryCompileAsync_WhenNothingChangedSinceAFailedCompile_SaysThatTheErrorsAreTheSame(
+        public async Task TryCompileAsync_WhenNothingChangedSinceAFailedCompile_SaysThatTheErrorsAreOfThatCompile(
             bool reloadDiscardsState)
         {
             FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged: false, lastCompileFailed: true);
@@ -338,17 +338,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(result.ErrorCount, Is.EqualTo(1));
             Assert.That(
                 result.Message,
-                Is.EqualTo("No scripts changed since Unity last compiled, so these are the same errors as then."));
+                Is.EqualTo("No scripts changed since Unity last compiled, so these are the errors of that compile."));
         }
 
         /// <summary>
-        /// What: a compile does not call its errors the same when a script changed, when the compile before it had
-        /// none, and when the caller asked to compile everything again.
+        /// What: a compile does not say that its errors are of the compile before it when a script changed, when that
+        /// compile had none, and when the caller asked to compile everything again.
         /// </summary>
         [TestCase(true, true, false, TestName = "{m}_ScriptsChanged")]
         [TestCase(false, false, false, TestName = "{m}_LastCompileSucceeded")]
         [TestCase(false, true, true, TestName = "{m}_ForcedRecompile")]
-        public async Task TryCompileAsync_WhenTheErrorsCanBeNew_DoesNotCallThemTheSame(
+        public async Task TryCompileAsync_WhenTheErrorsCanBeNew_SaysNothingAboutAnEarlierCompile(
             bool scriptsChanged,
             bool lastCompileFailed,
             bool forceRecompile)
@@ -710,11 +710,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: a compile that fails after Unity loaded edited packages does not call the errors the same as before,
-        /// because loading the packages compiled the changed scripts, and their errors are new to the caller.
+        /// What: a compile that fails after Unity loaded edited packages does not say that no script changed, because
+        /// loading the packages compiled the changed ones.
         /// </summary>
         [Test]
-        public async Task TryCompileAsync_WhenItFailsAfterAPackageLoad_DoesNotCallTheErrorsTheSame()
+        public async Task TryCompileAsync_WhenItFailsAfterAPackageLoad_DoesNotSayThatNoScriptChanged()
         {
             FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged: false, lastCompileFailed: true);
             using CompileController controller = CreateController(pipeline);
