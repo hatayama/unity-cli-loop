@@ -169,6 +169,13 @@ func TestSelectRunsEverythingForFilesThatGitDoesNotName(t *testing.T) {
 	if err := os.Remove(link); err == nil {
 		project.checkWholeSuiteReason("Packages/linked")
 	}
+
+	other := newGitProject(t)
+	other.write("Assets/A.cs", "class A { }")
+	other.commit("Assets")
+	if err := os.Symlink(project.root, filepath.Join(other.root, "Packages")); err == nil {
+		other.checkWholeSuiteReason("Packages")
+	}
 }
 
 // Verifies the same for the folder of a package outside the project, whether git names that folder or one around it.
@@ -182,13 +189,26 @@ func TestSelectRunsEverythingForPackagesThatGitDoesNotName(t *testing.T) {
 	outer.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", nested.root, "Unused")
 	outer.commit("Game")
 	project := gitProject{t: t, root: filepath.Join(outer.root, "Game")}
-	packages := []Package{{Name: "com.example.shared", Folder: "../Shared/Tools"}, {Name: "com.example.cloned", Folder: "../Cloned"}}
+	packages := []Package{
+		{Name: "com.example.shared", Folder: "../Shared/Tools"},
+		{Name: "com.example.linked", Folder: "../Linked/Tools"},
+		{Name: "com.example.cloned", Folder: "../Cloned"},
+	}
 
 	outer.write("Unused/Tools/New.cs", "class New { }")
 	project.checkWholeSuiteReason("", packages...)
 	outer.write("Shared/Tools/New.cs", "class New { }")
 	project.checkWholeSuiteReason("../Shared", packages...)
 	outer.remove("Shared/Tools/New.cs")
+	link := filepath.Join(outer.root, "Linked")
+	if err := os.Symlink(nested.root, link); err != nil {
+		t.Logf("no links here: %v", err)
+	} else {
+		project.checkWholeSuiteReason("../Linked", packages...)
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+	}
 	outer.git("clone", "-q", nested.root, "Cloned")
 	project.checkWholeSuiteReason("../Cloned", packages...)
 }

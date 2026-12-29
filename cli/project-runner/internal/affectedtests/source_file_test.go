@@ -1,6 +1,7 @@
 package affectedtests
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -46,7 +47,8 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"braces that are text", `class A { string s = $"{a}" + $"b{{" + "{" + '{' + $@"{c}{{"; } class B { }`, "A B"},
 		{"a namespace for each branch", "#if A\nnamespace N.M {\n#elif B\nnamespace O {\n#else\nnamespace P {\n#endif\nclass C { } namespace Q { class D { } } } class E { }", "N.M.C O.C P.C N.M.Q.D O.Q.D P.Q.D E"},
 		{"a namespace of the whole file for each branch", "#if A\nnamespace N;\n#else\nnamespace M;\n#endif\nclass B { }", "N.B M.B"},
-		{"a namespace in one branch", "#if A\nnamespace N {\n#endif\nclass B { }\n#if A\n}\n#endif\nclass C { }", "N.B C"},
+		{"a namespace in one branch", "#if A\nnamespace N {\n#endif\nclass B { }\n#if A\n}\n#endif\nclass C { }", "N.B B C"},
+		{"a namespace in one branch around another block", "#if A\nnamespace N {\n#if B\n#endif\n#else\nnamespace M {\n#endif\nclass C { } }", "N.C M.C"},
 		{"a type that ends another conditional block", "#if A\nclass B {\n#else\nclass B : C {\n#endif\n}\n#if A\nnamespace N {\n#else\nnamespace M {\n#endif\nclass D { } }", "B N.D M.D"},
 		{"unfinished type", "class A { void F() {", "A"},
 		{"no code", "// nothing", ""},
@@ -119,6 +121,9 @@ func TestReadSourceFileFindsAttributes(t *testing.T) {
 		"enum T { One, [A] Two }":                                                     "A",
 		"class T {\n#if X\n[A]\n#endif\nint i; }":                                     "A",
 		"class T { void F() { Run(1, C.Make(2), D(3)); } }":                           "",
+		"[C.X.Mark] class T { }":                                                      "C",
+		"class T { void F([A] [B] int i) { } }":                                       "A BAttribute",
+		"class T { int i = all[0][C.Size]; }":                                         "",
 		"class T { object o = new Map { [C.One] = 1, [D.Two(1, E.Three)] = 2 }; }":    "",
 		"class T { int i = all[C.Make(1)] + Find()[D(2)] + all?[E(3)]; }":             "",
 		"class T { int[] all = new int[C.Size(1)]; string s = i > 0 ? D(1) : E(2); }": "",
@@ -178,12 +183,44 @@ func TestReadSourceFileKeepsOtherCodeOutOfTheBases(t *testing.T) {
 		"class A { record X : B { } }",
 		"class A { int i; [E] record X : B { } }",
 		"class A { int F() { } public sealed record X(int I) : B { } }",
+		"class A { void F() { } record X : B { } }",
 		"class A {\n#if X\n record X : B { }\n#endif\n }",
 		"class A { readonly record struct X : B { } }",
 	} {
 		if got := sortedNames(readSourceFile(source, wanted).types[0].bases.plain); got != "B" {
 			t.Errorf("names in the bases = %q in %s", got, source)
 		}
+	}
+}
+
+// Verifies that what a type passes to a base stays together, brackets included, outside the bases.
+func TestSplitBaseListsKeepsBracketsTogether(t *testing.T) {
+	rest, baseLists := splitBaseLists(scanTokens("record A(int i) : B(i), C { }"))
+	if got := joinedText(rest); got != "record A ( int i ) ( i ) { }" {
+		t.Errorf("rest = %q", got)
+	}
+	if got := joinedText(baseLists); got != ": B , C" {
+		t.Errorf("base lists = %q", got)
+	}
+}
+
+func joinedText(tokens []token) string {
+	texts := []string{}
+	for _, next := range tokens {
+		texts = append(texts, next.text)
+	}
+	return strings.Join(texts, " ")
+}
+
+// Verifies that blocks whose conditions and braces do not match each other are read in a short time.
+func TestReadSourceFileReadsManyConditionalNamespaces(t *testing.T) {
+	source := strings.Builder{}
+	for index := range 40 {
+		fmt.Fprintf(&source, "#if A%d\nnamespace N%d {\n#endif\n#if B%d\n}\n#endif\n", index, index, index)
+	}
+	source.WriteString("class Last { }")
+	if got := typeNames(readTypes(source.String())); !strings.Contains(got, "Last") {
+		t.Fatalf("types = %q", got)
 	}
 }
 
@@ -275,6 +312,7 @@ func TestReadSourceFileDigestsTheConditionsOfAType(t *testing.T) {
 		{"a condition around a using directive", "#if X\nusing N;\n#endif\nclass A { }", "#if Y\nusing N;\n#endif\nclass A { }", "A"},
 		{"a condition that a type closes", "#if X\nclass A { \n#endif\n }\nclass B { }", "#if Y\nclass A { \n#endif\n }\nclass B { }", "A"},
 		{"a conditional neighbour", "#if X\nclass A { }\n#endif\nclass B { }", "class B { }", "A"},
+		{"a using directive of an inner namespace", "namespace N { class A { } namespace M { using X; class B { } } }", "namespace N { class A { } namespace M { using Y; class B { } } }", "N.M.B"},
 		{"a condition around the beginning of a namespace", "#if X\nnamespace N {\n#else\nnamespace M {\n#endif\nclass A { } }", "#if Y\nnamespace N {\n#else\nnamespace M {\n#endif\nclass A { } }", "N.A M.A"},
 		{"a using directive moved to another namespace", "namespace N { using X; class A { } } namespace M { class B { } } class C { }", "namespace N { class A { } } namespace M { using X; class B { } } class C { }", "N.A M.B"},
 		{"an alias of an assembly", "class A { }", "extern alias X; class A { }", "A"},

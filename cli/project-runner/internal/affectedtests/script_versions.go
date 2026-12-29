@@ -34,10 +34,8 @@ func (versions *scriptVersions) addChanged(index int, file changedFile, assembly
 		versions.current[index] = versions.textByPath[pathKey(file.path)]
 		versions.texts[versions.current[index]].version = currentText
 	}
-	if file.former != "" {
-		versions.former[index] = len(versions.texts)
-		versions.texts = append(versions.texts, sourceText{assembly: assembly, path: file.path, version: former, former: file.former})
-	}
+	versions.former[index] = len(versions.texts)
+	versions.texts = append(versions.texts, sourceText{assembly: assembly, path: file.path, version: former, former: file.former})
 }
 
 // findFormerTypes returns the positions of the types in the earlier version of a changed file.

@@ -30,6 +30,7 @@ func TestScanTokensReadsWordsOnlyFromCode(t *testing.T) {
 		{"escaped backslash before the closing quote", `a = "\\"; c`, "a c"},
 		{"verbatim string", `a = @"b\"; c`, "a c"},
 		{"doubled quote in a verbatim string", `a = @"b""c"; d`, "a d"},
+		{"verbatim string that begins with a quote", `a = @"""b"" c"; d`, "a d"},
 		{"character literals", `a = '"'; b = '\''; c = '\\'; d`, "a b c d"},
 		{"interpolated string", `a = $"b {c} d {e.f:g2} h"; i`, "a c e f i"},
 		{"doubled brace in an interpolated string", `a = $"{{b}} {c}"; d`, "a c d"},

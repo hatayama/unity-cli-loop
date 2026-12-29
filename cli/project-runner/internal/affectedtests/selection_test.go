@@ -133,6 +133,21 @@ func TestSelectFollowsWhichTypesUseTheChangedOnes(t *testing.T) {
 	}
 }
 
+// Verifies that code of a whole assembly counts when it changed or is gone, and not when only a type next to it changed.
+func TestSelectComparesCodeOfTheWholeAssembly(t *testing.T) {
+	before := game()
+	before["Assets/Game/Usings.cs"] = "global using Other; class Idle { }"
+	for text, want := range map[string]string{
+		"":                                  "EnemyTests PlayerTests",
+		"global using More; class Idle { }": "EnemyTests PlayerTests",
+		"global using Other; class Idle { int i; }": "",
+	} {
+		if got := classesOf(selectAfterEdit(t, before, files{"Assets/Game/Usings.cs": text})); got != want {
+			t.Errorf("classes = %q, want %q after %q", got, want, text)
+		}
+	}
+}
+
 // Verifies that the parts of a type count together, whichever files they are in.
 func TestSelectIgnoresPartsOfATypeThatChangePlaces(t *testing.T) {
 	before := files{"Assets/Game.Tests/EnemyTests.cs": "class EnemyTests { Enemy enemy; }"}
@@ -310,6 +325,8 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Twins.cs":             "namespace One { using Two; class Twin : Other { } } namespace Two { using One; class Twin { } class Other : Twin { } }",
 		"Assets/Game/Effects.cs":           "interface IEffect { } interface ISound : IEffect { } class Skill : ScriptableObject { [SerializeReference] IEffect effect; }",
 		"Assets/Game/Fire.cs":              "class Fire : ISound { }",
+		"Assets/Game/Feed.cs":              "partial class Feed : Stream { }",
+		"Assets/Game/Feed.More.cs":         "partial class Feed { }",
 		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
@@ -344,6 +361,8 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "", withScripts},
 		{"a component that got a plain base", files{"Assets/Game/Door.cs": "class Door : List<int> { Lock lockOf; }"}, "", withScripts},
 		{"a component in a file with another name", files{"Assets/Game/Door.cs": "", "Assets/Game/Renamed.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
+		{"a class that became a component in a file with another name", files{"Assets/Game/Plain.cs": "", "Assets/Game/Plains.cs": "class Plain : MonoBehaviour { }"}, "Door", "FakeTests"},
+		{"a class with a base outside the project that changed in another part", files{"Assets/Game/Feed.More.cs": "partial class Feed { int i; }"}, "Door", ""},
 		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Parts/Door.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "Door", ""},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "Door", "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "Door", "FakeTests"},
@@ -442,10 +461,12 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 		{"Packages/packages-lock.json", "edited", "", true},
 		{"Assets/Plugins/Library.dll", "edited", "", true},
 		{"Assets/Plugins/Library.dll.meta", "edited", "", true},
+		{"Assets/Plugins/Other.DLL", "edited", "", true},
 		{"Assets/Plugins/Native.bundle/Contents/MacOS/Native", "edited", "", true},
 		{"Assets/Plugins/Native.bundle.meta", "edited", "", true},
 		{"Assets/Sizes.Generator.additionalfile", "edited", "", true},
 		{"Assets/csc.rsp", "edited", "", true},
+		{"Assets/manifest.json", "edited", "", false},
 		{"Assets/Samples~/Player.cs", "class Player { }", "", false},
 		{"Assets/iOS/Native.cs", "class Player { }", "", false},
 		{"README.md", "edited", "", false},

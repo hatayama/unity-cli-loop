@@ -152,12 +152,12 @@ func (r *declarationReader) readUsing() {
 	tokens := r.withConditions(start, r.position)
 	namespace := importNames(directive[1:], r.fileUses, r.wanted)
 	for _, open := range r.namespaces.alternatives {
-		if len(open) == 0 {
+		if len(open.scopes) == 0 {
 			r.fileTokens = append(r.fileTokens, tokens...)
 			r.fileUses.namespaces[namespace] = true
 			continue
 		}
-		open[len(open)-1].addUsing(tokens, namespace, enclosingNamespaces(open.name()))
+		open.scopes[len(open.scopes)-1].addUsing(tokens, namespace, enclosingNamespaces(open.name()))
 	}
 }
 
