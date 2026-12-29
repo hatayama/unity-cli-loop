@@ -86,6 +86,8 @@ type fileChange struct {
 	// path is relative to the root of the repository, with forward slashes.
 	path   string
 	status fileStatus
+	// standsForOthers says that the entry is a repository of its own or a link. git does not name the files behind it.
+	standsForOthers bool
 }
 
 type fileStatus int
@@ -99,7 +101,7 @@ const (
 // findChanges returns the files of the working tree that differ from a commit, untracked ones included.
 func (repo repository) findChanges(ctx context.Context, commit string) ([]fileChange, error) {
 	// Why the explicit options: the configuration of the user can change what a plain diff reports.
-	tracked, err := runGit(ctx, repo.root, "", "diff", "--name-status", "-z", "--no-renames", "--no-ext-diff",
+	tracked, err := runGit(ctx, repo.root, "", "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--no-ext-diff",
 		"--ignore-submodules=none", commit, "--")
 	if err != nil {
 		return nil, fmt.Errorf("git could not compare the files: %w", err)
@@ -112,7 +114,7 @@ func (repo repository) findChanges(ctx context.Context, commit string) ([]fileCh
 	changes := []fileChange{}
 	fields := splitNUL(tracked)
 	for index := 0; index+1 < len(fields); index += 2 {
-		changes = append(changes, fileChange{path: fields[index+1], status: parseStatus(fields[index])})
+		changes = append(changes, parseChange(fields[index], fields[index+1]))
 	}
 	for _, path := range splitNUL(untracked) {
 		changes = append(changes, fileChange{path: path, status: fileAdded})
@@ -120,16 +122,28 @@ func (repo repository) findChanges(ctx context.Context, commit string) ([]fileCh
 	return changes, nil
 }
 
-func parseStatus(letter string) fileStatus {
-	switch letter {
-	case "A":
-		return fileAdded
-	case "D":
-		return fileDeleted
-	default:
-		return fileModified
+// parseChange reads what git says about a path: the modes of the file before and after, two full hashes, and a letter, as
+// in ":100644 000000 <hash> <hash> D".
+func parseChange(description string, path string) fileChange {
+	change := fileChange{path: path, status: fileModified}
+	for _, part := range strings.Fields(strings.TrimPrefix(description, ":")) {
+		switch part {
+		case "A":
+			change.status = fileAdded
+		case "D":
+			change.status = fileDeleted
+		case linkMode, repositoryMode:
+			change.standsForOthers = true
+		}
 	}
+	return change
 }
+
+// The modes that git gives to entries that are no files.
+const (
+	linkMode       = "120000"
+	repositoryMode = "160000"
+)
 
 func splitNUL(output string) []string {
 	return strings.FieldsFunc(output, func(mark rune) bool { return mark == 0 })

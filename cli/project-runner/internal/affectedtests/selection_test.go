@@ -23,12 +23,13 @@ var testAssemblies = []Assembly{
 // selectAfterEdit returns what an edit of a project can affect. A file with an empty text after it is removed.
 func selectAfterEdit(t *testing.T, before files, edit files) Selection {
 	t.Helper()
-	return selectAfterEditIn(t, testAssemblies, before, edit)
+	return selectAfterEditIn(t, Project{Assemblies: testAssemblies}, before, edit)
 }
 
-func selectAfterEditIn(t *testing.T, layout []Assembly, before files, edit files) Selection {
+// selectAfterEditIn adds the scripts to the assemblies of the project that compile them.
+func selectAfterEditIn(t *testing.T, project Project, before files, edit files) Selection {
 	t.Helper()
-	changes := Changes{projectRoot: resolveLinks(t.TempDir())}
+	changes := Changes{projectRoot: filepath.Join(resolveLinks(t.TempDir()), "Project")}
 	after := maps.Clone(before)
 	for _, name := range slices.Sorted(maps.Keys(edit)) {
 		change := changedFile{name: name, path: filepath.Join(changes.projectRoot, filepath.FromSlash(name))}
@@ -46,7 +47,7 @@ func selectAfterEditIn(t *testing.T, layout []Assembly, before files, edit files
 		}
 		changes.files = append(changes.files, change)
 	}
-	assemblies := slices.Clone(layout)
+	project.Assemblies = slices.Clone(project.Assemblies)
 	for name, text := range after {
 		path := filepath.Join(changes.projectRoot, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -55,17 +56,31 @@ func selectAfterEditIn(t *testing.T, layout []Assembly, before files, edit files
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		for index, assembly := range assemblies {
-			if isScript(name) && strings.HasPrefix(name, "Assets/"+assembly.Name+"/") {
-				assemblies[index].Sources = append(slices.Clone(assembly.Sources), name)
+		if index := findTestAssembly(project.Assemblies, name); isScript(name) && index >= 0 {
+			sources := project.Assemblies[index].Sources
+			project.Assemblies[index].Sources = append(slices.Clone(sources), name)
+		}
+	}
+	if project.RemovedScriptAssemblies == nil {
+		for _, script := range changes.RemovedScripts() {
+			project.RemovedScriptAssemblies = append(project.RemovedScriptAssemblies, "")
+			if index := findTestAssembly(project.Assemblies, script); index >= 0 {
+				project.RemovedScriptAssemblies[len(project.RemovedScriptAssemblies)-1] = project.Assemblies[index].Name
 			}
 		}
 	}
-	selection, err := changes.Select(assemblies)
+	selection, err := changes.Select(project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return selection
+}
+
+// findTestAssembly returns the position of the assembly named like a folder on the path, or -1.
+func findTestAssembly(assemblies []Assembly, path string) int {
+	return slices.IndexFunc(assemblies, func(assembly Assembly) bool {
+		return strings.Contains(path, "/"+assembly.Name+"/")
+	})
 }
 
 // classesOf returns the selected classes without their assemblies.
@@ -128,21 +143,30 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 		{"through the global namespace", "class T { global::Game.Player p; }", "T"},
 		{"through an alias of the type", "using P = Game.Player; class T { P p; }", "T"},
 		{"through an alias of the namespace", "using G = Game; class T { G.Player p; }", "T"},
+		{"through an alias and a double colon", "using G = Game; class T { G::Player p; }", "T"},
+		{"through a using directive from the global namespace", "using global::Game; class T { Player p; }", "T"},
+		{"through a using directive relative to its namespace", "namespace Game { using Parts; class T { Wheel w; } }", "Game.T"},
 		{"through a static using", "using static Game.Player; class T { int i = Make(); }", "T"},
 		{"from a nested namespace", "namespace Game.Tests { class T { Player p; } }", "Game.Tests.T"},
 		{"as a base", "using Game; class T : Player { }", "T"},
 		{"as an attribute", "using Game; [Marker] class T { }", "T"},
+		{"as a generic attribute", "using Game; [Marker<int>] class T { }", "T"},
 		{"as the target of an extension method", "using Game; class T { int i = 1.Twice(); }", "T"},
 		{"as a string for reflection", `class T { object o = Type.GetType("Game.Player, Game"); }`, "T"},
+		{"as a string for reflection on a generic type", "class T { object o = Type.GetType(\"Game.Player`1, Game\"); }", "T"},
+		{"as a type argument in a string", "class T { object o = Type.GetType(\"Other.Box`1[[Game.Player, Game]], Other\"); }", "T"},
 		{"inside an interpolated string", `using Game; class T { string s = $"{Player.Count}"; }`, "T"},
 		{"without its namespace", "class T { Player p; }", ""},
 		{"in another namespace", "class T { Other.Player p; }", ""},
+		{"through a using directive relative to another namespace", "namespace Other { using Parts; class T { Wheel w; } }", ""},
 		{"in a comment", "using Game; class T { /* Player */ }", ""},
+		{"as the name of a type inside", "using Game; class T { class Player { } }", ""},
 	}
 	edited := `namespace Game {
 	public class Player { public static int Count = 1; }
 	public class MarkerAttribute : Attribute { int i = 1; }
 	public static class Extensions { public static int Twice(this int i) { return i + i; } }
+	namespace Parts { public class Wheel { int i = 1; } }
 }`
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -155,15 +179,50 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 	}
 }
 
-// Verifies that an equal name in an assembly that cannot use the changed one selects nothing.
+// Verifies that global using directives and attributes of an assembly count for all of its code, and for no other.
+func TestSelectFollowsCodeOfTheWholeAssembly(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		whole string
+		test  string
+		want  string
+	}{
+		{"a global namespace", "global using Game;", "class T { Player p; }", "T"},
+		{"a global namespace with its root", "global using global::Game;", "class T { Player p; }", "T"},
+		{"a global static class", "global using static Helper;", "class T { int i = Make(); }", "T"},
+		{"a global alias of a type", "global using P = Game.Player;", "class T { P p; }", "T"},
+		{"a global alias of a namespace", "global using G = Game;", "class T { G.Player p; }", "T"},
+		{"an attribute", "using Game; [assembly: Marker]", "class T { }", "T"},
+		{"a global namespace that did not change", "global using Other;", "class T { Player p; }", ""},
+		{"a namespace opened for the attributes only", "using Game; [assembly: Other]", "class T { Player p; }", ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			code := "namespace Game { public class Player { int i = 1; } class MarkerAttribute { int i = 1; } } static class Helper { int i = 1; }"
+			before := files{
+				"Assets/Game/Code.cs":        code,
+				"Assets/Game.Tests/Whole.cs": testCase.whole,
+				"Assets/Game.Tests/T.cs":     testCase.test,
+				"Assets/Shop.Tests/S.cs":     "class S { Player p; P q; G.Player r; int i = Make(); }",
+			}
+			edit := files{"Assets/Game/Code.cs": strings.ReplaceAll(code, "1", "2")}
+			if got := classesOf(selectAfterEdit(t, before, edit)); got != testCase.want {
+				t.Fatalf("classes = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
+// Verifies that an equal name in an assembly that cannot use the changed one selects nothing, unless a string names
+// the type for reflection, which needs no reference.
 func TestSelectKeepsToTheReferencesOfAssemblies(t *testing.T) {
 	before := files{
 		"Assets/Shop/Price.cs":            "public class Price { }",
 		"Assets/Shop.Tests/PriceTests.cs": "class PriceTests { Price p; }",
 		"Assets/Game.Tests/OtherTests.cs": "class Price { } class OtherTests { Price p; }",
+		"Assets/Game.Tests/NameTests.cs":  `class NameTests { object o = Type.GetType("Price, Shop"); }`,
 	}
-	if got := classesOf(selectAfterEdit(t, before, files{"Assets/Shop/Price.cs": "public class Price { int i; }"})); got != "PriceTests" {
-		t.Fatalf("classes = %q, want PriceTests", got)
+	if got := classesOf(selectAfterEdit(t, before, files{"Assets/Shop/Price.cs": "public class Price { int i; }"})); got != "NameTests PriceTests" {
+		t.Fatalf("classes = %q, want NameTests PriceTests", got)
 	}
 }
 
@@ -180,15 +239,21 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 		"Assets/Game.Tests/HelperTests.cs": "class HelperTests { object o = Search.Of<Tool>(); }",
 		"Assets/Game.Tests/CallerTests.cs": "class CallerTests { void Use(ITool tool) { } }",
 		"Assets/Game.Tests/SearchTests.cs": "class SearchTests { object o = TypeCache.GetTypesDerivedFrom<Other>(); }",
+		"Assets/Game.Tests/BaseTests.cs":   "class BaseTests : AnyTests<ITool> { } class AnyTests<T> { object o = TypeCache.GetTypesDerivedFrom<T>(); }",
+		"Assets/Game/Plugin.cs":            "public class Plugin { public object FindAll() { return TypeCache.GetTypesDerivedFrom<Plugin>(); } }",
+		"Assets/Game/Sound.cs":             "class Sound : Plugin { }",
+		"Assets/Game/Light.cs":             "class Light : Plugin { }",
+		"Assets/Game.Tests/PluginTests.cs": "class PluginTests { object o = new Light().FindAll(); }",
 	}
 	for _, testCase := range []struct {
 		name string
 		edit files
 		want string
 	}{
-		{"by a base", files{"Assets/Game/Hammer.cs": "class Hammer : Tool { int i; }"}, "CacheTests HelperTests"},
+		{"by a base", files{"Assets/Game/Hammer.cs": "class Hammer : Tool { int i; }"}, "BaseTests CacheTests HelperTests"},
 		{"by an attribute", files{"Assets/Game/Saw.cs": "[Tool] class Saw { int i; }"}, "MarkTests"},
-		{"a new type", files{"Assets/Game/Drill.cs": "class Drill : ITool { }"}, "CacheTests"},
+		{"by a base that searches", files{"Assets/Game/Sound.cs": "class Sound : Plugin { int i; }"}, "PluginTests"},
+		{"a new type", files{"Assets/Game/Drill.cs": "class Drill : ITool { }"}, "BaseTests CacheTests"},
 		{"a removed type", files{"Assets/Game/Saw.cs": ""}, "MarkTests"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -213,6 +278,7 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
 		"Assets/Game.Tests/PrefabTests.cs": `class PrefabTests { object o = Resources.Load<UnityEngine.GameObject>("Door"); }`,
+		"Assets/Game.Tests/LayoutTests.cs": `class LayoutTests { object o = Resources.Load<VisualTreeAsset>("Door"); }`,
 		"Assets/Game.Tests/ImageTests.cs":  `class ImageTests { object o = Resources.Load<UnityEngine.Texture2D>("Door"); }`,
 		"Assets/Game.Tests/PlainTests.cs":  "class PlainTests { void Run() { } }",
 		"Assets/Game.Tests/FakeTests.cs":   "class FakeTests { class Fake : MonoBehaviour { Plain plain; } }",
@@ -223,33 +289,33 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		edit files
 		want string
 	}{
-		{"a component", files{"Assets/Game/Door.cs": "class Door : MonoBehaviour { Lock lockOf; int i; }"}, "PrefabTests SceneTests"},
-		{"a type that a component uses", files{"Assets/Game/Lock.cs": "class Lock { int i; }"}, "PrefabTests SceneTests"},
-		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "PrefabTests SceneTests"},
-		{"a removed component", files{"Assets/Game/Door.cs": ""}, "PrefabTests SceneTests"},
-		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "PrefabTests SceneTests"},
-		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "PrefabTests SceneTests"},
+		{"a component", files{"Assets/Game/Door.cs": "class Door : MonoBehaviour { Lock lockOf; int i; }"}, "LayoutTests PrefabTests SceneTests"},
+		{"a type that a component uses", files{"Assets/Game/Lock.cs": "class Lock { int i; }"}, "LayoutTests PrefabTests SceneTests"},
+		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "LayoutTests PrefabTests SceneTests"},
+		{"a removed component", files{"Assets/Game/Door.cs": ""}, "LayoutTests PrefabTests SceneTests"},
+		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "LayoutTests PrefabTests SceneTests"},
+		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "LayoutTests PrefabTests SceneTests"},
 		{"removed classes with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, ""},
 		{"removed classes whose names look like a circle of bases", files{"Assets/Game/Twins.cs": ""}, ""},
-		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "PrefabTests SceneTests"},
+		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "LayoutTests PrefabTests SceneTests"},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
 		{"a component without a script of its own", files{"Assets/Game.Tests/StubTests.cs": "class StubTests { Stub stub; } class Stub : MonoBehaviour { int i; }"}, "Stub StubTests"},
-		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "ImageTests PrefabTests SceneTests"},
-		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "ImageTests PrefabTests SceneTests"},
-		{"the import settings of a script", files{"Assets/Game/Lock.cs.meta": "edited"}, "ImageTests PrefabTests SceneTests"},
+		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
+		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
+		{"the import settings of a script", files{"Assets/Game/Lock.cs.meta": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
 		{"the import settings of a new script", files{"Assets/Game/New.cs.meta": "new"}, ""},
 		{"the import settings of a folder", files{"Assets/Game.Tests.meta": "new"}, ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			layout := slices.Clone(testAssemblies)
+			assemblies := slices.Clone(testAssemblies)
 			if knob, isEdited := testCase.edit["Assets/Game/Knob.cs"]; !isEdited || knob != "" {
-				layout[0].AssetTypes = []string{"Knob"}
+				assemblies[0].AssetTypes = []string{"Knob"}
 			}
 			if door, isEdited := testCase.edit["Assets/Game/Door.cs"]; !isEdited || strings.Contains(door, "MonoBehaviour") {
-				layout[0].AssetTypes = append(layout[0].AssetTypes, "Door")
+				assemblies[0].AssetTypes = append(assemblies[0].AssetTypes, "Door")
 			}
-			if got := classesOf(selectAfterEditIn(t, layout, before, testCase.edit)); got != testCase.want {
+			if got := classesOf(selectAfterEditIn(t, Project{Assemblies: assemblies}, before, testCase.edit)); got != testCase.want {
 				t.Fatalf("classes = %q, want %q", got, testCase.want)
 			}
 		})
@@ -306,22 +372,26 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 }
 
 // Verifies that a changed script counts as untested only when it still exists, its code changed, and it reaches no class
-// with tests. A script that Unity compiles into no assembly reaches none.
+// with tests, neither through its types nor by its name in a string. A script that Unity compiles into no assembly has
+// no types to reach one.
 func TestScriptsWithoutTests(t *testing.T) {
 	before := game()
+	before["Assets/Game/Sample.cs"] = "class Sample { }"
+	before["Assets/Game.Tests/ReadTests.cs"] = `class ReadTests { object o = File.ReadAllText("Assets/Game/Sample.cs"); }`
 	before["Assets/Game/Quiet.cs"] = "class Quiet { }"
 	before["Assets/Game/Gone.cs"] = "class Gone { }"
 	selection := selectAfterEdit(t, before, files{
 		"Assets/Game/Player.cs": "namespace Game { public class Player { public int Max() { return 1; } } }",
 		"Assets/Game/Enemy.cs":  "namespace Game { public partial class Enemy { int i; } }",
 		"Assets/Game/New.cs":    "class New { }",
+		"Assets/Game/Sample.cs": "class Sample { int i; }",
 		"Assets/Game/Quiet.cs":  "// Said more\nclass Quiet { }",
 		"Assets/Game/Gone.cs":   "",
 		"Assets/iOS/Native.cs":  "class Native { }",
 		"Assets/Old~/Hidden.cs": "class Hidden { }",
 	})
 	want := []string{"Assets/Game/Enemy.cs", "Assets/Game/New.cs", "Assets/iOS/Native.cs"}
-	if got := selection.ScriptsWithoutTests([]string{"PlayerTests, Game.Tests"}); !slices.Equal(got, want) {
+	if got := selection.ScriptsWithoutTests([]string{"PlayerTests, Game.Tests", "ReadTests, Game.Tests"}); !slices.Equal(got, want) {
 		t.Fatalf("scripts without tests = %v", got)
 	}
 }
@@ -347,7 +417,9 @@ func TestSelectFindsScriptsBehindALink(t *testing.T) {
 		path:   filepath.Join(target, "SharedTests.cs"),
 		former: "class SharedTests { }",
 	}}}
-	selection, err := changes.Select([]Assembly{{Name: "Shared", Sources: []string{"Packages/shared/SharedTests.cs"}, HasTests: true}})
+	selection, err := changes.Select(Project{Assemblies: []Assembly{
+		{Name: "Shared", Sources: []string{"Packages/shared/SharedTests.cs"}, HasTests: true},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,9 +429,116 @@ func TestSelectFindsScriptsBehindALink(t *testing.T) {
 }
 
 // Verifies that a script is found when git spells its path in other letter case than the file system.
-func TestScriptLocatorIgnoresLetterCase(t *testing.T) {
-	locator := newScriptLocator([][]string{{"/project/Assets/Game/Door.cs"}}, []Assembly{{Name: "Game"}})
-	if _, isFound := locator.findSource("/project/Assets/game/door.cs"); !isFound {
-		t.Fatal("the script must be found")
+func TestSelectIgnoresTheLetterCaseOfPaths(t *testing.T) {
+	root := resolveLinks(t.TempDir())
+	script := filepath.Join(root, "Assets", "Door.cs")
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte("class DoorTests { int i; }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changes := Changes{projectRoot: root, files: []changedFile{{
+		name:   "Assets/door.cs",
+		path:   filepath.Join(root, "Assets", "door.cs"),
+		former: "class DoorTests { }",
+	}}}
+	selection, err := changes.Select(Project{Assemblies: []Assembly{{Name: "Game", Sources: []string{"Assets/Door.cs"}, HasTests: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"DoorTests, Game"}; !slices.Equal(selection.Classes, want) {
+		t.Fatalf("classes = %v, want %v", selection.Classes, want)
+	}
+}
+
+// Verifies that a removed script counts for the assembly that Unity names, and for every test when Unity names none
+// that it still compiles.
+func TestSelectTakesTheAssemblyOfARemovedScriptFromUnity(t *testing.T) {
+	before := game()
+	before["Assets/Elsewhere/Another.cs"] = "class Another { }"
+	before["Assets/Elsewhere/Player.More.cs"] = "namespace Game { partial class Player { } }"
+	for _, testCase := range []struct {
+		assembly  string
+		want      string
+		wantWhole bool
+	}{
+		{"Game", "PlayerTests", false},
+		{"Shop", "", false},
+		{"Gone", "", true},
+		{"", "", true},
+	} {
+		t.Run(testCase.assembly, func(t *testing.T) {
+			project := Project{Assemblies: testAssemblies, RemovedScriptAssemblies: []string{"Game", testCase.assembly}}
+			selection := selectAfterEditIn(t, project, before, files{
+				"Assets/Elsewhere/Another.cs":     "",
+				"Assets/Elsewhere/Player.More.cs": "",
+			})
+			if got := classesOf(selection); got != testCase.want {
+				t.Fatalf("classes = %q, want %q", got, testCase.want)
+			}
+			if isWhole := strings.Contains(selection.WholeSuiteReason, "Player.More.cs"); isWhole != testCase.wantWhole {
+				t.Fatalf("whole suite reason = %q, want one: %v", selection.WholeSuiteReason, testCase.wantWhole)
+			}
+		})
+	}
+}
+
+// Verifies which paths Unity is asked about, and how they are written.
+func TestRemovedScriptsAreNamedTheWayUnityFindsThem(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "Shared", "Old.cs")
+	changes := Changes{files: []changedFile{
+		{name: "Assets/Old.cs", path: "/project/Assets/Old.cs", status: fileDeleted},
+		{name: "Assets/Old.png", path: "/project/Assets/Old.png", status: fileDeleted},
+		{name: "Assets/New.cs", path: "/project/Assets/New.cs", status: fileAdded},
+		{name: "../Shared/Old.cs", path: outside, status: fileDeleted},
+	}}
+	if got, want := changes.RemovedScripts(), []string{"Assets/Old.cs", filepath.ToSlash(outside)}; !slices.Equal(got, want) {
+		t.Fatalf("removed scripts = %v, want %v", got, want)
+	}
+}
+
+// Verifies that the files of a package in a folder outside the project count like those below Packages, and those
+// beside the package do not.
+func TestSelectFollowsThePackagesOfTheProject(t *testing.T) {
+	project := Project{
+		Assemblies: []Assembly{{Name: "Shared"}, {Name: "Game.Tests", References: []string{"Shared"}, HasTests: true}},
+		Packages:   []Package{{Name: "com.example.shared", Folder: "../Shared"}, {Name: "com.example.own", Folder: "Packages/own"}},
+	}
+	before := files{
+		"../Shared/Tool.cs":                    "public class Tool { }",
+		"../Shared/Old.cs":                     "public class Old : MonoBehaviour { }",
+		"Packages/own/Data/sizes.json":         "before",
+		"Assets/Game.Tests/ToolTests.cs":       "class ToolTests { Tool tool; }",
+		"Assets/Game.Tests/SceneTests.cs":      `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
+		"Assets/Game.Tests/SharedDataTests.cs": `class SharedDataTests { string s = "Packages/com.example.shared/Data/sizes.json"; }`,
+		"Assets/Game.Tests/OwnDataTests.cs":    `class OwnDataTests { string s = "Packages/com.example.own/Data/sizes.json"; }`,
+		"Assets/Game.Tests/FolderTests.cs":     `class FolderTests { string s = "Packages/own/Data/sizes.json"; }`,
+	}
+	for _, testCase := range []struct {
+		file      string
+		text      string
+		want      string
+		wantWhole bool
+	}{
+		{"../Shared/Tool.cs", "public class Tool { int i; }", "ToolTests", false},
+		{"../Shared/Shared.asmdef", `{ "name": "Shared" }`, "ToolTests", false},
+		{"../Shared/Old.cs", "", "SceneTests", false},
+		{"../Shared/Library.dll", "new", "", true},
+		{"../Shared/Level.unity", "new", "SceneTests", false},
+		{"../Shared/Data/sizes.json", "new", "SceneTests SharedDataTests", false},
+		{"../Shared/Samples~/Level.unity", "new", "", false},
+		{"../Shared2/Level.unity", "new", "", false},
+		{"Packages/own/Data/sizes.json", "after", "FolderTests OwnDataTests SceneTests", false},
+	} {
+		t.Run(testCase.file, func(t *testing.T) {
+			selection := selectAfterEditIn(t, project, before, files{testCase.file: testCase.text})
+			if got := classesOf(selection); got != testCase.want {
+				t.Fatalf("classes = %q, want %q", got, testCase.want)
+			}
+			if isWhole := selection.WholeSuiteReason != ""; isWhole != testCase.wantWhole {
+				t.Fatalf("whole suite reason = %q, want one: %v", selection.WholeSuiteReason, testCase.wantWhole)
+			}
+		})
 	}
 }

@@ -11,6 +11,30 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         /// The assemblies with at least one script that is not in Unity's package cache.
         /// </summary>
         public ScriptAssemblyInfo[] Assemblies { get; set; }
+
+        /// <summary>
+        /// The packages whose files the project can edit.
+        /// </summary>
+        public ScriptPackageInfo[] Packages { get; set; }
+
+        /// <summary>
+        /// The assembly that each script in RemovedScripts of the request belonged to, in the same order; empty for a
+        /// path that belongs to none.
+        /// </summary>
+        public string[] RemovedScriptAssemblies { get; set; }
+    }
+
+    /// <summary>
+    /// One package in a folder of its own.
+    /// </summary>
+    public sealed class ScriptPackageInfo
+    {
+        public string Name { get; set; }
+
+        /// <summary>
+        /// Absolute path of the folder, with forward slashes.
+        /// </summary>
+        public string Folder { get; set; }
     }
 
     /// <summary>

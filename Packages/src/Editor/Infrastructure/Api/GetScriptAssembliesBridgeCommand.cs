@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Compilation;
+using UnityEditor.PackageManager;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,13 +19,15 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
     /// </summary>
     internal static class GetScriptAssembliesBridgeCommand
     {
+        private const string RemovedScriptsParamName = "RemovedScripts";
+
         // Unity's own copies of packages, which no change of a project touches.
         private const string PackageCacheFolder = "/Library/PackageCache/";
 
         // What the Test Framework itself looks for when it searches assemblies for tests.
         private static readonly string[] TestLibraryNames = { "nunit.framework", "UnityEngine.TestRunner" };
 
-        public static GetScriptAssembliesResponse Execute()
+        public static GetScriptAssembliesResponse Execute(JToken paramsToken)
         {
             HashSet<string> namesWithTests = FindAssembliesUsingTestLibraries();
             ILookup<string, Type> typesWithoutScript = FindAssetTypesWithoutScript().ToLookup(
@@ -50,13 +55,57 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 });
             }
 
-            return new GetScriptAssembliesResponse { Assemblies = assemblies.ToArray() };
+            return new GetScriptAssembliesResponse
+            {
+                Assemblies = assemblies.ToArray(),
+                Packages = FindEditablePackages(),
+                RemovedScriptAssemblies = ReadRemovedScripts(paramsToken).Select(FindFormerAssembly).ToArray()
+            };
+        }
+
+        private static ScriptPackageInfo[] FindEditablePackages()
+        {
+            return UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages()
+                .Where(package => package.source == PackageSource.Embedded || package.source == PackageSource.Local)
+                .Select(package => new ScriptPackageInfo
+                {
+                    Name = package.name,
+                    Folder = package.resolvedPath.Replace('\\', '/')
+                })
+                .ToArray();
+        }
+
+        private static string[] ReadRemovedScripts(JToken paramsToken)
+        {
+            return (paramsToken as JObject)?[RemovedScriptsParamName]?.ToObject<string[]>() ?? Array.Empty<string>();
+        }
+
+        private static string FindFormerAssembly(string script)
+        {
+            string assetPath = ToAssetPath(script);
+            // Unity tells the assembly from the path alone, and names one for a path outside the project too.
+            if (!assetPath.StartsWith("Assets/", StringComparison.Ordinal)
+                && !assetPath.StartsWith("Packages/", StringComparison.Ordinal))
+            {
+                return string.Empty;
+            }
+
+            return Path.GetFileNameWithoutExtension(
+                CompilationPipeline.GetAssemblyNameFromScriptPath(assetPath) ?? string.Empty);
         }
 
         // Unity names a script of a package by the package's name, whatever folder the package is in.
         private static string ToPhysicalPath(string source)
         {
             return FileUtil.GetPhysicalPath(source).Replace('\\', '/');
+        }
+
+        // Unity recognizes the folder of a package only in an absolute path, and one below Assets only in a relative one.
+        private static string ToAssetPath(string path)
+        {
+            return path.StartsWith("Assets/", StringComparison.Ordinal)
+                ? path
+                : FileUtil.GetLogicalPath(Path.GetFullPath(path).Replace('\\', '/'));
         }
 
         private static bool IsInPackageCache(string source)

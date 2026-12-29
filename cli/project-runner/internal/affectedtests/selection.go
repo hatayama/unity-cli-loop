@@ -1,24 +1,9 @@
 package affectedtests
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 )
-
-// Assembly is one script assembly of the project, as Unity compiles it for the Editor.
-type Assembly struct {
-	Name string
-	// Sources are the paths of its scripts, absolute or from the project root.
-	Sources []string
-	// References are the names of the script assemblies whose types it can use.
-	References []string
-	// HasTests says that the assembly can contain tests.
-	HasTests bool
-	// AssetTypes are the full names of the outermost types that are or contain one whose objects scenes and assets
-	// can hold.
-	AssetTypes []string
-}
 
 // Selection is what a change can affect.
 type Selection struct {
@@ -35,26 +20,24 @@ type Selection struct {
 // changedScript is an existing script whose types differ from its earlier version, or that the Editor does not compile.
 type changedScript struct {
 	name string
-	// changed are the positions of what its changes touch first; none in a script that the Editor does not compile.
-	changed []int
+	// touched are the positions of what its changes touch first.
+	touched []int
 }
 
-// Select finds what the changes can affect. The assemblies come from Unity, because only the compiled project
-// tells which script belongs to which one.
-func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
-	sources := resolveSources(changes.projectRoot, assemblies)
-	locator := newScriptLocator(sources, assemblies)
+// Select finds what the changes can affect.
+func (changes Changes) Select(project Project) (Selection, error) {
+	known := newProjectFiles(project, changes)
 	roles := make([]fileRole, len(changes.files))
 	owners := make([]int, len(changes.files))
 	for index, file := range changes.files {
-		roles[index], owners[index] = findRole(file, locator)
+		roles[index], owners[index] = findRole(file, known)
 		if roles[index] == roleEverything {
 			return Selection{WholeSuiteReason: wholeSuiteReason(file)}, nil
 		}
 	}
 
 	texts := []sourceText{}
-	for assembly, paths := range sources {
+	for assembly, paths := range known.sources {
 		for _, path := range paths {
 			texts = append(texts, sourceText{assembly: assembly, path: path})
 		}
@@ -69,29 +52,29 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 			versions.addCurrent(index, file.path)
 		}
 	}
-	files, err := readSourceFiles(texts, newFileNames(changes.files).find)
+	files, err := readSourceFiles(texts, newFileNames(changes.files, known).find)
 	if err != nil {
 		return Selection{}, err
 	}
 
-	code := newCodebase(texts, files, assemblies)
+	code := newCodebase(texts, files, project.Assemblies)
 	changedTypes := versions.findChangedTypes(code, texts, files)
-	selection := Selection{graph: code.graph, assemblies: assemblies}
+	selection := Selection{graph: code.graph, assemblies: project.Assemblies}
 	seeds := []int{}
 	for index, file := range changes.files {
+		touched := slices.Concat(changedTypes[index], code.findTypesNaming(index))
 		if slices.ContainsFunc(changedTypes[index], code.graph.hasLeftAssets) {
-			changedTypes[index] = append(changedTypes[index], code.graph.assetScriptNode())
+			touched = append(touched, code.graph.assetScriptNode())
 		}
-		seeds = append(seeds, changedTypes[index]...)
-		seeds = append(seeds, code.findTypesNaming(index)...)
+		if roles[index] == roleIdleScript || len(changedTypes[index]) > 0 && file.status != fileDeleted {
+			selection.scripts = append(selection.scripts, changedScript{name: file.name, touched: touched})
+		}
+		seeds = append(seeds, touched...)
 		switch roles[index] {
 		case roleAssembly:
 			seeds = append(seeds, code.findTypesOf(owners[index])...)
 		case roleAsset:
 			seeds = append(seeds, code.graph.assetNode())
-		}
-		if roles[index] == roleIdleScript || len(changedTypes[index]) > 0 && file.status != fileDeleted {
-			selection.scripts = append(selection.scripts, changedScript{name: file.name, changed: changedTypes[index]})
 		}
 	}
 	selection.Classes = selection.findClasses(seeds)
@@ -102,7 +85,7 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 func (selection Selection) ScriptsWithoutTests(classesWithTests []string) []string {
 	found := []string{}
 	for _, script := range selection.scripts {
-		reached := selection.findClasses(script.changed)
+		reached := selection.findClasses(script.touched)
 		if !slices.ContainsFunc(reached, func(class string) bool { return slices.Contains(classesWithTests, class) }) {
 			found = append(found, script.name)
 		}
@@ -126,44 +109,25 @@ func (selection Selection) findClasses(changed []int) []string {
 	return classes
 }
 
-// resolveSources returns the paths of the scripts of each assembly, absolute and without symbolic links.
-func resolveSources(projectRoot string, assemblies []Assembly) [][]string {
-	resolved := make([][]string, len(assemblies))
-	folders := map[string]string{}
-	for index, assembly := range assemblies {
-		for _, source := range assembly.Sources {
-			path := filepath.FromSlash(source)
-			if !filepath.IsAbs(path) {
-				path = filepath.Join(projectRoot, path)
-			}
-			folder, name := filepath.Split(path)
-			target, isKnown := folders[folder]
-			if !isKnown {
-				target = resolveLinks(folder)
-				folders[folder] = target
-			}
-			resolved[index] = append(resolved[index], filepath.Join(target, name))
-		}
-	}
-	return resolved
-}
-
 // fileNames finds the changed files that a string in code names.
 type fileNames struct {
-	files  []changedFile
+	// paths are those of each file, on disk and in Unity.
+	paths [][]string
+	// byName holds the positions of the files by the last part of their paths.
 	byName map[string][]int
 }
 
-func newFileNames(files []changedFile) *fileNames {
-	names := &fileNames{files: files, byName: map[string][]int{}}
+func newFileNames(files []changedFile, project *projectFiles) *fileNames {
+	names := &fileNames{byName: map[string][]int{}}
 	for index, file := range files {
+		names.paths = append(names.paths, []string{file.name, project.findAssetPath(file)})
 		last := file.name[strings.LastIndexByte(file.name, '/')+1:]
 		names.byName[last] = append(names.byName[last], index)
 	}
 	return names
 }
 
-// find returns the positions of the files whose path is the text or ends with it.
+// find returns the positions of the files with a path that is the text or ends with it.
 func (names *fileNames) find(text string) []int {
 	path := strings.Trim(strings.ReplaceAll(strings.ReplaceAll(text, `\\`, "/"), `\`, "/"), "/")
 	for strings.HasPrefix(path, "../") || strings.HasPrefix(path, "./") {
@@ -171,7 +135,8 @@ func (names *fileNames) find(text string) []int {
 	}
 	found := []int{}
 	for _, index := range names.byName[path[strings.LastIndexByte(path, '/')+1:]] {
-		if name := names.files[index].name; name == path || strings.HasSuffix(name, "/"+path) {
+		isNamed := func(name string) bool { return name == path || strings.HasSuffix(name, "/"+path) }
+		if slices.ContainsFunc(names.paths[index], isNamed) {
 			found = append(found, index)
 		}
 	}

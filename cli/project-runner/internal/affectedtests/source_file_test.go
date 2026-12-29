@@ -36,7 +36,9 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"assembly attributes", "[assembly: InternalsVisibleTo(\"X\")] [module: Y] class A { }", "A"},
 		{"one body for two conditional headers", "#if A\nclass B : C {\n#else\nclass B {\n#endif\n int i; } class D { }", "B D"},
 		{"conditional block inside a body", "class A { void F() {\n#if B\n if (c) {\n#else\n {\n#endif\n } } } class D { }", "A D"},
+		{"conditions without a space", "class A { void F() {\n#if(B)\n if (c) {\n#elif!C\n {\n#endif\n } } } class D { }", "A D"},
 		{"conditional types", "#if A\nclass B { }\n#elif C\nclass D { }\n#else\nclass E { }\n#endif\nclass F { }", "B D E F"},
+		{"braces and colons in the header of a record", "record A([field: B] int i) : C(new[] { i }), D; record E(int[] i = default) { } class F { }", "A E F"},
 		{"words that are no keywords there", "class A { void record(int record) { } int @class; } class B { }", "A B"},
 		{"braces that are text", `class A { string s = $"{a}" + $"b{{" + "{" + '{' + $@"{c}{{"; } class B { }`, "A B"},
 		{"unfinished type", "class A { void F() {", "A"},
@@ -89,8 +91,9 @@ namespace N.M {
 	if want := []string{"Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
 		t.Errorf("base names = %v, want %v", declared.baseNames, want)
 	}
-	// The empty namespace holds the types declared outside any other one.
-	if got := sortedNames(declared.uses.namespaces); got != " N N.M System U.V" {
+	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
+	// name one relative to it.
+	if got := sortedNames(declared.uses.namespaces); got != " N N.M N.M.U.V N.U.V System U.V" {
 		t.Errorf("visible namespaces = %q", got)
 	}
 }
@@ -106,13 +109,17 @@ func sortedNames(set map[string]bool) string {
 
 // Verifies that the bases of a type are told apart from those of the types inside it.
 func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
-	source := "[Mark(new[] { 1 })] class A<T> : Game.Base<T>, IOther where T : Limit { class B : Inner { } }"
-	declared := readSourceFile(source, interest{}).types[0]
-	if got := strings.Join(declared.ownBaseNames, " "); got != "Base IOther" {
-		t.Errorf("own bases = %q", got)
-	}
-	if got := strings.Join(declared.baseNames, " "); got != "Base IOther Inner" {
-		t.Errorf("all bases = %q", got)
+	for _, source := range []string{
+		"[Mark(new[] { 1 })] class A<T> : Game.Base<T>, IOther where T : Limit { class B : Inner { } }",
+		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { class B : Inner { } }",
+	} {
+		declared := readSourceFile(source, interest{}).types[0]
+		if got := strings.Join(declared.ownBaseNames, " "); got != "Base IOther" {
+			t.Errorf("own bases = %q in %s", got, source)
+		}
+		if got := strings.Join(declared.baseNames, " "); got != "Base IOther Inner" {
+			t.Errorf("all bases = %q in %s", got, source)
+		}
 	}
 }
 
@@ -159,6 +166,44 @@ func TestReadSourceFileDigestsEachTypeOnItsOwn(t *testing.T) {
 	}
 }
 
+// Verifies that a type counts as changed when a preprocessor line outside it decides otherwise whether it, or a using
+// directive, is compiled, and not for the lines around its neighbours.
+func TestReadSourceFileDigestsTheConditionsOfAType(t *testing.T) {
+	for _, testCase := range []struct {
+		name   string
+		before string
+		after  string
+		want   string
+	}{
+		{"a symbol of the file", "#define X\nclass A { }\nclass B { }", "class A { }\nclass B { }", "A B"},
+		{"a removed symbol", "class A { }", "#undef X\nclass A { }", "A"},
+		{"a condition around some types", "#if X\nclass A { }\nclass B { }\n#endif\nclass C { }", "#if Y\nclass A { }\nclass B { }\n#endif\nclass C { }", "A B"},
+		{"a condition around a namespace", "#if X\nnamespace N { class A { } }\n#endif", "#if Y\nnamespace N { class A { } }\n#endif", "N.A"},
+		{"a condition moved over types", "class A { }\nclass B { }\n#if X\nclass C { }\n#endif", "#if X\nclass A { }\nclass B { }\nclass C { }\n#endif", "A B"},
+		{"another branch", "#if X\nclass A { }\nclass B { }\n#endif", "#if X\nclass A { }\n#else\nclass B { }\n#endif", "B"},
+		{"a condition around a using directive", "#if X\nusing N;\n#endif\nclass A { }", "#if Y\nusing N;\n#endif\nclass A { }", "A"},
+		{"a condition that a type closes", "#if X\nclass A { \n#endif\n }\nclass B { }", "#if Y\nclass A { \n#endif\n }\nclass B { }", "A"},
+		{"a conditional neighbour", "#if X\nclass A { }\n#endif\nclass B { }", "class B { }", "A"},
+		{"a line for the compiler only", "#pragma warning disable\nclass A { }", "class A { }", ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			after := map[string]uint64{}
+			for _, declared := range readTypes(testCase.after).types {
+				after[declared.fullName()] = declared.digest
+			}
+			changed := []string{}
+			for _, declared := range readTypes(testCase.before).types {
+				if after[declared.fullName()] != declared.digest {
+					changed = append(changed, declared.fullName())
+				}
+			}
+			if got := strings.Join(changed, " "); got != testCase.want {
+				t.Fatalf("changed types = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
 // Verifies what counts as code of the whole assembly.
 func TestReadSourceFileSeparatesTheCodeOfTheAssembly(t *testing.T) {
 	cases := []struct {
@@ -169,6 +214,8 @@ func TestReadSourceFileSeparatesTheCodeOfTheAssembly(t *testing.T) {
 	}{
 		{"attribute", "[assembly: A(1)] class B { }", "[assembly: A(2)] class B { }", false},
 		{"global import", "global using A; class B { }", "global using C; class B { }", false},
+		{"condition of an attribute", "#if X\n[assembly: A]\n#endif", "#if Y\n[assembly: A]\n#endif", false},
+		{"condition of a global import", "#if X\nglobal using A;\n#endif", "global using A;", false},
 		{"friend assembly", `[assembly: InternalsVisibleTo("A")]`, `[assembly: InternalsVisibleTo("A")] [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("C")]`, true},
 		{"type", "[assembly: A] class B { }", "[assembly: A] class C { }", true},
 	}
@@ -185,7 +232,7 @@ func TestReadSourceFileSeparatesTheCodeOfTheAssembly(t *testing.T) {
 // Verifies that a global import counts for the assembly and not only for the types of its file.
 func TestReadSourceFileKeepsGlobalImports(t *testing.T) {
 	file := readSourceFile("global using A.B; global using static C.D; class E { }", interest{types: wordSet("D")})
-	if !file.assemblyUses.namespaces["A.B"] || !file.assemblyUses.qualified["C.D"] {
+	if !file.globalImports.namespaces["A.B"] || !file.assemblyUses.qualified["C.D"] {
 		t.Fatalf("assembly names = %+v", file.assemblyUses)
 	}
 }

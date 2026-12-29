@@ -7,18 +7,33 @@ import (
 
 // declarationReader finds the outermost types in the tokens of one file.
 type declarationReader struct {
-	tokens   []token
-	position int
-	wanted   interest
+	tokens     []token
+	position   int
+	wanted     interest
+	conditions conditionReader
 	// namespaces are the open namespaces, from the outermost one on.
 	namespaces []namespaceScope
 	// declarationStart is where the attributes and modifiers of the next type begin.
 	declarationStart int
 	spans            []typeSpan
-	// fileTokens are the using directives, which count for every type of the file.
-	fileTokens     []token
-	fileUses       *usedNames
+	// fileTokens are the using directives and the symbols, which count for every type of the file.
+	fileTokens []token
+	fileUses   *usedNames
+	// assemblyTokens are the global using directives and the attributes that count for the whole assembly.
 	assemblyTokens []token
+	assemblyUses   *usedNames
+	globalImports  imports
+}
+
+func newDeclarationReader(tokens []token, wanted interest) *declarationReader {
+	return &declarationReader{
+		tokens:        tokens,
+		wanted:        wanted,
+		conditions:    conditionReader{tokens: tokens},
+		fileUses:      newUsedNames(),
+		assemblyUses:  newUsedNames(),
+		globalImports: newImports(),
+	}
 }
 
 type namespaceScope struct {
@@ -32,8 +47,10 @@ type typeSpan struct {
 	namespace string
 	name      string
 	imports   []string
-	start     int
-	end       int
+	// conditions are the preprocessor lines before it that decide whether it is compiled.
+	conditions []token
+	start      int
+	end        int
 }
 
 func (r *declarationReader) read() sourceFile {
@@ -66,6 +83,8 @@ func isKeyword(tested token, text string) bool {
 func (r *declarationReader) readNamespaceMember() {
 	next := r.current()
 	switch {
+	case next.kind == tokenDirective:
+		r.readDirective()
 	case isKeyword(next, "namespace"):
 		r.readNamespace()
 	case isKeyword(next, "using"):
@@ -77,7 +96,7 @@ func (r *declarationReader) readNamespaceMember() {
 		r.declarationStart = r.position
 	case isKeyword(next, "delegate"):
 		r.readDelegate()
-	case r.isTypeKeyword():
+	case isTypeKeyword(next) && r.at(1).kind == tokenWord:
 		r.readType()
 	case isMark(next, "["):
 		r.readAttributes()
@@ -86,6 +105,20 @@ func (r *declarationReader) readNamespaceMember() {
 	default:
 		r.position++
 	}
+}
+
+// readDirective keeps a preprocessor line that defines a symbol, on which any code of the file can depend.
+func (r *declarationReader) readDirective() {
+	if keyword := directiveKeyword(r.current().text); keyword == "define" || keyword == "undef" {
+		r.fileTokens = append(r.fileTokens, r.withConditions(r.position, r.position+1)...)
+	}
+	r.position++
+}
+
+// withConditions returns the tokens between two positions after the preprocessor lines that decide whether they are
+// compiled.
+func (r *declarationReader) withConditions(start int, end int) []token {
+	return slices.Concat(r.conditions.readTo(start), r.tokens[start:end])
 }
 
 func (r *declarationReader) namespace() string {
@@ -120,8 +153,9 @@ func (r *declarationReader) leaveNamespace() {
 
 // readUsing reads one using directive.
 func (r *declarationReader) readUsing() {
+	start := r.position
 	directive := r.takeStatement()
-	r.fileTokens = append(r.fileTokens, directive...)
+	r.fileTokens = append(r.fileTokens, r.withConditions(start, r.position)...)
 	namespace := importNames(directive[1:], r.fileUses, r.wanted)
 	if namespace == "" {
 		return
@@ -132,10 +166,22 @@ func (r *declarationReader) readUsing() {
 	}
 	scope := &r.namespaces[len(r.namespaces)-1]
 	scope.imports = append(scope.imports, namespace)
+	// The name can also begin in one of the namespaces around the directive.
+	for _, enclosing := range enclosingNamespaces(r.namespace()) {
+		scope.imports = append(scope.imports, joinName(enclosing, namespace))
+	}
 }
 
 func (r *declarationReader) readGlobalUsing() {
-	r.assemblyTokens = append(r.assemblyTokens, r.takeStatement()...)
+	start := r.position
+	directive := r.takeStatement()
+	r.assemblyTokens = append(r.assemblyTokens, r.withConditions(start, r.position)...)
+	shared := newUsedNames()
+	if namespace := importNames(directive[2:], shared, r.wanted); namespace != "" {
+		shared.namespaces[namespace] = true
+	}
+	r.assemblyUses.add(shared)
+	r.globalImports.add(shared.imports)
 }
 
 // takeStatement returns the tokens up to and with the next semicolon, and moves past them.
@@ -163,7 +209,11 @@ func importNames(directive []token, names *usedNames, wanted interest) string {
 	}
 	namespace := strings.Builder{}
 	for _, part := range directive {
-		if part.kind == tokenWord || isMark(part, ".") {
+		switch {
+		case isMark(part, "::"):
+			// The word before it is no part of the name, as in "global::".
+			namespace.Reset()
+		case part.kind == tokenWord || isMark(part, "."):
 			namespace.WriteString(part.text)
 		}
 	}
@@ -181,22 +231,11 @@ func (r *declarationReader) readAttributes() {
 	r.declarationStart = end
 	// Why drop these: they only let another assembly compile, and tests add them all the time.
 	attribute := r.tokens[start:end]
-	if !slices.ContainsFunc(attribute, func(part token) bool { return part.text == "InternalsVisibleTo" }) {
-		r.assemblyTokens = append(r.assemblyTokens, attribute...)
+	if slices.ContainsFunc(attribute, func(part token) bool { return part.text == "InternalsVisibleTo" }) {
+		return
 	}
-}
-
-func (r *declarationReader) isTypeKeyword() bool {
-	next := r.current()
-	if next.kind != tokenWord || next.escaped {
-		return false
-	}
-	switch next.text {
-	case "class", "struct", "interface", "enum", "record":
-		return r.at(1).kind == tokenWord
-	default:
-		return false
-	}
+	r.assemblyTokens = append(r.assemblyTokens, r.withConditions(start, end)...)
+	r.assemblyUses.collect(attribute, r.wanted)
 }
 
 func (r *declarationReader) readType() {
@@ -250,12 +289,17 @@ func (r *declarationReader) addType(name string, end int) {
 	for _, scope := range r.namespaces {
 		imports = append(imports, scope.imports...)
 	}
+	start := r.declarationStart
+	for r.tokens[start].kind == tokenDirective {
+		start++
+	}
 	r.spans = append(r.spans, typeSpan{
-		namespace: r.namespace(),
-		name:      name,
-		imports:   imports,
-		start:     r.declarationStart,
-		end:       end,
+		namespace:  r.namespace(),
+		name:       name,
+		imports:    imports,
+		conditions: r.conditions.readTo(start),
+		start:      start,
+		end:        end,
 	})
 	r.position = end
 	r.declarationStart = end
@@ -308,8 +352,9 @@ func (r *declarationReader) findTypeEnd(from int) int {
 			now, blockStarts = followDirective(next.text, now, blockStarts)
 			continue
 		}
+		// A header can have braces inside its brackets, as in "record A(int i) : B(new[] { i });".
+		now.isBodyOpen = now.isBodyOpen || now.depth == 0 && isMark(next, "{")
 		now.depth += bracketStep(next)
-		now.isBodyOpen = now.isBodyOpen || isMark(next, "{")
 		isEnd := now.isBodyOpen && isMark(next, "}") || !now.isBodyOpen && isMark(next, ";")
 		if now.depth == 0 && isEnd {
 			return index + 1
@@ -327,8 +372,7 @@ type readState struct {
 // followDirective returns the state after a preprocessor line, and the states at the start of the conditional blocks
 // still open.
 func followDirective(directive string, now readState, blockStarts []readState) (readState, []readState) {
-	keyword, _, _ := strings.Cut(directive, " ")
-	switch keyword {
+	switch directiveKeyword(directive) {
 	case "if":
 		return now, append(blockStarts, now)
 	case "elif", "else":
@@ -345,9 +389,13 @@ func followDirective(directive string, now readState, blockStarts []readState) (
 }
 
 func (r *declarationReader) buildFile() sourceFile {
-	file := sourceFile{assemblyDigest: digestTokens(r.assemblyTokens), assemblyUses: newUsedNames()}
-	r.collectAssemblyUses(file.assemblyUses)
 	r.fileUses.namespaces[""] = true
+	r.assemblyUses.imports.add(r.fileUses.imports)
+	file := sourceFile{
+		assemblyDigest: digestTokens(r.assemblyTokens),
+		assemblyUses:   r.assemblyUses,
+		globalImports:  r.globalImports,
+	}
 	for _, span := range r.spans {
 		file.types = append(file.types, r.buildType(span))
 	}
@@ -364,36 +412,17 @@ func (r *declarationReader) buildType(span typeSpan) declaredType {
 		uses.namespaces[namespace] = true
 	}
 	bases := newUsedNames()
-	bases.addImports(uses)
+	bases.imports.add(uses.imports)
 	bases.collect(baseLists, r.wanted)
 	return declaredType{
 		namespace:        span.namespace,
 		name:             span.name,
-		digest:           digestTokens(slices.Concat(r.fileTokens, tokens)),
+		digest:           digestTokens(slices.Concat(r.fileTokens, span.conditions, tokens)),
 		uses:             uses,
 		bases:            bases,
 		baseNames:        findBaseNames(baseLists),
 		ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
 		extensionMethods: findExtensionMethods(tokens),
-	}
-}
-
-// collectAssemblyUses adds the names of the global using directives, which count for every type of the assembly.
-func (r *declarationReader) collectAssemblyUses(uses *usedNames) {
-	rest := r.assemblyTokens
-	for len(rest) > 0 {
-		end := slices.IndexFunc(rest, func(mark token) bool { return isMark(mark, ";") || isMark(mark, "]") })
-		statement := rest[:end+1]
-		if end < 0 {
-			statement = rest
-		}
-		rest = rest[len(statement):]
-		if !isKeyword(statement[0], "global") {
-			continue
-		}
-		if namespace := importNames(statement[2:], uses, r.wanted); namespace != "" {
-			uses.namespaces[namespace] = true
-		}
 	}
 }
 

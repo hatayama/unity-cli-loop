@@ -17,12 +17,14 @@ import (
 
 const (
 	getScriptAssembliesCommandName = "get-script-assemblies"
+	// removedScriptsParam names the scripts whose former assembly Unity is to tell.
+	removedScriptsParam = "RemovedScripts"
 
 	// runTestsAffectedClassesParam names the classes whose tests Unity is to run. Without it Unity runs every test.
 	runTestsAffectedClassesParam = "AffectedClasses"
 
-	// maxAffectedClassesSize leaves room for the other parameters below the 1 MB that Unity accepts in one request.
-	maxAffectedClassesSize = 900_000
+	// maxNamesSize leaves room for the other parameters below the 1 MB that Unity accepts in one request.
+	maxNamesSize = 900_000
 )
 
 // runTestsOptionsThatChooseTests cannot go with --affected, which chooses them itself.
@@ -114,49 +116,48 @@ func (run affectedTestsRun) execute(ctx context.Context) int {
 	return run.send(ctx, changes, selection, compileNote)
 }
 
-// findSelection asks Unity which script belongs to which assembly and finds what the changes can affect. It writes a
-// failure to stderr.
+// findSelection has Unity describe the project and finds what the changes can affect. It writes a failure to stderr.
 func (run affectedTestsRun) findSelection(ctx context.Context, changes affectedtests.Changes) (affectedtests.Selection, bool) {
 	if changes.FileCount() == 0 {
 		return affectedtests.Selection{Classes: []string{}}, true
 	}
-	assemblies, isAnswered := run.askForAssemblies(ctx)
+	project, isAnswered := run.askForProject(ctx, changes.RemovedScripts())
 	if !isAnswered {
 		return affectedtests.Selection{}, false
 	}
-	selection, err := changes.Select(assemblies)
+	selection, err := changes.Select(project)
 	if err != nil {
 		run.fail(err)
 		return affectedtests.Selection{}, false
 	}
-	if selection.WholeSuiteReason == "" {
-		selection.WholeSuiteReason = findRequestLimit(selection.Classes)
+	if len(takeNamesThatFit(selection.Classes)) < len(selection.Classes) {
+		selection.WholeSuiteReason = fmt.Sprintf(
+			"The change can affect %d classes, more than one request to Unity can name.", len(selection.Classes))
 	}
 	return selection, true
 }
 
-func (run affectedTestsRun) askForAssemblies(ctx context.Context) ([]affectedtests.Assembly, bool) {
+func (run affectedTestsRun) askForProject(ctx context.Context, removedScripts []string) (affectedtests.Project, bool) {
 	spinner := clicore.NewToolSpinner(run.stderr, clicore.RunTestsCommandName)
 	outcome, err := sendWithTransientConnectionRetry(
 		ctx,
 		run.connection,
 		getScriptAssembliesCommandName,
-		map[string]any{},
+		// The selection takes every test for a script that Unity was not asked about.
+		map[string]any{removedScriptsParam: takeNamesThatFit(removedScripts)},
 		ui.NewSpinnerProgressFunc(spinner, "Finding the affected tests..."),
 	)
 	spinner.Stop()
 	if err != nil {
 		clierrors.WriteToolFailure(run.stderr, err, outcome, run.errorContext())
-		return nil, false
+		return affectedtests.Project{}, false
 	}
-	answer := struct {
-		Assemblies []affectedtests.Assembly
-	}{}
-	if err := json.Unmarshal(outcome.Result, &answer); err != nil {
+	project := affectedtests.Project{}
+	if err := json.Unmarshal(outcome.Result, &project); err != nil {
 		run.fail(fmt.Errorf("the list of script assemblies is not readable: %w", err))
-		return nil, false
+		return affectedtests.Project{}, false
 	}
-	return answer.Assemblies, true
+	return project, true
 }
 
 // send has Unity run the tests of the selection, and prints its answer with what was selected.
@@ -205,14 +206,14 @@ func (run affectedTestsRun) errorContext() clierrors.ErrorContext {
 	return clierrors.ErrorContext{ProjectRoot: run.connection.ProjectRoot, Command: clicore.RunTestsCommandName}
 }
 
-// findRequestLimit says why the classes cannot go into a request, or returns an empty text when they fit.
-func findRequestLimit(classes []string) string {
+// takeNamesThatFit returns the names, from the first one on, that one request to Unity can carry.
+func takeNamesThatFit(names []string) []string {
 	size := 0
-	for _, class := range classes {
-		size += len(class) + len(`"",`)
+	for index, name := range names {
+		size += len(name) + len(`"",`)
+		if size > maxNamesSize {
+			return names[:index]
+		}
 	}
-	if size <= maxAffectedClassesSize {
-		return ""
-	}
-	return fmt.Sprintf("The change can affect %d classes, more than one request to Unity can name.", len(classes))
+	return names
 }

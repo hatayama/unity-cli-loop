@@ -32,20 +32,20 @@ func newNameResolver(types []typeNode, assemblies []assemblyNames) *nameResolver
 	return resolver
 }
 
-// resolve returns the other types that names in the code of one type can mean.
+// resolve returns the types that names in the code of an assembly can mean.
 func (resolver *nameResolver) resolve(user int, names *usedNames) map[int]bool {
-	assembly := resolver.assemblies[resolver.types[user].assembly]
+	assembly := resolver.assemblies[user]
 	found := map[int]bool{}
 	add := func(candidates []int, matches func(namespace string) bool) {
 		for _, candidate := range candidates {
 			node := &resolver.types[candidate]
-			if candidate != user && assembly.visible[node.assembly] && matches(node.namespace) {
+			if assembly.visible[node.assembly] && matches(node.namespace) {
 				found[candidate] = true
 			}
 		}
 	}
 	isImported := func(namespace string) bool {
-		return names.namespaces[namespace] || assembly.shared.namespaces[namespace]
+		return names.namespaces[namespace] || assembly.imports.namespaces[namespace]
 	}
 	for name := range names.plain {
 		add(resolver.byName[name], isImported)
@@ -53,16 +53,17 @@ func (resolver *nameResolver) resolve(user int, names *usedNames) map[int]bool {
 	for name := range names.accessed {
 		add(resolver.extensionMethods[name], isImported)
 	}
-	for name := range names.quoted {
-		add(resolver.byFullName[name], func(string) bool { return true })
+	for written := range names.qualified {
+		qualifier, name, _ := strings.Cut(written, ".")
+		isAlias := names.aliases[qualifier] || assembly.imports.aliases[qualifier]
+		add(resolver.byName[name], func(namespace string) bool {
+			return isAlias || endsWithNamespace(namespace, qualifier)
+		})
 	}
-	for _, qualified := range []map[string]bool{names.qualified, assembly.shared.qualified} {
-		for written := range qualified {
-			qualifier, name, _ := strings.Cut(written, ".")
-			isAlias := names.aliases[qualifier] || assembly.shared.aliases[qualifier]
-			add(resolver.byName[name], func(namespace string) bool {
-				return isAlias || endsWithNamespace(namespace, qualifier)
-			})
+	for name := range names.quoted {
+		// Reflection also finds types in assemblies that the code does not reference.
+		for _, candidate := range resolver.byFullName[name] {
+			found[candidate] = true
 		}
 	}
 	return found

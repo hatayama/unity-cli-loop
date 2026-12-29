@@ -91,7 +91,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 		byName[assembly.Name] = index
 	}
 	for index, assembly := range assemblies {
-		names[index] = assemblyNames{visible: map[int]bool{index: true}, shared: newUsedNames()}
+		names[index] = assemblyNames{visible: map[int]bool{index: true}, imports: newImports()}
 		for _, reference := range assembly.References {
 			if referenced, isKnown := byName[reference]; isKnown {
 				names[index].visible[referenced] = true
@@ -104,7 +104,8 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 	positions := map[typeKey]int{}
 	for index, file := range files {
 		assembly := texts[index].assembly
-		names[assembly].shared.add(file.assemblyUses)
+		names[assembly].imports.add(file.globalImports)
+		names[assembly].uses = append(names[assembly].uses, file.assemblyUses)
 		for _, declared := range file.types {
 			key := typeKey{assembly: assembly, fullName: declared.fullName()}
 			position, isKnown := positions[key]

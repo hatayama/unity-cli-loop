@@ -21,8 +21,18 @@ type changedFile struct {
 	name   string
 	path   string
 	status fileStatus
+	// standsForOthers says that git names the entry in place of the files behind it.
+	standsForOthers bool
 	// former is the earlier code of a script; empty when there was none, and for every other file.
 	former string
+}
+
+// nameForUnity is the path from the project root, or an absolute one outside the project.
+func (file changedFile) nameForUnity() string {
+	if strings.HasPrefix(file.name, "../") {
+		return filepath.ToSlash(file.path)
+	}
+	return file.name
 }
 
 // FindChanges asks git which files differ from the last commit, uncommitted and new ones included. When since is
@@ -58,10 +68,11 @@ func FindChanges(ctx context.Context, projectRoot string, since string) (Changes
 	for _, change := range found {
 		path := filepath.Join(repo.root, filepath.FromSlash(change.path))
 		changes.files = append(changes.files, changedFile{
-			name:   nameFrom(projectRoot, path),
-			path:   path,
-			status: change.status,
-			former: former[change.path],
+			name:            nameFrom(projectRoot, path),
+			path:            path,
+			status:          change.status,
+			standsForOthers: change.standsForOthers,
+			former:          former[change.path],
 		})
 	}
 	return changes, nil
@@ -75,6 +86,18 @@ func (changes Changes) ComparedWith() string {
 // FileCount is the number of changed files, those outside the project included.
 func (changes Changes) FileCount() int {
 	return len(changes.files)
+}
+
+// RemovedScripts are the paths of the removed scripts, from the project root or absolute. Select needs to know which
+// assembly each one belonged to, and only Unity can tell.
+func (changes Changes) RemovedScripts() []string {
+	scripts := []string{}
+	for _, file := range changes.files {
+		if file.status == fileDeleted && isScript(file.name) {
+			scripts = append(scripts, file.nameForUnity())
+		}
+	}
+	return scripts
 }
 
 func isScript(path string) bool {

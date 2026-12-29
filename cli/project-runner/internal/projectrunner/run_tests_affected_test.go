@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -31,22 +32,37 @@ const affectedTestAnswer = `{"Success":true,"Status":"Passed","Message":"Test ex
 
 // affectedProject is a committed project with a door and a bird, each with a test, and a stand-in for its Editor.
 type affectedProject struct {
-	t         *testing.T
-	root      string
-	unity     net.Listener
-	answer    string
-	onCompile func()
+	t     *testing.T
+	root  string
+	unity net.Listener
+	// check, assemblies, and answer are Unity's results for the check, the look-up, and the run.
+	check      string
+	assemblies string
+	answer     string
+	// failingStep is the request that Unity answers with an error; empty for none.
+	failingStep   string
+	compileResult compileExecutionResult
+	onCompile     func()
 
 	mu sync.Mutex
 	// steps are what happened in Unity, in order: check, compile, assemblies, and run.
 	steps []string
-	// sent are the parameters of the last run.
-	sent map[string]any
+	// asked and sent are the parameters of the last look-up and of the last run.
+	asked map[string]any
+	sent  map[string]any
 }
 
 func newAffectedProject(t *testing.T) *affectedProject {
 	t.Helper()
-	project := &affectedProject{t: t, root: t.TempDir(), unity: newLoopbackIpcListener(t), answer: affectedTestAnswer}
+	project := &affectedProject{
+		t:             t,
+		root:          t.TempDir(),
+		unity:         newLoopbackIpcListener(t),
+		check:         `{"Success":true,"Status":"ReadyToRun"}`,
+		assemblies:    affectedTestAssemblies,
+		answer:        affectedTestAnswer,
+		compileResult: compileExecutionResult{result: json.RawMessage(`{"Success":true}`)},
+	}
 	project.write("Assets/Game/Door.cs", "public class Door { }")
 	project.write("Assets/Game/Bird.cs", "public class Bird { }")
 	project.write("Assets/Tests/DoorTests.cs", "public class DoorTests { Door door; }")
@@ -63,7 +79,7 @@ func newAffectedProject(t *testing.T) *affectedProject {
 		if project.onCompile != nil {
 			project.onCompile()
 		}
-		return compileExecutionResult{result: json.RawMessage(`{"Success":true}`), exitCode: 0}
+		return project.compileResult
 	}
 	t.Cleanup(func() { runTestsImplicitCompile = original })
 	go project.serve()
@@ -94,7 +110,10 @@ func (project *affectedProject) record(step string, params map[string]any) {
 	project.mu.Lock()
 	defer project.mu.Unlock()
 	project.steps = append(project.steps, step)
-	if step == "run" {
+	switch step {
+	case "assemblies":
+		project.asked = params
+	case "run":
 		project.sent = params
 	}
 }
@@ -123,20 +142,21 @@ func (project *affectedProject) answerRequest(conn net.Conn) {
 		project.t.Errorf("request: %v", err)
 		return
 	}
-	result := project.answer
+	step, result := "run", project.answer
 	switch {
 	case request.Method == "get-script-assemblies":
-		project.record("assemblies", nil)
-		result = affectedTestAssemblies
+		step, result = "assemblies", project.assemblies
 	case request.Method != clicore.RunTestsCommandName:
 		project.t.Errorf("unexpected request: %s", request.Method)
 	case request.Params["CheckOnly"] == true:
-		project.record("check", nil)
-		result = `{"Success":true,"Status":"ReadyToRun"}`
-	default:
-		project.record("run", request.Params)
+		step, result = "check", project.check
 	}
-	if err := unityipc.Write(conn, fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"result":%s}`, result)); err != nil {
+	project.record(step, request.Params)
+	outcome := `"result":` + result
+	if step == project.failingStep {
+		outcome = `"error":{"code":-32603,"message":"Unity gave up"}`
+	}
+	if err := unityipc.Write(conn, fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,%s}`, outcome)); err != nil {
 		project.t.Errorf("response: %v", err)
 	}
 }
@@ -236,6 +256,64 @@ func TestRunTestsAffectedRunsTheTestsTheChangeReaches(t *testing.T) {
 	}
 }
 
+// Verifies that Unity is asked which assembly a removed script belonged to, and that the answer decides what the
+// removal can affect.
+func TestRunTestsAffectedAsksForTheAssembliesOfRemovedScripts(t *testing.T) {
+	project := newAffectedProject(t)
+	project.git("rm", "-q", "Assets/Game/Door.cs")
+	project.assemblies = strings.Replace(affectedTestAssemblies, `,"Assets/Game/Door.cs"`, "", 1)
+	project.assemblies = strings.TrimSuffix(project.assemblies, "}") + `,"RemovedScriptAssemblies":["Game"]}`
+
+	project.run("--affected")
+
+	if got := mustMarshal(t, project.asked); got != `{"RemovedScripts":["Assets/Game/Door.cs"]}` {
+		t.Fatalf("asked with %s", got)
+	}
+	project.requireSentClasses([]any{"DoorTests, Game.Tests"})
+}
+
+// Verifies that a run ends at the first step that fails, and says why.
+func TestRunTestsAffectedStopsAtAFailedStep(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		fail  func(project *affectedProject)
+		steps []string
+		want  string
+	}{
+		{"Unity refuses the run", func(project *affectedProject) {
+			project.check = `{"Success":false,"Status":"ExecutionFailed","Message":"Save the scene"}`
+		}, []string{"check"}, "Save the scene"},
+		{"the compile fails", func(project *affectedProject) {
+			project.compileResult = compileExecutionResult{result: json.RawMessage(`{"Success":false,"ErrorCount":1}`), exitCode: 1}
+		}, []string{"check", "compile"}, `"ErrorCount"`},
+		{"Unity cannot name the assemblies", func(project *affectedProject) {
+			project.failingStep = "assemblies"
+		}, []string{"check", "compile", "assemblies"}, "Unity gave up"},
+		{"the assemblies are not readable", func(project *affectedProject) {
+			project.assemblies = `{"Assemblies":"none"}`
+		}, []string{"check", "compile", "assemblies"}, "the list of script assemblies is not readable"},
+		{"the run fails", func(project *affectedProject) {
+			project.failingStep = "run"
+		}, []string{"check", "compile", "assemblies", "run"}, "Unity gave up"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			project := newAffectedProject(t)
+			project.write("Assets/Game/Door.cs", "public class Door { int width; }")
+			testCase.fail(project)
+
+			outcome := project.run("--affected")
+
+			project.requireSteps(testCase.steps...)
+			if printed := outcome.stdout + outcome.stderr; outcome.code != 1 || !strings.Contains(printed, testCase.want) {
+				t.Fatalf("outcome = %+v, want exit code 1 and %q", outcome, testCase.want)
+			}
+			if outcome.answer.Affected != nil {
+				t.Fatalf("no test ran, so there is nothing to say about them: %s", outcome.stdout)
+			}
+		})
+	}
+}
+
 // Verifies that --since also covers what the branch committed, and that the answer names the commit.
 func TestRunTestsAffectedSinceCoversTheCommitsOfTheBranch(t *testing.T) {
 	project := newAffectedProject(t)
@@ -313,7 +391,7 @@ func TestRunTestsAffectedSaysWhatTheRunLeavesOut(t *testing.T) {
 
 	requireAffected(t, outcome, map[string]any{
 		"ComparedWith": "HEAD", "ChangedFiles": 2, "Selected": "1 of 2 PlayMode tests",
-		"AlsoAffected":  "3 EditMode tests; add --test-mode EditMode to run them",
+		"AlsoAffected":  "3 EditMode tests; run again with --test-mode EditMode",
 		"NoTestReaches": []string{"Assets/Game/Bird.cs"},
 	})
 }
@@ -376,23 +454,48 @@ func TestRunTestsAffectedRefusesBeforeTheCompile(t *testing.T) {
 			project := newAffectedProject(t)
 			project.write("Assets/Game/Door.cs", "public class Door { int width; }")
 
-			outcome := project.run(testCase.args...)
-
-			var envelope clierrors.CLIErrorEnvelope
-			if err := json.Unmarshal([]byte(outcome.stderr), &envelope); err != nil {
-				t.Fatalf("stderr: %v\n%s", err, outcome.stderr)
-			}
-			if outcome.code != 1 || outcome.stdout != "" || !strings.Contains(envelope.Error.Message, testCase.want) {
-				t.Fatalf("outcome = %+v, want a message with %q", outcome, testCase.want)
-			}
-			if envelope.Error.ErrorCode != clierrors.ErrorCodeInvalidArgument || len(envelope.Error.NextActions) == 0 {
-				t.Fatalf("error = %+v, want an argument error with a next action", envelope.Error)
-			}
-			if option := envelope.Error.Details["Option"]; option != testCase.option {
-				t.Fatalf("option = %v, want %s", option, testCase.option)
-			}
-			project.requireSteps()
+			project.requireRefusal(project.run(testCase.args...), testCase.option, testCase.want)
 		})
+	}
+}
+
+// Verifies that a project without a repository is refused the same way, although no revision was given.
+func TestRunTestsAffectedRefusesAProjectWithoutARepository(t *testing.T) {
+	project := newAffectedProject(t)
+	if err := os.RemoveAll(filepath.Join(project.root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	project.requireRefusal(project.run("--affected"), "--affected", "not a git repository")
+}
+
+// requireRefusal checks that a run failed for an option, with a next action, and before anything happened in Unity.
+func (project *affectedProject) requireRefusal(outcome affectedOutcome, option string, want string) {
+	project.t.Helper()
+	var envelope clierrors.CLIErrorEnvelope
+	if err := json.Unmarshal([]byte(outcome.stderr), &envelope); err != nil {
+		project.t.Fatalf("stderr: %v\n%s", err, outcome.stderr)
+	}
+	if outcome.code != 1 || outcome.stdout != "" || !strings.Contains(envelope.Error.Message, want) {
+		project.t.Fatalf("outcome = %+v, want a message with %q", outcome, want)
+	}
+	if envelope.Error.ErrorCode != clierrors.ErrorCodeInvalidArgument || len(envelope.Error.NextActions) == 0 {
+		project.t.Fatalf("error = %+v, want an argument error with a next action", envelope.Error)
+	}
+	if got := envelope.Error.Details["Option"]; got != option {
+		project.t.Fatalf("option = %v, want %s", got, option)
+	}
+	project.requireSteps()
+}
+
+// Verifies that a single test of the other mode is not counted as several.
+func TestAffectedReportCountsASingleTestOfTheOtherMode(t *testing.T) {
+	report := affectedReport{}
+
+	report.setCounts(affectedTestCounts{TotalCount: 2, OtherModeCount: 1}, runTestsEditMode)
+
+	if want := "1 PlayMode test; run again with --test-mode PlayMode"; report.AlsoAffected != want {
+		t.Fatalf("AlsoAffected = %q, want %q", report.AlsoAffected, want)
 	}
 }
 
@@ -414,7 +517,7 @@ func TestAffectedReportCutsALongListOfScriptsWithoutTests(t *testing.T) {
 // Verifies that more classes than one request can carry turn into a run of every test, which says why.
 func TestRunTestsAffectedRunsEverythingForMoreClassesThanARequestCarries(t *testing.T) {
 	project := newAffectedProject(t)
-	name := strings.Repeat("N", maxAffectedClassesSize)
+	name := strings.Repeat("N", maxNamesSize)
 	project.write("Assets/Tests/DoorTests.cs", "public class "+name+" { }")
 
 	outcome := project.run("--affected")
@@ -423,6 +526,15 @@ func TestRunTestsAffectedRunsEverythingForMoreClassesThanARequestCarries(t *test
 	reason, _ := outcome.answer.Affected["WholeSuiteReason"].(string)
 	if !strings.Contains(reason, "more than one request to Unity can name") {
 		t.Fatalf("WholeSuiteReason = %q", reason)
+	}
+}
+
+// Verifies that more removed scripts than one request can carry turn into a run of every test too.
+func TestRunTestsAffectedRunsEverythingForMoreRemovedScriptsThanARequestCarries(t *testing.T) {
+	scripts := []string{"Assets/A.cs", strings.Repeat("N", maxNamesSize), "Assets/B.cs"}
+
+	if got := takeNamesThatFit(scripts); !slices.Equal(got, scripts[:1]) {
+		t.Fatalf("%d names fit, want 1", len(got))
 	}
 }
 

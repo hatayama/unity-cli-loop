@@ -140,29 +140,47 @@ func TestFindChangesNamesFilesFromTheProject(t *testing.T) {
 	}
 }
 
-// Verifies that a change in a repository inside the project can affect everything, because git names only its folder.
-func TestSelectRunsEverythingForAChangeInANestedRepository(t *testing.T) {
+// Verifies that a change in a repository inside the project, or behind a link, can affect everything, because git names
+// only the folder or the link.
+func TestSelectRunsEverythingForFilesThatGitDoesNotName(t *testing.T) {
 	project := newGitProject(t)
 	nested := newGitProject(t)
 	nested.write("Code.cs", "class Code { }")
 	nested.commit("Code.cs")
 	project.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", nested.root, "Packages/nested")
-	project.git("commit", "-q", "-m", "Change")
+	project.commit()
+	link := filepath.Join(project.root, "Packages", "linked")
+	if err := os.Symlink(nested.root, link); err != nil {
+		t.Logf("no links here: %v", err)
+	} else {
+		project.commit("Packages/linked")
+	}
 	if got := project.findChanges(""); got != "" {
 		t.Fatalf("changes = %s, want none", got)
 	}
-	project.write("Packages/nested/New.cs", "class New { }")
 
+	project.write("Packages/nested/New.cs", "class New { }")
+	project.checkWholeSuiteReason("Packages/nested")
+	project.git("rm", "-q", "-f", "Packages/nested")
+	project.checkWholeSuiteReason("Packages/nested")
+	project.git("commit", "-q", "-m", "Change")
+	if err := os.Remove(link); err == nil {
+		project.checkWholeSuiteReason("Packages/linked")
+	}
+}
+
+func (project gitProject) checkWholeSuiteReason(changed string) {
+	project.t.Helper()
 	changes, err := FindChanges(context.Background(), project.root, "")
 	if err != nil {
-		t.Fatal(err)
+		project.t.Fatal(err)
 	}
-	selection, err := changes.Select(testAssemblies)
+	selection, err := changes.Select(Project{Assemblies: testAssemblies})
 	if err != nil {
-		t.Fatal(err)
+		project.t.Fatal(err)
 	}
-	if !strings.HasPrefix(selection.WholeSuiteReason, "Packages/nested changed") {
-		t.Fatalf("whole suite reason = %q", selection.WholeSuiteReason)
+	if !strings.HasPrefix(selection.WholeSuiteReason, changed+" changed") {
+		project.t.Fatalf("whole suite reason = %q, want one about %s", selection.WholeSuiteReason, changed)
 	}
 }
 

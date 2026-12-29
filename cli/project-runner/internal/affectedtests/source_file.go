@@ -5,9 +5,10 @@ type sourceFile struct {
 	// types are the outermost types; everything inside one belongs to it.
 	types []declaredType
 	// assemblyDigest and assemblyUses describe the code that counts for the whole assembly: its attributes and
-	// the global using directives.
+	// the global using directives. globalImports are what these directives open to all of its code.
 	assemblyDigest uint64
 	assemblyUses   *usedNames
+	globalImports  imports
 }
 
 // declaredType is one declaration of an outermost type. A partial type has several.
@@ -42,6 +43,5 @@ func joinName(namespace string, name string) string {
 
 // readSourceFile finds the types in C# source and the wanted names that each one uses.
 func readSourceFile(source string, wanted interest) sourceFile {
-	reader := declarationReader{tokens: scanTokens(source), wanted: wanted, fileUses: newUsedNames()}
-	return reader.read()
+	return newDeclarationReader(scanTokens(source), wanted).read()
 }

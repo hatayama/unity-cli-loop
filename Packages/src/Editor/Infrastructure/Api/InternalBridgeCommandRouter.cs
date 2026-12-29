@@ -87,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
             if (methodName == UnityCliLoopConstants.COMMAND_NAME_GET_SCRIPT_ASSEMBLIES)
             {
-                return GetScriptAssembliesBridgeCommand.Execute();
+                return GetScriptAssembliesBridgeCommand.Execute(paramsToken);
             }
 
             if (methodName == UnityCliLoopConstants.COMMAND_NAME_QUIT_EDITOR)

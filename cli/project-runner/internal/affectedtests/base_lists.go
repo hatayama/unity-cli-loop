@@ -13,10 +13,9 @@ const (
 // splitBaseLists separates the base lists of the types declared in tokens from the rest.
 func splitBaseLists(tokens []token) (rest []token, baseLists []token) {
 	rest = make([]token, 0, len(tokens))
-	part := outsideHeader
+	header := headerReader{tokens: tokens}
 	for index, next := range tokens {
-		part = followHeader(part, tokens, index)
-		if part == inBaseList {
+		if header.read(index) == inBaseList {
 			baseLists = append(baseLists, next)
 			continue
 		}
@@ -28,10 +27,10 @@ func splitBaseLists(tokens []token) (rest []token, baseLists []token) {
 // findOwnBaseList returns the base list of the first type declared in tokens, without those of the types inside it.
 func findOwnBaseList(tokens []token) []token {
 	own := []token{}
-	part := outsideHeader
+	header := headerReader{tokens: tokens}
 	for index, next := range tokens {
-		former := part
-		part = followHeader(part, tokens, index)
+		former := header.part
+		part := header.read(index)
 		if part == inBaseList {
 			own = append(own, next)
 		}
@@ -42,22 +41,37 @@ func findOwnBaseList(tokens []token) []token {
 	return own
 }
 
-func followHeader(part headerPart, tokens []token, index int) headerPart {
-	next := tokens[index]
-	switch {
-	case startsTypeHeader(tokens, index):
-		return beforeBaseList
-	case part == outsideHeader:
-		return outsideHeader
-	case isMark(next, "{") || isMark(next, ";"):
-		return outsideHeader
-	case isKeyword(next, "where"):
-		return inConstraints
-	case part == beforeBaseList && isMark(next, ":"):
-		return inBaseList
-	default:
-		return part
+// headerReader follows the headers of the types declared in tokens.
+type headerReader struct {
+	tokens []token
+	part   headerPart
+	// depth counts the open brackets in a header, whose content belongs to the part around them.
+	depth int
+}
+
+// read returns the part in which the next token stands. It has to be called for each token in order.
+func (header *headerReader) read(index int) headerPart {
+	next := header.tokens[index]
+	if startsTypeHeader(header.tokens, index) {
+		header.part = beforeBaseList
+		header.depth = 0
+		return header.part
 	}
+	if header.part == outsideHeader {
+		return header.part
+	}
+	isNested := header.depth > 0
+	header.depth += bracketStep(next)
+	switch {
+	case isNested:
+	case isMark(next, "{") || isMark(next, ";"):
+		header.part = outsideHeader
+	case isKeyword(next, "where"):
+		header.part = inConstraints
+	case header.part == beforeBaseList && isMark(next, ":"):
+		header.part = inBaseList
+	}
+	return header.part
 }
 
 func startsTypeHeader(tokens []token, index int) bool {

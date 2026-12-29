@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -118,15 +119,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a class whose objects Unity stores inside those of another one is named, although only the field's
-        /// type tells.
+        /// Verifies a class whose objects Unity stores inside those of another one is named, although only the type of
+        /// the field tells, be it alone, in a list, or in an array.
         /// </summary>
-        [Test]
-        public void Execute_NamesAClassStoredByReference()
+        [TestCase(typeof(ScriptAssembliesStoredPart))]
+        [TestCase(typeof(ScriptAssembliesListedPart))]
+        [TestCase(typeof(ScriptAssembliesArrayedPart))]
+        public void Execute_NamesAClassStoredByReference(Type part)
         {
             string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
 
-            Assert.That(assetTypes, Does.Contain(typeof(ScriptAssembliesStoredPart).FullName));
+            Assert.That(assetTypes, Does.Contain(part.FullName));
         }
 
         /// <summary>
@@ -156,6 +159,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(assetTypes, Does.Not.Contain(type.FullName));
         }
 
+        /// <summary>
+        /// Verifies the assembly of a script that is gone is told from its path: by the assembly definition around it,
+        /// by the folder names that count where there is none, and in a package by its folder.
+        /// </summary>
+        [TestCase("Assets/Tests/Editor/NoSuchFolder/Removed.cs", ThisAssembly)]
+        [TestCase("Assets/NoSuchFolder/Removed.cs", "Assembly-CSharp")]
+        [TestCase("Assets/NoSuchFolder/Editor/Removed.cs", "Assembly-CSharp-Editor")]
+        [TestCase("Packages/src/Editor/Domain/NoSuchFolder/Removed.cs", "UnityCLILoop.Domain")]
+        [TestCase("Packages/no-such-package/Editor/Removed.cs", "")]
+        public void Execute_NamesTheAssemblyOfARemovedScript(string path, string expected)
+        {
+            Assert.That(ExecuteForRemovedScripts(path), Is.EqualTo(new[] { expected }));
+        }
+
+        /// <summary>
+        /// Verifies removed scripts are answered in the order of the request, and those outside the project by their
+        /// absolute path, which names an assembly only inside a package.
+        /// </summary>
+        [Test]
+        public void Execute_AnswersAbsolutePathsInOrder()
+        {
+            string inPackage = Path.GetFullPath("Packages/src/Editor/Domain/Removed.cs").Replace('\\', '/');
+            string elsewhere = Path.GetFullPath("../Editor/Removed.cs").Replace('\\', '/');
+
+            string[] assemblies = ExecuteForRemovedScripts(elsewhere, inPackage, "Assets/Tests/Editor/Removed.cs");
+
+            Assert.That(assemblies, Is.EqualTo(new[] { "", "UnityCLILoop.Domain", ThisAssembly }));
+        }
+
+        /// <summary>
+        /// Verifies a package that can be edited is listed by its name and the folder it is in, and one in Unity's
+        /// package cache is not listed.
+        /// </summary>
+        [Test]
+        public void Execute_ListsThePackagesThatCanBeEdited()
+        {
+            ScriptPackageInfo[] packages = GetScriptAssembliesBridgeCommand.Execute(null).Packages;
+
+            ScriptPackageInfo own = packages.Single(package => package.Name == UnityCliLoopConstants.PACKAGE_NAME);
+            Assert.That(own.Folder, Is.EqualTo(Path.GetFullPath("Packages/src").Replace('\\', '/')));
+            Assert.That(
+                packages.Select(package => package.Name),
+                Does.Not.Contain(UnityCliLoopConstants.PACKAGE_NAME_TEST_FRAMEWORK));
+        }
+
         private static ScriptAssemblyInfo FindAssembly(string name)
         {
             return Execute().Single(assembly => assembly.Name == name);
@@ -163,7 +211,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static ScriptAssemblyInfo[] Execute()
         {
-            return GetScriptAssembliesBridgeCommand.Execute().Assemblies;
+            return GetScriptAssembliesBridgeCommand.Execute(null).Assemblies;
+        }
+
+        private static string[] ExecuteForRemovedScripts(params string[] paths)
+        {
+            JObject parameters = new JObject { ["RemovedScripts"] = new JArray(paths) };
+            return GetScriptAssembliesBridgeCommand.Execute(parameters).RemovedScriptAssemblies;
         }
 
         /// <summary>
@@ -174,11 +228,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// An asset type without a script of its own, with a field that keeps the class of what it holds.
+        /// An asset type without a script of its own, with fields that keep the class of what they hold.
         /// </summary>
         private sealed class NestedAsset : ScriptableObject
         {
-            [SerializeReference] public List<IScriptAssembliesStoredPart> parts = new List<IScriptAssembliesStoredPart>();
+            [SerializeReference] public IScriptAssembliesStoredPart part;
+            [SerializeReference] public List<IScriptAssembliesListedPart> list = new List<IScriptAssembliesListedPart>();
+            [SerializeReference] public IScriptAssembliesArrayedPart[] array = Array.Empty<IScriptAssembliesArrayedPart>();
         }
     }
 
@@ -190,9 +246,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     }
 
     /// <summary>
-    /// What the parts of the asset in the tests have in common.
+    /// The type of a field by reference in the tests. The other two are those of a list and an array.
     /// </summary>
     internal interface IScriptAssembliesStoredPart
+    {
+    }
+
+    internal interface IScriptAssembliesListedPart
+    {
+    }
+
+    internal interface IScriptAssembliesArrayedPart
     {
     }
 
@@ -201,6 +265,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     [Serializable]
     internal sealed class ScriptAssembliesStoredPart : IScriptAssembliesStoredPart
+    {
+    }
+
+    [Serializable]
+    internal sealed class ScriptAssembliesListedPart : IScriptAssembliesListedPart
+    {
+    }
+
+    [Serializable]
+    internal sealed class ScriptAssembliesArrayedPart : IScriptAssembliesArrayedPart
     {
     }
 }

@@ -14,18 +14,18 @@ The selection is read from the code, so it can miss a test whose link to the cha
 
 Every file that differs from `HEAD`: edited, deleted, and new ones, staged or not, without the files that git ignores. With `--since <branch, tag, or commit>`, every file that differs from the commit where the current branch left that revision, so the commits of the branch count as well.
 
-An edit counts until it is committed, also when its tests passed already. The project has to be in a git repository.
+An edit counts until it is committed, also when its tests passed already. The project has to be in a git repository. Files outside that repository, such as a local package in one of its own, are not compared.
 
 ## What it selects
 
 `uloop` compiles first and asks the Editor which script belongs to which assembly. It then selects whole test classes:
 
-- **Scripts** are compared type by type. A type counts as changed when its code or its `using` directives differ. Comments, line breaks, and a move to another file do not count. A test class is selected when it changed or uses a changed type, directly or through other types: by name, as a base, as an attribute, through an extension method, through a string with the full name of the type, or by a search such as `TypeCache.GetTypesDerivedFrom`.
+- **Scripts** are compared type by type. A type counts as changed when its code, its `using` directives, or the `#if` and `#define` lines it depends on differ. Comments, line breaks, `#region` names, and a move to another file do not count. A test class is selected when it changed or uses a changed type, directly or through other types: by name, as a base, as an attribute, through an extension method, through a string with the full name of the type, or by a search such as `TypeCache.GetTypesDerivedFrom`.
 - **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open scenes or assets, whichever they open. A changed or removed component, ScriptableObject, or UI element, and what it uses, selects those that open scenes or assets that can hold scripts.
 - **Files that code names**: A string with the name or path of a changed file selects the classes that use the code around it, wherever the file is.
 - **Assemblies**: A changed `.asmdef`, assembly attribute, or `global using` counts as a change to every type in the assembly.
 
-A change to `ProjectSettings`, `Packages/manifest.json`, `Packages/packages-lock.json`, an `.asmref` or `.rsp` file, a `.dll`, `.so`, or `.dylib` plugin, a removed `.asmdef`, or a git repository inside the project can affect any test, so the whole suite runs.
+A change to `ProjectSettings`, `Packages/manifest.json`, `Packages/packages-lock.json`, an `.asmref` or `.rsp` file, a `.dll`, `.so`, or `.dylib` plugin, a removed `.asmdef`, a removed script of an assembly that is gone too, or a submodule or linked folder below `Assets` or `Packages` can affect any test, so the whole suite runs.
 
 Tests marked `[Explicit]` are not selected, and those of a selected class count as skipped, as in a run without a filter.
 
@@ -35,12 +35,12 @@ The answer has the fields of every run, and `Affected`:
 
 - `ComparedWith` (string): `HEAD`, or the commit that `--since` led to
 - `ChangedFiles` (number): Files that differ, those outside the project included
-- `Selected` (string): For example `12 of 340 EditMode tests`
-- `AlsoAffected` (string, optional): How many tests of the other mode the change can affect. This run left them out; run again with that `--test-mode`.
+- `Selected` (string, optional): For example `12 of 340 EditMode tests`
+- `AlsoAffected` (string, optional): The tests of the other mode that the change can affect and this run left out, for example `3 PlayMode tests; run again with --test-mode PlayMode`
 - `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. Scripts that the Editor does not compile count as well: those for another platform, and new ones after `--skip-compile`. `NoTestReachesCount` has the number of scripts when there are more.
 - `WholeSuiteReason` (string, optional): Why the whole suite ran, such as the file that changed
 
-A result recovered after a Domain Reload (`--respect-enter-play-mode-settings`) lacks `Selected`, `AlsoAffected`, and `NoTestReaches`.
+`Selected`, `AlsoAffected`, and `NoTestReaches` are missing when the whole suite ran, when Unity refused the run, and in a result recovered after a Domain Reload (`--respect-enter-play-mode-settings`).
 
 `Status` is `NothingAffected`, with `Success: true` and `TestCount: 0`, when the change can affect no test of this mode. When no file differs at all, nothing is compiled either, and `Message` says so.
 

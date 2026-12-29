@@ -94,7 +94,7 @@ func (report *affectedReport) setCounts(counts affectedTestCounts, testMode stri
 	if testMode == runTestsPlayMode {
 		otherMode = runTestsEditMode
 	}
-	report.AlsoAffected = fmt.Sprintf("%s; add --test-mode %s to run them", countTests(counts.OtherModeCount, otherMode), otherMode)
+	report.AlsoAffected = fmt.Sprintf("%s; run again with --test-mode %s", countTests(counts.OtherModeCount, otherMode), otherMode)
 }
 
 func (report *affectedReport) setScriptsWithoutTests(scripts []string) {

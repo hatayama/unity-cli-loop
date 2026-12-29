@@ -16,10 +16,7 @@ type usedNames struct {
 	accessed map[string]bool
 	// quoted names are whole string literals that could be the full name of a type.
 	quoted map[string]bool
-	// namespaces are those whose types the code can name without a qualifier.
-	namespaces map[string]bool
-	// aliases are the names that using directives give to a type or a namespace.
-	aliases map[string]bool
+	imports
 	// marks are the names of the attributes that the code carries.
 	marks map[string]bool
 	// files are the changed files that a string names, as positions in the list of changed files.
@@ -34,15 +31,31 @@ type usedNames struct {
 
 func newUsedNames() *usedNames {
 	return &usedNames{
-		plain:      map[string]bool{},
-		qualified:  map[string]bool{},
-		accessed:   map[string]bool{},
-		quoted:     map[string]bool{},
-		namespaces: map[string]bool{},
-		aliases:    map[string]bool{},
-		marks:      map[string]bool{},
-		files:      map[int]bool{},
+		plain:     map[string]bool{},
+		qualified: map[string]bool{},
+		accessed:  map[string]bool{},
+		quoted:    map[string]bool{},
+		imports:   newImports(),
+		marks:     map[string]bool{},
+		files:     map[int]bool{},
 	}
+}
+
+// imports are what using directives let code name in a shorter way.
+type imports struct {
+	// namespaces are those whose types the code can name without a qualifier.
+	namespaces map[string]bool
+	// aliases are the names given to a type or a namespace.
+	aliases map[string]bool
+}
+
+func newImports() imports {
+	return imports{namespaces: map[string]bool{}, aliases: map[string]bool{}}
+}
+
+func (opened imports) add(other imports) {
+	addAll(opened.namespaces, other.namespaces)
+	addAll(opened.aliases, other.aliases)
 }
 
 func (names *usedNames) add(other *usedNames) {
@@ -50,18 +63,12 @@ func (names *usedNames) add(other *usedNames) {
 	addAll(names.qualified, other.qualified)
 	addAll(names.accessed, other.accessed)
 	addAll(names.quoted, other.quoted)
-	names.addImports(other)
+	names.imports.add(other.imports)
 	addAll(names.marks, other.marks)
 	addAll(names.files, other.files)
 	names.searchesTypes = names.searchesTypes || other.searchesTypes
 	names.loadsAssets = names.loadsAssets || other.loadsAssets
 	names.loadsScripts = names.loadsScripts || other.loadsScripts
-}
-
-// addImports makes the names resolve the way the other ones do.
-func (names *usedNames) addImports(other *usedNames) {
-	addAll(names.namespaces, other.namespaces)
-	addAll(names.aliases, other.aliases)
 }
 
 func addAll[Key comparable](set map[Key]bool, added map[Key]bool) {
@@ -100,19 +107,22 @@ Addressables AssetReference AssetBundle InstantiateAsync streamingAssetsPath`)
 // scriptlessAssets are the types of assets that never hold a script.
 var scriptlessAssets = wordSet(`AnimationClip AudioClip ComputeShader Cubemap Font GUISkin Material Mesh PhysicMaterial
 PhysicsMaterial PhysicsMaterial2D RenderTexture Shader Sprite SpriteAtlas StyleSheet TextAsset Texture Texture2D
-ThemeStyleSheet TMP_FontAsset VideoClip VisualTreeAsset`)
+ThemeStyleSheet TMP_FontAsset VideoClip`)
 
-// quotedTypeName matches a full type name, optionally with the assembly that reflection takes after it.
-var quotedTypeName = regexp.MustCompile(`^((?:[\p{L}_][\p{L}\p{Nd}_]*\.)*([\p{L}_][\p{L}\p{Nd}_]*))([+,].*)?$`)
+// quotedTypeName matches a full type name with what reflection takes after it: the number of its type parameters, a
+// type inside it, or its assembly.
+var quotedTypeName = regexp.MustCompile("^((?:[\\p{L}_][\\p{L}\\p{Nd}_]*\\.)*([\\p{L}_][\\p{L}\\p{Nd}_]*))([`+,].*)?$")
 
-// findQuotedType returns the full name and the last part of the type that a string names.
+// addQuotedTypes adds the wanted types that a string names, also those in the brackets around type arguments.
 // Why not a single word: a tag or the name of an object often equals the name of a type.
-func findQuotedType(text string) (fullName string, name string, found bool) {
-	matched := quotedTypeName.FindStringSubmatch(text)
-	if matched == nil || matched[1] == matched[2] && matched[3] == "" {
-		return "", "", false
+func (names *usedNames) addQuotedTypes(text string, wanted interest) {
+	for _, part := range strings.FieldsFunc(text, func(mark rune) bool { return mark == '[' || mark == ']' }) {
+		matched := quotedTypeName.FindStringSubmatch(part)
+		if matched == nil || !wanted.types[matched[2]] || matched[1] == matched[2] && matched[3] == "" {
+			continue
+		}
+		names.quoted[matched[1]] = true
 	}
-	return matched[1], matched[2], true
 }
 
 // collect adds the wanted names in tokens.
@@ -122,9 +132,7 @@ func (names *usedNames) collect(tokens []token, wanted interest) {
 		case tokenWord:
 			names.addWord(tokens, index, wanted)
 		case tokenString:
-			if fullName, name, found := findQuotedType(used.text); found && wanted.types[name] {
-				names.quoted[fullName] = true
-			}
+			names.addQuotedTypes(used.text, wanted)
 			names.addNamedFiles(used.text, wanted)
 		case tokenText:
 			names.addNamedFiles(used.text, wanted)
@@ -143,7 +151,7 @@ func (names *usedNames) addNamedFiles(text string, wanted interest) {
 
 func (names *usedNames) addWord(tokens []token, index int, wanted interest) {
 	word := tokens[index]
-	if !word.escaped && reservedWords[word.text] {
+	if !word.escaped && reservedWords[word.text] || index > 0 && isTypeKeyword(tokens[index-1]) {
 		return
 	}
 	names.searchesTypes = names.searchesTypes || typeSearchNames[word.text]
@@ -173,10 +181,11 @@ func (names *usedNames) addTypeName(tokens []token, index int, name string) {
 	switch {
 	case index == 0 || !isQualifierMark(tokens[index-1]):
 		names.plain[name] = true
-	case isMark(tokens[index-1], "::"):
-		names.qualified["::."+name] = true
-	case index >= 2 && tokens[index-2].kind == tokenWord:
+	case index < 2 || tokens[index-2].kind != tokenWord:
+	case isMark(tokens[index-1], ".") || !isKeyword(tokens[index-2], "global"):
 		names.qualified[tokens[index-2].text+"."+name] = true
+	default:
+		names.qualified["::."+name] = true
 	}
 }
 
@@ -184,7 +193,7 @@ const attributeSuffix = "Attribute"
 
 // isAttributeUse reports whether the word at index can be the name of an attribute in brackets.
 func isAttributeUse(tokens []token, index int) bool {
-	if index+1 >= len(tokens) || !isAnyMark(tokens[index+1], "]", "(", ",") {
+	if index+1 >= len(tokens) || !isAnyMark(tokens[index+1], "]", "(", ",", "<") {
 		return false
 	}
 	for index >= 2 && isQualifierMark(tokens[index-1]) {
@@ -216,6 +225,13 @@ func findLoadedType(tokens []token, index int) string {
 func isQualifierMark(mark token) bool {
 	return isMark(mark, ".") || isMark(mark, "::")
 }
+
+// isTypeKeyword reports whether the name of a new type follows, which is no use of another one with that name.
+func isTypeKeyword(tested token) bool {
+	return tested.kind == tokenWord && !tested.escaped && typeKeywords[tested.text]
+}
+
+var typeKeywords = wordSet("class struct interface enum record")
 
 // reservedWords are the keywords that can never name a type.
 var reservedWords = wordSet(`abstract as base bool break byte case catch char checked class const continue decimal

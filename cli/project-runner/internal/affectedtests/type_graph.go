@@ -54,8 +54,10 @@ func (node *typeNode) addDeclaration(declared declaredType, isFormer bool) {
 type assemblyNames struct {
 	// visible are the assemblies whose types the code can name, itself included.
 	visible map[int]bool
-	// shared are the names that count for all of its code.
-	shared *usedNames
+	// imports are those of its global using directives, which count for all of its code.
+	imports imports
+	// uses are the names in the code that counts for the whole assembly, by file, because each has its own imports.
+	uses []*usedNames
 }
 
 // assetNode is the position that stands for the content of all scenes and assets.
@@ -89,17 +91,29 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 	resolver := newNameResolver(types, assemblies)
 	marks := make([][]int, len(types))
 	callers := make([][]int, len(types))
+	usedByAll := make([]map[int]bool, len(assemblies))
+	for index, assembly := range assemblies {
+		usedByAll[index] = map[int]bool{}
+		for _, names := range assembly.uses {
+			addAll(usedByAll[index], resolver.resolve(index, names))
+		}
+	}
 	for user := range types {
-		used := resolver.resolve(user, types[user].uses)
+		used := resolver.resolve(types[user].assembly, types[user].uses)
+		addAll(used, usedByAll[types[user].assembly])
 		for index := range used {
 			callers[index] = append(callers[index], user)
 			graph.addUser(index, user)
 		}
 		marks[user] = findMarks(types, user, used)
-		for base := range resolver.resolve(user, types[user].bases) {
-			graph.addUser(base, user)
-			if slices.Contains(types[user].baseNames, types[base].name) {
-				graph.bases[user] = append(graph.bases[user], base)
+		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
+			graph.addUser(index, user)
+			switch {
+			case !slices.Contains(types[user].baseNames, types[index].name):
+				// A type argument, which can be what a generic base looks for.
+				callers[index] = append(callers[index], user)
+			case index != user:
+				graph.bases[user] = append(graph.bases[user], index)
 			}
 		}
 	}
