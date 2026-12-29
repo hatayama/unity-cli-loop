@@ -122,7 +122,9 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 			isBase := func(name string) bool { return hasPart(name, types[index].name) }
 			if slices.ContainsFunc(types[user].baseNames, isBase) {
 				graph.bases[user] = append(graph.bases[user], index)
-				graph.inherited[index] = graph.inherited[index] || index != user
+				if index != user {
+					graph.inherited[index] = true
+				}
 				continue
 			}
 			// A type argument, which can be what a generic base looks for.
