@@ -1,0 +1,105 @@
+// Package affectedtests finds the test classes that a change to a Unity project can affect. It asks git which files
+// changed, and reads from the code which types use the changed ones, so no test has to run first.
+package affectedtests
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Changes are the files of a project that differ from an earlier revision.
+type Changes struct {
+	comparedWith string
+	projectRoot  string
+	files        []changedFile
+}
+
+type changedFile struct {
+	// name is the path from the project root, with forward slashes.
+	name   string
+	path   string
+	status fileStatus
+	// former is the earlier code of a script; empty when there was none, and for every other file.
+	former string
+}
+
+// FindChanges asks git which files differ from the last commit, uncommitted and new ones included. When since is
+// not empty, it compares with the commit where the current branch left that revision instead. A project that cannot
+// be compared yields a *ComparisonError.
+func FindChanges(ctx context.Context, projectRoot string, since string) (Changes, error) {
+	projectRoot = resolveLinks(projectRoot)
+	repo, err := openRepository(ctx, projectRoot)
+	if err != nil {
+		return Changes{}, err
+	}
+	base, err := repo.findBase(ctx, since)
+	if err != nil {
+		return Changes{}, err
+	}
+	found, err := repo.findChanges(ctx, base.commit)
+	if err != nil {
+		return Changes{}, err
+	}
+
+	scripts := []string{}
+	for _, change := range found {
+		if change.status != fileAdded && isScript(change.path) {
+			scripts = append(scripts, change.path)
+		}
+	}
+	former, err := repo.readFiles(ctx, base.commit, scripts)
+	if err != nil {
+		return Changes{}, err
+	}
+
+	changes := Changes{comparedWith: base.description, projectRoot: projectRoot}
+	for _, change := range found {
+		path := filepath.Join(repo.root, filepath.FromSlash(change.path))
+		changes.files = append(changes.files, changedFile{
+			name:   nameFrom(projectRoot, path),
+			path:   path,
+			status: change.status,
+			former: former[change.path],
+		})
+	}
+	return changes, nil
+}
+
+// ComparedWith names the earlier revision for a reader.
+func (changes Changes) ComparedWith() string {
+	return changes.comparedWith
+}
+
+// FileCount is the number of changed files, those outside the project included.
+func (changes Changes) FileCount() int {
+	return len(changes.files)
+}
+
+func isScript(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".cs")
+}
+
+// nameFrom returns the path from a folder, with forward slashes.
+func nameFrom(folder string, path string) string {
+	relative, err := filepath.Rel(folder, path)
+	if err != nil {
+		return filepath.ToSlash(path)
+	}
+	return filepath.ToSlash(relative)
+}
+
+// resolveLinks returns the path without symbolic links, which git leaves out of the paths it prints.
+func resolveLinks(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	return resolved
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
