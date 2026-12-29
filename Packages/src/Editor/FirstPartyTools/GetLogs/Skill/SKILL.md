@@ -23,8 +23,8 @@ uloop get-logs [options]
 | `--after` | string | - | Read only logs newer than this position: the `Next` of an earlier answer |
 | `--search-text` | string | - | Text to search within logs |
 | `--include-stack-trace` | flag | - | Include stack trace in output |
-| `--use-regex` | flag | - | Read `--search-text` as a .NET regular expression |
-| `--search-in-stack-trace` | flag | - | Search within stack trace |
+| `--use-regex` | flag | - | Read `--search-text`, which this requires, as a .NET regular expression |
+| `--search-in-stack-trace` | flag | - | Look for `--search-text`, which this requires, in stack traces too |
 
 ## Read only new logs
 
