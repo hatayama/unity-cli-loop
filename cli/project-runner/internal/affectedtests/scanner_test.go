@@ -42,7 +42,7 @@ func TestScanTokensReadsWordsOnlyFromCode(t *testing.T) {
 		{"raw interpolated string", "a = $$\"\"\"{b} {{c}} \"\"\"; d", "a c d"},
 		{"escaped identifier", "a @class b", "a class b"},
 		{"identifier outside ASCII", "敵 = プレイヤー1;", "敵 プレイヤー1"},
-		{"numbers", "a = 0x1F + 1.5f + 1e-5 + 1_000L; b", "a b"},
+		{"numbers", "a = 0x1F + 1.9f + 9e-5 + 1_000L; b", "a b"},
 		{"range after a number", "a[1..b]", "a b"},
 		{"region name", "#region b\na\n#endregion", "a"},
 		{"unterminated string ends with its line", "a = \"b\nc", "a c"},

@@ -77,7 +77,7 @@ func findTypeArguments(tokens []token, index int) int {
 			depth++
 		case isMark(next, "<"):
 			depth--
-		case next.kind != tokenWord && !isAnyMark(next, ",", ".", "::", "?", "*", "(", ")", "[", "]"):
+		case next.kind != tokenWord && next.kind != tokenDirective && !isAnyMark(next, ",", ".", "::", "?", "*", "(", ")", "[", "]"):
 			return -1
 		}
 		if depth == 0 {

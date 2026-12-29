@@ -52,16 +52,16 @@ func (file sourceFile) findScriptLink(path string, name string) scriptLink {
 
 // storage is what decides whether assets can hold objects of a type, before or after the change.
 type storage struct {
-	// baseNames are those of the bases of the type itself, and innerBaseNames those of the types inside it.
-	baseNames      []string
-	innerBaseNames []string
+	// baseNames are those of the bases of the type and of the types inside it, and ownBaseNames those of the type itself.
+	baseNames    []string
+	ownBaseNames []string
 	// scripts are those with a part of the type.
 	scripts map[string]scriptLink
 }
 
 func (stored *storage) add(declared declaredType, script string, link scriptLink) {
 	stored.baseNames = append(stored.baseNames, declared.baseNames...)
-	stored.innerBaseNames = append(stored.innerBaseNames, declared.innerBaseNames...)
+	stored.ownBaseNames = append(stored.ownBaseNames, declared.ownBaseNames...)
 	if stored.scripts == nil {
 		stored.scripts = map[string]scriptLink{}
 	}
@@ -85,64 +85,49 @@ func (node *typeNode) hasLostScript() bool {
 	return false
 }
 
-// hasLeftAssets reports whether scenes and assets can have lost objects of the type or of one that derives from it, as
-// those of a removed component. Unity tells only which types assets can hold now, and the bases that are gone have to tell
-// the rest.
+// hasLeftAssets reports whether scenes and assets can have lost objects of the type, of one inside it, or of one that
+// derives from them, as those of a removed component. Unity tells only which types assets can hold now, and the bases that
+// are gone have to tell the rest.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
 	node := &graph.types[index]
-	lost := node.former.baseNames
-	if !node.hasLostScript() {
-		lost = without(lost, node.current.baseNames)
+	lost := without(node.former.baseNames, node.current.baseNames)
+	if node.hasLostScript() {
+		// A script stands for the type itself, and for none inside it.
+		lost = append(lost, node.former.ownBaseNames...)
 	}
-	own := formerSearch{graph: graph, hasScript: true, seen: map[formerType]bool{}}
-	// No script stands for a type inside another one, but one can for a type elsewhere that derives from it.
-	inner := formerSearch{graph: graph, hasScript: graph.inherited[index], seen: map[formerType]bool{}}
-	return own.findsStorage(index, lost) ||
-		inner.findsStorage(index, without(node.former.innerBaseNames, node.current.innerBaseNames))
+	return graph.couldBeStored(index, lost, map[int]bool{})
 }
 
+// without returns the names that are left when each of the others takes away one.
 func without(names []string, others []string) []string {
-	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(others, name) })
+	left := slices.Clone(names)
+	for _, other := range others {
+		if index := slices.Index(left, other); index >= 0 {
+			left = slices.Delete(left, index, index+1)
+		}
+	}
+	return left
 }
 
-// formerSearch goes through the bases that types had before the change.
-type formerSearch struct {
-	graph *typeGraph
-	// hasScript says that a script can have stood for the type whose bases these are. Without one, only a serialized
-	// reference can have held its objects.
-	hasScript bool
-	seen      map[formerType]bool
-}
-
-// formerType is an outermost type, or the types inside it.
-type formerType struct {
-	position int
-	isInside bool
-}
-
-// findsStorage reports whether one of the bases that a type had let scenes and assets hold its objects.
-func (search *formerSearch) findsStorage(index int, baseNames []string) bool {
+// couldBeStored reports whether one of the bases that a type had let scenes and assets hold objects.
+// Why the bases of the types inside a base count like its own: a name does not show which of these it leads to, and
+// too many tests are better than too few.
+func (graph *typeGraph) couldBeStored(index int, baseNames []string, seen map[int]bool) bool {
+	bases := graph.bases[index]
 	return slices.ContainsFunc(baseNames, func(name string) bool {
 		last := name[strings.LastIndexByte(name, '.')+1:]
-		isInProject := false
-		for _, base := range search.graph.bases[index] {
-			node := &search.graph.types[base]
-			if !hasPart(name, node.name) {
-				continue
-			}
-			former, inherited := formerType{position: base, isInside: node.name != last}, node.former.innerBaseNames
-			if !former.isInside {
-				isInProject, inherited = true, node.former.baseNames
-			}
-			if search.seen[former] {
-				continue
-			}
-			search.seen[former] = true
-			if search.graph.referenced[base] || search.findsStorage(base, inherited) {
-				return true
-			}
+		isInProject := slices.ContainsFunc(bases, func(base int) bool { return graph.types[base].name == last })
+		if !isInProject && !isNeverStored(last) {
+			return true
 		}
-		return search.hasScript && !isInProject && !isNeverStored(last)
+		return slices.ContainsFunc(bases, func(base int) bool {
+			node := &graph.types[base]
+			if seen[base] || !hasPart(name, node.name) {
+				return false
+			}
+			seen[base] = true
+			return graph.referenced[base] || graph.couldBeStored(base, node.former.baseNames, seen)
+		})
 	})
 }
 

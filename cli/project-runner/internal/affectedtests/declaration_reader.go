@@ -429,18 +429,16 @@ func (r *declarationReader) buildTypes(span typeSpan) []declaredType {
 	bases := newUsedNames()
 	bases.imports.add(uses.imports)
 	bases.collect(baseLists, r.wanted)
-	ownBaseNames := findBaseNames(findOwnBaseList(tokens))
 	types := []declaredType{}
 	for _, namespace := range span.namespaces {
 		types = append(types, declaredType{
-			namespace: namespace,
-			name:      span.name,
-			digest:    digestTokens(slices.Concat(code, span.conditions, tokens)),
-			uses:      uses,
-			bases:     bases,
-			baseNames: ownBaseNames,
-			// The list of the type itself is the first of them.
-			innerBaseNames:   findBaseNames(baseLists)[len(ownBaseNames):],
+			namespace:        namespace,
+			name:             span.name,
+			digest:           digestTokens(slices.Concat(code, span.conditions, tokens)),
+			uses:             uses,
+			bases:            bases,
+			baseNames:        findBaseNames(baseLists),
+			ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
 			role:             span.role,
 			extensionMethods: findExtensionMethods(tokens),
 		})

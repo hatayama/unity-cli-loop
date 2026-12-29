@@ -21,11 +21,11 @@ type declaredType struct {
 	uses *usedNames
 	// bases are the names in the base lists of the type and of those inside it.
 	bases *usedNames
-	// baseNames are those of the bases of the type itself, the way the code writes them, without type arguments, and
-	// innerBaseNames those of the types inside it.
-	baseNames      []string
-	innerBaseNames []string
-	role           scriptRole
+	// baseNames are those of the bases themselves, the way the code writes them, without type arguments, and ownBaseNames
+	// those of the type without the ones inside it.
+	baseNames    []string
+	ownBaseNames []string
+	role         scriptRole
 	// extensionMethods are the names of those the type declares.
 	extensionMethods []string
 }

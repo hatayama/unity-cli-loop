@@ -104,8 +104,8 @@ namespace N.M {
 			t.Errorf("%s names = %q, want %q", title, got, want)
 		}
 	}
-	if got, want := slices.Concat(declared.baseNames, declared.innerBaseNames), []string{"B.Base", "Outer"}; !slices.Equal(got, want) {
-		t.Errorf("base names = %v, want %v", got, want)
+	if want := []string{"B.Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
+		t.Errorf("base names = %v, want %v", declared.baseNames, want)
 	}
 	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
 	// name one relative to it.
@@ -178,11 +178,11 @@ func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
 		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { class B : Inner { } }",
 	} {
 		declared := readSourceFile(source, interest{}).types[0]
-		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther" {
+		if got := strings.Join(declared.ownBaseNames, " "); got != "Game.Base IOther" {
 			t.Errorf("own bases = %q in %s", got, source)
 		}
-		if got := strings.Join(declared.innerBaseNames, " "); got != "Inner" {
-			t.Errorf("bases of the types inside = %q in %s", got, source)
+		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther Inner" {
+			t.Errorf("all bases = %q in %s", got, source)
 		}
 	}
 }
@@ -305,6 +305,9 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"o = new[] { 1, 2 }; o = new int[] { 1, 2 }; o = new { a, b };":       "",
 		"Run(new Box(), () => { Run(1); }); if (new Box().Any) { Run(1); }":   "",
 		"b = o is Point && Check(1, 2);":                                      "",
+		"b = o is not < 1 && x > (1);":                                        "",
+		"b = o is not < 1; Run(x => (x, 1));":                                 "",
+		"o = new List<\n#if A\nint\n#else\nlong\n#endif\n> { 1, 2 };":         "Add",
 		"switch (o) { case 1: Run(1, 2); break; }":                            "",
 		"i = all switch { [(1, 2)] => 1 };":                                   "Deconstruct",
 		"o = $\"select{o}await\";":                                            "",
