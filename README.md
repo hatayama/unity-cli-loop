@@ -41,7 +41,7 @@ The official Unity CLI also reaches into running development builds of the Playe
 ## Why use uloop for work inside the Editor
 
 - **Works from Unity 2022.3 on**: the official Unity CLI needs Unity 6.0 or later to work inside the Editor.
-- **Tests run the code you just edited**: `run-tests` compiles before the run. The official `test run` does not, so it can report a pass for the code as it was before your edit.
+- **Tests run the code you just edited, and only those it can affect**: `run-tests` compiles before the run, and `--affected` picks the tests that a change can affect while the Editor stays open. The official `test run` does not compile, so it can report a pass for the code as it was before your edit. Its counterpart to `--affected` needs the Editor closed and picks whole test assemblies.
 - **Edit code in Play Mode, with no attributes**: `hot-reload` applies the methods you edited as they are. The official Unity CLI only reloads methods you marked with `[MethodReload]` beforehand. An edit to any other method is not applied, and nothing tells you so.
 - **Tools for finding the cause**: `pause-point` stops at any source line and reads the variables without a code change, `record-video` shows even a flicker that lasts one frame, and `replay-input` plays recorded input again. The official Unity CLI has none of these.
 - **From a slow frame to its source line in two commands**: `profile` names the method behind the slow frames, and `profile --lines` shows how long each of its lines takes. After a fix, `--compare` shows whether it helped. With the official Unity CLI you look through several Profiler commands, and they end at the method.
