@@ -65,11 +65,11 @@
           },
           "UseRegex": {
             "type": "boolean",
-            "description": "Read --search-text as a .NET regular expression"
+            "description": "Read --search-text, which this requires, as a .NET regular expression"
           },
           "SearchInStackTrace": {
             "type": "boolean",
-            "description": "Search within stack trace"
+            "description": "Look for --search-text, which this requires, in stack traces too"
           }
         }
       }

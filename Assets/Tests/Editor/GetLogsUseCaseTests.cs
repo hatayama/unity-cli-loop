@@ -824,6 +824,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies an option that only says how to search is refused when there is no text to search for: ignored, all
+        /// logs would look like the ones that match
+        /// </summary>
+        [TestCase("", true, false, "--use-regex")]
+        [TestCase(null, true, false, "--use-regex")]
+        [TestCase("", false, true, "--search-in-stack-trace")]
+        [TestCase("", true, true, "--use-regex and --search-in-stack-trace")]
+        public void ExecuteAsync_WithSearchOptionsButNoText_RefusesThem(
+            string searchText,
+            bool useRegex,
+            bool searchInStackTrace,
+            string options)
+        {
+            GetLogsSchema schema = new()
+            {
+                SearchText = searchText, UseRegex = useRegex, SearchInStackTrace = searchInStackTrace
+            };
+
+            UnityCliLoopToolParameterValidationException exception =
+                Assert.ThrowsAsync<UnityCliLoopToolParameterValidationException>(
+                    () => _useCase.ExecuteAsync(schema, _cancellationTokenSource.Token));
+
+            Assert.That(exception.Message, Does.StartWith($"{options} "));
+            Assert.That(exception.Message, Does.Contain("--search-text"));
+        }
+
+        /// <summary>
         /// Verifies text that is no valid pattern is still searched for when no regular expression was asked for
         /// </summary>
         [Test]
