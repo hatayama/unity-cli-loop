@@ -171,12 +171,13 @@ func TestReadSourceFileTakesBrokenCode(t *testing.T) {
 	}
 }
 
-// Verifies that each base is known with the type that has it, also inside another type.
+// Verifies that each base is known with the type that has it, also inside another type and after a broken list.
 func TestReadSourceFileKnowsTheOwnersOfBases(t *testing.T) {
 	want := []declaredBase{{"A", "Game.Base"}, {"A", "IOther"}, {"B", "Inner"}}
 	for _, source := range []string{
 		"[Mark(new[] { 1 })] class A<T> : Game.Base<T>, IOther where T : Limit { class B : Inner { } }",
 		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { record class @B : Inner { } }",
+		"class A : Game.Base, IOther< { class B : .Inner { } }",
 	} {
 		if got := readSourceFile(source, interest{}).types[0].declaredBases; !slices.Equal(got, want) {
 			t.Errorf("bases = %v, want %v in %s", got, want, source)

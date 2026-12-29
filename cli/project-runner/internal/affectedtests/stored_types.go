@@ -90,9 +90,7 @@ func (graph *typeGraph) hasLeftAssets(index int) bool {
 	node := &graph.types[index]
 	lost := without(node.former.bases, node.current.bases)
 	if node.hasLostScript() {
-		// A script stands for the type itself, and for none inside it.
-		isOfAnother := func(base declaredBase) bool { return base.owner != node.name }
-		lost = append(lost, slices.DeleteFunc(slices.Clone(node.former.bases), isOfAnother)...)
+		lost = node.former.bases
 	}
 	return graph.couldBeStored(index, lost, map[int]bool{})
 }

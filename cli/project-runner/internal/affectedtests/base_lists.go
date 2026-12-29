@@ -107,18 +107,21 @@ type declaredBase struct {
 func findBases(tokens []token) []declaredBase {
 	bases := []declaredBase{}
 	header := headerReader{tokens: tokens}
-	depth := 0
+	// first is the position that the first base of the current list has or will have.
+	first, depth := 0, 0
 	for index, next := range tokens {
 		if header.read(index) != inBaseList {
 			continue
 		}
 		switch {
+		case isMark(next, ":"):
+			first, depth = len(bases), 0
 		case isMark(next, "<"):
 			depth++
 		case isMark(next, ">"):
 			depth--
 		case next.kind != tokenWord || depth > 0:
-		case isQualifierMark(tokens[index-1]) && len(bases) > 0:
+		case isQualifierMark(tokens[index-1]) && len(bases) > first:
 			bases[len(bases)-1].name += "." + next.text
 		default:
 			bases = append(bases, declaredBase{owner: header.typeName, name: next.text})
