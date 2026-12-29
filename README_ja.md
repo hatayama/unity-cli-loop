@@ -56,7 +56,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 |---|---|---|
 | Editor の中を操作できる Unity のバージョン | Unity 6.0 以降 | **Unity 2022.3 以降** |
 | パッケージのバージョンが違う複数のプロジェクトを 1 台で使う | CLI はマシンに 1 つ。古い Pipeline パッケージ（`com.unity.pipeline`）にも合わせて動くが、パッケージが古すぎてコマンドを実行できないときは、必要なバージョンを示して `unity pipeline upgrade` で上げるよう求める（公式 CLI のリリースノート） | V3 以降なら、**プロジェクトごとに、入っているパッケージに合うバージョンの project runner を自動で取ってきて使う**。パッケージを上げなくてもそのまま動き、バージョンの違うプロジェクトを同時に開いても切り替えは要らない |
-| テストを実行する | `test run`：名前の一部、アセンブリ、カテゴリでテストを選べる。実行前にコンパイルしないので、先に `unity recompile` を実行しないと、直す前のコードで合格することがある | `run-tests`：実行前にコンパイルするので、**いつも直したコードで走る**。名前の正規表現やクラスでもテストを選べる。**Editor を開いたまま、前回失敗したテストだけを走らせ直せる**（公式では Editor を閉じて `unity test --rerun-failed` を使う） |
+| テストを実行する | `test run`：名前の一部、アセンブリ、カテゴリでテストを選べる。実行前にコンパイルしないので、先に `unity recompile` を実行しないと、直す前のコードで合格することがある | `run-tests`：実行前にコンパイルするので、**いつも直したコードで走る**。**Editor を開いたまま、変更に関係するテストだけをクラス単位で選んで走らせたり、前回失敗したテストだけを走らせ直したりできる**（公式では Editor を閉じて `unity test` の `--affected` か `--rerun-failed` を使う。`--affected` が選ぶのはテストのアセンブリ単位）。名前の正規表現やクラスでもテストを選べる |
 | ホットリロード | 対象はあらかじめ `[MethodReload]` を付けたメソッド（`void`、値、`IEnumerator` のどれかを返すもの。既定の reload では、本体から使えるのはその型の public メンバーだけ）で、新しく足したメソッドも呼べる。**Editor につないだ実機の開発ビルド（IL2CPP を含む）にも、変更を送って反映できる**。実機で使える C# の構文と API には制限がある（公式の説明書による）。ただし属性の無いメソッドは、書き換えてもエラーが出ないまま反映されない。新しく足したフィールドを使うと、コンパイルに失敗する | `hot-reload`：**属性は不要**。メソッド本体の変更、新しいメンバー、新しいクラスを反映し、**新しく足したフィールドも使える**。Edit Mode でも Play Mode でも使える。コンストラクタなど一部のメンバーはコンパイルが必要で、使えるのは Editor の中だけ |
 | Editor を止めているモーダルダイアログを確認して応答する | 使えるのは Unity 7.0 以降だけ（公式 CLI 1.3.0 のリリースノート）。`unity command editor dialog` で確認し、`unity command editor dialog answer <id> <button>` で応答する。Unity 6000.5 でダイアログが開いていると、メインスレッドで動くコマンドは 60 秒待ってから、ダイアログが開いているとだけ返す。どのダイアログかは分からない | macOS と Windows の **Unity 2022.3 以降**で使える（Unity 6000.7 以降は、すべての OS で `status` がダイアログを報告する）。`get-dialogs` で一覧を取り、`press-dialog-button` でボタンを押す。**`status` がダイアログのタイトル・本文・ボタンを約 1 秒で返し**、ほかのコマンドも約 1 秒で `BLOCKED_BY_DIALOG` で止まるので、何が Editor を止めているかが分かる |
 | Play Mode でキーを押す | `runtime simulate_key`：押す、離す、押して離す。押し続ける秒数は指定できず、`down` と `up` を分けて送る | `simulate-keyboard`：**1 つのコマンドで、指定した秒数だけ押し続ける**。押しっぱなしのキーをまとめて離せる。押した瞬間がゲームに届かなかったときは、結果の `Warning` で知らせる |
@@ -91,7 +91,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Unity Editor とモジュールのインストール・管理 | `unity install`、`unity editors`、`unity install-modules` |
 | プロジェクトの作成 | `unity projects create` |
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
-| Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（変更に関係するテストだけの実行、JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
+| Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | 起動中のプレイヤービルドを操作する | `unity command --runtime` |
 | シーンやアセットを専用のコマンドで編集する | `gameobject`、`component`、`prefab`、`material`、`animation` など。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す（uloop では `execute-dynamic-code --undoable` の C# で編集する） |
 
@@ -386,6 +386,9 @@ uloop get-logs --max-count 10
 # テストを実行
 uloop run-tests --filter-type all
 
+# 変更に関係するテストだけを実行
+uloop run-tests --affected
+
 # 動的コードを実行
 uloop execute-dynamic-code --code 'using UnityEngine; Debug.Log("Hello from CLI!");'
 ```
@@ -435,7 +438,7 @@ Unity CLI Loop はツールの数を追い求めません。C#コードの動的
 ## 自律開発ループ系ツール
 - `compile` - コンパイルを実行し、エラー・警告を返す
 - `get-logs` - Consoleと同じ内容のログを、種類や検索文字列で絞り込んで取得
-- `run-tests` - Unity Test Runnerを実行（PlayMode / EditMode対応）
+- `run-tests` - Unity Test Runnerを実行（PlayMode / EditMode対応）。全部、絞り込んだ分、変更に関係する分だけのどれでも走らせられる
 - `hot-reload` - メソッド本体の変更を再コンパイルなしで実行中のコードへ即時適用
 - `pause-point` - コードを書き換えずに任意の行でPlayModeを止め、その瞬間の変数を読む
 

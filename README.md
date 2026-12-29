@@ -56,7 +56,7 @@ Bold marks where a tool does better than the other.
 |---|---|---|
 | Work inside the Editor on your Unity version | Unity 6.0+ | **Unity 2022.3+** |
 | Work on several projects that use different package versions on one machine | One CLI per machine. It keeps working with older Pipeline packages (`com.unity.pipeline`), but when a package is too old to run a command, it names the version you need and asks you to upgrade with `unity pipeline upgrade` (official CLI release notes) | From V3 on, **each project gets the project runner version that matches its installed package, downloaded automatically**. Projects keep working without a package upgrade, and projects on different versions need no switching, even when open at the same time |
-| Run tests | `test run`: picks tests by part of the name, by assembly, or by category. It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. Also picks tests by class or by a regex on the name. **Reruns only the tests that failed last time while the Editor stays open** (with the official Unity CLI, close the Editor and use `unity test --rerun-failed`) |
+| Run tests | `test run`: picks tests by part of the name, by assembly, or by category. It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. **While the Editor stays open, runs only the tests a change can affect, picked class by class, or only the tests that failed last time** (with the official Unity CLI, close the Editor and use `unity test` with `--affected`, which picks whole test assemblies, or with `--rerun-failed`). Also picks tests by class or by a regex on the name |
 | Hot reload | Methods marked `[MethodReload]` beforehand (returning `void`, a value, or `IEnumerator`; with the default reload, the body can only use public members of its type), which can call newly added methods. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP**, with limits on the C# syntax and APIs you can use there (per the official docs). But a method without the attribute is not updated when you edit it, and no error tells you so. Code that uses a newly added field fails to compile | `hot-reload`: **no attributes needed**. Applies method body changes, new members, and new classes, and **newly added fields work too**. Works in Edit Mode and Play Mode. Some members, such as constructors, still need a compile, and it works only in the Editor |
 | See and answer a modal dialog that blocks the Editor | Only Unity 7.0 and later Editors (official CLI 1.3.0 release notes). `unity command editor dialog` to see it and `unity command editor dialog answer <id> <button>` to answer it. On Unity 6000.5, while a dialog is open, a command that runs on the main thread waits 60 seconds and then only says that a dialog is open, so you cannot tell which dialog it is | **Unity 2022.3+** on macOS and Windows (from Unity 6000.7, `status` reports dialogs on every OS). `get-dialogs` lists dialogs and `press-dialog-button` presses a button. **`status` returns the dialog's title, message, and buttons in about a second**, and other commands stop with `BLOCKED_BY_DIALOG` in about a second, so you can see what is blocking the Editor |
 | Press keys in Play Mode | `runtime simulate_key`: down, up, or press. No option sets how long a key stays down, so a hold is a `down` and an `up` sent separately | `simulate-keyboard`: **holds a key for a set time in one command**, and releases every held key at once. When the moment of a press did not reach the game, the result says so in `Warning` |
@@ -91,7 +91,7 @@ Bold marks where a tool does better than the other.
 | Install and manage Unity Editors and modules | `unity install`, `unity editors`, `unity install-modules` |
 | Create a project | `unity projects create` |
 | Sign in and check licenses | `unity auth`, `unity license` |
-| Build and test in CI without opening the Editor | `unity build`, `unity test` (only the tests a change affects, JUnit reports, sharding, retries, code coverage) |
+| Build and test in CI without opening the Editor | `unity build`, `unity test` (JUnit reports, sharding, retries, code coverage) |
 | Drive a running Player build | `unity command --runtime` |
 | Edit scenes and assets with dedicated commands | `gameobject`, `component`, `prefab`, `material`, `animation`, and more. `job batch` runs several edits together and undoes all of them if one fails (with uloop, you edit in C# through `execute-dynamic-code --undoable`) |
 
@@ -386,6 +386,9 @@ uloop get-logs --max-count 10
 # Run tests
 uloop run-tests --filter-type all
 
+# Run only the tests your edits can affect
+uloop run-tests --affected
+
 # Execute dynamic code
 uloop execute-dynamic-code --code 'using UnityEngine; Debug.Log("Hello from CLI!");'
 ```
@@ -435,7 +438,7 @@ For detailed descriptions and usage examples of every tool, see the **[Tool Refe
 ## Development Loop Tools
 - `compile` - Run compilation and return errors and warnings
 - `get-logs` - Retrieve the same logs as the Console, filtered by type or search string
-- `run-tests` - Run Unity Test Runner (PlayMode / EditMode)
+- `run-tests` - Run Unity Test Runner (PlayMode / EditMode): all tests, a filtered part, or only what a change can affect
 - `hot-reload` - Apply method-body changes to running code instantly, without recompiling
 - `pause-point` - Pause PlayMode at any line without editing code and read the variables at that moment
 
