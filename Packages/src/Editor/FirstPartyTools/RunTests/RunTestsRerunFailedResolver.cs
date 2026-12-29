@@ -113,6 +113,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public RunTestsRerunSource RerunSource { get; }
 
         /// <summary>
+        /// How many tests an --affected run selected; null for every other run.
+        /// </summary>
+        public RunTestsAffectedTests AffectedTests { get; }
+
+        /// <summary>
         /// The response to return without running; null when the tests run.
         /// </summary>
         public RunTestsResponse EarlyResponse { get; }
@@ -120,10 +125,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private RunTestsExecutionTarget(
             TestExecutionFilter filter,
             RunTestsRerunSource rerunSource,
+            RunTestsAffectedTests affectedTests,
             RunTestsResponse earlyResponse)
         {
             Filter = filter;
             RerunSource = rerunSource;
+            AffectedTests = affectedTests;
             EarlyResponse = earlyResponse;
         }
 
@@ -134,12 +141,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(earlyResponse));
             }
 
-            return new RunTestsExecutionTarget(null, null, earlyResponse);
+            return new RunTestsExecutionTarget(null, null, null, earlyResponse);
         }
 
         public static RunTestsExecutionTarget Run(TestExecutionFilter filter, RunTestsRerunSource rerunSource)
         {
-            return new RunTestsExecutionTarget(filter, rerunSource, null);
+            return new RunTestsExecutionTarget(filter, rerunSource, null, null);
+        }
+
+        public static RunTestsExecutionTarget RunAffected(TestExecutionFilter filter, RunTestsAffectedTests affectedTests)
+        {
+            return new RunTestsExecutionTarget(filter, null, affectedTests, null);
         }
     }
 

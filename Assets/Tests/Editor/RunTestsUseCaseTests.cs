@@ -2130,7 +2130,127 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             bool isExplicit = false)
         {
             return new RunTestsListedTest(
-                fullName, "Game.Tests", categories, suiteCategories, isExplicit, false, Array.Empty<string>());
+                fullName,
+                "Game.Tests",
+                categories,
+                suiteCategories,
+                isExplicit,
+                false,
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                string.Empty);
+        }
+
+        /// <summary>
+        /// What: a request with affected classes runs their fixtures, and the answer says how many tests that was.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClasses_RunsTheirFixtures()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    RunTestsListedTestFactory.InFixture("Ns.Player.Jump"),
+                    RunTestsListedTestFactory.InFixture("Ns.Enemy.Spawn")
+                })
+            };
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { AffectedClasses = new[] { "Ns.Player, Example.Tests" } });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.TestNames));
+            Assert.That(executionService.LastFilter.FilterValues, Is.EqualTo(new[] { "Ns.Player" }));
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.Passed));
+            Assert.That(response.AffectedTests.SelectedCount, Is.EqualTo(1));
+            Assert.That(response.AffectedTests.TotalCount, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// What: a change that can affect no test is answered without running, saving, or forgetting anything.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithNoAffectedTest_AnswersWithoutTraces()
+        {
+            SeedRecord(UnityCliLoopTestMode.EditMode, new[] { "Ns.C.FirstFailure" });
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    RunTestsListedTestFactory.InFixture("Ns.Player.Jump")
+                })
+            };
+            StubTestExecutionStateValidationService validationService = CreatePassingValidationService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService, validationService: validationService),
+                new RunTestsSchema { AffectedClasses = Array.Empty<string>() });
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NothingAffected));
+            Assert.That(response.Message, Is.EqualTo("The change can affect no EditMode test."));
+            Assert.That(response.AffectedTests.TotalCount, Is.EqualTo(1));
+            Assert.That(executionService.WasCalled, Is.False);
+            Assert.That(validationService.WasCalled, Is.False);
+            AssertRecord(UnityCliLoopTestMode.EditMode, RecordedCompletedAt, "Ns.C.FirstFailure");
+        }
+
+        /// <summary>
+        /// What: a mode with nothing but explicit tests is not taken for one without tests, so nothing runs.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesAndOnlyExplicitTests_RunsNothing()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    RunTestsListedTestFactory.InFixture("Ns.Player.Manual", isExplicit: true)
+                })
+            };
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { AffectedClasses = new[] { "Ns.Player, Example.Tests" } });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NothingAffected));
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        /// <summary>
+        /// What: in a project without tests, the run goes on and tells the caller what is missing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesInAProjectWithoutTests_RunsWithoutFilter()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(Array.Empty<RunTestsListedTest>())
+            };
+
+            await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { AffectedClasses = new[] { "Ns.Player, Example.Tests" } });
+
+            Assert.That(executionService.LastFilter.FilterType, Is.EqualTo(TestExecutionFilterType.All));
+        }
+
+        /// <summary>
+        /// What: when Unity gives no test list, a run of the affected tests fails instead of running other tests.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesAndNoList_FailsWithoutRunning()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService();
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { AffectedClasses = new[] { "Ns.Player, Example.Tests" } });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ExecutionFailed));
+            Assert.That(response.Message, Does.Contain("did not return the EditMode test list"));
+            Assert.That(executionService.WasCalled, Is.False);
         }
 
         /// <summary>

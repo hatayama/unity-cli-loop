@@ -109,7 +109,6 @@ func listOptionsForTool(tool clicore.ToolDefinition) []listOption {
 	}
 
 	options = appendDynamicCodeFileListOption(tool, options)
-	options = appendRunTestsSkipCompileListOption(tool, options)
 	options = appendPausePointEnableAwaitListOptions(tool, options)
 	options = appendPausePointClearListOptions(tool, options)
 	options = appendToolCLIOnlyListOptions(tool, options)
@@ -163,17 +162,6 @@ func appendDynamicCodeFileListOption(tool clicore.ToolDefinition, options []list
 	})
 }
 
-func appendRunTestsSkipCompileListOption(tool clicore.ToolDefinition, options []listOption) []listOption {
-	if tool.Name != clicore.RunTestsCommandName || hasListOption(options, tooldocs.RunTestsSkipCompileOptionName) {
-		return options
-	}
-	return append(options, listOption{
-		Name:        tooldocs.RunTestsSkipCompileOptionName,
-		Type:        "boolean",
-		Description: tooldocs.RunTestsSkipCompileOptionDescription,
-	})
-}
-
 // appendPausePointEnableAwaitListOptions documents enable-pause-point's CLI-only orchestration
 // flags on its catalog entry, mirroring appendDynamicCodeFileListOption: they are not part of the
 // Unity-side EnablePausePointSchema, so they never appear in listOptionsForTool's schema-driven
@@ -221,8 +209,8 @@ func appendPausePointClearListOptions(tool clicore.ToolDefinition, options []lis
 	return options
 }
 
-// appendToolCLIOnlyListOptions documents the CLI-only flags of record-video, profile and screenshot. They are
-// not part of the Unity-side schemas, so the schema-driven loop above never emits them.
+// appendToolCLIOnlyListOptions documents the flags of ToolCLIOnlyOptions. They are not part of the Unity-side
+// schemas, so the schema-driven loop above never emits them.
 func appendToolCLIOnlyListOptions(tool clicore.ToolDefinition, options []listOption) []listOption {
 	for _, option := range tooldocs.ToolCLIOnlyOptions(tool.Name) {
 		optionName := "--" + option.FlagName

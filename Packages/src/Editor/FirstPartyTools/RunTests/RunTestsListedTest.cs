@@ -45,6 +45,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public IReadOnlyList<string> SuiteNames { get; }
 
+        /// <summary>
+        /// The classes whose code runs with the test: its fixture and the set-up fixtures around it, each as
+        /// "Namespace.Class, Assembly".
+        /// </summary>
+        public IReadOnlyList<string> Classes { get; }
+
+        /// <summary>
+        /// The name that --filter-type exact takes to run the fixture of the test.
+        /// </summary>
+        public string FixtureName { get; }
+
         public RunTestsListedTest(
             string fullName,
             string assembly,
@@ -52,7 +63,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IReadOnlyList<string> suiteCategories,
             bool isExplicit,
             bool isIgnored,
-            IReadOnlyList<string> suiteNames)
+            IReadOnlyList<string> suiteNames,
+            IReadOnlyList<string> classes,
+            string fixtureName)
         {
             if (string.IsNullOrEmpty(fullName))
             {
@@ -66,6 +79,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IsExplicit = isExplicit;
             IsIgnored = isIgnored;
             SuiteNames = suiteNames ?? throw new ArgumentNullException(nameof(suiteNames));
+            Classes = classes ?? throw new ArgumentNullException(nameof(classes));
+            FixtureName = fixtureName ?? throw new ArgumentNullException(nameof(fixtureName));
         }
 
         /// <summary>
