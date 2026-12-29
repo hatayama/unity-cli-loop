@@ -317,6 +317,77 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a compile that finds no changed script after a failed one reports the errors again and says which
+        /// compile they are from, also when the caller has state for a domain reload to discard.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task TryCompileAsync_WhenNothingChangedSinceAFailedCompile_SaysThatTheErrorsAreOfThatCompile(
+            bool reloadDiscardsState)
+        {
+            FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged: false, lastCompileFailed: true);
+            using CompileController controller = CreateController(pipeline);
+
+            CompileResult result = await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+                forceRecompile: false,
+                playModeStopWarning: null,
+                reloadDiscardsState: reloadDiscardsState,
+                CancellationToken.None));
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.ErrorCount, Is.EqualTo(1));
+            Assert.That(
+                result.Message,
+                Is.EqualTo("No scripts changed since Unity last compiled, so these are the errors of that compile."));
+        }
+
+        /// <summary>
+        /// What: a compile does not say that its errors are of the compile before it when a script changed, when that
+        /// compile had none, and when the caller asked to compile everything again.
+        /// </summary>
+        [TestCase(true, true, false, TestName = "{m}_ScriptsChanged")]
+        [TestCase(false, false, false, TestName = "{m}_LastCompileSucceeded")]
+        [TestCase(false, true, true, TestName = "{m}_ForcedRecompile")]
+        public async Task TryCompileAsync_WhenTheErrorsCanBeNew_SaysNothingAboutAnEarlierCompile(
+            bool scriptsChanged,
+            bool lastCompileFailed,
+            bool forceRecompile)
+        {
+            FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged, lastCompileFailed);
+            using CompileController controller = CreateController(pipeline);
+
+            CompileResult result = await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+                forceRecompile: forceRecompile,
+                playModeStopWarning: null,
+                // Why true: a compile after a successful one runs only for state that a reload discards.
+                reloadDiscardsState: true,
+                CancellationToken.None));
+
+            Assert.That(result.ErrorCount, Is.EqualTo(1));
+            Assert.That(result.Message, Is.Null);
+        }
+
+        /// <summary>
+        /// What: a compile that succeeds after a failed one, although no script changed, says nothing about errors.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenAFailedCompileSucceedsWithoutAChange_SaysNothingAboutErrors()
+        {
+            FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged: false, lastCompileFailed: true);
+            pipeline.ReportedMessages = new[] { CreateMessage(CompilerMessageType.Warning, "sample warning") };
+            using CompileController controller = CreateController(pipeline);
+
+            CompileResult result = await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+                forceRecompile: false,
+                playModeStopWarning: null,
+                reloadDiscardsState: false,
+                CancellationToken.None));
+
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Message, Is.Null);
+        }
+
+        /// <summary>
         /// What: Assembly Definition errors take precedence over the up-to-date skip, so compile reports
         /// them as a failure even when no compilation is pending.
         /// </summary>
@@ -638,6 +709,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(storedJson, Does.Not.Contain("No scripts changed"));
         }
 
+        /// <summary>
+        /// What: a compile that fails after Unity loaded edited packages does not say that no script changed, because
+        /// loading the packages compiled the changed ones.
+        /// </summary>
+        [Test]
+        public async Task TryCompileAsync_WhenItFailsAfterAPackageLoad_DoesNotSayThatNoScriptChanged()
+        {
+            FakeCompilePipelinePort pipeline = CreateFailingPipeline(scriptsChanged: false, lastCompileFailed: true);
+            using CompileController controller = CreateController(pipeline);
+            controller.SetResultRecordingContext(
+                CompileResultRecordingContext.Create(
+                    new CompileSchema { WaitForDomainReload = true, RequestId = "compile_failed_after_package_load" },
+                    "Packages loaded before this compile: added com.example.new 1.0.0."));
+
+            CompileResult result = await UncanceledAwaits.AwaitValueAsync(controller.TryCompileAsync(
+                forceRecompile: false,
+                playModeStopWarning: null,
+                reloadDiscardsState: false,
+                CancellationToken.None));
+
+            Assert.That(result.ErrorCount, Is.EqualTo(1));
+            Assert.That(result.Message, Is.Null);
+        }
+
         private static async Task<bool> CompileAndReadIsFollowedByReload(
             FakeCompilePipelinePort pipeline,
             string requestId,
@@ -685,6 +780,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             controller.SetExternalSceneChangeResolutionForTesting(_ => (true, null, Array.Empty<string>()));
             controller.SetCompilePipelineForTesting(pipeline);
             return controller;
+        }
+
+        private static FakeCompilePipelinePort CreateFailingPipeline(bool scriptsChanged, bool lastCompileFailed)
+        {
+            CompilerMessage[] errors = { CreateMessage(CompilerMessageType.Error, "sample error") };
+            return new FakeCompilePipelinePort
+            {
+                CompleteOnRequest = true,
+                ScriptCompilationPending = scriptsChanged,
+                LastScriptCompilationFailed = lastCompileFailed,
+                ReportedMessages = errors,
+                FinishedCompilationMessages = errors
+            };
         }
 
         private static CompilerMessage CreateMessage(CompilerMessageType type, string message)

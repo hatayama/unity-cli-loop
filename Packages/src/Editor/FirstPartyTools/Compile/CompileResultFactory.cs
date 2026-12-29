@@ -21,6 +21,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "No scripts changed since the last successful compile, so Unity did not compile " +
             "and the domain reload was skipped. Pass --force-recompile to rebuild anyway.";
 
+        // Why not "the same errors as before": Unity also compiles by itself, and then the caller has not seen them yet.
+        private const string RepeatedErrorsMessage =
+            "No scripts changed since Unity last compiled, so these are the errors of that compile.";
+
         // Why its own text: loading packages compiles every changed script, so the compile that follows finds
         // nothing to do although scripts did change, and it cannot report that compile's warnings.
         private const string UpToDateAfterPackageLoadMessage =
@@ -33,9 +37,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="rawCompileMessages">The collected compiler messages, which can hold duplicates.</param>
         /// <param name="canMissWarnings">True when Unity compiled assemblies whose messages it did not hand over,
         /// so the result has to say that its warnings are not complete.</param>
+        /// <param name="repeatsFailedCompile">True when no script changed since a compile that failed, so the result
+        /// has to say which compile its errors are from.</param>
         internal static CompileResult CreateCompileResult(
             CompilerMessage[] rawCompileMessages,
-            bool canMissWarnings)
+            bool canMissWarnings,
+            bool repeatsFailedCompile)
         {
             CompilerMessage[] compileMessages = RemoveDuplicates(rawCompileMessages);
             int errorCount = compileMessages.Count(m => m.type == CompilerMessageType.Error);
@@ -52,8 +59,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 messages: compileMessages,
                 errors: errors,
                 warnings: warnings,
-                message: canMissWarnings ? MissingWarningsMessage : null
+                message: DescribeCompile(canMissWarnings, repeatsFailedCompile && errorCount > 0)
             );
+        }
+
+        private static string DescribeCompile(bool canMissWarnings, bool hasRepeatedErrors)
+        {
+            if (canMissWarnings)
+            {
+                return MissingWarningsMessage;
+            }
+
+            return hasRepeatedErrors ? RepeatedErrorsMessage : null;
         }
 
         /// <summary>

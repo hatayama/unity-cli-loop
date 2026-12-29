@@ -215,10 +215,13 @@ func TestRunHotReloadKeepsBothNotesWhenTheEditorDoesNotSettleAfterTheBusyWait(t 
 	enableCliVibeLog(t)
 	options := fastEditorReadyWaitOptions()
 	options.pollInterval = 20 * time.Millisecond
-	// Why the busy wait ends on Ready: the budget is shared, and only the settle wait may run it out.
-	// It is large enough that a slow machine's busy wait still ends on Ready.
 	options.budget = 400 * time.Millisecond
 	useFastEditorReadyWait(t, options)
+	// Why a budget of its own: the busy wait has to end on Ready, and only the settle wait may run out. With one budget
+	// for both, a slow machine ran out in the busy wait already.
+	busyOptions := fastBusyWaitOptions()
+	busyOptions.pollInterval = options.pollInterval
+	useBusyWait(t, busyOptions)
 	steps := []scriptedIPCStep{{method: hotReloadCommandName, rpcError: busyWaitRunningCompile}}
 	for range 4 {
 		steps = append(steps, scriptedIPCStep{method: editorStatusBridgeCommandName, result: busyWaitStatusBusyCompile})
