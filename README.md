@@ -64,7 +64,7 @@ The official Unity CLI has hot reload too, but only `hot-reload` in uloop can do
 
 The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside a running Editor (a windowless batch mode Editor too) while it writes code, and there it goes further.
 
-The official Unity CLI also reaches into running development builds of the Player, including on devices. `uloop` works only in the Editor, and in exchange it takes care of the finer details there.
+The official Unity CLI can also operate a built game (development builds for Windows, macOS, and Linux). `uloop` works only in the Editor, and in exchange it takes care of the finer details there.
 
 ## Why use uloop for work inside the Editor
 
@@ -110,7 +110,7 @@ Bold marks where a tool does better than the other.
 | Create a project | `unity projects create` |
 | Sign in and check licenses | `unity auth`, `unity license` |
 | Build and test in CI without opening the Editor | `unity build`, `unity test` (JUnit reports, sharding, retries, code coverage) |
-| Drive a running Player build | `unity command --runtime` |
+| Operate a built game while it runs outside the Editor | `unity command --runtime`: read logs, send key and mouse input, run C# (not with IL2CPP), and more. Works with development builds for Windows, macOS, and Linux |
 
 Commands without the `unity` prefix are Editor-side commands of the `com.unity.pipeline` package, run with `unity command`.
 

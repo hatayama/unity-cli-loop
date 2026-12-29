@@ -64,7 +64,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 
 [公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）と `uloop` は競合するものではありません。受け持つ作業が違うので、両方を使えます。公式 Unity CLI は Editor のインストールやプロジェクトの作成からライセンス、CI でのビルドとテストまで、プロジェクトの周りの作業を受け持ちます。`uloop` は、起動している Editor の中で（ウィンドウを出さない batch mode の Editor でも）AI エージェントがコードを書きながら回すループのために作られていて、そのループの作業には公式 Unity CLI より深く対応しています。
 
-公式 Unity CLI は実機を含む開発ビルドのプレイヤーも操作できます。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで扱います。
+公式 Unity CLI は、ビルドしたゲームも操作できます（Windows、macOS、Linux の開発ビルド）。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで扱います。
 
 ## Editor の中の作業に uloop を選ぶ理由
 
@@ -110,7 +110,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | プロジェクトの作成 | `unity projects create` |
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
-| 起動中のプレイヤービルドを操作する | `unity command --runtime` |
+| ビルドしたゲームを起動して、Editor の外で操作する | `unity command --runtime`：ログを読む、キーやマウスを操作する、C# を実行する（IL2CPP を除く）など。対象は Windows、macOS、Linux の開発ビルド |
 
 `unity` が付いていないコマンドは `com.unity.pipeline` パッケージの Editor 側のコマンドで、`unity command` で実行します。
 
