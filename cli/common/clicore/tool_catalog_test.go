@@ -91,16 +91,16 @@ func TestVisibleOptionEntriesIncludeRunTestsSkipCompile(t *testing.T) {
 	}
 
 	options := tooldocs.VisibleOptionNamesForTool(tool)
-	if !slices.Contains(options, tooldocs.RunTestsSkipCompileOptionName) {
+	if !slices.Contains(options, "--skip-compile") {
 		t.Fatalf("run-tests skip-compile option was not listed: %#v", options)
 	}
 
 	entries := tooldocs.VisibleOptionHelpEntriesForTool(tool)
 	for _, entry := range entries {
-		if entry.Name != tooldocs.RunTestsSkipCompileOptionName {
+		if entry.Name != "--skip-compile" {
 			continue
 		}
-		if entry.Usage != tooldocs.RunTestsSkipCompileOptionUsage {
+		if entry.Usage != "--skip-compile" {
 			t.Fatalf("skip-compile usage mismatch: %#v", entry)
 		}
 		if entry.Description != "Skip the automatic compile before running tests; use only while validating active hot-reload patches." {
@@ -108,7 +108,7 @@ func TestVisibleOptionEntriesIncludeRunTestsSkipCompile(t *testing.T) {
 		}
 		return
 	}
-	t.Fatalf("run-tests help is missing %s: %#v", tooldocs.RunTestsSkipCompileOptionName, entries)
+	t.Fatalf("run-tests help is missing %s: %#v", "--skip-compile", entries)
 }
 
 // Tests that cached tool loading hides tools whose source skills are internal.

@@ -121,7 +121,7 @@ func TestVisibleOptionHelpEntriesForToolRendersUsageAndDefaults(t *testing.T) {
 	}
 }
 
-// Verifies that the CLI-only --code-file and --skip-compile help rows are added when the schema lacks
+// Verifies that the help rows of --code-file and of run-tests' CLI-only flags are added when the schema lacks
 // them and that a schema-declared row is kept instead of being duplicated.
 func TestVisibleOptionHelpEntriesForToolAddsCLIOnlyRowsOnce(t *testing.T) {
 	cases := []struct {
@@ -146,20 +146,18 @@ func TestVisibleOptionHelpEntriesForToolAddsCLIOnlyRowsOnce(t *testing.T) {
 			},
 		},
 		{
-			name: "skip-compile added",
-			tool: toolWithProperties(runTestsCommandName, map[string]tools.ToolProperty{}),
-			expected: []OptionHelpEntry{
-				{Name: RunTestsSkipCompileOptionName, Usage: RunTestsSkipCompileOptionUsage, Description: RunTestsSkipCompileOptionDescription},
-			},
+			name:     "flags of run-tests added",
+			tool:     toolWithProperties(runTestsCommandName, map[string]tools.ToolProperty{}),
+			expected: PausePointCLIOnlyHelpEntries(RunTestsCLIOnlyOptions()),
 		},
 		{
 			name: "skip-compile already declared",
 			tool: toolWithProperties(runTestsCommandName, map[string]tools.ToolProperty{
 				"SkipCompile": {Type: "boolean", Description: "Schema skip compile"},
 			}),
-			expected: []OptionHelpEntry{
-				{Name: RunTestsSkipCompileOptionName, Usage: RunTestsSkipCompileOptionName, Description: "Schema skip compile"},
-			},
+			expected: append(PausePointCLIOnlyHelpEntries(RunTestsCLIOnlyOptions()[:2]), OptionHelpEntry{
+				Name: "--skip-compile", Usage: "--skip-compile", Description: "Schema skip compile",
+			}),
 		},
 	}
 	for _, testCase := range cases {

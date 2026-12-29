@@ -159,7 +159,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateFailureResponse(validation.ErrorMessage, NoHotReloadChangesObserved);
             }
 
-            return await RunAndBuildResponseAsync(parameters, target, ct).ConfigureAwait(false);
+            RunTestsResponse response = await RunAndBuildResponseAsync(parameters, target, ct).ConfigureAwait(false);
+            response.AffectedTests = target.AffectedTests;
+            return response;
         }
 
         // Why every rejection is decided here, by reading only: a request that is rejected or has
@@ -169,6 +171,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsSchema parameters,
             CancellationToken ct)
         {
+            if (parameters.AffectedClasses != null)
+            {
+                return await RunTestsAffectedResolver.ResolveAsync(parameters, _executionService, ct)
+                    .ConfigureAwait(false);
+            }
+
             if (parameters.RerunFailed)
             {
                 return RunTestsRerunFailedResolver.Resolve(parameters, _lastRunRecordStore);

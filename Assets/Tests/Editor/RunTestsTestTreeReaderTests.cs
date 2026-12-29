@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using NUnit.Framework.Internal;
 using UnityEditor.TestTools.TestRunner.Api;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -87,6 +88,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a test reports the classes it runs with, the set-up fixture of its namespace among them, by the
+        /// class they are written in, and the name that selects its fixture.
+        /// </summary>
+        [Test]
+        public void ReadTests_ReportsTheClassesAroundATest()
+        {
+            FakeTestNode test = new FakeTestNode("Game.Tests.Outer+Inner(1).Jump(2)", null);
+            FakeTestNode method = new FakeTestNode("Game.Tests.Outer+Inner(1).Jump", new[] { test });
+            FakeTestNode fixture = new FakeTestNode("Game.Tests.Outer+Inner(1)", new[] { method })
+            {
+                TypeInfo = new TypeWrapper(typeof(FakeTestNode))
+            };
+            FakeTestNode setUp = new FakeTestNode("Game.Tests", new[] { fixture })
+            {
+                TypeInfo = new TypeWrapper(typeof(RunTestsListedTestFactory))
+            };
+            FakeTestNode assembly = new FakeTestNode("/build/Game.Tests.dll", new[] { setUp })
+            {
+                Name = "Game.Tests.dll",
+                IsTestAssembly = true
+            };
+
+            RunTestsListedTest listed = ReadTests(new FakeTestNode("ProductName", new[] { assembly })).Single();
+
+            Assert.That(listed.Classes, Is.EqualTo(new[]
+            {
+                "io.github.hatayama.UnityCliLoop.Tests.Editor.RunTestsListedTestFactory, Game.Tests",
+                "io.github.hatayama.UnityCliLoop.Tests.Editor.RunTestsTestTreeReaderTests, Game.Tests"
+            }));
+            Assert.That(listed.FixtureName, Is.EqualTo("Game.Tests.Outer+Inner(1)"));
+        }
+
+        /// <summary>
         /// What: a fixture without tests is not listed as a test.
         /// </summary>
         [Test]
@@ -143,7 +177,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public bool HasChildren => Children.Any();
             public ITestAdaptor Parent => null;
             public int TestCaseTimeout => 0;
-            public NUnitTypeInfo TypeInfo => null;
+            public NUnitTypeInfo TypeInfo { get; set; }
             public NUnitMethodInfo Method => null;
             public object[] Arguments => Array.Empty<object>();
             public string Description => string.Empty;

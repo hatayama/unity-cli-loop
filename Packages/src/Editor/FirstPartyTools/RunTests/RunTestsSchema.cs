@@ -72,5 +72,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         [Browsable(false)]
         public bool CheckOnly { get; set; } = false;
+
+        /// <summary>
+        /// Internal selection the CLI makes for --affected: the classes a change can affect, each as "Namespace.Class, Assembly". Null runs the tests that the filter selects.
+        /// </summary>
+        [Browsable(false)]
+        public string[] AffectedClasses { get; set; } = null;
     }
 } 

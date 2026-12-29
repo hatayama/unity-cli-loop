@@ -63,8 +63,8 @@ func TestVisibleOptionNamesForToolSkipsHiddenAndSorts(t *testing.T) {
 	}
 }
 
-// Verifies that the CLI-only --code-file and --skip-compile flags are added to their tools exactly once,
-// whether or not the tool schema already declares them.
+// Verifies that the CLI-only flags are added to their tools exactly once, whether or not the tool schema already
+// declares them.
 func TestVisibleOptionNamesForToolAddsCLIOnlyFlagsOnce(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -82,14 +82,14 @@ func TestVisibleOptionNamesForToolAddsCLIOnlyFlagsOnce(t *testing.T) {
 			expected: []string{DynamicCodeFileOptionName},
 		},
 		{
-			name:     "skip-compile added",
+			name:     "flags of run-tests added",
 			tool:     toolWithProperties(runTestsCommandName, map[string]tools.ToolProperty{"FilterValue": {Type: "string"}}),
-			expected: []string{"--filter-value", RunTestsSkipCompileOptionName},
+			expected: []string{"--affected", "--filter-value", "--since", "--skip-compile"},
 		},
 		{
-			name:     "skip-compile already declared",
+			name:     "a flag of run-tests already declared",
 			tool:     toolWithProperties(runTestsCommandName, map[string]tools.ToolProperty{"SkipCompile": {Type: "boolean"}}),
-			expected: []string{RunTestsSkipCompileOptionName},
+			expected: []string{"--affected", "--since", "--skip-compile"},
 		},
 	}
 	for _, testCase := range cases {

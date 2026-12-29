@@ -268,7 +268,7 @@ func TestInternalBoundariesPerModule(t *testing.T) {
 		{
 			moduleDir:  filepath.Join(repositoryRoot, contract.Layout.Modules.ProjectRunner),
 			modulePath: projectRunnerModulePath,
-			allowed:    []string{"projectrunner"},
+			allowed:    []string{"affectedtests", "projectrunner"},
 		},
 		{
 			moduleDir:  filepath.Join(repositoryRoot, contract.Layout.Modules.Dispatcher),

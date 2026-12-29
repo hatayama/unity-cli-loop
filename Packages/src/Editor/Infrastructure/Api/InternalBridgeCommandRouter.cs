@@ -23,6 +23,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                    methodName == UnityCliLoopConstants.COMMAND_NAME_SET_CODE_OPTIMIZATION_DEBUG ||
                    methodName == UnityCliLoopConstants.COMMAND_NAME_SET_CODE_OPTIMIZATION_DEBUG_STARTUP ||
                    methodName == UnityCliLoopConstants.COMMAND_NAME_GET_TOOL_DETAILS ||
+                   methodName == UnityCliLoopConstants.COMMAND_NAME_GET_SCRIPT_ASSEMBLIES ||
                    methodName == UnityCliLoopConstants.COMMAND_NAME_QUIT_EDITOR;
         }
 
@@ -82,6 +83,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             if (methodName == UnityCliLoopConstants.COMMAND_NAME_SET_CODE_OPTIMIZATION_DEBUG_STARTUP)
             {
                 return SetCodeOptimizationDebugStartupBridgeCommand.Execute();
+            }
+
+            if (methodName == UnityCliLoopConstants.COMMAND_NAME_GET_SCRIPT_ASSEMBLIES)
+            {
+                return GetScriptAssembliesBridgeCommand.Execute(paramsToken);
             }
 
             if (methodName == UnityCliLoopConstants.COMMAND_NAME_QUIT_EDITOR)

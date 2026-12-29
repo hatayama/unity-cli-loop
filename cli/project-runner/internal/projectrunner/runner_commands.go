@@ -96,9 +96,11 @@ func runDynamicProjectTool(
 	if command == clicore.RunTestsCommandName {
 		return runTestsWithImplicitCompile(ctx, connection, commandArgs, startPath, stdout, stderr)
 	}
-	return runDynamicProjectToolWithCompileNote(ctx, connection, command, commandArgs, startPath, stdout, stderr, false, "")
+	return runDynamicProjectToolWithCompileNote(ctx, connection, command, commandArgs, startPath, stdout, stderr, "")
 }
 
+// runDynamicProjectToolWithCompileNote runs a tool of the Unity schema, and adds compileNote to its answer unless that
+// is empty.
 func runDynamicProjectToolWithCompileNote(
 	ctx context.Context,
 	connection unityipc.Connection,
@@ -107,14 +109,13 @@ func runDynamicProjectToolWithCompileNote(
 	startPath string,
 	stdout io.Writer,
 	stderr io.Writer,
-	includeCompileNote bool,
-	compileDetails string,
+	compileNote string,
 ) int {
 	params, ok := resolveDynamicToolParams(connection, command, commandArgs, startPath, stderr)
 	if !ok {
 		return 1
 	}
-	if !includeCompileNote {
+	if compileNote == "" {
 		return runTool(ctx, connection, command, params, stdout, stderr)
 	}
 
@@ -122,7 +123,7 @@ func runDynamicProjectToolWithCompileNote(
 	if len(result.result) == 0 {
 		return result.exitCode
 	}
-	withCompileNote, err := injectRunTestsCompileNote(result.result, compileDetails)
+	withCompileNote, err := injectRunTestsCompileNote(result.result, compileNote)
 	if err != nil {
 		writeRunTestsCompileNoteError(stderr, connection, err)
 		return 1

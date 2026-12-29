@@ -338,6 +338,62 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
+        /// <summary>
+        /// Verifies a request with affected classes lists their tests only, and says how many tests there are.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClasses_ListsTheirTests()
+        {
+            JObject answer = await ListAsync(
+                new RunTestsSchema { AffectedClasses = new[] { "Game.Tests.PlayerTests, Game.Tests" } },
+                Jump,
+                Land,
+                Spawn);
+
+            Assert.That((string)answer["Status"], Is.EqualTo("Listed"));
+            Assert.That(Values(answer["TestNames"]), Is.EqualTo(new[] { Jump.FullName, Land.FullName }));
+            Assert.That((int)answer["AffectedTests"]["SelectedCount"], Is.EqualTo(2));
+            Assert.That((int)answer["AffectedTests"]["TotalCount"], Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies a change that can affect no test is an answer of its own, not a filter that matched nothing.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithNoAffectedTest_SaysSo()
+        {
+            JObject answer = await ListAsync(new RunTestsSchema { AffectedClasses = Array.Empty<string>() }, Jump);
+
+            Assert.That((bool)answer["Success"], Is.True);
+            Assert.That((string)answer["Status"], Is.EqualTo("NothingAffected"));
+            Assert.That((string)answer["Message"], Is.EqualTo("The change can affect no EditMode test."));
+            Assert.That((int)answer["AffectedTests"]["TotalCount"], Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies a mode with nothing but explicit tests is not taken for one without tests.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesAndOnlyExplicitTests_ReportsNothingAffected()
+        {
+            JObject answer = await ListAsync(
+                new RunTestsSchema { AffectedClasses = new[] { "Game.Tests.PlayerTests, Example.Tests" } },
+                RunTestsListedTestFactory.InFixture("Game.Tests.PlayerTests.Manual", isExplicit: true));
+
+            Assert.That((string)answer["Status"], Is.EqualTo("NothingAffected"));
+        }
+
+        /// <summary>
+        /// Verifies a project without tests is reported as such, also for affected classes.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesInAProjectWithoutTests_ReportsThatThereAreNone()
+        {
+            JObject answer = await ListAsync(new RunTestsSchema { AffectedClasses = Array.Empty<string>() });
+
+            Assert.That((string)answer["Status"], Is.EqualTo("NoTestsFound"));
+        }
+
         private Task<JObject> ListAsync(RunTestsSchema parameters, params RunTestsListedTest[] tests)
         {
             return ListWithAsync(
@@ -382,7 +438,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 suiteCategories ?? Array.Empty<string>(),
                 isExplicit,
                 isIgnored,
-                new[] { assembly + ".dll", fixture });
+                new[] { assembly + ".dll", fixture },
+                new[] { fixture + ", " + assembly },
+                fixture);
         }
 
         /// <summary>

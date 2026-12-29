@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using UnityEditor.TestTools.TestRunner.Api;
 
+using io.github.hatayama.UnityCliLoop.Domain;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -48,12 +50,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why an empty name: the tree gives the root the product name, but the Test Framework's filters read
             // its name as empty, and a pattern that matches the empty name selects every test.
-            internal static readonly RunTestsSuiteContext Root =
-                new RunTestsSuiteContext(string.Empty, new[] { string.Empty }, Array.Empty<string>(), false, false);
+            internal static readonly RunTestsSuiteContext Root = new RunTestsSuiteContext(
+                string.Empty,
+                new[] { string.Empty },
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                string.Empty,
+                false,
+                false);
 
             private readonly string _assembly;
             private readonly string[] _suiteNames;
             private readonly string[] _suiteCategories;
+            private readonly string[] _classes;
+            private readonly string _fixtureName;
             private readonly bool _isExplicit;
             private readonly bool _isIgnored;
 
@@ -61,12 +71,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 string assembly,
                 string[] suiteNames,
                 string[] suiteCategories,
+                string[] classes,
+                string fixtureName,
                 bool isExplicit,
                 bool isIgnored)
             {
                 _assembly = assembly;
                 _suiteNames = suiteNames;
                 _suiteCategories = suiteCategories;
+                _classes = classes;
+                _fixtureName = fixtureName;
                 _isExplicit = isExplicit;
                 _isIgnored = isIgnored;
             }
@@ -78,10 +92,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 string suiteName = suite.IsTestAssembly
                     ? Path.GetFileName(suite.Name)
                     : SerializableTestResultConverter.ToFilterName(suite);
+                // Unity gives a type only to the suite of a class; a set-up fixture has the name of its namespace.
+                bool isClass = suite.TypeInfo != null;
                 return new RunTestsSuiteContext(
                     suite.IsTestAssembly ? Path.GetFileNameWithoutExtension(suiteName) : _assembly,
                     _suiteNames.Append(suiteName).ToArray(),
                     suite.Categories,
+                    isClass
+                        ? _classes.Append(SourceClassName.Of(suite.TypeInfo.Type) + ", " + _assembly).ToArray()
+                        : _classes,
+                    isClass ? suiteName : _fixtureName,
                     _isExplicit || suite.RunState == RunState.Explicit,
                     _isIgnored || suite.RunState == RunState.Ignored);
             }
@@ -95,7 +115,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     _suiteCategories,
                     _isExplicit || test.RunState == RunState.Explicit,
                     _isIgnored || test.RunState == RunState.Ignored,
-                    _suiteNames);
+                    _suiteNames,
+                    _classes,
+                    _fixtureName);
             }
 
             // Some Test Framework versions report "Uncategorized" next to a category that the test takes over from

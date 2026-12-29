@@ -71,6 +71,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RunTestsListResponse.CreateReadyToRun();
             }
 
+            if (parameters.AffectedClasses != null)
+            {
+                return await ListAffectedAsync(parameters, ct).ConfigureAwait(false);
+            }
+
             RunTestsUnfilteredTestListResult unfiltered = await _executionService.RetrieveUnfilteredTestListAsync(
                 parameters.TestMode,
                 TimeSpan.FromSeconds(parameters.TimeoutSeconds),
@@ -91,6 +96,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return WriteList(parameters.TestMode, tests);
+        }
+
+        private async Task<RunTestsListResponse> ListAffectedAsync(RunTestsSchema parameters, CancellationToken ct)
+        {
+            (RunTestsAffectedSelection selection, string errorMessage) = await RunTestsAffectedSelection
+                .TryCreateAsync(parameters, _executionService, ct)
+                .ConfigureAwait(false);
+            if (errorMessage != null)
+            {
+                return RunTestsListResponse.CreateFailure(errorMessage);
+            }
+
+            RunTestsListResponse response = CreateAffectedListResponse(parameters.TestMode, selection);
+            response.AffectedTests = selection.Report;
+            return response;
+        }
+
+        private RunTestsListResponse CreateAffectedListResponse(
+            UnityCliLoopTestMode testMode,
+            RunTestsAffectedSelection selection)
+        {
+            if (!selection.ModeHasTests)
+            {
+                return RunTestsListResponse.CreateNoTests(testMode);
+            }
+
+            return selection.Tests.Count == 0
+                ? RunTestsListResponse.CreateNothingAffected(testMode)
+                : WriteList(testMode, selection.Tests);
         }
 
         private string FindRequestError(RunTestsSchema parameters)
