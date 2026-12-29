@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Threading;
+using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -63,10 +66,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     $"--max-count must be at least 1 (got {parameters.MaxCount})."));
             }
 
-            string patternError = FindRegexPatternError(parameters);
-            if (patternError != null)
+            string valueError = FindRegexPatternError(parameters) ?? FindTagError(parameters);
+            if (valueError != null)
             {
-                return Task.FromResult(CreateErrorResponse(patternError));
+                return Task.FromResult(CreateErrorResponse(valueError));
             }
 
             // 2. GameObject search execution
@@ -140,13 +143,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // A match inside a nested prefab that could not be loaded would otherwise look like an object that does not exist.
         private static string AddMissingContent(string message, GameObject prefabAssetRoot)
         {
-            string missingContent = prefabAssetRoot == null ? null : PrefabAssetReader.DescribeMissingContent(prefabAssetRoot);
-            if (missingContent == null)
-            {
-                return message;
-            }
-
-            return message == null ? missingContent : $"{message} {missingContent}";
+            return prefabAssetRoot == null
+                ? message
+                : JoinMessages(message, PrefabAssetReader.DescribeMissingContent(prefabAssetRoot));
         }
 
         // The only place that sets ErrorMessage, so a search that did not run can never be answered as a success.
@@ -185,6 +184,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Returns why no object can have the tag, or null when there is nothing to report.
+        /// </summary>
+        private static string FindTagError(FindGameObjectsSchema parameters)
+        {
+            if (string.IsNullOrEmpty(parameters.Tag))
+            {
+                return null;
+            }
+
+            // Unity does not refuse an unknown tag, so the search would answer as if no object had it.
+            string[] tags = InternalEditorUtility.tags;
+            return tags.Contains(parameters.Tag)
+                ? null
+                : $"--tag '{parameters.Tag}' is not a tag of this project. Its tags: {string.Join(", ", tags)}.";
+        }
+
+        /// <summary>
         /// Execute Selected mode: get currently selected GameObjects in Unity Editor
         /// Single selection returns JSON directly, multiple selection exports to file
         /// </summary>
@@ -194,22 +210,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ct.ThrowIfCancellationRequested();
 
-            GameObjectDetails[] selectedObjects = _finderService.FindSelectedGameObjects(parameters.IncludeInactive);
+            SelectedGameObjects selected = _finderService.FindSelectedGameObjects(parameters.IncludeInactive);
 
             // No selection
-            if (selectedObjects.Length == 0)
+            if (selected.Found.Length == 0)
             {
                 return new FindGameObjectsResponse
                 {
                     Results = new FindGameObjectResult[0],
                     TotalFound = 0,
-                    Message = _finderService.HasSelectedGameObjects()
+                    Message = selected.InactiveCount > 0
                         ? "Every selected GameObject is inactive in the hierarchy. Pass --include-inactive to read them."
                         : "No GameObjects are currently selected in Unity Editor."
                 };
             }
 
-            ConvertedResults converted = ConvertResults(selectedObjects, ct);
+            string leftOut = DescribeLeftOut(selected);
+            ConvertedResults converted = ConvertResults(selected.Found, ct);
             FindGameObjectResult[] resultArray = converted.Results;
             ProcessingError[] errorArray = converted.Errors;
 
@@ -220,7 +237,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 {
                     Results = resultArray,
                     TotalFound = 1,
-                    ProcessingErrors = errorArray
+                    ProcessingErrors = errorArray,
+                    Message = leftOut
                 };
             }
 
@@ -232,7 +250,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Results = new FindGameObjectResult[0],
                     TotalFound = 0,
                     ProcessingErrors = errorArray,
-                    Message = "All selected GameObjects failed to process."
+                    Message = JoinMessages("All selected GameObjects failed to process.", leftOut)
                 };
             }
 
@@ -243,9 +261,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 ResultsFilePath = filePath,
                 TotalFound = resultArray.Length,
-                Message = $"Multiple objects selected ({resultArray.Length}). Results exported to file.",
+                Message = JoinMessages(
+                    $"Multiple objects selected ({resultArray.Length}). Results exported to file.", leftOut),
                 ProcessingErrors = errorArray
             };
+        }
+
+        // Without a word about them, the answer would look like the whole selection.
+        private static string DescribeLeftOut(SelectedGameObjects selected)
+        {
+            if (selected.InactiveCount == 0)
+            {
+                return null;
+            }
+
+            int total = selected.Found.Length + selected.InactiveCount;
+            return $"Left out as inactive in the hierarchy: {selected.InactiveCount} of {total} selected GameObjects. "
+                + "Pass --include-inactive to read all of them.";
+        }
+
+        // Null stands for nothing to say, also in the answer.
+        private static string JoinMessages(string first, string second)
+        {
+            return first == null || second == null ? first ?? second : $"{first} {second}";
         }
 
         /// <summary>
@@ -271,7 +309,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         ActiveInHierarchy = details.ActiveInHierarchy,
                         Tag = details.GameObject.tag,
                         Layer = details.GameObject.layer,
-                        Components = _componentSerializer.SerializeComponents(details.GameObject)
+                        Components = _componentSerializer.SerializeComponents(details.GameObject),
+                        MissingScriptCount = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(details.GameObject)
                     });
                 }
                 catch (System.Exception ex)
