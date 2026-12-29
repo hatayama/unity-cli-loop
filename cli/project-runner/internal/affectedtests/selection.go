@@ -36,7 +36,7 @@ func (changes Changes) Select(project Project) (Selection, error) {
 		}
 	}
 
-	versions := newScriptVersions(known.sources)
+	versions := newScriptVersions(known.sources, findScriptMoves(changes.files))
 	for index, file := range changes.files {
 		if roles[index] == roleScript {
 			versions.addChanged(index, file, owners[index])

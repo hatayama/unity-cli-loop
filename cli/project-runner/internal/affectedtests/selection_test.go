@@ -35,7 +35,7 @@ func selectAfterEditIn(t *testing.T, project Project, before files, edit files) 
 	for _, name := range slices.Sorted(maps.Keys(edit)) {
 		change := changedFile{name: name, path: filepath.Join(changes.projectRoot, filepath.FromSlash(name))}
 		former, existed := before[name]
-		if isScript(name) {
+		if _, isSettings := cutScriptSettings(name); isSettings || isScript(name) {
 			change.former = former
 		}
 		after[name] = edit[name]
@@ -313,8 +313,13 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 
 // Verifies that a test that opens scenes or assets is selected when something they can hold changed.
 func TestSelectFollowsScenesAndAssets(t *testing.T) {
+	const door = "class Door : MonoBehaviour { Lock lockOf; }"
 	before := files{
-		"Assets/Game/Door.cs":              "class Door : MonoBehaviour { Lock lockOf; }",
+		"Assets/Game/Door.cs":              door,
+		"Assets/Game/Hatches.cs":           "enum Side { } class Hatch : MonoBehaviour { }",
+		"Assets/Game/Hatches.cs.meta":      "guid: a1",
+		"Assets/Game/Lamps.cs":             "class Lamps { interface ILight { } class Lamp : ScriptableObject { [SerializeReferenceAttribute] ILight light; } }",
+		"Assets/Game/Glow.cs":              "class Glow : Lamps.ILight { }",
 		"Assets/Game/Gate.cs":              "partial class Gate : Door { }",
 		"Assets/Game/Gate.More.cs":         "partial class Gate { }",
 		"Assets/Game/Portal.cs":            "class Portal : Gate { }",
@@ -363,7 +368,15 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a component in a file with another name", files{"Assets/Game/Door.cs": "", "Assets/Game/Renamed.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
 		{"a class that became a component in a file with another name", files{"Assets/Game/Plain.cs": "", "Assets/Game/Plains.cs": "class Plain : MonoBehaviour { }"}, "Door", "FakeTests"},
 		{"a class with a base outside the project that changed in another part", files{"Assets/Game/Feed.More.cs": "partial class Feed { int i; }"}, "Door", ""},
-		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Parts/Door.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "Door", ""},
+		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Parts/Door.cs": door}, "Door", ""},
+		{"a component that left its script", files{"Assets/Game/Door.cs": "class Frame { }", "Assets/Game/Parts.cs": door}, "Door", withScripts},
+		{"a component with a type parameter", files{"Assets/Game/Door.cs": "class Door<T> : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
+		{"a component in a script that is now that of another class", files{"Assets/Game/Hatches.cs": before["Assets/Game/Hatches.cs"] + " class Hatches { }"}, "Door", withScripts},
+		{"a component in a script with a new class behind it", files{"Assets/Game/Hatches.cs": before["Assets/Game/Hatches.cs"] + " class Handle { }"}, "Door Hatch", ""},
+		{"a moved component with its .meta file", files{"Assets/Game/Hatches.cs": "", "Assets/Game/Hatches.cs.meta": "", "Assets/Game/Hatch.cs": before["Assets/Game/Hatches.cs"], "Assets/Game/Hatch.cs.meta": "guid: a1"}, "Door Hatch", ""},
+		{"a moved component without its .meta file", files{"Assets/Game/Hatches.cs": "", "Assets/Game/Hatches.cs.meta": "", "Assets/Game/Parts/Hatches.cs": before["Assets/Game/Hatches.cs"], "Assets/Game/Parts/Hatches.cs.meta": "guid: b2"}, "Door Hatch", withScripts},
+		{"a moved class with a base outside the project", files{"Assets/Game/Feed.cs": "", "Assets/Game/Parts/Feed.cs": before["Assets/Game/Feed.cs"]}, "Door", ""},
+		{"a removed class that a serialized reference inside another type could hold", files{"Assets/Game/Glow.cs": ""}, "Door", withScripts},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "Door", "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "Door", "FakeTests"},
 		{"a component without a script of its own", files{"Assets/Game.Tests/StubTests.cs": "class StubTests { Stub stub; } class Stub : MonoBehaviour { int i; }"}, "Door", "Stub StubTests"},
@@ -402,6 +415,7 @@ func TestSelectRecognizesHowCodeOpensAssets(t *testing.T) {
 		`bundle.LoadAssetAsync<GameObject>("Door")`:                     component + " " + asset,
 		`bundle.LoadAssetAsync<Material>("Door")`:                       asset,
 		`default(AssetReferenceGameObject)`:                             component + " " + asset,
+		`default(AssetReferenceTexture2D)`:                              asset,
 		`default(AssetReferenceT<GameObject>)`:                          component + " " + asset,
 		`default(LazyLoadReference<GameObject>)`:                        component + " " + asset,
 		`AssetDatabase.FindAssets("t:Prefab")`:                          asset,

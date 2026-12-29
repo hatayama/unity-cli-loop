@@ -23,7 +23,7 @@ type changedFile struct {
 	status fileStatus
 	// standsForOthers says that git names the entry in place of the files behind it.
 	standsForOthers bool
-	// former is the earlier code of a script; empty when there was none, and for every other file.
+	// former is the earlier content of a script or its .meta file; empty when there was none, and for every other file.
 	former string
 }
 
@@ -53,13 +53,14 @@ func FindChanges(ctx context.Context, projectRoot string, since string) (Changes
 		return Changes{}, err
 	}
 
-	scripts := []string{}
+	read := []string{}
 	for _, change := range found {
-		if change.status != fileAdded && isScript(change.path) {
-			scripts = append(scripts, change.path)
+		_, isSettings := cutScriptSettings(change.path)
+		if change.status != fileAdded && (isSettings || isScript(change.path)) {
+			read = append(read, change.path)
 		}
 	}
-	former, err := repo.readFiles(ctx, base.commit, scripts)
+	former, err := repo.readFiles(ctx, base.commit, read)
 	if err != nil {
 		return Changes{}, err
 	}

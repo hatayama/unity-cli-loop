@@ -42,6 +42,8 @@ type typeSpan struct {
 	namespaces []string
 	scopes     []*namespaceScope
 	name       string
+	// isClass says that it is a class without type parameters.
+	isClass bool
 	// conditions are the preprocessor lines before it that decide whether it is compiled.
 	conditions []token
 	start      int
@@ -291,6 +293,7 @@ func (r *declarationReader) addType(name string, end int) {
 		namespaces: r.namespaces.names(),
 		scopes:     r.namespaces.scopes(),
 		name:       name,
+		isClass:    isKeyword(r.current(), "class") && !isMark(r.at(2), "<"),
 		conditions: r.conditions.readTo(start),
 		start:      start,
 		end:        end,
@@ -424,7 +427,8 @@ func (r *declarationReader) buildTypes(span typeSpan) []declaredType {
 			uses:             uses,
 			bases:            bases,
 			baseNames:        findBaseNames(baseLists),
-			ownBaseNames:     findLastBaseNames(findOwnBaseList(tokens)),
+			ownBaseNames:     findFullBaseNames(findOwnBaseList(tokens)),
+			isClass:          span.isClass,
 			extensionMethods: findExtensionMethods(tokens),
 		})
 	}

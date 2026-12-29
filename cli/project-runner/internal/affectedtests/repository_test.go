@@ -75,11 +75,14 @@ func (project gitProject) findChanges(since string) string {
 	return strings.Join(found, " ")
 }
 
-// Verifies which files count as changed since the last commit, and that scripts come with their earlier code.
+// Verifies which files count as changed since the last commit, and that scripts and their .meta files come with their
+// earlier content.
 func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project := newGitProject(t)
 	project.write("Assets/Kept.cs", "kept")
 	project.write("Assets/Edited.cs", "before")
+	project.write("Assets/Edited.cs.meta", "before")
+	project.write("Assets/Data.txt.meta", "before")
 	project.write("Assets/Staged.cs", "before")
 	project.write("Assets/Removed 敵.cs", "before")
 	project.write("Assets/Moved.cs", "moved")
@@ -88,6 +91,8 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.commit("Assets", ".gitignore")
 
 	project.write("Assets/Edited.cs", "after")
+	project.write("Assets/Edited.cs.meta", "after")
+	project.write("Assets/Data.txt.meta", "after")
 	project.write("Assets/Staged.cs", "after")
 	project.git("add", "--", "Assets/Staged.cs")
 	project.remove("Assets/Removed 敵.cs")
@@ -97,7 +102,7 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.write("Assets/Ignored.cs", "new")
 
 	want := "+Assets/New.cs() +Assets/Renamed.cs() -Assets/Moved.cs(moved) -Assets/Removed 敵.cs(before) " +
-		"~Assets/Data.txt() ~Assets/Edited.cs(before) ~Assets/Staged.cs(before)"
+		"~Assets/Data.txt() ~Assets/Data.txt.meta() ~Assets/Edited.cs(before) ~Assets/Edited.cs.meta(before) ~Assets/Staged.cs(before)"
 	if got := project.findChanges(""); got != want {
 		t.Fatalf("changes = %s\nwant      %s", got, want)
 	}

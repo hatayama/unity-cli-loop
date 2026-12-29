@@ -3,6 +3,7 @@ package affectedtests
 import (
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // typeGraph knows which types can behave differently when another one changes, as far as the code names them.
@@ -13,8 +14,8 @@ type typeGraph struct {
 	users [][]int
 	// bases holds, for each type, the types that it and the types inside it derive from.
 	bases [][]int
-	// referenced are the types used by code with a serialized reference, which can hold objects of any type derived from
-	// one of them.
+	// referenced are the types with a serialized reference and those that they use. It can hold objects of any type derived
+	// from one of them, or from a type inside one.
 	referenced map[int]bool
 }
 
@@ -27,30 +28,49 @@ type typeNode struct {
 	bases            *usedNames
 	baseNames        []string
 	extensionMethods []string
-	// ownBaseNames are the bases of the type itself, and formerOwnBaseNames those before the change.
-	ownBaseNames       []string
-	formerOwnBaseNames []string
-	// isAssetType says that scenes and assets can hold objects of the type, and hasLostScript that the script is gone by
-	// which they could before.
-	isAssetType   bool
-	hasLostScript bool
+	// isAssetType says that scenes and assets can hold objects of the type.
+	isAssetType bool
+	former      storage
+	current     storage
+}
+
+// storage is what decides whether assets can hold objects of a type, before or after the change.
+type storage struct {
+	// baseNames are the bases of the type itself, without those of the types inside it.
+	baseNames []string
+	// scripts are those by which Unity stores the type.
+	scripts []string
+}
+
+func (stored *storage) add(baseNames []string, script string, isScriptClass bool) {
+	stored.baseNames = append(stored.baseNames, baseNames...)
+	if isScriptClass {
+		stored.scripts = append(stored.scripts, pathKey(script))
+	}
 }
 
 func (node *typeNode) fullName() string {
 	return joinName(node.namespace, node.name)
 }
 
-func (node *typeNode) addDeclaration(declared declaredType, version textVersion) {
+// addDeclaration adds what one text declares. isScriptClass says that Unity stores the type by the script.
+func (node *typeNode) addDeclaration(declared declaredType, text sourceText, isScriptClass bool) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
 	node.baseNames = append(node.baseNames, declared.baseNames...)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
-	if version != currentText {
-		node.formerOwnBaseNames = append(node.formerOwnBaseNames, declared.ownBaseNames...)
+	if text.version != currentText {
+		node.former.add(declared.ownBaseNames, text.script, isScriptClass)
 	}
-	if !version.isFormer() {
-		node.ownBaseNames = append(node.ownBaseNames, declared.ownBaseNames...)
+	if text.version != formerText {
+		node.current.add(declared.ownBaseNames, text.script, isScriptClass)
 	}
+}
+
+// hasLostScript reports whether assets can no longer find the type by a script that they found it by before.
+func (node *typeNode) hasLostScript() bool {
+	return len(node.former.scripts) > 0 &&
+		!slices.ContainsFunc(node.former.scripts, func(script string) bool { return slices.Contains(node.current.scripts, script) })
 }
 
 // assemblyNames is what the names in the code of one assembly can refer to.
@@ -115,6 +135,7 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		}
 		if types[user].uses.storesReferences {
 			addAll(graph.referenced, used)
+			graph.referenced[user] = true
 		}
 		marks[user] = findMarks(types, user, used)
 		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
@@ -203,23 +224,27 @@ func (graph *typeGraph) connectAssets() {
 	}
 }
 
-// hasLeftAssets reports whether scenes and assets could hold objects of the type only before the change, as those of a
-// removed component. Unity tells which types they can hold now, and what the type lost has to tell the rest.
+// hasLeftAssets reports whether scenes and assets that hold objects of the type can have lost them, as those of a removed
+// component. Unity tells only which types assets can hold now, and what the type lost has to tell the rest.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
 	node := &graph.types[index]
-	lost := slices.Clone(node.formerOwnBaseNames)
-	if !node.hasLostScript {
-		lost = slices.DeleteFunc(lost, func(name string) bool { return slices.Contains(node.ownBaseNames, name) })
+	if node.hasLostScript() {
+		return graph.couldBeStored(index, node.former.baseNames, map[int]bool{})
 	}
+	lost := slices.DeleteFunc(slices.Clone(node.former.baseNames), func(name string) bool {
+		return slices.Contains(node.current.baseNames, name)
+	})
 	return !node.isAssetType && graph.couldBeStored(index, lost, map[int]bool{})
 }
 
 // couldBeStored reports whether one of the bases that a type had let scenes and assets hold its objects.
 func (graph *typeGraph) couldBeStored(index int, formerBases []string, seen map[int]bool) bool {
 	return slices.ContainsFunc(formerBases, func(name string) bool {
+		parts := strings.Split(name, ".")
 		isInProject := false
 		for _, base := range graph.bases[index] {
-			if graph.types[base].name != name {
+			// The base can be inside the type.
+			if !slices.Contains(parts, graph.types[base].name) {
 				continue
 			}
 			isInProject = true
@@ -227,11 +252,11 @@ func (graph *typeGraph) couldBeStored(index int, formerBases []string, seen map[
 				continue
 			}
 			seen[base] = true
-			if graph.referenced[base] || graph.couldBeStored(base, graph.types[base].formerOwnBaseNames, seen) {
+			if graph.referenced[base] || graph.couldBeStored(base, graph.types[base].former.baseNames, seen) {
 				return true
 			}
 		}
-		return !isInProject && !isNeverStored(name)
+		return !isInProject && !isNeverStored(parts[len(parts)-1])
 	})
 }
 

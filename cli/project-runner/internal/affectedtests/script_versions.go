@@ -8,18 +8,19 @@ type scriptVersions struct {
 	// texts are all scripts of the project, and after them the earlier versions of the changed ones.
 	texts      []sourceText
 	textByPath map[string]int
+	moves      scriptMoves
 	// former and current hold, for each changed file, the position of its text.
 	former  map[int]int
 	current map[int]int
 }
 
 // newScriptVersions takes the paths of the scripts of each assembly.
-func newScriptVersions(sources [][]string) *scriptVersions {
-	versions := &scriptVersions{textByPath: map[string]int{}, former: map[int]int{}, current: map[int]int{}}
+func newScriptVersions(sources [][]string, moves scriptMoves) *scriptVersions {
+	versions := &scriptVersions{textByPath: map[string]int{}, moves: moves, former: map[int]int{}, current: map[int]int{}}
 	for assembly, paths := range sources {
 		for _, path := range paths {
 			versions.textByPath[pathKey(path)] = len(versions.texts)
-			versions.texts = append(versions.texts, sourceText{assembly: assembly, path: path})
+			versions.texts = append(versions.texts, sourceText{assembly: assembly, path: path, script: path})
 		}
 	}
 	return versions
@@ -27,15 +28,15 @@ func newScriptVersions(sources [][]string) *scriptVersions {
 
 // addChanged takes a changed script of an assembly, and its position among the changed files.
 func (versions *scriptVersions) addChanged(index int, file changedFile, assembly int) {
-	former := formerText
+	former := sourceText{assembly: assembly, path: file.path, version: formerText, former: file.former, script: file.path}
 	if file.status == fileDeleted {
-		former = removedText
+		former.script = versions.moves.successorOf(file.path)
 	} else {
 		versions.current[index] = versions.textByPath[pathKey(file.path)]
 		versions.texts[versions.current[index]].version = currentText
 	}
 	versions.former[index] = len(versions.texts)
-	versions.texts = append(versions.texts, sourceText{assembly: assembly, path: file.path, version: former, former: file.former})
+	versions.texts = append(versions.texts, former)
 }
 
 // findFormerTypes returns the positions of the types in the earlier version of a changed file.

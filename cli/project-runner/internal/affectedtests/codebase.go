@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -18,6 +17,8 @@ type sourceText struct {
 	version  textVersion
 	// former is the code of an earlier version, which is not at the path any more.
 	former string
+	// script is the path of the script that Unity takes it for now, which is another one when that took its place.
+	script string
 }
 
 type textVersion int
@@ -27,21 +28,10 @@ const (
 	unchangedText textVersion = iota
 	currentText
 	formerText
-	// removedText is the last version of a script that is gone.
-	removedText
 )
 
-func (version textVersion) isFormer() bool {
-	return version == formerText || version == removedText
-}
-
-// isRemovedScriptOf reports whether the text was the script that Unity knew the type by, which has the name of the type.
-func (text sourceText) isRemovedScriptOf(declared declaredType) bool {
-	return text.version == removedText && filepath.Base(text.path) == declared.name+".cs"
-}
-
 func (text sourceText) read() (string, error) {
-	if text.version.isFormer() {
+	if text.version == formerText {
 		return text.former, nil
 	}
 	content, err := os.ReadFile(text.path)
@@ -126,6 +116,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 	positions := map[typeKey]int{}
 	for index, file := range files {
 		assembly := texts[index].assembly
+		scriptClass := file.findScriptClass(texts[index].path)
 		names[assembly].imports.add(file.globalImports)
 		names[assembly].uses = append(names[assembly].uses, file.assemblyUses)
 		for _, declared := range file.types {
@@ -143,8 +134,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 					isAssetType: assetTypes[key],
 				})
 			}
-			types[position].addDeclaration(declared, texts[index].version)
-			types[position].hasLostScript = types[position].hasLostScript || texts[index].isRemovedScriptOf(declared)
+			types[position].addDeclaration(declared, texts[index], declared.isClass && declared.name == scriptClass)
 		}
 	}
 	return &codebase{graph: newTypeGraph(types, names), positions: positions}

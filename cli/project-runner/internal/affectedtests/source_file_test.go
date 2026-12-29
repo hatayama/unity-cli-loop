@@ -116,22 +116,28 @@ namespace N.M {
 func TestReadSourceFileFindsAttributes(t *testing.T) {
 	wanted := interest{types: wordSet("A BAttribute C D E")}
 	for source, want := range map[string]string{
-		"[A] class T { }":                                                             "A",
-		"[A, B(1, C.One)] class T { }":                                                "A BAttribute",
-		"[A] [B] class T { }":                                                         "A BAttribute",
-		"class T { [field: A] int i; [return: B] int F() { } }":                       "A BAttribute",
-		"class T { [C.Mark] int i; [C.Mark(1)] int j; }":                              "C",
-		"class T { void F([A] int i, [B] int j) { } }":                                "A BAttribute",
-		"class T<[A] U> { }":                                                          "A",
-		"enum T { One, [A] Two }":                                                     "A",
-		"class T {\n#if X\n[A]\n#endif\nint i; }":                                     "A",
-		"class T { void F() { Run(1, C.Make(2), D(3)); } }":                           "",
-		"[C.X.Mark] class T { }":                                                      "C",
-		"class T { void F([A] [B] int i) { } }":                                       "A BAttribute",
-		"class T { int i = all[0][C.Size]; }":                                         "",
-		"class T { object o = new Map { [C.One] = 1, [D.Two(1, E.Three)] = 2 }; }":    "",
-		"class T { int i = all[C.Make(1)] + Find()[D(2)] + all?[E(3)]; }":             "",
-		"class T { int[] all = new int[C.Size(1)]; string s = i > 0 ? D(1) : E(2); }": "",
+		"[A] class T { }":                                                                       "A",
+		"[A, B(1, C.One)] class T { }":                                                          "A BAttribute",
+		"[A] [B] class T { }":                                                                   "A BAttribute",
+		"class T { [field: A] int i; [return: B] int F() { } }":                                 "A BAttribute",
+		"class T { [C.Mark] int i; [C.Mark(1)] int j; }":                                        "C",
+		"class T { void F([A] int i, [B] int j) { } }":                                          "A BAttribute",
+		"class T<[A] U> { }":                                                                    "A",
+		"enum T { One, [A] Two }":                                                               "A",
+		"class T {\n#if X\n[A]\n#endif\nint i; }":                                               "A",
+		"class T { void F() { Run(1, C.Make(2), D(3)); } }":                                     "",
+		"[C.X.Mark] class T { }":                                                                "C",
+		"class T { void F([A] [B] int i) { } }":                                                 "A BAttribute",
+		"class T { int i = all[0][C.Size]; }":                                                   "",
+		"class T { int i = all![C.Size]; }":                                                     "",
+		"class T { int[] all = [C.Size]; object o = new[] { [C.One], [C.Two] }; }":              "",
+		"class T { int i = all switch { [C.One] when true => 1, [C.Two] => 2 }; }":              "",
+		"class T { Func<int> f = [A] () => 1; object F() { return [B] static (int i) => i; } }": "A BAttribute",
+		"class T { object o = i > 0 ? [A] () => 1 : (Func<int>)[B] () => 2; }":                  "A BAttribute",
+		"class T { [A] ~T() { } [B] (int, int) F() { } }":                                       "A BAttribute",
+		"class T { object o = new Map { [C.One] = 1, [D.Two(1, E.Three)] = 2 }; }":              "",
+		"class T { int i = all[C.Make(1)] + Find()[D(2)] + all?[E(3)]; }":                       "",
+		"class T { int[] all = new int[C.Size(1)]; string s = i > 0 ? D(1) : E(2); }":           "",
 	} {
 		if got := sortedNames(readSourceFile(source, wanted).types[0].uses.marks); got != want {
 			t.Errorf("attributes = %q, want %q in %s", got, want, source)
@@ -155,7 +161,7 @@ func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
 		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { class B : Inner { } }",
 	} {
 		declared := readSourceFile(source, interest{}).types[0]
-		if got := strings.Join(declared.ownBaseNames, " "); got != "Base IOther" {
+		if got := strings.Join(declared.ownBaseNames, " "); got != "Game.Base IOther" {
 			t.Errorf("own bases = %q in %s", got, source)
 		}
 		if got := strings.Join(declared.baseNames, " "); got != "Game Base IOther Inner" {
@@ -171,6 +177,7 @@ func TestReadSourceFileKeepsOtherCodeOutOfTheBases(t *testing.T) {
 	for _, source := range []string{
 		"class A(int i) : B<C>(new D(i), i > 0 ? E.One : E.Two) { }",
 		"class A : B<C> { object Make(object record) => record is D ? null : new E(); }",
+		"class A : B<C> { void Run(object o) { switch (o) { case { Id: 1 } record when record.Any: new D(); new E(); break; } } }",
 		"class A : B<C> { object[] all = { record is D ? null : new E(), record switch { D => 1 } }; }",
 		"class A : B<C> { void Run(object o) { switch (o) { case D record when record.Any: new E(); break; } } }",
 		"class A : B<C> { object o = from record in D.All group record by record.Key into g select true ? null : new E(); }",
@@ -231,7 +238,7 @@ func TestReadSourceFileReadsManyConditionalNamespaces(t *testing.T) {
 
 // Verifies which extension methods code calls without naming them.
 func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
-	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator Deconstruct Select SelectMany Where Join OrderBy OrderByDescending GroupBy")}
+	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator GetAsyncEnumerator Deconstruct Select SelectMany Where Join OrderBy OrderByDescending GroupBy")}
 	for source, want := range map[string]string{
 		"await operation;":                      "GetAwaiter",
 		"foreach (int i in range) { }":          "GetEnumerator",
@@ -242,8 +249,16 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"var x = point; int @await = @foreach;": "",
 		"o = from x in a from y in b select x;": "Select SelectMany",
 		"o = from x in a where x join y in b on x equals y orderby x descending group x by y;": "GroupBy Join OrderBy OrderByDescending SelectMany Where",
-		"o = from x in a let y = x;":             "Select SelectMany",
-		"(int, int) F(int i = 1) { return i; } ": "",
+		"o = from x in a let y = x;":               "Select SelectMany",
+		"(int, int) F(int i = 1) { return i; } ":   "",
+		"await foreach (int i in range) { }":       "GetAsyncEnumerator GetAwaiter",
+		"foreach ((int x, int y) in points) { }":   "Deconstruct GetEnumerator",
+		"b = point is (1, 2);":                     "Deconstruct",
+		"b = point is not Game.Point(1, _);":       "Deconstruct",
+		"switch (o) { case (1, 2): break; }":       "Deconstruct",
+		"i = point switch { (1, 2) => 1 };":        "Deconstruct",
+		"b = o is Point && Check(1, 2);":           "",
+		"switch (o) { case 1: Run(1, 2); break; }": "",
 	} {
 		declared := readSourceFile("class A { void F() { "+source+" } }", wanted).types[0]
 		if got := sortedNames(declared.uses.accessed); got != want {

@@ -113,13 +113,15 @@ func findBaseNames(baseLists []token) []string {
 	return names
 }
 
-// findLastBaseNames returns the last part of each name in a base list.
-func findLastBaseNames(baseList []token) []string {
+// findFullBaseNames returns the names in a base list the way the code writes them, without type arguments.
+func findFullBaseNames(baseList []token) []string {
 	names := []string{}
 	for _, index := range findBaseParts(baseList) {
-		if index+1 == len(baseList) || !isQualifierMark(baseList[index+1]) {
-			names = append(names, baseList[index].text)
+		if isQualifierMark(baseList[index-1]) && len(names) > 0 {
+			names[len(names)-1] += "." + baseList[index].text
+			continue
 		}
+		names = append(names, baseList[index].text)
 	}
 	return names
 }

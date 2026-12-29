@@ -107,11 +107,11 @@ var assetLoadingNames = wordSet(`LoadScene LoadSceneAsync LoadSceneInPlayMode Lo
 OpenPreviewScene OpenAsset OpenPrefab LoadAssetAtPath LoadMainAssetAtPath LoadAllAssetsAtPath LoadAssetByGUID
 LoadAllAssetRepresentationsAtPath LoadObjectAsync LoadPrefabContents LoadPrefabContentsIntoPreviewScene
 LoadSerializedFileAndForget LoadRequired LoadAssetAsync LoadAssetsAsync InstantiateAsync LazyLoadReference Resources
-AssetBundle Addressables AssetReference AssetReferenceT AssetReferenceGameObject AssetReferenceAtlasedSprite
-AssetReferenceSprite AssetReferenceTexture AssetReferenceTexture2D AssetReferenceTexture3D streamingAssetsPath`)
+AssetBundle Addressables AssetReference AssetReferenceT AssetReferenceGameObject streamingAssetsPath`)
 
-// assetSearchNames are the ways to learn something about assets without opening one.
-var assetSearchNames = wordSet("FindAssets FindAssetGUIDs GetAllAssetPaths GetDependencies GetAtPath")
+// scriptlessLoadingNames are the ways to learn something about assets, or to open one of a type that never holds a script.
+var scriptlessLoadingNames = wordSet(`FindAssets FindAssetGUIDs GetAllAssetPaths GetDependencies GetAtPath
+AssetReferenceAtlasedSprite AssetReferenceSprite AssetReferenceTexture AssetReferenceTexture2D AssetReferenceTexture3D`)
 
 // scriptlessAssets are the types of assets that never hold a script.
 var scriptlessAssets = wordSet(`AnimationClip AudioClip ComputeShader Cubemap Font GUISkin Material Mesh PhysicMaterial
@@ -183,8 +183,8 @@ func (names *usedNames) addWord(tokens []token, index int, wanted interest) {
 func (names *usedNames) addApproach(tokens []token, index int) {
 	word := tokens[index].text
 	names.searchesTypes = names.searchesTypes || typeSearchNames[word]
-	names.storesReferences = names.storesReferences || word == "SerializeReference"
-	names.loadsAssets = names.loadsAssets || assetLoadingNames[word] || assetSearchNames[word]
+	names.storesReferences = names.storesReferences || word == "SerializeReference" || word == "SerializeReferenceAttribute"
+	names.loadsAssets = names.loadsAssets || assetLoadingNames[word] || scriptlessLoadingNames[word]
 	if assetLoadingNames[word] && !scriptlessAssets[findLoadedType(tokens, index)] {
 		names.loadsScripts = true
 	}

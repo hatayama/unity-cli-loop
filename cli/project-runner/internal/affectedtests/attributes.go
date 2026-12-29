@@ -26,23 +26,36 @@ func (reader *attributeReader) isInList() bool {
 	return len(reader.open) > 0 && reader.open[len(reader.open)-1]
 }
 
-// startsList tells the bracket before attributes from that of an array or an index, which follows a value or a type, or is
-// assigned to, as in "{ [key] = value }".
+// startsList tells the bracket before attributes from that of an index or an array, which follows a value or a type, and
+// from that of a list of values, which nothing it could belong to follows.
 func (reader *attributeReader) startsList(index int) bool {
 	tokens := reader.tokens
 	if !isMark(tokens[index], "[") {
 		return false
 	}
-	if end := findClosing(tokens, index); end < len(tokens) && isMark(tokens[end], "=") {
+	if end := findClosing(tokens, index); end < len(tokens) && !canHaveAttributes(tokens[end]) {
 		return false
 	}
 	switch {
-	case index == 0 || tokens[index-1].kind == tokenDirective:
+	case index == 0 || tokens[index-1].kind == tokenDirective || isKeyword(tokens[index-1], "return"):
 		return true
 	case isMark(tokens[index-1], "]"):
 		return reader.closed
 	default:
-		return tokens[index-1].kind == tokenMark && !isAnyMark(tokens[index-1], ")", "?")
+		return tokens[index-1].kind == tokenMark && !isMark(tokens[index-1], "!")
+	}
+}
+
+// canHaveAttributes reports whether the token can begin what stands after attributes: a declaration, a lambda, a
+// preprocessor line, or more attributes.
+func canHaveAttributes(next token) bool {
+	switch next.kind {
+	case tokenWord:
+		return next.isEscaped() || !valueOperators[next.text]
+	case tokenDirective:
+		return true
+	default:
+		return isAnyMark(next, "[", "(", "~")
 	}
 }
 
@@ -51,10 +64,8 @@ func isListedName(tokens []token, index int) bool {
 	if index+1 >= len(tokens) || !isAnyMark(tokens[index+1], "]", "(", ",", "<") {
 		return false
 	}
-	for index >= 2 && isQualifierMark(tokens[index-1]) {
-		index -= 2
-	}
-	return index > 0 && isAnyMark(tokens[index-1], "[", ",", ":")
+	start := findNameStart(tokens, index)
+	return start > 0 && isAnyMark(tokens[start-1], "[", ",", ":")
 }
 
 // addAttribute adds the attribute whose name ends at index. It can be inside a type that the name begins with.
