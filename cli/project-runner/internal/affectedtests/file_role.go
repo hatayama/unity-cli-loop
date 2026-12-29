@@ -17,6 +17,8 @@ const (
 	roleNone fileRole = iota
 	// roleScript: the types in the file can behave differently.
 	roleScript
+	// roleIdleScript: the Editor compiles the script into no assembly, for example because it is for another platform.
+	roleIdleScript
 	// roleAssembly: the file defines how one assembly is compiled.
 	roleAssembly
 	// roleAsset: scenes and assets can behave differently.
@@ -106,8 +108,7 @@ func findRoleOfAssemblyDefinition(file changedFile, scripts *scriptLocator) (fil
 // findRoleOfOtherScript returns the role of a script that is in no assembly.
 func findRoleOfOtherScript(file changedFile, scripts *scriptLocator) (fileRole, int) {
 	if file.status != fileDeleted {
-		// The Editor does not compile it, for example because it is for another platform.
-		return roleNone, 0
+		return roleIdleScript, 0
 	}
 	if assembly, isKnown := scripts.findNearestAssembly(file.path); isKnown {
 		return roleScript, assembly

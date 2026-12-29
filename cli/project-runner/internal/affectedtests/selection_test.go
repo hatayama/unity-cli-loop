@@ -205,9 +205,10 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Door.cs":              "class Door : MonoBehaviour { Lock lockOf; }",
 		"Assets/Game/Gate.cs":              "class Gate : Door { }",
 		"Assets/Game/Lock.cs":              "class Lock { }",
-		"Assets/Game/Knob.cs":              "class Knob : Button { }",
+		"Assets/Game/Knob.cs":              "class Knob : IKControl, ILatch { } interface ILatch { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
-		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { }",
+		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { } class Small : Plain { }",
+		"Assets/Game/Twins.cs":             "namespace One { using Two; class Twin : Other { } } namespace Two { using One; class Twin { } class Other : Twin { } }",
 		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
@@ -228,7 +229,8 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a removed component", files{"Assets/Game/Door.cs": ""}, "PrefabTests SceneTests"},
 		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "PrefabTests SceneTests"},
 		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "PrefabTests SceneTests"},
-		{"a removed class with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, ""},
+		{"removed classes with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, ""},
+		{"removed classes whose names look like a circle of bases", files{"Assets/Game/Twins.cs": ""}, ""},
 		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "PrefabTests SceneTests"},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
@@ -304,7 +306,7 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 }
 
 // Verifies that a changed script counts as untested only when it still exists, its code changed, and it reaches no class
-// with tests.
+// with tests. A script that Unity compiles into no assembly reaches none.
 func TestScriptsWithoutTests(t *testing.T) {
 	before := game()
 	before["Assets/Game/Quiet.cs"] = "class Quiet { }"
@@ -315,8 +317,11 @@ func TestScriptsWithoutTests(t *testing.T) {
 		"Assets/Game/New.cs":    "class New { }",
 		"Assets/Game/Quiet.cs":  "// Said more\nclass Quiet { }",
 		"Assets/Game/Gone.cs":   "",
+		"Assets/iOS/Native.cs":  "class Native { }",
+		"Assets/Old~/Hidden.cs": "class Hidden { }",
 	})
-	if got := selection.ScriptsWithoutTests([]string{"PlayerTests, Game.Tests"}); !slices.Equal(got, []string{"Assets/Game/Enemy.cs", "Assets/Game/New.cs"}) {
+	want := []string{"Assets/Game/Enemy.cs", "Assets/Game/New.cs", "Assets/iOS/Native.cs"}
+	if got := selection.ScriptsWithoutTests([]string{"PlayerTests, Game.Tests"}); !slices.Equal(got, want) {
 		t.Fatalf("scripts without tests = %v", got)
 	}
 }

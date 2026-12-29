@@ -37,7 +37,7 @@ The answer has the fields of every run, and `Affected`:
 - `ChangedFiles` (number): Files that differ, those outside the project included
 - `Selected` (string): For example `12 of 340 EditMode tests`
 - `AlsoAffected` (string, optional): How many tests of the other mode the change can affect. This run left them out; run again with that `--test-mode`.
-- `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. `NoTestReachesCount` has their number when there are more.
+- `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. Scripts that the Editor does not compile count as well: those for another platform, and new ones after `--skip-compile`. `NoTestReachesCount` has the number of scripts when there are more.
 - `WholeSuiteReason` (string, optional): Why the whole suite ran, such as the file that changed
 
 A result recovered after a Domain Reload (`--respect-enter-play-mode-settings`) lacks `Selected`, `AlsoAffected`, and `NoTestReaches`.

@@ -32,10 +32,10 @@ type Selection struct {
 	scripts    []changedScript
 }
 
-// changedScript is an existing script with at least one type that differs from its earlier version.
+// changedScript is an existing script whose types differ from its earlier version, or that the Editor does not compile.
 type changedScript struct {
 	name string
-	// changed are the positions of what its changes touch first.
+	// changed are the positions of what its changes touch first; none in a script that the Editor does not compile.
 	changed []int
 }
 
@@ -90,7 +90,7 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 		case roleAsset:
 			seeds = append(seeds, code.graph.assetNode())
 		}
-		if len(changedTypes[index]) > 0 && file.status != fileDeleted {
+		if roles[index] == roleIdleScript || len(changedTypes[index]) > 0 && file.status != fileDeleted {
 			selection.scripts = append(selection.scripts, changedScript{name: file.name, changed: changedTypes[index]})
 		}
 	}

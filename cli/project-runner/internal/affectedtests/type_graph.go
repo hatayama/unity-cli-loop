@@ -1,8 +1,8 @@
 package affectedtests
 
 import (
+	"regexp"
 	"slices"
-	"unicode"
 )
 
 // typeGraph knows which types can behave differently when another one changes, as far as the code names them.
@@ -214,7 +214,9 @@ func (graph *typeGraph) canBeStored(index int, beforeChange bool, seen map[int]b
 var neverStoredBases = wordSet(`AssetPostprocessor Attribute DecoratorDrawer Editor EditorWindow EventArgs Exception
 PropertyDrawer`)
 
+// interfaceName leaves out a class like IKControl, whose name begins with an abbreviation.
+var interfaceName = regexp.MustCompile(`^I[A-Z][a-z]`)
+
 func isNeverStored(base string) bool {
-	isInterface := len(base) > 1 && base[0] == 'I' && unicode.IsUpper(rune(base[1]))
-	return isInterface || neverStoredBases[base] || reservedWords[base]
+	return interfaceName.MatchString(base) || neverStoredBases[base]
 }
