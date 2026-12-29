@@ -85,7 +85,7 @@ func (reader *namespaceReader) leave() {
 // followDirective takes a preprocessor line, which can begin or end a branch.
 func (reader *namespaceReader) followDirective(line string) {
 	keyword := directiveKeyword(line)
-	condition := strings.TrimSpace(line[len(keyword):])
+	condition := line[len(keyword):]
 	if keyword == "if" {
 		reader.blocks = append(reader.blocks, namespaceBlock{others: reader.alternatives})
 		reader.enterBranch(condition)
