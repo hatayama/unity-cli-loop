@@ -56,11 +56,11 @@ func methodNameBefore(tokens []token, index int) string {
 // and "List<int>". It is negative when there is none.
 func findNameStart(tokens []token, index int) int {
 	for index >= 0 {
-		// Not the end of "=>".
+		// Why not for "=>": nothing opens it, and the search would go through all the code before it.
 		if isMark(tokens[index], ">") && index > 0 && !isMark(tokens[index-1], "=") {
 			index = findOpening(tokens, index, "<", ">") - 1
 		}
-		if index < 2 || !isQualifierMark(tokens[index-1]) {
+		if index < 1 || !isQualifierMark(tokens[index-1]) {
 			return index
 		}
 		index -= 2

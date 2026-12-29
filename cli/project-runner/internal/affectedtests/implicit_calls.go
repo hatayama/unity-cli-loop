@@ -24,9 +24,9 @@ type implicitCallReader struct {
 func (reader *implicitCallReader) read(index int) []string {
 	tokens := reader.patterns.tokens
 	next := tokens[index]
-	isPosition := reader.patterns.read(index)
+	isPositional := reader.patterns.read(index)
 	switch {
-	case isPosition || takesValueApart(tokens, index):
+	case isPositional || takesValueApart(tokens, index):
 		return []string{"Deconstruct"}
 	case fillsCollection(tokens, index):
 		return []string{"Add"}
@@ -40,7 +40,7 @@ func (reader *implicitCallReader) read(index int) []string {
 // takesValueApart reports whether the mark at index is the "=" of "(a, b) = value", or the bracket before the names in
 // "foreach (var (a, b) in values)" and "foreach ((int a, int b) in values)".
 func takesValueApart(tokens []token, index int) bool {
-	if index < 2 {
+	if index < 1 {
 		return false
 	}
 	if isAssignment(tokens, index) {
@@ -50,7 +50,7 @@ func takesValueApart(tokens []token, index int) bool {
 	if isKeyword(tokens[before], "var") {
 		before--
 	}
-	return isMark(tokens[index], "(") && before > 0 && isMark(tokens[before], "(") && isKeyword(tokens[before-1], "foreach")
+	return isMark(tokens[index], "(") && before > 0 && isKeyword(tokens[before-1], "foreach")
 }
 
 // isAssignment tells "=" from the marks of "==" and "=>".
@@ -61,8 +61,7 @@ func isAssignment(tokens []token, index int) bool {
 // fillsCollection reports whether the mark at index is the brace before the elements of a new collection, as in
 // "new List<int> { 1, 2 }".
 func fillsCollection(tokens []token, index int) bool {
-	if index < 1 || !isMark(tokens[index], "{") || index+2 >= len(tokens) || isAnyMark(tokens[index+1], "}", "[") ||
-		isAssignment(tokens, index+2) {
+	if index < 1 || !isMark(tokens[index], "{") || !startsElement(tokens, index+1) {
 		return false
 	}
 	created := index - 1
@@ -74,6 +73,11 @@ func fillsCollection(tokens []token, index int) bool {
 	}
 	start := findNameStart(tokens, created)
 	return start > 0 && isKeyword(tokens[start-1], "new")
+}
+
+// startsElement tells the first element of a collection from "Name = value", "[key] = value", and the end.
+func startsElement(tokens []token, index int) bool {
+	return index < len(tokens) && !isAnyMark(tokens[index], "}", "[") && !isAssignment(tokens, index+1)
 }
 
 // patternReader follows the patterns in tokens, as in "is Point(1, 2)", "case { Start: (1, 2) }", and
@@ -94,8 +98,8 @@ const (
 	armContent
 )
 
-// read reports whether the next token is the bracket of a pattern that takes a value apart. It has to be called for each
-// token in order.
+// read reports whether the next token is the bracket of a positional pattern, which takes a value apart. It has to be
+// called for each token in order.
 func (reader *patternReader) read(index int) bool {
 	switch bracketStep(reader.tokens[index]) {
 	case 1:
@@ -135,7 +139,7 @@ func (reader *patternReader) startsPattern(index int) bool {
 	}
 	switch around {
 	case patternContent:
-		return isAnyMark(previous, "(", "[", "{", ",", ":")
+		return isAnyMark(previous, "[", ",", ":")
 	case armContent:
 		return isAnyMark(previous, "{", ",")
 	default:

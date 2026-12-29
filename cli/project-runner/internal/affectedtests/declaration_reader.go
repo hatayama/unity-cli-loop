@@ -42,8 +42,7 @@ type typeSpan struct {
 	namespaces []string
 	scopes     []*namespaceScope
 	name       string
-	// isClass says that it is a class without type parameters.
-	isClass bool
+	role       scriptRole
 	// conditions are the preprocessor lines before it that decide whether it is compiled.
 	conditions []token
 	start      int
@@ -293,12 +292,24 @@ func (r *declarationReader) addType(name string, end int) {
 		namespaces: r.namespaces.names(),
 		scopes:     r.namespaces.scopes(),
 		name:       name,
-		isClass:    isKeyword(r.current(), "class") && !isMark(r.at(2), "<"),
+		role:       r.findScriptRole(),
 		conditions: r.conditions.readTo(start),
 		start:      start,
 		end:        end,
 	})
 	r.finish(end)
+}
+
+// findScriptRole returns the role of the type that is declared at the position.
+func (r *declarationReader) findScriptRole() scriptRole {
+	switch {
+	case !isKeyword(r.current(), "class") && !isKeyword(r.current(), "struct") && !isKeyword(r.current(), "interface"):
+		return passedOver
+	case isMark(r.at(2), "<"):
+		return inTheWay
+	default:
+		return storable
+	}
 }
 
 // findMark returns the position of the next mark, or the number of tokens when there is none.
@@ -428,7 +439,7 @@ func (r *declarationReader) buildTypes(span typeSpan) []declaredType {
 			bases:            bases,
 			baseNames:        findBaseNames(baseLists),
 			ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
-			isClass:          span.isClass,
+			role:             span.role,
 			extensionMethods: findExtensionMethods(tokens),
 		})
 	}

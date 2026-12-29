@@ -159,8 +159,9 @@ func sortedNames(set map[string]bool) string {
 
 // Verifies that code which does not compile, as in an earlier version, is read to its end.
 func TestReadSourceFileTakesBrokenCode(t *testing.T) {
-	const code = "using static ((A)); using static = B; [.A, ::B] class T : .B, C { void F(this .C c) { [.D] (1, 2) = is (3); foreach ((4)) { } switch { (5) => 6 } } } class U { }"
-	wanted := interest{types: wordSet("A B C D"), extensionMethods: wordSet("Deconstruct")}
+	const code = "using static ((A)); using static = B; using static { A, B }; using static ) { A, B }; using static A { A, B }; " +
+		"using static > { A, B }; [.A, ::B] class T : .B, C { void F(this .C c) { [.D] (1, 2) = is (3); foreach ((4)) { } switch { (5) => 6 } } } class U { }"
+	wanted := interest{types: wordSet("A B C D"), extensionMethods: wordSet("Deconstruct Add")}
 	for cut := range code {
 		readSourceFile(code[:cut], wanted)
 		readSourceFile(code[cut:], wanted)
@@ -283,7 +284,10 @@ func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
 		"b = o is Game.Box<int, Set<int>>.Part<int>(1, 2);":                   "Deconstruct",
 		"b = o is 1 or (2, 3);":                                               "Deconstruct",
 		"b = o is Line { Sum: 3 } line && Run(line, (1, 2));":                 "",
-		"int @is = Run(a => (a, 1), b < c, d > (3));":                         "",
+		"b = all is [1, (2, 3)];":                                             "Deconstruct",
+		"b = o is not null and (2, 3);":                                       "Deconstruct",
+		"switch (x, (y, z)) { default: break; }":                              "",
+		"Func<int, bool> @is = Run(a => (a, 1), b < c, d > (3)); b = @is(1);": "",
 		"o = new List<int> { 1, 2 };":                                         "Add",
 		"o = new Game.Map<int, Set<int>>(3) { { 1, null } };":                 "Add",
 		"Map map = new() { { 1, 2 } };":                                       "Add",

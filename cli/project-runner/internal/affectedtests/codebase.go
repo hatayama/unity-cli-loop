@@ -117,7 +117,6 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 	positions := map[typeKey]int{}
 	for index, file := range files {
 		assembly := texts[index].assembly
-		scriptClass := file.findScriptClass(texts[index].path)
 		names[assembly].imports.add(file.globalImports)
 		names[assembly].uses = append(names[assembly].uses, file.assemblyUses)
 		for _, declared := range file.types {
@@ -135,7 +134,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 					isAssetType: assetTypes[key],
 				})
 			}
-			types[position].addDeclaration(declared, texts[index], declared.name == scriptClass)
+			types[position].addDeclaration(declared, texts[index], file.findScriptLink(texts[index].path, declared.name))
 		}
 	}
 	return &codebase{graph: newTypeGraph(types, names), positions: positions}

@@ -1,10 +1,6 @@
 package affectedtests
 
-import (
-	"regexp"
-	"slices"
-	"strings"
-)
+import "slices"
 
 // typeGraph knows which types can behave differently when another one changes, as far as the code names them.
 type typeGraph struct {
@@ -34,43 +30,22 @@ type typeNode struct {
 	current     storage
 }
 
-// storage is what decides whether assets can hold objects of a type, before or after the change.
-type storage struct {
-	// baseNames are the bases of the type itself, without those of the types inside it.
-	baseNames []string
-	// scripts are those by which Unity stores the type.
-	scripts []string
-}
-
-func (stored *storage) add(baseNames []string, script string, isScriptClass bool) {
-	stored.baseNames = append(stored.baseNames, baseNames...)
-	if isScriptClass {
-		stored.scripts = append(stored.scripts, pathKey(script))
-	}
-}
-
 func (node *typeNode) fullName() string {
 	return joinName(node.namespace, node.name)
 }
 
-// addDeclaration adds what one text declares. isScriptClass says that Unity stores the type by the script.
-func (node *typeNode) addDeclaration(declared declaredType, text sourceText, isScriptClass bool) {
+// addDeclaration adds what one text declares. link is how Unity connects the type with the script.
+func (node *typeNode) addDeclaration(declared declaredType, text sourceText, link scriptLink) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
 	node.baseNames = append(node.baseNames, declared.baseNames...)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
 	if text.version != currentText {
-		node.former.add(declared.ownBaseNames, text.script, isScriptClass)
+		node.former.add(declared.ownBaseNames, text.script, link)
 	}
 	if text.version != formerText {
-		node.current.add(declared.ownBaseNames, text.script, isScriptClass)
+		node.current.add(declared.ownBaseNames, text.script, link)
 	}
-}
-
-// hasLostScript reports whether assets can no longer find the type by a script that they could find it by before.
-// Why one is enough: assets name only one of the scripts with the parts of a type.
-func (node *typeNode) hasLostScript() bool {
-	return slices.ContainsFunc(node.former.scripts, func(script string) bool { return !slices.Contains(node.current.scripts, script) })
 }
 
 // assemblyNames is what the names in the code of one assembly can refer to.
@@ -223,55 +198,4 @@ func (graph *typeGraph) connectAssets() {
 			graph.addUser(index, graph.assetScriptNode())
 		}
 	}
-}
-
-// hasLeftAssets reports whether scenes and assets that hold objects of the type can have lost them, as those of a removed
-// component. Unity tells only which types assets can hold now, and what the type lost has to tell the rest.
-func (graph *typeGraph) hasLeftAssets(index int) bool {
-	node := &graph.types[index]
-	lost := slices.Clone(node.former.baseNames)
-	if !node.hasLostScript() {
-		lost = slices.DeleteFunc(lost, func(name string) bool { return slices.Contains(node.current.baseNames, name) })
-	}
-	return graph.couldBeStored(index, lost, map[int]bool{})
-}
-
-// couldBeStored reports whether one of the bases that a type had let scenes and assets hold its objects.
-func (graph *typeGraph) couldBeStored(index int, formerBases []string, seen map[int]bool) bool {
-	return slices.ContainsFunc(formerBases, func(name string) bool {
-		last := name[strings.LastIndexByte(name, '.')+1:]
-		isInProject := false
-		for _, base := range graph.bases[index] {
-			node := &graph.types[base]
-			if !hasPart(name, node.name) {
-				continue
-			}
-			inherited := node.former.baseNames
-			if node.name == last {
-				isInProject = true
-			} else {
-				// The base is one of the types inside this one, whose bases are among these.
-				inherited = node.baseNames
-			}
-			if seen[base] {
-				continue
-			}
-			seen[base] = true
-			if graph.referenced[base] || graph.couldBeStored(base, inherited, seen) {
-				return true
-			}
-		}
-		return !isInProject && !isNeverStored(last)
-	})
-}
-
-// neverStoredBases are bases outside the project whose objects no asset holds. Every other one there can be a component.
-var neverStoredBases = wordSet(`AssetPostprocessor Attribute DecoratorDrawer Editor EditorWindow EventArgs Exception
-PropertyDrawer ScriptableSingleton`)
-
-// interfaceName leaves out a class like IKControl, whose name begins with an abbreviation.
-var interfaceName = regexp.MustCompile(`^I[A-Z][a-z]`)
-
-func isNeverStored(base string) bool {
-	return interfaceName.MatchString(base) || neverStoredBases[base]
 }
