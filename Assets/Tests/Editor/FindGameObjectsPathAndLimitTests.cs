@@ -216,7 +216,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a name search reports an object it could not read through ProcessingErrors.
+        /// Verifies a name search reports an object it could not read through ProcessingErrors, and does not say that
+        /// nothing has the name.
         /// </summary>
         [Test]
         public void NameSearch_ObjectThatFailsToSerialize_ReportsTheFailure()
@@ -232,6 +233,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(response.Results, Is.Empty);
             Assert.That(response.ProcessingErrors.Single().GameObjectName, Is.EqualTo(LeafName));
+            Assert.That(response.Message, Is.Null);
         }
 
         /// <summary>

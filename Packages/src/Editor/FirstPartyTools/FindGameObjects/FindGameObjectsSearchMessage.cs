@@ -4,7 +4,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Builds the Message of a find-game-objects search: why a hierarchy path returned nothing, that a
-    /// search was clipped, or that an exact name search may need partial matching.
+    /// search was clipped, that only inactive objects match, or that an exact name search may need partial matching.
     /// </summary>
     internal static class FindGameObjectsSearchMessage
     {
@@ -27,7 +27,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return $"More GameObjects match than --max-count {parameters.MaxCount} returned. Raise --max-count to see the rest.";
             }
 
-            return BuildZeroHitExactModeHint(parameters, returnedCount);
+            if (searchResult.InactiveMatchCount > 0)
+            {
+                return $"Left out as inactive in the hierarchy: {searchResult.InactiveMatchCount} of "
+                    + $"{searchResult.InactiveMatchCount} matching GameObjects. Pass --include-inactive to find them.";
+            }
+
+            return BuildZeroHitExactModeHint(parameters, searchResult.Matches.Length);
         }
 
         private static string DescribeHoldBack(GameObjectSearchResult searchResult)
@@ -54,9 +60,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// search finds nothing, since Exact is the tool's default and a literal-looking pattern
         /// (e.g. "Camera") silently misses partial matches (e.g. "Main Camera") without this hint.
         /// </summary>
-        private static string BuildZeroHitExactModeHint(FindGameObjectsSchema parameters, int returnedCount)
+        private static string BuildZeroHitExactModeHint(FindGameObjectsSchema parameters, int matchCount)
         {
-            if (returnedCount != 0 ||
+            if (matchCount != 0 ||
                 parameters.SearchMode != SearchMode.exact ||
                 string.IsNullOrEmpty(parameters.NamePattern))
             {

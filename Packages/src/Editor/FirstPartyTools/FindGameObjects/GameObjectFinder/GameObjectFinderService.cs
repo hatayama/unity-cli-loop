@@ -65,7 +65,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 results.Add(CreateDetails(gameObject, options.PrefabAssetRoot));
             }
 
-            return new GameObjectSearchResult(results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null, false, new string[0]);
+            int inactiveMatchCount = results.Count == 0 && !options.IncludeInactive ? CountMatchesWithInactive(options) : 0;
+            return new GameObjectSearchResult(
+                results.ToArray(), hasMore, PathLookupOutcome.NotPathSearch, null, false, new string[0], inactiveMatchCount);
+        }
+
+        private int CountMatchesWithInactive(GameObjectSearchOptions options)
+        {
+            return GetAllGameObjects(options.PrefabAssetRoot, true).Count(gameObject => MatchesAllCriteria(gameObject, options));
         }
 
         /// <summary>
@@ -77,7 +84,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             GameObject found = FindGameObjectByPath(options.PrefabAssetRoot, options.NamePattern);
             if (found == null)
             {
-                return new GameObjectSearchResult(new GameObjectDetails[0], false, PathLookupOutcome.Missing, null, false, new string[0]);
+                return new GameObjectSearchResult(
+                    new GameObjectDetails[0], false, PathLookupOutcome.Missing, null, false, new string[0], 0);
             }
 
             GameObjectDetails details = CreateDetails(found, options.PrefabAssetRoot);
@@ -86,10 +94,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (heldBackAsInactive || mismatchedFilters.Length > 0)
             {
                 return new GameObjectSearchResult(
-                    new GameObjectDetails[0], false, PathLookupOutcome.HeldBack, details, heldBackAsInactive, mismatchedFilters);
+                    new GameObjectDetails[0], false, PathLookupOutcome.HeldBack, details, heldBackAsInactive, mismatchedFilters, 0);
             }
 
-            return new GameObjectSearchResult(new[] { details }, false, PathLookupOutcome.Returned, details, false, new string[0]);
+            return new GameObjectSearchResult(
+                new[] { details }, false, PathLookupOutcome.Returned, details, false, new string[0], 0);
         }
 
         /// <summary>
