@@ -74,10 +74,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     $"--max-count must be 1 or greater, but was {parameters.MaxCount}.");
             }
 
-            if (parameters.UseRegex && !string.IsNullOrEmpty(parameters.SearchText))
+            if (string.IsNullOrEmpty(parameters.SearchText))
+            {
+                RefuseSearchOptionsWithoutText(parameters);
+                return;
+            }
+
+            if (parameters.UseRegex)
             {
                 RefuseUnreadablePattern(parameters.SearchText);
             }
+        }
+
+        // Ignoring them would pass all logs off as the ones that match, for example when a script lost the text.
+        private static void RefuseSearchOptionsWithoutText(GetLogsSchema parameters)
+        {
+            string[] given = new[]
+            {
+                parameters.UseRegex ? "--use-regex" : null,
+                parameters.SearchInStackTrace ? "--search-in-stack-trace" : null
+            }.Where(option => option != null).ToArray();
+            if (given.Length == 0)
+            {
+                return;
+            }
+
+            string options = string.Join(" and ", given);
+            throw new UnityCliLoopToolParameterValidationException(
+                $"{options} cannot be used without --search-text, the text to search for. " +
+                $"To read all logs, leave out {options}.");
         }
 
         private static void RefuseUnreadablePattern(string pattern)
