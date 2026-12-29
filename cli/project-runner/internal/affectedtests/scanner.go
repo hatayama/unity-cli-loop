@@ -311,27 +311,18 @@ func (s *scanner) scanCharacter() {
 	s.emit(tokenText, s.source[start:s.position])
 }
 
+// scanNumber reads the digits and letters of a number. Its point and the sign of its exponent become tokens of their own:
+// nobody asks for the value, and a name can follow either one, as in "1.ToString()" and "0x1e+Offset".
 func (s *scanner) scanNumber() {
 	start := s.position
-	for s.position < len(s.source) && s.continuesNumber(start) {
+	for s.position < len(s.source) && continuesNumber(s.source[s.position]) {
 		s.position++
 	}
 	s.emit(tokenText, s.source[start:s.position])
 }
 
-func (s *scanner) continuesNumber(start int) bool {
-	mark := s.source[s.position]
-	switch {
-	case mark == '_' || isDigit(mark) || mark >= 'a' && mark <= 'z' || mark >= 'A' && mark <= 'Z':
-		return true
-	case mark == '.':
-		return s.position+1 < len(s.source) && isDigit(s.source[s.position+1])
-	case mark == '+' || mark == '-':
-		previous := s.source[s.position-1]
-		return (previous == 'e' || previous == 'E') && !strings.HasPrefix(strings.ToLower(s.source[start:s.position]), "0x")
-	default:
-		return false
-	}
+func continuesNumber(mark byte) bool {
+	return mark == '_' || isDigit(mark) || mark >= 'a' && mark <= 'z' || mark >= 'A' && mark <= 'Z'
 }
 
 func isDigit(mark byte) bool {
