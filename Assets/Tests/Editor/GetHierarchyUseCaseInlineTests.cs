@@ -151,6 +151,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(tagged.Value<int>("layer"), Is.EqualTo(UiLayer));
         }
 
+        /// <summary>
+        /// What: a node counts the scripts Unity cannot find, because its components cannot list them, with and without the
+        /// lookup table, and a node without such a script does not mention the count.
+        /// </summary>
+        [TestCase("false")]
+        [TestCase("true")]
+        public async Task ScriptsUnityCannotFind_AreCountedOnTheirNode(string useComponentsLut)
+        {
+            FindGameObjectsUseCaseSearchTests.AddScriptUnityCannotFind(_taggedObject);
+            FindGameObjectsUseCaseSearchTests.AddScriptUnityCannotFind(_taggedObject);
+
+            JObject parsed = Serialize(await Execute(int.MaxValue, useComponentsLut));
+
+            Assert.That(FindNode(parsed, TaggedObjectName).Value<int?>("missingScriptCount"), Is.EqualTo(2));
+            Assert.That(FindNode(parsed, UntaggedObjectName).ContainsKey("missingScriptCount"), Is.False);
+        }
+
         private async Task<GetHierarchyResponse> Execute(int inlineByteLimit, string useComponentsLut)
         {
             GetHierarchyUseCase useCase = new(new HierarchyService(), new HierarchySerializer(), inlineByteLimit);

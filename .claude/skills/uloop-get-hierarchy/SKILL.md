@@ -53,4 +53,4 @@ With `--use-selection` and nothing selected, the response is a success with an e
 
 When `--root-path` matches no object, the error contains a `find-game-objects` command that searches for the last name of the path and ignores letter case; run it and use the `Path` it returns.
 
-Each node leaves out `tag` when it is `Untagged` and `layer` when it is 0.
+Each node leaves out `tag` when it is `Untagged` and `layer` when it is 0. `missingScriptCount` is there only when Unity cannot find scripts of the object; `components` cannot list them.

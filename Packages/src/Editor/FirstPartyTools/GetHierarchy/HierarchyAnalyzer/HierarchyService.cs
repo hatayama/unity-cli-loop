@@ -383,6 +383,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 
             // Get components
             string[] componentNames = new string[0];
+            int missingScriptCount = 0;
             if (options.IncludeComponents)
             {
                 Component[] components = obj.GetComponents<Component>();
@@ -390,6 +391,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .Where(c => c != null)
                     .Select(c => c.GetType().Name)
                     .ToArray();
+                // Unity returns null in place of a component whose script it cannot find.
+                missingScriptCount = components.Length - componentNames.Length;
             }
             
             // Create node
@@ -406,7 +409,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 siblingIndex: obj.transform.GetSiblingIndex(),
                 // Unity's defaults are left out to save tokens; a missing tag means Untagged and a missing layer means 0.
                 tag: obj.tag == "Untagged" ? null : obj.tag,
-                layer: obj.layer == 0 ? (int?)null : obj.layer
+                layer: obj.layer == 0 ? (int?)null : obj.layer,
+                missingScriptCount: missingScriptCount == 0 ? (int?)null : missingScriptCount
             );
             
             nodes.Add(node);

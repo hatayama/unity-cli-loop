@@ -155,10 +155,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void ExecuteAsync_WithAScriptUnityCannotFind_CountsIt()
         {
-            GameObject child = _root.transform.Find(ChildName).gameObject;
-            SerializedObject script = new(child.AddComponent<EventSystem>());
-            script.FindProperty("m_Script").objectReferenceValue = null;
-            script.ApplyModifiedPropertiesWithoutUndo();
+            AddScriptUnityCannotFind(_root.transform.Find(ChildName).gameObject);
 
             FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
             {
@@ -242,6 +239,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.ErrorMessage, Does.Contain("Not enough )"));
             Assert.That(response.ErrorMessage, Does.Contain("--search-mode contains"));
             LogAssert.NoUnexpectedReceived();
+        }
+
+        // Also the tests of get-hierarchy need such an object.
+        internal static void AddScriptUnityCannotFind(GameObject gameObject)
+        {
+            SerializedObject script = new(gameObject.AddComponent<EventSystem>());
+            script.FindProperty("m_Script").objectReferenceValue = null;
+            script.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private GameObject SwitchOffGrandChild()
