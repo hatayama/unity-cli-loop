@@ -176,7 +176,7 @@ func (s *scanner) scanLiteral() bool {
 	case mark == '\'':
 		s.scanCharacter()
 		return true
-	case mark >= '0' && mark <= '9':
+	case isDigit(mark):
 		s.scanNumber()
 		return true
 	case mark == '$' || mark == '@':
@@ -322,16 +322,20 @@ func (s *scanner) scanNumber() {
 func (s *scanner) continuesNumber(start int) bool {
 	mark := s.source[s.position]
 	switch {
-	case mark == '_' || mark >= '0' && mark <= '9' || mark >= 'a' && mark <= 'z' || mark >= 'A' && mark <= 'Z':
+	case mark == '_' || isDigit(mark) || mark >= 'a' && mark <= 'z' || mark >= 'A' && mark <= 'Z':
 		return true
 	case mark == '.':
-		return s.position+1 < len(s.source) && s.source[s.position+1] >= '0' && s.source[s.position+1] <= '9'
+		return s.position+1 < len(s.source) && isDigit(s.source[s.position+1])
 	case mark == '+' || mark == '-':
 		previous := s.source[s.position-1]
 		return (previous == 'e' || previous == 'E') && !strings.HasPrefix(strings.ToLower(s.source[start:]), "0x")
 	default:
 		return false
 	}
+}
+
+func isDigit(mark byte) bool {
+	return mark >= '0' && mark <= '9'
 }
 
 // scanWord reads an identifier or a keyword, and reports whether there was one.

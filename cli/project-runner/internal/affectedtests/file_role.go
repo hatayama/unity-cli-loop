@@ -55,7 +55,13 @@ func findRole(file changedFile, project *projectFiles) (fileRole, int) {
 		return roleNone, 0
 	case !isAsset:
 		return roleNone, 0
+	default:
+		return findRoleOfAsset(file, project)
 	}
+}
+
+// findRoleOfAsset returns the role of a changed file that Unity imports, unless it is a script of an assembly.
+func findRoleOfAsset(file changedFile, project *projectFiles) (fileRole, int) {
 	if described, isMeta := strings.CutSuffix(file.name, ".meta"); isMeta {
 		return findRoleOfImportSettings(file, described), 0
 	}
