@@ -68,9 +68,10 @@ Returns JSON with:
   - `Tag` (string): GameObject tag
   - `Layer` (number): Layer index
   - `Components` (array): Each entry has `Type` (short name, e.g., `Rigidbody`), `FullTypeName` (e.g., `UnityEngine.Rigidbody`), and `Properties` (every field the Inspector shows, as `{Name, Type, Value}`; see [Field values](#field-values))
+  - `MissingScriptCount` (number): Scripts of the object that Unity cannot find, which `Components` cannot list. Only when there are any
 - `TotalFound` (number): Results returned (after `--max-count` clipping). For multi-selection file export, this is the number exported.
 - `HasMore` (boolean): `true` when more GameObjects matched than `--max-count` returned; `Message` then says to raise `--max-count`. `false` only means the limit did not clip the search: objects that could not be read are in `ProcessingErrors`, and a multi-selection export is in `ResultsFilePath`.
-- `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, a `--prefab-path` that cannot be read, or a search that broke off. A search that ran and matched nothing is a success
+- `ErrorMessage` (string): Why the search did not run, set only with `Success: false`: no search criterion, a `--max-count` below 1, an invalid `regex` pattern, a `--tag` the project does not have, a `--prefab-path` that cannot be read, or a search that broke off. A search that ran and matched nothing is a success
 - `ProcessingErrors` (array): GameObjects that matched but whose components could not be read, each `{GameObjectName, GameObjectPath, Error}`; they are left out of `Results`. Omitted/null on clean runs.
 
 ### Field values
@@ -95,4 +96,4 @@ For `selected` mode with **multiple** successfully serialized GameObjects, inlin
 - `ResultsFilePath` (string): Relative path under `.uloop/outputs/FindGameObjectsResults/`
 - `Message` (string): Human-readable summary (e.g., "5 GameObjects exported")
 
-Single-selection and search-mode calls (`exact`, `path`, `regex`, `contains`) always return inline. `selected` mode returns empty `Results` plus a `Message` when nothing is selected, or when every selected object is inactive and `--include-inactive` was not passed.
+Single-selection and search-mode calls (`exact`, `path`, `regex`, `contains`) always return inline. `selected` mode returns empty `Results` plus a `Message` when nothing is selected. Without `--include-inactive` it leaves inactive objects out, and `Message` says how many.

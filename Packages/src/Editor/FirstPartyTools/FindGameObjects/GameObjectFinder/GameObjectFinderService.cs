@@ -266,45 +266,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Whether at least one GameObject, active or inactive, is selected in the Editor.
+        /// Reads the GameObjects selected in the Editor, and counts the ones it leaves out because they are inactive.
         /// </summary>
-        public bool HasSelectedGameObjects()
+        public SelectedGameObjects FindSelectedGameObjects(bool includeInactive)
         {
-            return Selection.gameObjects.Length > 0;
-        }
+            GameObject[] selected = Selection.gameObjects;
+            GameObjectDetails[] found = selected
+                .Where(gameObject => includeInactive || gameObject.activeInHierarchy)
+                .Select(gameObject => CreateDetails(gameObject, null))
+                .ToArray();
 
-        /// <summary>
-        /// Get currently selected GameObjects in Unity Editor
-        /// </summary>
-        /// <param name="includeInactive">Whether to include inactive GameObjects in results</param>
-        /// <returns>Array of GameObjectDetails for selected objects</returns>
-        public GameObjectDetails[] FindSelectedGameObjects(bool includeInactive)
-        {
-            GameObject[] selectedGameObjects = Selection.gameObjects;
-
-            if (selectedGameObjects == null || selectedGameObjects.Length == 0)
-            {
-                return new GameObjectDetails[0];
-            }
-
-            List<GameObjectDetails> results = new();
-
-            foreach (GameObject gameObject in selectedGameObjects)
-            {
-                if (gameObject == null)
-                {
-                    continue;
-                }
-
-                if (!includeInactive && !gameObject.activeInHierarchy)
-                {
-                    continue;
-                }
-
-                results.Add(CreateDetails(gameObject, null));
-            }
-
-            return results.ToArray();
+            return new SelectedGameObjects(found, selected.Length - found.Length);
         }
     }
 }

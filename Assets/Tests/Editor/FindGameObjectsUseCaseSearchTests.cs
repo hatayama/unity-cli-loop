@@ -1,9 +1,13 @@
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 
+using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -11,8 +15,8 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies GameObject search over nested children, the tag filter, and the failure response for an
-    /// invalid regular expression, on uniquely named temporary GameObjects.
+    /// Verifies GameObject search over nested children, the selection, the tag filter, what an answer says about things it
+    /// leaves out, and the failure response for an invalid regular expression, on uniquely named temporary GameObjects.
     /// </summary>
     public sealed class FindGameObjectsUseCaseSearchTests
     {
@@ -67,20 +71,108 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void ExecuteAsync_WithOnlyAnInactiveObjectSelected_SaysThatItIsInactive()
         {
             _root.SetActive(false);
-            Object[] previousSelection = Selection.objects;
-            Selection.objects = new Object[] { _root };
-            try
-            {
-                FindGameObjectsResponse response = Execute(new FindGameObjectsSchema { SearchMode = SearchMode.selected });
 
-                Assert.That(response.Results, Is.Empty);
-                Assert.That(response.Message, Does.Contain("inactive"));
-                Assert.That(response.Message, Does.Contain("--include-inactive"));
-            }
-            finally
+            FindGameObjectsResponse response = ExecuteWithSelection(includeInactive: false, _root);
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Message, Does.Contain("inactive"));
+            Assert.That(response.Message, Does.Contain("1 of 1 selected GameObjects"));
+            Assert.That(response.Message, Does.Contain("--include-inactive"));
+        }
+
+        /// <summary>
+        /// Verifies the selected mode says how many of the selected objects it left out as inactive: without a word, the
+        /// answer would look like the whole selection.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnInactiveObjectAmongTheSelected_SaysThatItIsLeftOut()
+        {
+            GameObject inactive = SwitchOffGrandChild();
+
+            FindGameObjectsResponse response = ExecuteWithSelection(includeInactive: false, _root, inactive);
+
+            Assert.That(response.Results.Single().Name, Is.EqualTo(RootName));
+            Assert.That(response.Message, Does.Contain("1 of 2 selected GameObjects"));
+            Assert.That(response.Message, Does.Contain("--include-inactive"));
+        }
+
+        /// <summary>
+        /// Verifies the same count stands next to the file that several selected objects are written to.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnInactiveObjectAmongSeveralSelected_SaysSoNextToTheFile()
+        {
+            GameObject inactive = SwitchOffGrandChild();
+
+            FindGameObjectsResponse response =
+                ExecuteWithSelection(includeInactive: false, _root, _root.transform.Find(ChildName).gameObject, inactive);
+            File.Delete(response.ResultsFilePath);
+
+            Assert.That(response.TotalFound, Is.EqualTo(2));
+            Assert.That(response.Message, Does.StartWith("2 selected GameObjects exported to file."));
+            Assert.That(response.Message, Does.Contain("1 of 3 selected GameObjects"));
+        }
+
+        /// <summary>
+        /// Verifies an inactive selected object is not reported as one that could not be read.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnUnreadableAndAnInactiveObjectSelected_TellsThemApart()
+        {
+            GameObject inactive = SwitchOffGrandChild();
+            _useCase = new FindGameObjectsUseCase(
+                new GameObjectFinderService(),
+                new FindGameObjectsPathAndLimitTests.ThrowingComponentSerializer());
+            LogAssert.Expect(LogType.Warning, new Regex(RootName));
+
+            FindGameObjectsResponse response = ExecuteWithSelection(includeInactive: false, _root, inactive);
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ProcessingErrors.Single().GameObjectName, Is.EqualTo(RootName));
+            Assert.That(response.Message, Does.StartWith("No selected GameObject could be read"));
+            Assert.That(response.Message, Does.Contain("1 of 2 selected GameObjects"));
+        }
+
+        /// <summary>
+        /// Verifies there is no word about inactive objects when the answer holds all that is selected.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExecuteAsync_WithTheWholeSelectionInTheAnswer_HasNoMessage(bool inactive)
+        {
+            _root.SetActive(!inactive);
+
+            FindGameObjectsResponse response = ExecuteWithSelection(includeInactive: inactive, _root);
+
+            Assert.That(response.Results.Single().Name, Is.EqualTo(RootName));
+            Assert.That(response.Message, Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies a script that Unity cannot find is counted on its object, because Components cannot list it, and that an
+        /// object without one does not mention the count.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAScriptUnityCannotFind_CountsIt()
+        {
+            GameObject child = _root.transform.Find(ChildName).gameObject;
+            SerializedObject script = new(child.AddComponent<EventSystem>());
+            script.FindProperty("m_Script").objectReferenceValue = null;
+            script.ApplyModifiedPropertiesWithoutUndo();
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
             {
-                Selection.objects = previousSelection;
-            }
+                NamePattern = "FindSearchFixture",
+                SearchMode = SearchMode.contains
+            });
+
+            FindGameObjectResult broken = response.Results.Single(result => result.Name == ChildName);
+            Assert.That(broken.MissingScriptCount, Is.EqualTo(1));
+            Assert.That(broken.Components.Select(component => component.Type).ToArray(), Is.EqualTo(new[] { "Transform" }));
+            Assert.That(JsonConvert.SerializeObject(broken), Does.Contain("\"MissingScriptCount\":1"));
+            Assert.That(
+                JsonConvert.SerializeObject(response.Results.Single(result => result.Name == RootName)),
+                Does.Not.Contain("MissingScriptCount"));
         }
 
         /// <summary>
@@ -108,6 +200,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a tag the project does not have, also one in another letter case, is refused with the tags it has and
+        /// writes nothing to the Console: an empty answer would look as if no object had the tag.
+        /// </summary>
+        [TestCase("NoSuchTag")]
+        [TestCase("mainCamera")]
+        public void ExecuteAsync_WithATagTheProjectDoesNotHave_RefusesItWithTheKnownTags(string tag)
+        {
+            _root.transform.Find(ChildName).gameObject.tag = "EditorOnly";
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = ChildName,
+                Tag = tag
+            });
+
+            Assert.That(response.Success, Is.False);
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ErrorMessage, Does.StartWith($"--tag '{tag}' "));
+            Assert.That(response.ErrorMessage, Does.Contain("EditorOnly, MainCamera, Player"));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
         /// Verifies a pattern that is not a regular expression is refused with the parser's reason and writes
         /// nothing to the Console.
         /// </summary>
@@ -127,6 +242,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.ErrorMessage, Does.Contain("Not enough )"));
             Assert.That(response.ErrorMessage, Does.Contain("--search-mode contains"));
             LogAssert.NoUnexpectedReceived();
+        }
+
+        private GameObject SwitchOffGrandChild()
+        {
+            GameObject grandChild = _root.transform.Find($"{ChildName}/{GrandChildName}").gameObject;
+            grandChild.SetActive(false);
+            return grandChild;
+        }
+
+        private FindGameObjectsResponse ExecuteWithSelection(bool includeInactive, params GameObject[] selected)
+        {
+            Object[] previousSelection = Selection.objects;
+            Selection.objects = selected;
+            try
+            {
+                return Execute(new FindGameObjectsSchema
+                {
+                    SearchMode = SearchMode.selected,
+                    IncludeInactive = includeInactive
+                });
+            }
+            finally
+            {
+                Selection.objects = previousSelection;
+            }
         }
 
         private FindGameObjectsResponse Execute(FindGameObjectsSchema parameters)
