@@ -102,6 +102,10 @@ func TestNewListCatalogUsesSpecialOptionAliases(t *testing.T) {
 		t.Fatalf("skip-compile description mismatch: %#v", skipCompile)
 	}
 
+	if affected := findListOption(t, runTestsTool, "--affected"); affected.Type != "boolean" || affected.Description == "" {
+		t.Fatalf("affected mismatch: %#v", affected)
+	}
+
 	compileTool := findListTool(t, catalog, clicore.CompileCommandName)
 	stopOnExternalSceneChanges := findListOption(t, compileTool, "--stop-on-external-scene-changes")
 	if stopOnExternalSceneChanges.Default != false {

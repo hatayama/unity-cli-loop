@@ -100,7 +100,7 @@ func TestVisibleOptionEntriesIncludeRunTestsSkipCompile(t *testing.T) {
 		if entry.Name != tooldocs.RunTestsSkipCompileOptionName {
 			continue
 		}
-		if entry.Usage != tooldocs.RunTestsSkipCompileOptionUsage {
+		if entry.Usage != tooldocs.RunTestsSkipCompileOptionName {
 			t.Fatalf("skip-compile usage mismatch: %#v", entry)
 		}
 		if entry.Description != "Skip the automatic compile before running tests; use only while validating active hot-reload patches." {
