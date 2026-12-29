@@ -1,4 +1,3 @@
-using System;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -37,17 +36,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public async Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
         {
             object[] arguments = _parameters.ReadArguments(paramsToken, ct);
-            try
-            {
-                return await _return.ReadAsync(Invoke(arguments), ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
-            {
-                // A cancelled call gets no answer, because its caller has gone; this caller still waits.
-                throw new InvalidOperationException(
-                    $"The method stopped as cancelled, but nobody cancelled the call: {exception.Message}",
-                    exception);
-            }
+            return await _return.ReadAsync(Invoke(arguments), ct).ConfigureAwait(false);
         }
 
         private object Invoke(object[] arguments)
