@@ -1,5 +1,34 @@
 # Changelog
 
+## [3.47.0](https://github.com/hatayama/unity-cli-loop/compare/v3.46.0...v3.47.0) (2026-12-29)
+
+
+### Features
+
+* compile says when nothing changed since it last failed ([#3911](https://github.com/hatayama/unity-cli-loop/issues/3911)) ([d464f67](https://github.com/hatayama/unity-cli-loop/commit/d464f6762989bc5a6aefd244c1cc2fb9d12d45c5))
+* execute-dynamic-code --undoable puts the scenes back when the code fails ([#3894](https://github.com/hatayama/unity-cli-loop/issues/3894)) ([c20ec90](https://github.com/hatayama/unity-cli-loop/commit/c20ec90e523c9b47cdc2192ee26cee8a8e835f7d))
+* launch says how to install the Unity version a project needs ([#3895](https://github.com/hatayama/unity-cli-loop/issues/3895)) ([6d08272](https://github.com/hatayama/unity-cli-loop/commit/6d082728b6ccc765cf4fe248fe69af46389b6090))
+* launch says what keeps uloop from loading ([#3902](https://github.com/hatayama/unity-cli-loop/issues/3902)) ([af55c81](https://github.com/hatayama/unity-cli-loop/commit/af55c81e7535fd0cdb059a88a3b15263e54d9d12))
+* read only the logs that came after an earlier get-logs answer ([#3896](https://github.com/hatayama/unity-cli-loop/issues/3896)) ([d2803da](https://github.com/hatayama/unity-cli-loop/commit/d2803da90e76ad9003601b06126e01653afad9e0))
+* run-tests can run only the tests a change can affect ([#3910](https://github.com/hatayama/unity-cli-loop/issues/3910)) ([da9d4d8](https://github.com/hatayama/unity-cli-loop/commit/da9d4d8c34eb52e5eaf9381487afd5de0db4492a))
+* write a custom tool as one static method ([#3897](https://github.com/hatayama/unity-cli-loop/issues/3897)) ([e275731](https://github.com/hatayama/unity-cli-loop/commit/e27573179eabb54e8801931532761d9d544f313d))
+
+
+### Bug Fixes
+
+* a custom tool that gives up on its own gets an answer ([#3904](https://github.com/hatayama/unity-cli-loop/issues/3904)) ([e2b5c87](https://github.com/hatayama/unity-cli-loop/commit/e2b5c873301efa93ca512f4a09da17f08ce1865a))
+* find-game-objects refuses what it cannot search for ([#3907](https://github.com/hatayama/unity-cli-loop/issues/3907)) ([2072726](https://github.com/hatayama/unity-cli-loop/commit/20727265aff28370dff387602a0ca1cf4e305e81))
+* find-game-objects says what it leaves out ([#3905](https://github.com/hatayama/unity-cli-loop/issues/3905)) ([2161ce4](https://github.com/hatayama/unity-cli-loop/commit/2161ce4ef75ccce5eb1f50360a56189e39b4fbf8))
+* find-game-objects says when only inactive objects match ([#3909](https://github.com/hatayama/unity-cli-loop/issues/3909)) ([4f1054b](https://github.com/hatayama/unity-cli-loop/commit/4f1054bc910f651ae50862ee7d396425796f6c1f))
+* get-hierarchy counts the scripts Unity cannot find ([#3908](https://github.com/hatayama/unity-cli-loop/issues/3908)) ([12fa36b](https://github.com/hatayama/unity-cli-loop/commit/12fa36ba58a09ba7e6332b854a069e531ab8debf))
+* get-logs refuses search options without a search text ([#3906](https://github.com/hatayama/unity-cli-loop/issues/3906)) ([52a0e97](https://github.com/hatayama/unity-cli-loop/commit/52a0e978cb36c172181134a9298dd8b21f459ccc))
+* launch names the log of an Editor that ended before it was ready ([#3901](https://github.com/hatayama/unity-cli-loop/issues/3901)) ([ca08173](https://github.com/hatayama/unity-cli-loop/commit/ca0817386f469ab4c01129e1d085b8435755d9ba))
+
+
+### Performance Improvements
+
+* get-logs reads only the log entries an answer needs ([#3903](https://github.com/hatayama/unity-cli-loop/issues/3903)) ([215c8da](https://github.com/hatayama/unity-cli-loop/commit/215c8da0e90c400c70d578ba979cf942c77e1d89))
+
 ## [3.46.0](https://github.com/hatayama/unity-cli-loop/compare/v3.45.0...v3.46.0) (2026-12-28)
 
 
