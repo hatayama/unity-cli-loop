@@ -340,7 +340,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// <summary>
         /// Fails for every object, as Unity does when it cannot read a component.
         /// </summary>
-        private sealed class ThrowingComponentSerializer : ComponentSerializer
+        internal sealed class ThrowingComponentSerializer : ComponentSerializer
         {
             public override ComponentInfo[] SerializeComponents(GameObject gameObject)
             {

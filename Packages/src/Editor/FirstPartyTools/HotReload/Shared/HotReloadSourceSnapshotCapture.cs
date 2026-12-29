@@ -176,22 +176,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Completes when this domain's capture has run, passing on the exception of a capture that
-        /// failed. Main thread only. It may complete on a pool thread, so a caller that continues with
+        /// failed, and failing with the reason when a compile or a domain reload stopped the capture.
+        /// Main thread only. It may complete on a pool thread, so a caller that continues with
         /// main-thread work switches back itself.
         /// </summary>
         internal async Task EnsureCapturedAsync(string trigger)
         {
-            await StartIfNeeded(trigger).ConfigureAwait(false);
+            try
+            {
+                await StartIfNeeded(trigger).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception)
+            {
+                // Passed on as it is, it would end the waiting command as one that was cancelled itself.
+                throw new InvalidOperationException(
+                    "A compile or a domain reload started before the sources of the last compile were read, "
+                    + "which this command needs first. Run it again once `uloop status` says Ready.",
+                    exception);
+            }
         }
 
         /// <summary>
-        /// Blocks the main thread until this domain's capture has run, passing on the exception of a
-        /// capture that failed. For synchronous readers only. It cannot dead-lock, because the
-        /// capture and its bookkeeping never wait for the main thread.
+        /// Blocks the main thread until <see cref="EnsureCapturedAsync"/> has completed, and fails like
+        /// it. For synchronous readers only. It cannot dead-lock, because the capture, its bookkeeping
+        /// and that wait never need the main thread.
         /// </summary>
         internal void EnsureCapturedBlocking(string trigger)
         {
-            StartIfNeeded(trigger).GetAwaiter().GetResult();
+            EnsureCapturedAsync(trigger).GetAwaiter().GetResult();
         }
 
         /// <summary>

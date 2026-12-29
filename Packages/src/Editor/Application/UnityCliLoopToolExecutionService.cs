@@ -119,6 +119,14 @@ namespace io.github.hatayama.UnityCliLoop.Application
             {
                 throw new UnityCliLoopToolCancelledException(toolName);
             }
+            // A tool can also end itself as cancelled. The request pipeline leaves a cancelled call without an answer, because
+            // its caller has gone, but this caller still waits and would look for the reason in Unity instead of in the tool.
+            catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
+            {
+                throw new InvalidOperationException(
+                    $"'{toolName}' cancelled itself, for example on a time limit in its own code: {exception.Message}",
+                    exception);
+            }
             finally
             {
                 lease.Dispose();

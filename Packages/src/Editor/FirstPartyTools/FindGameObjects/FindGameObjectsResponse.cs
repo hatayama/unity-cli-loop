@@ -49,6 +49,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int Layer { get; set; }
 
         public ComponentInfo[] Components { get; set; }
+
+        // Scripts of the object that Unity cannot find, which Components cannot list; left out of the answer when 0.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public int MissingScriptCount { get; set; }
     }
 
     /// <summary>

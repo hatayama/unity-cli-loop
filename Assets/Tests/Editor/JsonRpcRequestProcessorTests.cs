@@ -1,8 +1,11 @@
 using System;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.Application;
 using io.github.hatayama.UnityCliLoop.Domain;
@@ -12,8 +15,8 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// Verifies JSON-RPC notification handling in JsonRpcRequestProcessor, and how it tells the
-    /// execution path whether uloop cancel may stop a request.
+    /// Verifies JSON-RPC notification handling in JsonRpcRequestProcessor, how it answers a tool that did not finish, and
+    /// how it tells the execution path whether uloop cancel may stop a request.
     /// </summary>
     public sealed class JsonRpcRequestProcessorTests
     {
@@ -96,7 +99,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(data.Value<string>("type"), Is.EqualTo("tool_cancelled"));
             Assert.That(data.Value<string>("runningToolName"), Is.EqualTo("cancel-target-tool"));
             Assert.That(data.Value<string>("message"), Is.EqualTo("'cancel-target-tool' was cancelled by uloop cancel."));
-            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Verifies the caller of a tool that gives up on its own gets an answer with the reason, instead of a dropped
+        /// connection that points at Unity, and that the Console shows where in the tool it happened, for a tool written
+        /// as a class and for one written as a method.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ProcessRequest_WhenToolCancelsItself_AnswersTheReasonAndLogsThePlace(bool isMethod)
+        {
+            IUnityCliLoopTool tool = isMethod
+                ? new MethodTool(GivingUpTool.Name, typeof(GivingUpTool).GetMethod(nameof(GivingUpTool.GiveUp)))
+                : new GivingUpTool();
+            JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService(tool));
+            LogAssert.Expect(LogType.Error, new Regex($@"{nameof(GivingUpTool)}\."));
+
+            string response = await processor.ProcessRequest(
+                BuildToolRequest(GivingUpTool.Name, "{}", false),
+                CancellationToken.None);
+
+            JObject error = (JObject)JObject.Parse(response)["error"];
+            Assert.That(error, Is.Not.Null);
+            Assert.That(
+                error.Value<string>("message"),
+                Is.EqualTo(
+                    $"'{GivingUpTool.Name}' cancelled itself, for example on a time limit in its own code: {GivingUpTool.Reason}"));
         }
 
         /// <summary>
@@ -115,7 +145,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             JObject error = (JObject)JObject.Parse(response)["error"];
             Assert.That(error, Is.Not.Null);
             Assert.That(error.Value<string>("message"), Is.EqualTo(ParameterRefusingTool.Reason));
-            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+            LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>
@@ -216,6 +246,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public void Complete()
             {
                 _completion.TrySetResult(new PendingCancellableResponse());
+            }
+        }
+
+        // Gives up although nobody cancelled it, as a tool with a time limit of its own does.
+        private sealed class GivingUpTool : IUnityCliLoopTool
+        {
+            public const string Name = "giving-up-tool";
+            public const string Reason = "The download took too long.";
+
+            public string ToolName => Name;
+
+            public ToolParameterSchema ParameterSchema => new();
+
+            public Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
+            {
+                return Task.FromResult(GiveUp());
+            }
+
+            public static UnityCliLoopToolResponse GiveUp()
+            {
+                throw new OperationCanceledException(Reason);
             }
         }
 
