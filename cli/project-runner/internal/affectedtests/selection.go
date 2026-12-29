@@ -36,34 +36,24 @@ func (changes Changes) Select(project Project) (Selection, error) {
 		}
 	}
 
-	texts := []sourceText{}
-	for assembly, paths := range known.sources {
-		for _, path := range paths {
-			texts = append(texts, sourceText{assembly: assembly, path: path})
-		}
-	}
-	versions := newScriptVersions(texts)
+	versions := newScriptVersions(known.sources)
 	for index, file := range changes.files {
-		if roles[index] == roleScript && file.former != "" {
-			texts = append(texts, sourceText{assembly: owners[index], former: file.former})
-			versions.addFormer(index, len(texts)-1)
-		}
-		if roles[index] == roleScript && file.status != fileDeleted {
-			versions.addCurrent(index, file.path)
+		if roles[index] == roleScript {
+			versions.addChanged(index, file, owners[index])
 		}
 	}
-	files, err := readSourceFiles(texts, newFileNames(changes.files, known).find)
+	files, err := readSourceFiles(versions.texts, newFileNames(changes.files, known).find)
 	if err != nil {
 		return Selection{}, err
 	}
 
-	code := newCodebase(texts, files, project.Assemblies)
-	changedTypes := versions.findChangedTypes(code, texts, files)
+	code := newCodebase(versions.texts, files, project.Assemblies)
+	changedTypes := versions.findChangedTypes(code, files)
 	selection := Selection{graph: code.graph, assemblies: project.Assemblies}
 	seeds := []int{}
 	for index, file := range changes.files {
 		touched := slices.Concat(changedTypes[index], code.findTypesNaming(index))
-		if slices.ContainsFunc(changedTypes[index], code.graph.hasLeftAssets) {
+		if slices.ContainsFunc(versions.findFormerTypes(index, code, files), code.graph.hasLeftAssets) {
 			touched = append(touched, code.graph.assetScriptNode())
 		}
 		if roles[index] == roleIdleScript || len(changedTypes[index]) > 0 && file.status != fileDeleted {

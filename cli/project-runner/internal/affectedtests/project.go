@@ -2,6 +2,7 @@ package affectedtests
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -119,6 +120,15 @@ func (files *projectFiles) findAssetPath(file changedFile) string {
 		}
 	}
 	return file.name
+}
+
+// hasPackageIn reports whether a folder is that of a package, or has one inside.
+func (files *projectFiles) hasPackageIn(folder string) bool {
+	folder = resolveLinks(folder)
+	return slices.ContainsFunc(files.packages, func(known Package) bool {
+		_, isInside := cutFolder(known.Folder, folder)
+		return isInside || pathKey(known.Folder) == pathKey(folder)
+	})
 }
 
 // cutFolder returns the path from a folder on, with forward slashes, and reports whether the path is inside it.

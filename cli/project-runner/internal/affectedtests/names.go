@@ -12,7 +12,7 @@ type usedNames struct {
 	plain map[string]bool
 	// qualified names are "Qualifier.Name"; the qualifier of global::Name is "::".
 	qualified map[string]bool
-	// accessed names are extension methods called on something.
+	// accessed names are extension methods called on something, also those that a keyword calls.
 	accessed map[string]bool
 	// quoted names are whole string literals that could be the full name of a type.
 	quoted map[string]bool
@@ -23,10 +23,12 @@ type usedNames struct {
 	files map[int]bool
 	// searchesTypes says that the code looks through the loaded types, and so can find some it does not name.
 	searchesTypes bool
-	// loadsAssets says that the code opens scenes or assets, and loadsScripts that some of them can hold scripts,
-	// which the code then runs without naming them.
+	// loadsAssets says that the code opens or looks for scenes or assets, and loadsScripts that some of them can hold
+	// scripts, which the code then runs without naming them.
 	loadsAssets  bool
 	loadsScripts bool
+	// storesReferences says that the code has a field in which an asset can hold objects of any class derived from its type.
+	storesReferences bool
 }
 
 func newUsedNames() *usedNames {
@@ -69,6 +71,7 @@ func (names *usedNames) add(other *usedNames) {
 	names.searchesTypes = names.searchesTypes || other.searchesTypes
 	names.loadsAssets = names.loadsAssets || other.loadsAssets
 	names.loadsScripts = names.loadsScripts || other.loadsScripts
+	names.storesReferences = names.storesReferences || other.storesReferences
 }
 
 func addAll[Key comparable](set map[Key]bool, added map[Key]bool) {
@@ -101,8 +104,14 @@ var typeSearchNames = wordSet("TypeCache GetTypes GetExportedTypes DefinedTypes 
 
 // assetLoadingNames are the ways to open a scene or an asset.
 var assetLoadingNames = wordSet(`LoadScene LoadSceneAsync LoadSceneInPlayMode LoadSceneAsyncInPlayMode OpenScene
-OpenPreviewScene LoadAssetAtPath LoadMainAssetAtPath LoadAllAssetsAtPath LoadPrefabContents OpenPrefab Resources
-Addressables AssetReference AssetBundle InstantiateAsync streamingAssetsPath`)
+OpenPreviewScene OpenAsset OpenPrefab LoadAssetAtPath LoadMainAssetAtPath LoadAllAssetsAtPath LoadAssetByGUID
+LoadAllAssetRepresentationsAtPath LoadObjectAsync LoadPrefabContents LoadPrefabContentsIntoPreviewScene
+LoadSerializedFileAndForget LoadRequired LoadAssetAsync LoadAssetsAsync InstantiateAsync LazyLoadReference Resources
+AssetBundle Addressables AssetReference AssetReferenceT AssetReferenceGameObject AssetReferenceAtlasedSprite
+AssetReferenceSprite AssetReferenceTexture AssetReferenceTexture2D AssetReferenceTexture3D streamingAssetsPath`)
+
+// assetSearchNames are the ways to learn something about assets without opening one.
+var assetSearchNames = wordSet("FindAssets FindAssetGUIDs GetAllAssetPaths GetDependencies GetAtPath")
 
 // scriptlessAssets are the types of assets that never hold a script.
 var scriptlessAssets = wordSet(`AnimationClip AudioClip ComputeShader Cubemap Font GUISkin Material Mesh PhysicMaterial
@@ -127,7 +136,11 @@ func (names *usedNames) addQuotedTypes(text string, wanted interest) {
 
 // collect adds the wanted names in tokens.
 func (names *usedNames) collect(tokens []token, wanted interest) {
+	attributes := attributeReader{tokens: tokens}
 	for index, used := range tokens {
+		if attributes.read(index) {
+			names.addAttribute(tokens, index, wanted)
+		}
 		switch used.kind {
 		case tokenWord:
 			names.addWord(tokens, index, wanted)
@@ -136,6 +149,9 @@ func (names *usedNames) collect(tokens []token, wanted interest) {
 			names.addNamedFiles(used.text, wanted)
 		case tokenText:
 			names.addNamedFiles(used.text, wanted)
+		}
+		if method := findImplicitMethod(tokens, index); wanted.extensionMethods[method] {
+			names.accessed[method] = true
 		}
 	}
 }
@@ -151,28 +167,26 @@ func (names *usedNames) addNamedFiles(text string, wanted interest) {
 
 func (names *usedNames) addWord(tokens []token, index int, wanted interest) {
 	word := tokens[index]
-	if !word.escaped && reservedWords[word.text] || index > 0 && isTypeKeyword(tokens[index-1]) {
+	if !word.isEscaped() && reservedWords[word.text] || index > 0 && isTypeKeyword(tokens[index-1]) {
 		return
 	}
-	names.searchesTypes = names.searchesTypes || typeSearchNames[word.text]
-	if assetLoadingNames[word.text] {
-		names.loadsAssets = true
-		names.loadsScripts = names.loadsScripts || !scriptlessAssets[findLoadedType(tokens, index)]
-	}
+	names.addApproach(tokens, index)
 	if index > 0 && isQualifierMark(tokens[index-1]) && wanted.extensionMethods[word.text] {
 		names.accessed[word.text] = true
 	}
 	if wanted.types[word.text] {
 		names.addTypeName(tokens, index, word.text)
 	}
-	if !isAttributeUse(tokens, index) {
-		return
-	}
-	if fullName := word.text + attributeSuffix; wanted.types[fullName] {
-		names.marks[fullName] = true
-		names.addTypeName(tokens, index, fullName)
-	} else if wanted.types[word.text] {
-		names.marks[word.text] = true
+}
+
+// addApproach notes when the word at index is a way to get at types or assets that the code does not name.
+func (names *usedNames) addApproach(tokens []token, index int) {
+	word := tokens[index].text
+	names.searchesTypes = names.searchesTypes || typeSearchNames[word]
+	names.storesReferences = names.storesReferences || word == "SerializeReference"
+	names.loadsAssets = names.loadsAssets || assetLoadingNames[word] || assetSearchNames[word]
+	if assetLoadingNames[word] && !scriptlessAssets[findLoadedType(tokens, index)] {
+		names.loadsScripts = true
 	}
 }
 
@@ -187,19 +201,6 @@ func (names *usedNames) addTypeName(tokens []token, index int, name string) {
 	default:
 		names.qualified["::."+name] = true
 	}
-}
-
-const attributeSuffix = "Attribute"
-
-// isAttributeUse reports whether the word at index can be the name of an attribute in brackets.
-func isAttributeUse(tokens []token, index int) bool {
-	if index+1 >= len(tokens) || !isAnyMark(tokens[index+1], "]", "(", ",", "<") {
-		return false
-	}
-	for index >= 2 && isQualifierMark(tokens[index-1]) {
-		index -= 2
-	}
-	return index > 0 && isAnyMark(tokens[index-1], "[", ",", ":")
 }
 
 func isAnyMark(tested token, texts ...string) bool {
@@ -228,7 +229,7 @@ func isQualifierMark(mark token) bool {
 
 // isTypeKeyword reports whether the name of a new type follows, which is no use of another one with that name.
 func isTypeKeyword(tested token) bool {
-	return tested.kind == tokenWord && !tested.escaped && typeKeywords[tested.text]
+	return tested.kind == tokenWord && !tested.isEscaped() && typeKeywords[tested.text]
 }
 
 var typeKeywords = wordSet("class struct interface enum record")

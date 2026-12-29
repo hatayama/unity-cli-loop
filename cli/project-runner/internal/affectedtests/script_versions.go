@@ -5,26 +5,52 @@ import "slices"
 // scriptVersions compares the types in the changed scripts with those in their earlier versions.
 // Why by type and not by file: moving a type to another file, or editing its neighbour, changes nothing about it.
 type scriptVersions struct {
+	// texts are all scripts of the project, and after them the earlier versions of the changed ones.
+	texts      []sourceText
 	textByPath map[string]int
 	// former and current hold, for each changed file, the position of its text.
 	former  map[int]int
 	current map[int]int
 }
 
-func newScriptVersions(texts []sourceText) *scriptVersions {
+// newScriptVersions takes the paths of the scripts of each assembly.
+func newScriptVersions(sources [][]string) *scriptVersions {
 	versions := &scriptVersions{textByPath: map[string]int{}, former: map[int]int{}, current: map[int]int{}}
-	for index, text := range texts {
-		versions.textByPath[pathKey(text.path)] = index
+	for assembly, paths := range sources {
+		for _, path := range paths {
+			versions.textByPath[pathKey(path)] = len(versions.texts)
+			versions.texts = append(versions.texts, sourceText{assembly: assembly, path: path})
+		}
 	}
 	return versions
 }
 
-func (versions *scriptVersions) addFormer(file int, text int) {
-	versions.former[file] = text
+// addChanged takes a changed script of an assembly, and its position among the changed files.
+func (versions *scriptVersions) addChanged(index int, file changedFile, assembly int) {
+	former := formerText
+	if file.status == fileDeleted {
+		former = removedText
+	} else {
+		versions.current[index] = versions.textByPath[pathKey(file.path)]
+		versions.texts[versions.current[index]].version = currentText
+	}
+	if file.former != "" {
+		versions.former[index] = len(versions.texts)
+		versions.texts = append(versions.texts, sourceText{assembly: assembly, path: file.path, version: former, former: file.former})
+	}
 }
 
-func (versions *scriptVersions) addCurrent(file int, path string) {
-	versions.current[file] = versions.textByPath[pathKey(path)]
+// findFormerTypes returns the positions of the types in the earlier version of a changed file.
+func (versions *scriptVersions) findFormerTypes(file int, code *codebase, files []sourceFile) []int {
+	text, isKnown := versions.former[file]
+	if !isKnown {
+		return nil
+	}
+	found := []int{}
+	for _, declared := range files[text].types {
+		found = append(found, code.positions[typeKey{assembly: versions.texts[text].assembly, fullName: declared.fullName()}])
+	}
+	return found
 }
 
 // comparedCode is one type, or the code that counts for a whole assembly, in the changed scripts.
@@ -42,11 +68,11 @@ func (compared *comparedCode) hasChanged() bool {
 }
 
 // findChangedTypes returns, for each changed file, the positions of the types whose behaviour it changes.
-func (versions *scriptVersions) findChangedTypes(code *codebase, texts []sourceText, files []sourceFile) map[int][]int {
+func (versions *scriptVersions) findChangedTypes(code *codebase, files []sourceFile) map[int][]int {
 	types := map[typeKey]*comparedCode{}
 	assemblies := map[int]*comparedCode{}
 	for file, text := range versions.former {
-		assembly := texts[text].assembly
+		assembly := versions.texts[text].assembly
 		for _, declared := range files[text].types {
 			compared := findCompared(types, typeKey{assembly: assembly, fullName: declared.fullName()}, file)
 			compared.former = append(compared.former, declared.digest)
@@ -57,7 +83,7 @@ func (versions *scriptVersions) findChangedTypes(code *codebase, texts []sourceT
 		}
 	}
 	for file, text := range versions.current {
-		assembly := texts[text].assembly
+		assembly := versions.texts[text].assembly
 		for _, declared := range files[text].types {
 			compared := findCompared(types, typeKey{assembly: assembly, fullName: declared.fullName()}, file)
 			compared.current = append(compared.current, declared.digest)

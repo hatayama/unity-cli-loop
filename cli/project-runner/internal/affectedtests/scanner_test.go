@@ -76,6 +76,11 @@ func TestScanTokensDiffersOnlyWhenTheCodeDiffers(t *testing.T) {
 		{"line ends inside a string", "a = @\"b\nc\";", "a = @\"b\r\nc\";", true},
 		{"conditional symbol", "#if A\nb;\n#endif", "#if C\nb;\n#endif", false},
 		{"string or word", `a = "b";`, "a = b;", false},
+		{"regular or verbatim string", `a = "\n";`, `a = @"\n";`, false},
+		{"regular or raw string", `a = "\n";`, `a = """\n""";`, false},
+		{"regular or verbatim interpolated string", `a = $"{b}\n";`, `a = $@"{b}\n";`, false},
+		{"interpolated string with other braces", `a = $"""{{b}}""";`, `a = $$"""{{b}}""";`, false},
+		{"keyword or identifier", "await (a);", "@await (a);", false},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

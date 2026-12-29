@@ -171,18 +171,41 @@ func TestSelectRunsEverythingForFilesThatGitDoesNotName(t *testing.T) {
 	}
 }
 
-func (project gitProject) checkWholeSuiteReason(changed string) {
+// Verifies the same for the folder of a package outside the project, whether git names that folder or one around it.
+func TestSelectRunsEverythingForPackagesThatGitDoesNotName(t *testing.T) {
+	outer := newGitProject(t)
+	nested := newGitProject(t)
+	nested.write("Tools/Code.cs", "class Code { }")
+	nested.commit("Tools")
+	outer.write("Game/Assets/A.cs", "class A { }")
+	outer.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", nested.root, "Shared")
+	outer.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", nested.root, "Unused")
+	outer.commit("Game")
+	project := gitProject{t: t, root: filepath.Join(outer.root, "Game")}
+	packages := []Package{{Name: "com.example.shared", Folder: "../Shared/Tools"}, {Name: "com.example.cloned", Folder: "../Cloned"}}
+
+	outer.write("Unused/Tools/New.cs", "class New { }")
+	project.checkWholeSuiteReason("", packages...)
+	outer.write("Shared/Tools/New.cs", "class New { }")
+	project.checkWholeSuiteReason("../Shared", packages...)
+	outer.remove("Shared/Tools/New.cs")
+	outer.git("clone", "-q", nested.root, "Cloned")
+	project.checkWholeSuiteReason("../Cloned", packages...)
+}
+
+// checkWholeSuiteReason expects every test to be affected because of a changed file, or not all of them when it is empty.
+func (project gitProject) checkWholeSuiteReason(changed string, packages ...Package) {
 	project.t.Helper()
 	changes, err := FindChanges(context.Background(), project.root, "")
 	if err != nil {
 		project.t.Fatal(err)
 	}
-	selection, err := changes.Select(Project{Assemblies: testAssemblies})
+	selection, err := changes.Select(Project{Assemblies: testAssemblies, Packages: packages})
 	if err != nil {
 		project.t.Fatal(err)
 	}
-	if !strings.HasPrefix(selection.WholeSuiteReason, changed+" changed") {
-		project.t.Fatalf("whole suite reason = %q, want one about %s", selection.WholeSuiteReason, changed)
+	if got, _, _ := strings.Cut(selection.WholeSuiteReason, " changed"); got != changed {
+		project.t.Fatalf("whole suite reason = %q, want one about %q", selection.WholeSuiteReason, changed)
 	}
 }
 

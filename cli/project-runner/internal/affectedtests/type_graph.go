@@ -13,6 +13,9 @@ type typeGraph struct {
 	users [][]int
 	// bases holds, for each type, the types that it and the types inside it derive from.
 	bases [][]int
+	// referenced are the types used by code with a serialized reference, which can hold objects of any type derived from
+	// one of them.
+	referenced map[int]bool
 }
 
 // typeNode is one outermost type with all of its declarations, former ones included.
@@ -24,30 +27,30 @@ type typeNode struct {
 	bases            *usedNames
 	baseNames        []string
 	extensionMethods []string
-	// ownBaseNames are the bases of the type itself, and formerOwnBaseNames those in its earlier version, which
-	// only a type in a changed script has.
+	// ownBaseNames are the bases of the type itself, and formerOwnBaseNames those before the change.
 	ownBaseNames       []string
 	formerOwnBaseNames []string
-	hasFormer          bool
-	// isAssetType says that scenes and assets can hold objects of the type.
-	isAssetType bool
+	// isAssetType says that scenes and assets can hold objects of the type, and hasLostScript that the script is gone by
+	// which they could before.
+	isAssetType   bool
+	hasLostScript bool
 }
 
 func (node *typeNode) fullName() string {
 	return joinName(node.namespace, node.name)
 }
 
-func (node *typeNode) addDeclaration(declared declaredType, isFormer bool) {
+func (node *typeNode) addDeclaration(declared declaredType, version textVersion) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
 	node.baseNames = append(node.baseNames, declared.baseNames...)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
-	if isFormer {
-		node.hasFormer = true
+	if version != currentText {
 		node.formerOwnBaseNames = append(node.formerOwnBaseNames, declared.ownBaseNames...)
-		return
 	}
-	node.ownBaseNames = append(node.ownBaseNames, declared.ownBaseNames...)
+	if !version.isFormer() {
+		node.ownBaseNames = append(node.ownBaseNames, declared.ownBaseNames...)
+	}
 }
 
 // assemblyNames is what the names in the code of one assembly can refer to.
@@ -87,7 +90,12 @@ func (graph *typeGraph) findAffected(changed []int) map[int]bool {
 }
 
 func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
-	graph := &typeGraph{types: types, users: make([][]int, len(types)+2), bases: make([][]int, len(types))}
+	graph := &typeGraph{
+		types:      types,
+		users:      make([][]int, len(types)+2),
+		bases:      make([][]int, len(types)),
+		referenced: map[int]bool{},
+	}
 	resolver := newNameResolver(types, assemblies)
 	marks := make([][]int, len(types))
 	callers := make([][]int, len(types))
@@ -104,6 +112,9 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		for index := range used {
 			callers[index] = append(callers[index], user)
 			graph.addUser(index, user)
+		}
+		if types[user].uses.storesReferences {
+			addAll(graph.referenced, used)
 		}
 		marks[user] = findMarks(types, user, used)
 		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
@@ -192,30 +203,31 @@ func (graph *typeGraph) connectAssets() {
 	}
 }
 
-// hasLeftAssets reports whether scenes and assets could hold objects of the type only before the change. Unity tells
-// which types they can hold now, so the bases of the earlier version have to.
+// hasLeftAssets reports whether scenes and assets could hold objects of the type only before the change, as those of a
+// removed component. Unity tells which types they can hold now, and what the type lost has to tell the rest.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
-	return graph.canBeStored(index, true, map[int]bool{}) && !graph.canBeStored(index, false, map[int]bool{})
+	node := &graph.types[index]
+	lost := slices.Clone(node.formerOwnBaseNames)
+	if !node.hasLostScript {
+		lost = slices.DeleteFunc(lost, func(name string) bool { return slices.Contains(node.ownBaseNames, name) })
+	}
+	return !node.isAssetType && graph.couldBeStored(index, lost, map[int]bool{})
 }
 
-// canBeStored reports whether the bases that the type has now, or had before the change, let assets hold its objects.
-func (graph *typeGraph) canBeStored(index int, beforeChange bool, seen map[int]bool) bool {
-	if seen[index] {
-		return false
-	}
-	seen[index] = true
-	names := graph.types[index].ownBaseNames
-	if beforeChange && graph.types[index].hasFormer {
-		names = graph.types[index].formerOwnBaseNames
-	}
-	return slices.ContainsFunc(names, func(name string) bool {
+// couldBeStored reports whether one of the bases that a type had let scenes and assets hold its objects.
+func (graph *typeGraph) couldBeStored(index int, formerBases []string, seen map[int]bool) bool {
+	return slices.ContainsFunc(formerBases, func(name string) bool {
 		isInProject := false
 		for _, base := range graph.bases[index] {
 			if graph.types[base].name != name {
 				continue
 			}
 			isInProject = true
-			if graph.canBeStored(base, beforeChange, seen) {
+			if seen[base] {
+				continue
+			}
+			seen[base] = true
+			if graph.referenced[base] || graph.couldBeStored(base, graph.types[base].formerOwnBaseNames, seen) {
 				return true
 			}
 		}

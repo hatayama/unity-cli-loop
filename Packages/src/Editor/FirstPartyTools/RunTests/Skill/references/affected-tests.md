@@ -21,11 +21,16 @@ An edit counts until it is committed, also when its tests passed already. The pr
 `uloop` compiles first and asks the Editor which script belongs to which assembly. It then selects whole test classes:
 
 - **Scripts** are compared type by type. A type counts as changed when its code, its `using` directives, or the `#if` and `#define` lines it depends on differ. Comments, line breaks, `#region` names, and a move to another file do not count. A test class is selected when it changed or uses a changed type, directly or through other types: by name, as a base, as an attribute, through an extension method, through a string with the full name of the type, or by a search such as `TypeCache.GetTypesDerivedFrom`.
-- **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open scenes or assets, whichever they open. A changed or removed component, ScriptableObject, or UI element, and what it uses, selects those that open scenes or assets that can hold scripts.
+- **Scenes and assets**: A changed file below `Assets` or `Packages` that is not a script selects the classes that open or search for scenes or assets, whichever these are. A component, ScriptableObject, or UI element that changed, was removed, or is now in a script with another name selects those that open scenes or assets that can hold scripts, and so does what it uses.
 - **Files that code names**: A string with the name or path of a changed file selects the classes that use the code around it, wherever the file is.
-- **Assemblies**: A changed `.asmdef`, assembly attribute, or `global using` counts as a change to every type in the assembly.
+- **Assemblies**: A changed `.asmdef`, `global using`, or assembly attribute other than `InternalsVisibleTo` counts as a change to every type in the assembly.
 
-A change to `ProjectSettings`, `Packages/manifest.json`, `Packages/packages-lock.json`, an `.asmref` or `.rsp` file, a `.dll`, `.so`, or `.dylib` plugin, a removed `.asmdef`, a removed script of an assembly that is gone too, or a submodule or linked folder below `Assets` or `Packages` can affect any test, so the whole suite runs.
+A change to one of these can affect any test, so the whole suite runs:
+
+- `ProjectSettings`, `Packages/manifest.json`, `Packages/packages-lock.json`, and the `package.json` of an embedded or local package
+- An `.asmref`, `.rsp`, or `.additionalfile`, and a `.dll`, `.so`, `.dylib`, or `.bundle` plugin
+- An `.asmdef` that is gone or that the Editor does not compile, and a removed script of an assembly that is gone too
+- A submodule, a repository inside the repository, or a link, when it is below `Assets` or `Packages` or has a package of the project in it, because git does not say what changed there
 
 Tests marked `[Explicit]` are not selected, and those of a selected class count as skipped, as in a run without a filter.
 
@@ -49,4 +54,5 @@ The answer has the fields of every run, and `Affected`, which says what was sele
 A test can depend on a change in ways that no code shows, and is then not selected:
 
 - A type found by a name that is put together at run time
+- A file found by listing a folder
 - Code that Unity or another script calls through an event, or that runs when the Editor starts, such as `[InitializeOnLoad]` classes, and changes what the test sees

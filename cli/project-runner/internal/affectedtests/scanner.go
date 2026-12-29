@@ -26,8 +26,13 @@ const (
 type token struct {
 	kind tokenKind
 	text string
-	// escaped marks an identifier written with @, which is never a keyword.
-	escaped bool
+	// opening is what stands before the text: the @ of an identifier that is never a keyword, or the quotes of a string
+	// with the $ and @ before them, which decide what the text means.
+	opening string
+}
+
+func (word token) isEscaped() bool {
+	return word.opening != ""
 }
 
 // scanTokens splits C# source into tokens.
@@ -47,6 +52,8 @@ func digestTokens(tokens []token) uint64 {
 	digest := fnv.New64a()
 	for _, digested := range tokens {
 		_, _ = digest.Write([]byte{byte(digested.kind)})
+		_, _ = digest.Write([]byte(digested.opening))
+		_, _ = digest.Write([]byte{0})
 		_, _ = digest.Write([]byte(digested.text))
 		_, _ = digest.Write([]byte{0})
 	}
@@ -164,7 +171,7 @@ func (s *scanner) scanLiteral() bool {
 	mark := s.source[s.position]
 	switch {
 	case mark == '"':
-		s.scanString(0, false)
+		s.scanString(s.position, 0, false)
 		return true
 	case mark == '\'':
 		s.scanCharacter()
@@ -193,27 +200,34 @@ func (s *scanner) scanPrefixedString() bool {
 		s.position++
 	}
 	if s.position < len(s.source) && s.source[s.position] == '"' {
-		s.scanString(interpolations, verbatim)
+		s.scanString(start, interpolations, verbatim)
 		return true
 	}
 	s.position = start
 	return false
 }
 
-// scanString reads a string from its opening quote on. interpolations is the number of $ before it.
-func (s *scanner) scanString(interpolations int, verbatim bool) {
+// scanString reads a string from its first quote on. start is where the $ and @ before it begin, and interpolations is
+// the number of $.
+func (s *scanner) scanString(start int, interpolations int, verbatim bool) {
 	quotes := s.countRun('"')
-	if !verbatim && quotes >= 3 {
-		s.position += quotes
-		s.scanStringBody(stringShape{closing: strings.Repeat(`"`, quotes), holeBraces: interpolations, isRaw: true})
-		return
+	isRaw := !verbatim && quotes >= 3
+	if !isRaw {
+		quotes = 1
 	}
-	s.position++
-	s.scanStringBody(stringShape{closing: `"`, holeBraces: interpolations, isVerbatim: verbatim})
+	s.position += quotes
+	s.scanStringBody(stringShape{
+		opening:    s.source[start:s.position],
+		closing:    strings.Repeat(`"`, quotes),
+		holeBraces: interpolations,
+		isVerbatim: verbatim,
+		isRaw:      isRaw,
+	})
 }
 
 // stringShape says how the content of a string is written.
 type stringShape struct {
+	opening string
 	closing string
 	// holeBraces is the number of braces that open an interpolation; 0 when the string has none.
 	holeBraces int
@@ -275,12 +289,13 @@ func (s *scanner) enterHole(shape stringShape, partStart int) bool {
 	return true
 }
 
+// emitStringPart adds the text of a string, or the last part of it when the string has interpolations.
 func (s *scanner) emitStringPart(shape stringShape, text string) {
+	kind := tokenString
 	if shape.holeBraces > 0 {
-		s.emit(tokenText, text)
-		return
+		kind = tokenText
 	}
-	s.emit(tokenString, text)
+	s.tokens = append(s.tokens, token{kind: kind, text: text, opening: shape.opening})
 }
 
 func (s *scanner) scanCharacter() {
@@ -322,8 +337,7 @@ func (s *scanner) continuesNumber(start int) bool {
 // scanWord reads an identifier or a keyword, and reports whether there was one.
 func (s *scanner) scanWord() bool {
 	start := s.position
-	escaped := s.source[start] == '@'
-	if escaped {
+	if s.source[start] == '@' {
 		s.position++
 	}
 	wordStart := s.position
@@ -339,7 +353,7 @@ func (s *scanner) scanWord() bool {
 		s.position = start
 		return false
 	}
-	s.tokens = append(s.tokens, token{kind: tokenWord, text: s.source[wordStart:s.position], escaped: escaped})
+	s.tokens = append(s.tokens, token{kind: tokenWord, text: s.source[wordStart:s.position], opening: s.source[start:wordStart]})
 	return true
 }
 

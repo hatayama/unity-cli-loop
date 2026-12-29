@@ -32,6 +32,7 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"namespace in a namespace", "namespace N { namespace M { class A {} } class B {} }", "N.M.A N.B"},
 		{"nested types stay inside", "class A { class B { enum C { } } struct D { } } class E { }", "A E"},
 		{"constraints name no type", "class A<T> where T : class where U : struct { } class B<T> : C<T> where T : class, new() { }", "A B"},
+		{"delegate that returns a reference", "delegate ref readonly (int, int) A(int i); delegate ref int B(); class C { }", "A B C"},
 		{"generic delegate", "delegate T A<T, U>(U u) where T : class; delegate (int, int) B(int i); delegate List<int> C(); class D { }", "A B C D"},
 		{"assembly attributes", "[assembly: InternalsVisibleTo(\"X\")] [module: Y] class A { }", "A"},
 		{"one body for two conditional headers", "#if A\nclass B : C {\n#else\nclass B {\n#endif\n int i; } class D { }", "B D"},
@@ -43,6 +44,10 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 		{"braces and colons in the header of a record", "record A([field: B] int i) : C(new[] { i }), D; record E(int[] i = default) { } class F { }", "A E F"},
 		{"words that are no keywords there", "class A { void record(int record) { } int @class; } class B { }", "A B"},
 		{"braces that are text", `class A { string s = $"{a}" + $"b{{" + "{" + '{' + $@"{c}{{"; } class B { }`, "A B"},
+		{"a namespace for each branch", "#if A\nnamespace N.M {\n#elif B\nnamespace O {\n#else\nnamespace P {\n#endif\nclass C { } namespace Q { class D { } } } class E { }", "N.M.C O.C P.C N.M.Q.D O.Q.D P.Q.D E"},
+		{"a namespace of the whole file for each branch", "#if A\nnamespace N;\n#else\nnamespace M;\n#endif\nclass B { }", "N.B M.B"},
+		{"a namespace in one branch", "#if A\nnamespace N {\n#endif\nclass B { }\n#if A\n}\n#endif\nclass C { }", "N.B C"},
+		{"a type that ends another conditional block", "#if A\nclass B {\n#else\nclass B : C {\n#endif\n}\n#if A\nnamespace N {\n#else\nnamespace M {\n#endif\nclass D { } }", "B N.D M.D"},
 		{"unfinished type", "class A { void F() {", "A"},
 		{"no code", "// nothing", ""},
 	}
@@ -58,7 +63,7 @@ func TestReadSourceFileFindsTheOutermostTypes(t *testing.T) {
 // Verifies which wanted names a type uses, and how the code writes them.
 func TestReadSourceFileCollectsTheNamesATypeUses(t *testing.T) {
 	wanted := interest{
-		types:            wordSet("MarkedAttribute InAttribute Base Argument Inner Outer Parameter Log R T H G Y name Constraint"),
+		types:            wordSet("MarkedAttribute MarkerAttribute Holder InAttribute Base Argument Inner Outer Parameter Log R T H G Y name Constraint"),
 		extensionMethods: wordSet("Method Next"),
 	}
 	declared := readSourceFile(`
@@ -67,7 +72,7 @@ using Static = Q.R;
 using static S.T;
 namespace N.M {
 	using U.V;
-	[Marked(typeof(InAttribute))]
+	[Marked(typeof(InAttribute)), Q.Holder.Marker]
 	class A<P> : B.Base<Argument>, Outer where P : class where P : Constraint {
 		Outer.Inner field;
 		void F(Parameter p) { p.Method().Next().Create(); global::G.H.Create(); Log("X.Y"); Log("X.Y, Assembly"); Log("not a name"); }
@@ -78,10 +83,10 @@ namespace N.M {
 		want string
 	}{
 		"plain":           {declared.uses.plain, "MarkedAttribute InAttribute Outer Parameter Log Constraint"},
-		"qualified":       {declared.uses.qualified, "Outer.Inner Q.R S.T G.H ::.G"},
+		"qualified":       {declared.uses.qualified, "Outer.Inner Q.R S.T G.H ::.G Q.Holder Holder.MarkerAttribute"},
 		"accessed":        {declared.uses.accessed, "Method Next"},
 		"quoted":          {declared.uses.quoted, "X.Y"},
-		"marks":           {declared.uses.marks, "MarkedAttribute"},
+		"marks":           {declared.uses.marks, "MarkedAttribute MarkerAttribute Holder"},
 		"aliases":         {declared.uses.aliases, "Static"},
 		"plain bases":     {declared.bases.plain, "Argument Outer"},
 		"qualified bases": {declared.bases.qualified, "B.Base"},
@@ -90,13 +95,37 @@ namespace N.M {
 			t.Errorf("%s names = %q, want %q", title, got, want)
 		}
 	}
-	if want := []string{"Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
+	if want := []string{"B", "Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
 		t.Errorf("base names = %v, want %v", declared.baseNames, want)
 	}
 	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
 	// name one relative to it.
 	if got := sortedNames(declared.uses.namespaces); got != " N N.M N.M.U.V N.U.V System U.V" {
 		t.Errorf("visible namespaces = %q", got)
+	}
+}
+
+// Verifies that only the names in attribute lists count as attributes, also one inside another type.
+func TestReadSourceFileFindsAttributes(t *testing.T) {
+	wanted := interest{types: wordSet("A BAttribute C D E")}
+	for source, want := range map[string]string{
+		"[A] class T { }":                                                             "A",
+		"[A, B(1, C.One)] class T { }":                                                "A BAttribute",
+		"[A] [B] class T { }":                                                         "A BAttribute",
+		"class T { [field: A] int i; [return: B] int F() { } }":                       "A BAttribute",
+		"class T { [C.Mark] int i; [C.Mark(1)] int j; }":                              "C",
+		"class T { void F([A] int i, [B] int j) { } }":                                "A BAttribute",
+		"class T<[A] U> { }":                                                          "A",
+		"enum T { One, [A] Two }":                                                     "A",
+		"class T {\n#if X\n[A]\n#endif\nint i; }":                                     "A",
+		"class T { void F() { Run(1, C.Make(2), D(3)); } }":                           "",
+		"class T { object o = new Map { [C.One] = 1, [D.Two(1, E.Three)] = 2 }; }":    "",
+		"class T { int i = all[C.Make(1)] + Find()[D(2)] + all?[E(3)]; }":             "",
+		"class T { int[] all = new int[C.Size(1)]; string s = i > 0 ? D(1) : E(2); }": "",
+	} {
+		if got := sortedNames(readSourceFile(source, wanted).types[0].uses.marks); got != want {
+			t.Errorf("attributes = %q, want %q in %s", got, want, source)
+		}
 	}
 }
 
@@ -119,8 +148,61 @@ func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
 		if got := strings.Join(declared.ownBaseNames, " "); got != "Base IOther" {
 			t.Errorf("own bases = %q in %s", got, source)
 		}
-		if got := strings.Join(declared.baseNames, " "); got != "Base IOther Inner" {
+		if got := strings.Join(declared.baseNames, " "); got != "Game Base IOther Inner" {
 			t.Errorf("all bases = %q in %s", got, source)
+		}
+	}
+}
+
+// Verifies that only the bases themselves count as bases: neither what a type passes to one, nor what follows a colon
+// after a variable named record.
+func TestReadSourceFileKeepsOtherCodeOutOfTheBases(t *testing.T) {
+	wanted := interest{types: wordSet("B C D E F G")}
+	for _, source := range []string{
+		"class A(int i) : B<C>(new D(i), i > 0 ? E.One : E.Two) { }",
+		"class A : B<C> { object Make(object record) => record is D ? null : new E(); }",
+		"class A : B<C> { object[] all = { record is D ? null : new E(), record switch { D => 1 } }; }",
+		"class A : B<C> { void Run(object o) { switch (o) { case D record when record.Any: new E(); break; } } }",
+		"class A : B<C> { object o = from record in D.All group record by record.Key into g select true ? null : new E(); }",
+	} {
+		declared := readSourceFile(source, wanted).types[0]
+		if got := sortedNames(declared.bases.plain); got != "B C" {
+			t.Errorf("names in the bases = %q in %s", got, source)
+		}
+		if got := sortedNames(declared.uses.plain); got != "D E" {
+			t.Errorf("names in the rest = %q in %s", got, source)
+		}
+	}
+	for _, source := range []string{
+		"record A : B { }",
+		"class A { record X : B { } }",
+		"class A { int i; [E] record X : B { } }",
+		"class A { int F() { } public sealed record X(int I) : B { } }",
+		"class A {\n#if X\n record X : B { }\n#endif\n }",
+		"class A { readonly record struct X : B { } }",
+	} {
+		if got := sortedNames(readSourceFile(source, wanted).types[0].bases.plain); got != "B" {
+			t.Errorf("names in the bases = %q in %s", got, source)
+		}
+	}
+}
+
+// Verifies which extension methods code calls without naming them.
+func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
+	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator Deconstruct")}
+	for source, want := range map[string]string{
+		"await operation;":                       "GetAwaiter",
+		"foreach (int i in range) { }":           "GetEnumerator",
+		"var (x, y) = point;":                    "Deconstruct",
+		"(int x, int y) = point;":                "Deconstruct",
+		"foreach (var (x, y) in points) { }":     "Deconstruct GetEnumerator",
+		"if ((x) == y) { Run((a, b) => a); }":    "",
+		"var x = point; int @await = @foreach;":  "",
+		"(int, int) F(int i = 1) { return i; } ": "",
+	} {
+		declared := readSourceFile("class A { void F() { "+source+" } }", wanted).types[0]
+		if got := sortedNames(declared.uses.accessed); got != want {
+			t.Errorf("implicit calls = %q, want %q in %s", got, want, source)
 		}
 	}
 }
@@ -145,9 +227,12 @@ func TestReadSourceFileFindsExtensionMethods(t *testing.T) {
 	static void Third([NotNull] this B b) { }
 	static void Fourth(this ref int i) { }
 	static void Fifth(this (int, int) pair) { }
+	static void Sixth(ref this B b) { }
+	static void Seventh<T>([NotNull] in this T t) { }
+	static void Eighth(scoped ref readonly this B b) { }
 	void NotOne() { Call(this); Call(this, 1); Call(this.x); Call(this as B); Call(this is B); }
 }`).types[0]
-	want := []string{"First", "Second", "Third", "Fourth", "Fifth"}
+	want := []string{"First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"}
 	if !slices.Equal(declared.extensionMethods, want) {
 		t.Fatalf("extension methods = %v, want %v", declared.extensionMethods, want)
 	}
@@ -190,6 +275,9 @@ func TestReadSourceFileDigestsTheConditionsOfAType(t *testing.T) {
 		{"a condition around a using directive", "#if X\nusing N;\n#endif\nclass A { }", "#if Y\nusing N;\n#endif\nclass A { }", "A"},
 		{"a condition that a type closes", "#if X\nclass A { \n#endif\n }\nclass B { }", "#if Y\nclass A { \n#endif\n }\nclass B { }", "A"},
 		{"a conditional neighbour", "#if X\nclass A { }\n#endif\nclass B { }", "class B { }", "A"},
+		{"a condition around the beginning of a namespace", "#if X\nnamespace N {\n#else\nnamespace M {\n#endif\nclass A { } }", "#if Y\nnamespace N {\n#else\nnamespace M {\n#endif\nclass A { } }", "N.A M.A"},
+		{"a using directive moved to another namespace", "namespace N { using X; class A { } } namespace M { class B { } } class C { }", "namespace N { class A { } } namespace M { using X; class B { } } class C { }", "N.A M.B"},
+		{"an alias of an assembly", "class A { }", "extern alias X; class A { }", "A"},
 		{"a line for the compiler only", "#pragma warning disable\nclass A { }", "class A { }", ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

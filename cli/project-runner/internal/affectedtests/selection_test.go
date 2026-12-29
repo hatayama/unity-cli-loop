@@ -162,6 +162,7 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 		{"in the global namespace", "namespace Game { class T { global::Loose l; } }", "Game.T"},
 		{"through a using directive from the global namespace", "using global::Game; class T { Player p; }", "T"},
 		{"through a using directive relative to its namespace", "namespace Game { using Parts; class T { Wheel w; } }", "Game.T"},
+		{"through an alias of its assembly", "extern alias Lib; class T { Lib::Loose l; }", "T"},
 		{"through a static using", "using static Game.Player; class T { int i = Make(); }", "T"},
 		{"with a name that is a keyword", "using Game; class T { @event e; }", "T"},
 		{"from a nested namespace", "namespace Game.Tests { class T { Player p; } }", "Game.Tests.T"},
@@ -267,6 +268,10 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 		"Assets/Game/Sound.cs":             "class Sound : Plugin { }",
 		"Assets/Game/Light.cs":             "class Light : Plugin { }",
 		"Assets/Game.Tests/PluginTests.cs": "class PluginTests { object o = new Light().FindAll(); }",
+		"Assets/Game/Box.cs":               "class Box { public class Part { } public class PartAttribute : Attribute { } }",
+		"Assets/Game/Screw.cs":             "class Screw : Box.Part { }",
+		"Assets/Game/Nail.cs":              "[Box.Part] class Nail { }",
+		"Assets/Game.Tests/BoxTests.cs":    "class BoxTests { object o = TypeCache.GetTypesDerivedFrom<Box.Part>(); }",
 		"Assets/Game/Wrench.cs":            "class Wrench : Tool { object o = TypeCache.GetTypesDerivedFrom<Other>(); }",
 		"Assets/Game.Tests/WrenchTests.cs": "class WrenchTests { Wrench w; }",
 	}
@@ -277,6 +282,8 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 	}{
 		{"by a base", files{"Assets/Game/Hammer.cs": "class Hammer : Tool { int i; }"}, "BaseTests CacheTests HelperTests"},
 		{"by an attribute", files{"Assets/Game/Saw.cs": "[Tool] class Saw { int i; }"}, "MarkTests"},
+		{"by a base inside another type", files{"Assets/Game/Screw.cs": "class Screw : Box.Part { int i; }"}, "BoxTests"},
+		{"by an attribute inside another type", files{"Assets/Game/Nail.cs": "[Box.Part] class Nail { int i; }"}, "BoxTests"},
 		{"by a base that searches", files{"Assets/Game/Sound.cs": "class Sound : Plugin { int i; }"}, "PluginTests"},
 		{"a new type", files{"Assets/Game/Drill.cs": "class Drill : ITool { }"}, "BaseTests CacheTests"},
 		{"a removed type", files{"Assets/Game/Saw.cs": ""}, "MarkTests"},
@@ -293,57 +300,110 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 func TestSelectFollowsScenesAndAssets(t *testing.T) {
 	before := files{
 		"Assets/Game/Door.cs":              "class Door : MonoBehaviour { Lock lockOf; }",
-		"Assets/Game/Gate.cs":              "class Gate : Door { }",
+		"Assets/Game/Gate.cs":              "partial class Gate : Door { }",
+		"Assets/Game/Gate.More.cs":         "partial class Gate { }",
+		"Assets/Game/Portal.cs":            "class Portal : Gate { }",
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : IKControl, ILatch { } interface ILatch { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
 		"Assets/Game/Tools.cs":             "class Tools : EditorWindow, IDisposable { } enum Size : byte { } class Oops : System.Exception { } class Small : Plain { } class Store : ScriptableSingleton<Store> { }",
 		"Assets/Game/Twins.cs":             "namespace One { using Two; class Twin : Other { } } namespace Two { using One; class Twin { } class Other : Twin { } }",
+		"Assets/Game/Effects.cs":           "interface IEffect { } interface ISound : IEffect { } class Skill : ScriptableObject { [SerializeReference] IEffect effect; }",
+		"Assets/Game/Fire.cs":              "class Fire : ISound { }",
 		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
 		"Assets/Game.Tests/PrefabTests.cs": `class PrefabTests { object o = Resources.Load<UnityEngine.GameObject>("Door"); }`,
 		"Assets/Game.Tests/LayoutTests.cs": `class LayoutTests { object o = Resources.Load<VisualTreeAsset>("Door"); }`,
 		"Assets/Game.Tests/ImageTests.cs":  `class ImageTests { object o = Resources.Load<UnityEngine.Texture2D>("Door"); }`,
+		"Assets/Game.Tests/ListTests.cs":   `class ListTests { object o = AssetDatabase.FindAssets("t:Prefab"); }`,
 		"Assets/Game.Tests/PlainTests.cs":  "class PlainTests { void Run() { } }",
 		"Assets/Game.Tests/FakeTests.cs":   "class FakeTests { class Fake : MonoBehaviour { Plain plain; } }",
-		"Assets/Game.Tests/StubTests.cs":   "class StubTests { Stub stub; } class Stub : MonoBehaviour { }",
+		"Assets/Game.Tests/StubTests.cs":   "class StubTests { Stub stub; } class Stub : MonoBehaviour, IDisposable { }",
 	}
+	const withScripts = "LayoutTests PrefabTests SceneTests"
+	const all = "ImageTests LayoutTests ListTests PrefabTests SceneTests"
 	for _, testCase := range []struct {
 		name string
 		edit files
-		want string
+		// stored are the types that Unity says assets can hold after the edit.
+		stored string
+		want   string
 	}{
-		{"a component", files{"Assets/Game/Door.cs": "class Door : MonoBehaviour { Lock lockOf; int i; }"}, "LayoutTests PrefabTests SceneTests"},
-		{"a type that a component uses", files{"Assets/Game/Lock.cs": "class Lock { int i; }"}, "LayoutTests PrefabTests SceneTests"},
-		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "LayoutTests PrefabTests SceneTests"},
-		{"a removed component", files{"Assets/Game/Door.cs": ""}, "LayoutTests PrefabTests SceneTests"},
-		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "LayoutTests PrefabTests SceneTests"},
-		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "LayoutTests PrefabTests SceneTests"},
-		{"removed classes with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, ""},
-		{"removed classes whose names look like a circle of bases", files{"Assets/Game/Twins.cs": ""}, ""},
-		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "LayoutTests PrefabTests SceneTests"},
-		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
-		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
-		{"a component without a script of its own", files{"Assets/Game.Tests/StubTests.cs": "class StubTests { Stub stub; } class Stub : MonoBehaviour { int i; }"}, "Stub StubTests"},
-		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
-		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
-		{"the import settings of a script", files{"Assets/Game/Lock.cs.meta": "edited"}, "ImageTests LayoutTests PrefabTests SceneTests"},
-		{"the import settings of a new script", files{"Assets/Game/New.cs.meta": "new"}, ""},
-		{"the import settings of a folder", files{"Assets/Game.Tests.meta": "new"}, ""},
+		{"a component", files{"Assets/Game/Door.cs": "class Door : MonoBehaviour { Lock lockOf; int i; }"}, "Door Gate Portal", withScripts},
+		{"a type that a component uses", files{"Assets/Game/Lock.cs": "class Lock { int i; }"}, "Door", withScripts},
+		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "Knob", withScripts},
+		{"a removed component", files{"Assets/Game/Door.cs": ""}, "", withScripts},
+		{"a removed component with a base in the project", files{"Assets/Game/Portal.cs": ""}, "Door Gate", withScripts},
+		{"a removed component whose base changed in a part without the base", files{"Assets/Game/Portal.cs": "", "Assets/Game/Gate.More.cs": "/* said */ partial class Gate { }"}, "Door", withScripts},
+		{"a removed component with a base outside the project", files{"Assets/Game/Knob.cs": ""}, "Door", withScripts},
+		{"removed classes with bases that are never stored", files{"Assets/Game/Tools.cs": ""}, "Door", ""},
+		{"removed classes whose names look like a circle of bases", files{"Assets/Game/Twins.cs": ""}, "Door", ""},
+		{"a removed class that a serialized reference could hold", files{"Assets/Game/Fire.cs": ""}, "Skill", withScripts},
+		{"a class that a serialized reference can no longer hold", files{"Assets/Game/Fire.cs": "class Fire : IDisposable { }"}, "Skill", withScripts},
+		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "", withScripts},
+		{"a component that got a plain base", files{"Assets/Game/Door.cs": "class Door : List<int> { Lock lockOf; }"}, "", withScripts},
+		{"a component in a file with another name", files{"Assets/Game/Door.cs": "", "Assets/Game/Renamed.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
+		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Parts/Door.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "Door", ""},
+		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "Door", "FakeTests"},
+		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "Door", "FakeTests"},
+		{"a component without a script of its own", files{"Assets/Game.Tests/StubTests.cs": "class StubTests { Stub stub; } class Stub : MonoBehaviour { int i; }"}, "Door", "Stub StubTests"},
+		{"a component without a script of its own in another file", files{"Assets/Game.Tests/StubTests.cs": "", "Assets/Game.Tests/Moved.cs": before["Assets/Game.Tests/StubTests.cs"]}, "Door", ""},
+		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "Door", all},
+		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "Door", all},
+		{"the import settings of a script", files{"Assets/Game/Lock.cs.meta": "edited"}, "Door", all},
+		{"the import settings of a new script", files{"Assets/Game/New.cs.meta": "new"}, "Door", ""},
+		{"the import settings of a folder", files{"Assets/Game.Tests.meta": "new"}, "Door", ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			assemblies := slices.Clone(testAssemblies)
-			if knob, isEdited := testCase.edit["Assets/Game/Knob.cs"]; !isEdited || knob != "" {
-				assemblies[0].AssetTypes = []string{"Knob"}
-			}
-			if door, isEdited := testCase.edit["Assets/Game/Door.cs"]; !isEdited || strings.Contains(door, "MonoBehaviour") {
-				assemblies[0].AssetTypes = append(assemblies[0].AssetTypes, "Door")
-			}
+			assemblies[0].AssetTypes = strings.Fields(testCase.stored)
 			if got := classesOf(selectAfterEditIn(t, Project{Assemblies: assemblies}, before, testCase.edit)); got != testCase.want {
 				t.Fatalf("classes = %q, want %q", got, testCase.want)
 			}
 		})
+	}
+}
+
+// Verifies that the ways to open a scene or an asset are recognized, and which of them can bring in scripts.
+func TestSelectRecognizesHowCodeOpensAssets(t *testing.T) {
+	const component, asset = "Assets/Game/Door.cs", "Assets/Game/Door.prefab"
+	for code, want := range map[string]string{
+		`SceneManager.LoadSceneAsync("Level")`:                          component + " " + asset,
+		`EditorSceneManager.OpenScene("Assets/Level.unity")`:            component + " " + asset,
+		`AssetDatabase.LoadAssetAtPath<GameObject>(path)`:               component + " " + asset,
+		`AssetDatabase.LoadAssetByGUID<GameObject>(id)`:                 component + " " + asset,
+		`AssetDatabase.LoadAllAssetRepresentationsAtPath(path)`:         component + " " + asset,
+		`AssetDatabase.LoadObjectAsync(path, id)`:                       component + " " + asset,
+		`AssetDatabase.LoadAssetAtPath<Texture2D>(path)`:                asset,
+		`PrefabUtility.LoadPrefabContents(path)`:                        component + " " + asset,
+		`PrefabUtility.LoadPrefabContentsIntoPreviewScene(path, scene)`: component + " " + asset,
+		`InternalEditorUtility.LoadSerializedFileAndForget(path)`:       component + " " + asset,
+		`Addressables.LoadAssetAsync<GameObject>("Door")`:               component + " " + asset,
+		`bundle.LoadAssetAsync<GameObject>("Door")`:                     component + " " + asset,
+		`bundle.LoadAssetAsync<Material>("Door")`:                       asset,
+		`default(AssetReferenceGameObject)`:                             component + " " + asset,
+		`default(AssetReferenceT<GameObject>)`:                          component + " " + asset,
+		`default(LazyLoadReference<GameObject>)`:                        component + " " + asset,
+		`AssetDatabase.FindAssets("t:Prefab")`:                          asset,
+		`AssetDatabase.GetAllAssetPaths()`:                              asset,
+		`AssetDatabase.GetDependencies(path)`:                           asset,
+		`AssetImporter.GetAtPath(path)`:                                 asset,
+		`new GameObject("Door")`:                                        "",
+	} {
+		selecting := []string{}
+		for _, changed := range []string{component, asset} {
+			assemblies := slices.Clone(testAssemblies)
+			assemblies[0].AssetTypes = []string{"Door"}
+			before := files{component: "class Door : MonoBehaviour { }", asset: "before", "Assets/Game.Tests/T.cs": "class T { object o = " + code + "; }"}
+			edit := files{changed: "class Door : MonoBehaviour { int i; }"}
+			if classesOf(selectAfterEditIn(t, Project{Assemblies: assemblies}, before, edit)) == "T" {
+				selecting = append(selecting, changed)
+			}
+		}
+		if got := strings.Join(selecting, " "); got != want {
+			t.Errorf("%s is affected by %q, want %q", code, got, want)
+		}
 	}
 }
 
@@ -374,13 +434,17 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 		wantWhole bool
 	}{
 		{"Assets/Shop.Tests/Shop.Tests.asmdef", "\ufeff{ \"name\": \"Shop.Tests\" }", "ShopTests", false},
-		{"Assets/Elsewhere/Elsewhere.asmdef", `{ "name": "Elsewhere" }`, "", false},
+		{"Assets/Elsewhere/Elsewhere.asmdef", `{ "name": "Elsewhere" }`, "", true},
+		{"Assets/Shop/Shop.asmdef", "{", "", true},
 		{"Assets/Gone/Gone.asmdef", "", "", true},
 		{"ProjectSettings/TagManager.asset", "edited", "", true},
 		{"Packages/manifest.json", "edited", "", true},
 		{"Packages/packages-lock.json", "edited", "", true},
 		{"Assets/Plugins/Library.dll", "edited", "", true},
 		{"Assets/Plugins/Library.dll.meta", "edited", "", true},
+		{"Assets/Plugins/Native.bundle/Contents/MacOS/Native", "edited", "", true},
+		{"Assets/Plugins/Native.bundle.meta", "edited", "", true},
+		{"Assets/Sizes.Generator.additionalfile", "edited", "", true},
 		{"Assets/csc.rsp", "edited", "", true},
 		{"Assets/Samples~/Player.cs", "class Player { }", "", false},
 		{"Assets/iOS/Native.cs", "class Player { }", "", false},
@@ -563,6 +627,9 @@ func TestSelectFollowsThePackagesOfTheProject(t *testing.T) {
 		{"../Shared/Shared.asmdef", `{ "name": "Shared" }`, "ToolTests", false},
 		{"../Shared/Old.cs", "", "SceneTests", false},
 		{"../Shared/Library.dll", "new", "", true},
+		{"../Shared/package.json", "new", "", true},
+		{"Packages/own/package.json", "new", "", true},
+		{"Packages/own/Data/package.json", "new", "SceneTests", false},
 		{"../Shared/Level.unity", "new", "SceneTests", false},
 		{"../Shared/Data/sizes.json", "new", "SceneTests SharedDataTests", false},
 		{"../Shared/Samples~/Level.unity", "new", "", false},

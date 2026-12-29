@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -13,13 +14,34 @@ import (
 // sourceText is one script, or an earlier version of it.
 type sourceText struct {
 	assembly int
-	// path is where the script is; empty for an earlier version, whose code is in former.
-	path   string
+	path     string
+	version  textVersion
+	// former is the code of an earlier version, which is not at the path any more.
 	former string
 }
 
+type textVersion int
+
+const (
+	// unchangedText is a script that is the same as before the change.
+	unchangedText textVersion = iota
+	currentText
+	formerText
+	// removedText is the last version of a script that is gone.
+	removedText
+)
+
+func (version textVersion) isFormer() bool {
+	return version == formerText || version == removedText
+}
+
+// isRemovedScriptOf reports whether the text was the script that Unity knew the type by, which has the name of the type.
+func (text sourceText) isRemovedScriptOf(declared declaredType) bool {
+	return text.version == removedText && filepath.Base(text.path) == declared.name+".cs"
+}
+
 func (text sourceText) read() (string, error) {
-	if text.path == "" {
+	if text.version.isFormer() {
 		return text.former, nil
 	}
 	content, err := os.ReadFile(text.path)
@@ -121,7 +143,8 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 					isAssetType: assetTypes[key],
 				})
 			}
-			types[position].addDeclaration(declared, texts[index].path == "")
+			types[position].addDeclaration(declared, texts[index].version)
+			types[position].hasLostScript = types[position].hasLostScript || texts[index].isRemovedScriptOf(declared)
 		}
 	}
 	return &codebase{graph: newTypeGraph(types, names), positions: positions}

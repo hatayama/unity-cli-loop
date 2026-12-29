@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -26,8 +27,15 @@ const (
 	roleEverything
 )
 
-// wideExtensions are those of files that change how scripts are compiled or which code is loaded.
-var wideExtensions = wordSet(".asmref .rsp .dll .so .dylib")
+// wideExtensions are those of files and folders that change how scripts are compiled or which code is loaded.
+var wideExtensions = wordSet(".additionalfile .asmref .rsp .bundle .dll .so .dylib")
+
+// changesCode reports whether the path is that of a file with such an extension, or in a folder with one.
+func changesCode(name string) bool {
+	return slices.ContainsFunc(strings.Split(strings.ToLower(name), "/"), func(part string) bool {
+		return wideExtensions[path.Ext(part)]
+	})
+}
 
 // findRole returns the role of a changed file, and the assembly it belongs to when the role is about one.
 func findRole(file changedFile, project *projectFiles) (fileRole, int) {
@@ -36,21 +44,24 @@ func findRole(file changedFile, project *projectFiles) (fileRole, int) {
 	}
 	assetPath := project.findAssetPath(file)
 	area, rest, _ := strings.Cut(assetPath, "/")
-	if area == "ProjectSettings" || assetPath == "Packages/manifest.json" || assetPath == "Packages/packages-lock.json" {
+	isAsset := (area == "Assets" || area == "Packages") && !isHiddenFromUnity(rest)
+	switch {
+	case area == "ProjectSettings" || isPackageList(assetPath):
 		return roleEverything, 0
-	}
-	if area != "Assets" && area != "Packages" || isHiddenFromUnity(rest) {
+	case file.standsForOthers || isFolder(file.path):
+		if isAsset || project.hasPackageIn(file.path) {
+			return roleEverything, 0
+		}
 		return roleNone, 0
-	}
-	if file.standsForOthers || isFolder(file.path) {
-		return roleEverything, 0
+	case !isAsset:
+		return roleNone, 0
 	}
 	if described, isMeta := strings.CutSuffix(file.name, ".meta"); isMeta {
 		return findRoleOfImportSettings(file, described), 0
 	}
 	extension := strings.ToLower(path.Ext(file.name))
 	switch {
-	case wideExtensions[extension]:
+	case changesCode(file.name):
 		return roleEverything, 0
 	case extension == ".asmdef":
 		return findRoleOfAssemblyDefinition(file, project)
@@ -59,6 +70,17 @@ func findRole(file changedFile, project *projectFiles) (fileRole, int) {
 	default:
 		return roleAsset, 0
 	}
+}
+
+// isPackageList reports whether the file says which packages the project has, or in which version, as the package.json of
+// each package does.
+func isPackageList(assetPath string) bool {
+	parts := strings.Split(assetPath, "/")
+	if parts[0] != "Packages" {
+		return false
+	}
+	return len(parts) == 2 && (parts[1] == "manifest.json" || parts[1] == "packages-lock.json") ||
+		len(parts) == 3 && parts[2] == "package.json"
 }
 
 // isHiddenFromUnity reports whether Unity skips the file because of a name on its path.
@@ -75,7 +97,7 @@ func isHiddenFromUnity(name string) bool {
 func findRoleOfImportSettings(file changedFile, described string) fileRole {
 	extension := strings.ToLower(path.Ext(described))
 	switch {
-	case wideExtensions[extension]:
+	case changesCode(described):
 		return roleEverything
 	case extension == ".asmdef" || extension == "" || isFolder(strings.TrimSuffix(file.path, ".meta")):
 		return roleNone
@@ -87,21 +109,26 @@ func findRoleOfImportSettings(file changedFile, described string) fileRole {
 }
 
 func findRoleOfAssemblyDefinition(file changedFile, project *projectFiles) (fileRole, int) {
-	content, err := os.ReadFile(file.path)
+	if assembly, isCompiled := project.findAssembly(readAssemblyName(file.path)); isCompiled {
+		return roleAssembly, assembly
+	}
+	// The scripts around it moved to another assembly, or the Editor compiles them no more.
+	return roleEverything, 0
+}
+
+// readAssemblyName returns the name in an assembly definition; "" when it is gone or cannot be read.
+func readAssemblyName(path string) string {
+	content, err := os.ReadFile(path)
 	if err != nil {
-		// The scripts of a removed definition moved to another assembly.
-		return roleEverything, 0
+		return ""
 	}
 	definition := struct {
 		Name string `json:"name"`
 	}{}
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(string(content), "\ufeff")), &definition); err != nil {
-		return roleEverything, 0
+		return ""
 	}
-	if assembly, isCompiled := project.findAssembly(definition.Name); isCompiled {
-		return roleAssembly, assembly
-	}
-	return roleNone, 0
+	return definition.Name
 }
 
 // findRoleOfOtherScript returns the role of a script that is in no assembly.

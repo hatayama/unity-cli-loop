@@ -17,17 +17,23 @@ func findExtensionMethods(tokens []token) []string {
 // startsParameterType tells "this Type name" from the uses of this as a value.
 func startsParameterType(next token) bool {
 	if next.kind == tokenWord {
-		return next.escaped || !valueOperators[next.text]
+		return next.isEscaped() || !valueOperators[next.text]
 	}
 	return isMark(next, "(")
 }
 
 var valueOperators = wordSet("as is switch with")
 
+// parameterModifiers can stand before this, as in "ref this Type name".
+var parameterModifiers = wordSet("in readonly ref scoped")
+
 // methodNameBefore returns the name of the method whose first parameter has the modifier at index; "" when the
 // modifier does not stand there.
 func methodNameBefore(tokens []token, index int) string {
 	index--
+	for index >= 0 && tokens[index].kind == tokenWord && parameterModifiers[tokens[index].text] {
+		index--
+	}
 	for index >= 0 && isMark(tokens[index], "]") {
 		index = findOpening(tokens, index, "[", "]") - 1
 	}
@@ -42,6 +48,24 @@ func methodNameBefore(tokens []token, index int) string {
 		return ""
 	}
 	return tokens[index].text
+}
+
+// findImplicitMethod returns the name of the extension method that code can call at index without naming it; "" for none.
+func findImplicitMethod(tokens []token, index int) string {
+	switch next := tokens[index]; {
+	case isKeyword(next, "await"):
+		return "GetAwaiter"
+	case isKeyword(next, "foreach"):
+		return "GetEnumerator"
+	case isKeyword(next, "var") && index+1 < len(tokens) && isMark(tokens[index+1], "("):
+		return "Deconstruct"
+	case isMark(next, "=") && index > 0 && isMark(tokens[index-1], ")"):
+		// Not in "(x) == y" and "(x, y) => x".
+		if index+1 < len(tokens) && !isAnyMark(tokens[index+1], "=", ">") {
+			return "Deconstruct"
+		}
+	}
+	return ""
 }
 
 // findOpening returns the position of the mark that the closing one at index belongs to, or -1.
