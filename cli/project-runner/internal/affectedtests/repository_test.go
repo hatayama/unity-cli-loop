@@ -82,6 +82,7 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.write("Assets/Edited.cs", "before")
 	project.write("Assets/Staged.cs", "before")
 	project.write("Assets/Removed 敵.cs", "before")
+	project.write("Assets/Moved.cs", "moved")
 	project.write("Assets/Data.txt", "before")
 	project.write(".gitignore", "Ignored.cs\n")
 	project.commit("Assets", ".gitignore")
@@ -90,11 +91,13 @@ func TestFindChangesComparesWithTheLastCommit(t *testing.T) {
 	project.write("Assets/Staged.cs", "after")
 	project.git("add", "--", "Assets/Staged.cs")
 	project.remove("Assets/Removed 敵.cs")
+	project.git("mv", "Assets/Moved.cs", "Assets/Renamed.cs")
 	project.write("Assets/Data.txt", "after")
 	project.write("Assets/New.cs", "new")
 	project.write("Assets/Ignored.cs", "new")
 
-	want := "+Assets/New.cs() -Assets/Removed 敵.cs(before) ~Assets/Data.txt() ~Assets/Edited.cs(before) ~Assets/Staged.cs(before)"
+	want := "+Assets/New.cs() +Assets/Renamed.cs() -Assets/Moved.cs(moved) -Assets/Removed 敵.cs(before) " +
+		"~Assets/Data.txt() ~Assets/Edited.cs(before) ~Assets/Staged.cs(before)"
 	if got := project.findChanges(""); got != want {
 		t.Fatalf("changes = %s\nwant      %s", got, want)
 	}
@@ -134,6 +137,32 @@ func TestFindChangesNamesFilesFromTheProject(t *testing.T) {
 	inside := gitProject{t: t, root: filepath.Join(project.root, "Game")}
 	if got, want := inside.findChanges(""), "~../README.md() ~Assets/A.cs(a)"; got != want {
 		t.Fatalf("changes = %s, want %s", got, want)
+	}
+}
+
+// Verifies that a change in a repository inside the project can affect everything, because git names only its folder.
+func TestSelectRunsEverythingForAChangeInANestedRepository(t *testing.T) {
+	project := newGitProject(t)
+	nested := newGitProject(t)
+	nested.write("Code.cs", "class Code { }")
+	nested.commit("Code.cs")
+	project.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", nested.root, "Packages/nested")
+	project.git("commit", "-q", "-m", "Change")
+	if got := project.findChanges(""); got != "" {
+		t.Fatalf("changes = %s, want none", got)
+	}
+	project.write("Packages/nested/New.cs", "class New { }")
+
+	changes, err := FindChanges(context.Background(), project.root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection, err := changes.Select(testAssemblies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(selection.WholeSuiteReason, "Packages/nested changed") {
+		t.Fatalf("whole suite reason = %q", selection.WholeSuiteReason)
 	}
 }
 

@@ -357,18 +357,19 @@ func TestRunTestsAffectedSeesWhatTheCompileChanged(t *testing.T) {
 // Verifies that a request that cannot be answered fails with a way out before anything happens in Unity.
 func TestRunTestsAffectedRefusesBeforeTheCompile(t *testing.T) {
 	cases := []struct {
-		name string
-		args []string
-		want string
+		name   string
+		args   []string
+		option string
+		want   string
 	}{
-		{"unknown revision", []string{"--affected", "--since", "nowhere"}, `git knows no revision "nowhere"`},
-		{"since alone", []string{"--since", "main"}, "--since needs --affected"},
-		{"since without a value", []string{"--affected", "--since"}, "--since requires a value"},
-		{"a value for the flag", []string{"--affected", "main"}, "Boolean option does not accept a value: main"},
-		{"an inline value for the flag", []string{"--affected=true"}, "Boolean option does not accept a value: true"},
-		{"a filter", []string{"--affected", "--filter-type", "class", "--filter-value", "DoorTests"}, "--filter-type"},
-		{"a filter value", []string{"--affected", "--filter-value=DoorTests"}, "--filter-value"},
-		{"the failed tests", []string{"--rerun-failed", "--affected"}, "--rerun-failed"},
+		{"unknown revision", []string{"--affected", "--since", "nowhere"}, "--since", `git knows no revision "nowhere"`},
+		{"since alone", []string{"--since", "main"}, "--since", "--since needs --affected"},
+		{"since without a value", []string{"--affected", "--since"}, "--since", "--since requires a value"},
+		{"a value for the flag", []string{"--affected", "main"}, "--affected", "Boolean option does not accept a value: main"},
+		{"an inline value for the flag", []string{"--affected=true"}, "--affected", "Boolean option does not accept a value: true"},
+		{"a filter", []string{"--affected", "--filter-type", "class", "--filter-value", "DoorTests"}, "--filter-type", "--filter-type"},
+		{"a filter value", []string{"--affected", "--filter-value=DoorTests"}, "--filter-value", "--filter-value"},
+		{"the failed tests", []string{"--rerun-failed", "--affected"}, "--rerun-failed", "--rerun-failed"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -386,6 +387,9 @@ func TestRunTestsAffectedRefusesBeforeTheCompile(t *testing.T) {
 			}
 			if envelope.Error.ErrorCode != clierrors.ErrorCodeInvalidArgument || len(envelope.Error.NextActions) == 0 {
 				t.Fatalf("error = %+v, want an argument error with a next action", envelope.Error)
+			}
+			if option := envelope.Error.Details["Option"]; option != testCase.option {
+				t.Fatalf("option = %v, want %s", option, testCase.option)
 			}
 			project.requireSteps()
 		})
@@ -408,14 +412,41 @@ func TestAffectedReportCutsALongListOfScriptsWithoutTests(t *testing.T) {
 }
 
 // Verifies that more classes than one request can carry turn into a run of every test, which says why.
-func TestFindRequestLimitGivesUpOnTooManyClasses(t *testing.T) {
-	name := strings.Repeat("N", 1000)
-	few, many := slices.Repeat([]string{name}, 2), slices.Repeat([]string{name}, 1000)
+func TestRunTestsAffectedRunsEverythingForMoreClassesThanARequestCarries(t *testing.T) {
+	project := newAffectedProject(t)
+	name := strings.Repeat("N", maxAffectedClassesSize)
+	project.write("Assets/Tests/DoorTests.cs", "public class "+name+" { }")
 
-	if reason := findRequestLimit(few); reason != "" {
-		t.Fatalf("reason = %q for a short list", reason)
+	outcome := project.run("--affected")
+
+	project.requireSentClasses(nil)
+	reason, _ := outcome.answer.Affected["WholeSuiteReason"].(string)
+	if !strings.Contains(reason, "more than one request to Unity can name") {
+		t.Fatalf("WholeSuiteReason = %q", reason)
 	}
-	if reason := findRequestLimit(many); reason == "" {
-		t.Fatal("a list above the size of a request must run every test")
+}
+
+// Verifies that Unity's message stays when files changed but reach no test.
+func TestRunTestsAffectedKeepsTheMessageForAChangeWithoutTests(t *testing.T) {
+	project := newAffectedProject(t)
+	project.answer = `{"Success":true,"Status":"NothingAffected","Message":"The change can affect no EditMode test."}`
+	project.write("Assets/Game/Door.cs", "public class Door { int width; }")
+
+	outcome := project.run("--affected")
+
+	if outcome.answer.Message != "The change can affect no EditMode test." {
+		t.Fatalf("Message = %q", outcome.answer.Message)
+	}
+}
+
+// Verifies that a comparison that covers commits already does not advise to cover them.
+func TestRunTestsAffectedSinceWithoutAChangeGivesNoAdvice(t *testing.T) {
+	project := newAffectedProject(t)
+	project.answer = `{"Success":true,"Status":"NothingAffected","Message":"The change can affect no EditMode test."}`
+
+	outcome := project.run("--affected", "--since", "main")
+
+	if message := outcome.answer.Message; !strings.HasSuffix(message, "where HEAD left main, so there is no test to run.") {
+		t.Fatalf("Message = %q", message)
 	}
 }

@@ -99,8 +99,8 @@ const (
 // findChanges returns the files of the working tree that differ from a commit, untracked ones included.
 func (repo repository) findChanges(ctx context.Context, commit string) ([]fileChange, error) {
 	// Why the explicit options: the configuration of the user can change what a plain diff reports.
-	tracked, err := runGit(ctx, repo.root, "", "diff", "--name-status", "-z", "--no-renames", "--no-relative",
-		"--no-ext-diff", "--ignore-submodules=none", commit, "--")
+	tracked, err := runGit(ctx, repo.root, "", "diff", "--name-status", "-z", "--no-renames", "--no-ext-diff",
+		"--ignore-submodules=none", commit, "--")
 	if err != nil {
 		return nil, fmt.Errorf("git could not compare the files: %w", err)
 	}
@@ -135,26 +135,20 @@ func splitNUL(output string) []string {
 	return strings.FieldsFunc(output, func(mark rune) bool { return mark == 0 })
 }
 
-// readFiles returns the content that files had in a commit, by path. A file the commit does not have is left out.
+// readFiles returns the content that files had in a commit, by path.
 func (repo repository) readFiles(ctx context.Context, commit string, paths []string) (map[string]string, error) {
-	request := strings.Builder{}
-	asked := []string{}
-	for _, path := range paths {
-		// The answers come back in the order of the lines, so a path that is two lines would shift them.
-		if strings.Contains(path, "\n") {
-			continue
-		}
-		asked = append(asked, path)
-		request.WriteString(commit + ":" + path + "\n")
-	}
-	if len(asked) == 0 {
+	if len(paths) == 0 {
 		return map[string]string{}, nil
+	}
+	request := strings.Builder{}
+	for _, path := range paths {
+		request.WriteString(commit + ":" + path + "\n")
 	}
 	answer, err := runGit(ctx, repo.root, request.String(), "cat-file", "--batch")
 	if err != nil {
 		return nil, fmt.Errorf("git could not read the earlier files: %w", err)
 	}
-	return parseBatch(answer, asked)
+	return parseBatch(answer, paths)
 }
 
 // parseBatch reads the answers of git cat-file --batch, one per asked path.
@@ -166,9 +160,6 @@ func parseBatch(answer string, asked []string) (map[string]string, error) {
 			return nil, fmt.Errorf("git left out the earlier version of %s", path)
 		}
 		answer = rest
-		if strings.HasSuffix(header, " missing") {
-			continue
-		}
 		size, err := strconv.Atoi(header[strings.LastIndexByte(header, ' ')+1:])
 		if err != nil || size+1 > len(answer) {
 			return nil, fmt.Errorf("git answered %q for the earlier version of %s", header, path)

@@ -207,12 +207,14 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : Button { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
+		"Assets/Game/Lock.cs.meta":         "settings",
 		"Assets/Game/Level.unity":          "scene",
 		"Assets/Game.Tests/SceneTests.cs":  `class SceneTests { void Open() { SceneManager.LoadScene("Level"); } }`,
 		"Assets/Game.Tests/PrefabTests.cs": `class PrefabTests { object o = Resources.Load<UnityEngine.GameObject>("Door"); }`,
 		"Assets/Game.Tests/ImageTests.cs":  `class ImageTests { object o = Resources.Load<UnityEngine.Texture2D>("Door"); }`,
 		"Assets/Game.Tests/PlainTests.cs":  "class PlainTests { void Run() { } }",
 		"Assets/Game.Tests/FakeTests.cs":   "class FakeTests { class Fake : MonoBehaviour { Plain plain; } }",
+		"Assets/Game.Tests/StubTests.cs":   "class StubTests { Stub stub; } class Stub : MonoBehaviour { }",
 	}
 	for _, testCase := range []struct {
 		name string
@@ -227,9 +229,12 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "PrefabTests SceneTests"},
 		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
 		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
+		{"a component without a script of its own", files{"Assets/Game.Tests/StubTests.cs": "class StubTests { Stub stub; } class Stub : MonoBehaviour { int i; }"}, "Stub StubTests"},
 		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "ImageTests PrefabTests SceneTests"},
 		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "ImageTests PrefabTests SceneTests"},
+		{"the import settings of a script", files{"Assets/Game/Lock.cs.meta": "edited"}, "ImageTests PrefabTests SceneTests"},
 		{"the import settings of a new script", files{"Assets/Game/New.cs.meta": "new"}, ""},
+		{"the import settings of a folder", files{"Assets/Game.Tests.meta": "new"}, ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			layout := slices.Clone(testAssemblies)
@@ -274,6 +279,7 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 		{"Assets/Gone/Gone.asmdef", "", "", true},
 		{"ProjectSettings/TagManager.asset", "edited", "", true},
 		{"Packages/manifest.json", "edited", "", true},
+		{"Packages/packages-lock.json", "edited", "", true},
 		{"Assets/Plugins/Library.dll", "edited", "", true},
 		{"Assets/csc.rsp", "edited", "", true},
 		{"Assets/Samples~/Player.cs", "class Player { }", "", false},
@@ -337,5 +343,13 @@ func TestSelectFindsScriptsBehindALink(t *testing.T) {
 	}
 	if want := []string{"SharedTests, Shared"}; !slices.Equal(selection.Classes, want) {
 		t.Fatalf("classes = %v, want %v", selection.Classes, want)
+	}
+}
+
+// Verifies that a script is found when git spells its path in other letter case than the file system.
+func TestScriptLocatorIgnoresLetterCase(t *testing.T) {
+	locator := newScriptLocator([][]string{{"/project/Assets/Game/Door.cs"}}, []Assembly{{Name: "Game"}})
+	if _, isFound := locator.findSource("/project/Assets/game/door.cs"); !isFound {
+		t.Fatal("the script must be found")
 	}
 }
