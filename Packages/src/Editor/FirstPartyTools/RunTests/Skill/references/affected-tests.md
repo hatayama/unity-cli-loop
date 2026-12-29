@@ -53,6 +53,6 @@ The answer has the fields of every run, and `Affected`, which says what was sele
 
 A test can depend on a change in ways that no code shows, and is then not selected:
 
-- A type found by a name that is put together at run time
+- A type found by a name that is put together at run time, or by a string that is only one word
 - A file found by listing a folder
 - Code that Unity or another script calls through an event, or that runs when the Editor starts, such as `[InitializeOnLoad]` classes, and changes what the test sees

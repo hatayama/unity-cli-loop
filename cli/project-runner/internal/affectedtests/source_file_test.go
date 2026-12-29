@@ -231,15 +231,18 @@ func TestReadSourceFileReadsManyConditionalNamespaces(t *testing.T) {
 
 // Verifies which extension methods code calls without naming them.
 func TestReadSourceFileFindsImplicitCalls(t *testing.T) {
-	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator Deconstruct")}
+	wanted := interest{extensionMethods: wordSet("GetAwaiter GetEnumerator Deconstruct Select SelectMany Where Join OrderBy OrderByDescending GroupBy")}
 	for source, want := range map[string]string{
-		"await operation;":                       "GetAwaiter",
-		"foreach (int i in range) { }":           "GetEnumerator",
-		"var (x, y) = point;":                    "Deconstruct",
-		"(int x, int y) = point;":                "Deconstruct",
-		"foreach (var (x, y) in points) { }":     "Deconstruct GetEnumerator",
-		"if ((x) == y) { Run((a, b) => a); }":    "",
-		"var x = point; int @await = @foreach;":  "",
+		"await operation;":                      "GetAwaiter",
+		"foreach (int i in range) { }":          "GetEnumerator",
+		"var (x, y) = point;":                   "Deconstruct",
+		"(int x, int y) = point;":               "Deconstruct",
+		"foreach (var (x, y) in points) { }":    "Deconstruct GetEnumerator",
+		"if ((x) == y) { Run((a, b) => a); }":   "",
+		"var x = point; int @await = @foreach;": "",
+		"o = from x in a from y in b select x;": "Select SelectMany",
+		"o = from x in a where x join y in b on x equals y orderby x descending group x by y;": "GroupBy Join OrderBy OrderByDescending SelectMany Where",
+		"o = from x in a let y = x;":             "Select SelectMany",
 		"(int, int) F(int i = 1) { return i; } ": "",
 	} {
 		declared := readSourceFile("class A { void F() { "+source+" } }", wanted).types[0]

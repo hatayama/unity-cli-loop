@@ -50,13 +50,25 @@ func methodNameBefore(tokens []token, index int) string {
 	return tokens[index].text
 }
 
+// keywordMethods are the methods that a keyword calls.
+var keywordMethods = map[string]string{
+	"await":      "GetAwaiter",
+	"descending": "OrderByDescending",
+	"foreach":    "GetEnumerator",
+	"from":       "SelectMany",
+	"group":      "GroupBy",
+	"join":       "Join",
+	"let":        "Select",
+	"orderby":    "OrderBy",
+	"select":     "Select",
+	"where":      "Where",
+}
+
 // findImplicitMethod returns the name of the extension method that code can call at index without naming it; "" for none.
 func findImplicitMethod(tokens []token, index int) string {
 	switch next := tokens[index]; {
-	case isKeyword(next, "await"):
-		return "GetAwaiter"
-	case isKeyword(next, "foreach"):
-		return "GetEnumerator"
+	case next.kind == tokenWord && !next.isEscaped() && keywordMethods[next.text] != "":
+		return keywordMethods[next.text]
 	case isKeyword(next, "var") && index+1 < len(tokens) && isMark(tokens[index+1], "("):
 		return "Deconstruct"
 	case isMark(next, "=") && index > 0 && isMark(tokens[index-1], ")"):
