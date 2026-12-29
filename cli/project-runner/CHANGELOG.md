@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.23.0...uloop-project-runner-v3.24.0) (2026-12-29)
+
+
+### Features
+
+* execute-dynamic-code --undoable puts the scenes back when the code fails ([#3894](https://github.com/hatayama/unity-cli-loop/issues/3894)) ([c20ec90](https://github.com/hatayama/unity-cli-loop/commit/c20ec90e523c9b47cdc2192ee26cee8a8e835f7d))
+* launch says how to install the Unity version a project needs ([#3895](https://github.com/hatayama/unity-cli-loop/issues/3895)) ([6d08272](https://github.com/hatayama/unity-cli-loop/commit/6d082728b6ccc765cf4fe248fe69af46389b6090))
+* read only the logs that came after an earlier get-logs answer ([#3896](https://github.com/hatayama/unity-cli-loop/issues/3896)) ([d2803da](https://github.com/hatayama/unity-cli-loop/commit/d2803da90e76ad9003601b06126e01653afad9e0))
+* run-tests can run only the tests a change can affect ([#3910](https://github.com/hatayama/unity-cli-loop/issues/3910)) ([da9d4d8](https://github.com/hatayama/unity-cli-loop/commit/da9d4d8c34eb52e5eaf9381487afd5de0db4492a))
+* write a custom tool as one static method ([#3897](https://github.com/hatayama/unity-cli-loop/issues/3897)) ([e275731](https://github.com/hatayama/unity-cli-loop/commit/e27573179eabb54e8801931532761d9d544f313d))
+
+
+### Bug Fixes
+
+* launch names the log of an Editor that ended before it was ready ([#3901](https://github.com/hatayama/unity-cli-loop/issues/3901)) ([ca08173](https://github.com/hatayama/unity-cli-loop/commit/ca0817386f469ab4c01129e1d085b8435755d9ba))
+
 ## [3.23.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.22.0...uloop-project-runner-v3.23.0) (2026-12-28)
 
 
