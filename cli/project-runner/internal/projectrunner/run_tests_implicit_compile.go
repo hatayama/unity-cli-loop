@@ -19,8 +19,12 @@ const (
 	runTestsReadyToRunStatus = "ReadyToRun"
 )
 
-// The note also goes on a --list-only answer, so it must not say that tests ran.
-const runTestsCompileNote = "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out."
+const (
+	runTestsCompileNoteField = "CompileNote"
+
+	// The note also goes on a --list-only answer, so it must not say that tests ran.
+	runTestsCompileNote = "Changed scripts were compiled first, and the compile succeeded. Pass --skip-compile to leave this step out."
+)
 
 // runTestsAfterCompileWork is what run-tests did before its test request.
 var runTestsAfterCompileWork = earlierWork{
@@ -43,19 +47,33 @@ func runTestsWithImplicitCompile(
 	stderr io.Writer,
 ) int {
 	remainingArgs, skipCompile := extractRunTestsSkipCompileFlag(commandArgs)
+	remainingArgs, isAffected, since, err := extractRunTestsAffectedFlags(remainingArgs)
+	if err != nil {
+		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
+			ProjectRoot: connection.ProjectRoot,
+			Command:     clicore.RunTestsCommandName,
+		})
+		return 1
+	}
+	if isAffected {
+		return affectedTestsRun{
+			connection:  connection,
+			since:       since,
+			args:        remainingArgs,
+			skipCompile: skipCompile,
+			startPath:   startPath,
+			stdout:      stdout,
+			stderr:      stderr,
+		}.execute(ctx)
+	}
 	if skipCompile {
-		return runDynamicProjectToolWithCompileNote(ctx, connection, clicore.RunTestsCommandName, remainingArgs, startPath, stdout, stderr, false, "")
+		return runDynamicProjectToolWithCompileNote(ctx, connection, clicore.RunTestsCommandName, remainingArgs, startPath, stdout, stderr, "")
 	}
 
-	if exitCode, stopped := stopRunTestsRefusedBeforeCompile(ctx, connection, remainingArgs, startPath, stdout, stderr); stopped {
+	compileNote, exitCode, isDone := compileBeforeTests(ctx, connection, remainingArgs, startPath, stdout, stderr)
+	if isDone {
 		return exitCode
 	}
-
-	compileResult := runTestsImplicitCompile(ctx, connection, stderr)
-	if compileResult.exitCode != 0 {
-		return writeCompileExecutionResult(stdout, compileResult)
-	}
-
 	return runDynamicProjectToolWithCompileNote(
 		withEarlierWork(ctx, runTestsAfterCompileWork),
 		connection,
@@ -64,8 +82,27 @@ func runTestsWithImplicitCompile(
 		startPath,
 		stdout,
 		stderr,
-		true,
-		extractCompileNoteDetails(compileResult.result))
+		compileNote)
+}
+
+// compileBeforeTests asks Unity whether it would refuse the run, and compiles. It returns the note that the answer of
+// the run carries about the compile, or writes the answer itself and reports the command as done when no test may run.
+func compileBeforeTests(
+	ctx context.Context,
+	connection unityipc.Connection,
+	commandArgs []string,
+	startPath string,
+	stdout io.Writer,
+	stderr io.Writer,
+) (compileNote string, exitCode int, isDone bool) {
+	if exitCode, stopped := stopRunTestsRefusedBeforeCompile(ctx, connection, commandArgs, startPath, stdout, stderr); stopped {
+		return "", exitCode, true
+	}
+	compileResult := runTestsImplicitCompile(ctx, connection, stderr)
+	if compileResult.exitCode != 0 {
+		return "", writeCompileExecutionResult(stdout, compileResult), true
+	}
+	return createRunTestsCompileNote(compileResult.result), 0, false
 }
 
 // stopRunTestsRefusedBeforeCompile has Unity check the request without running anything, and writes the
@@ -173,7 +210,15 @@ func extractCompileStringField(raw json.RawMessage, name string) string {
 	return value
 }
 
-func injectRunTestsCompileNote(raw []byte, compileDetails string) ([]byte, error) {
+// createRunTestsCompileNote says that the compile ran, and repeats what its answer warns about.
+func createRunTestsCompileNote(compileAnswer json.RawMessage) string {
+	if details := extractCompileNoteDetails(compileAnswer); details != "" {
+		return runTestsCompileNote + " " + details
+	}
+	return runTestsCompileNote
+}
+
+func injectRunTestsCompileNote(raw []byte, note string) ([]byte, error) {
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, err
@@ -181,15 +226,9 @@ func injectRunTestsCompileNote(raw []byte, compileDetails string) ([]byte, error
 	if fields == nil {
 		return nil, errors.New("run-tests response must be a JSON object")
 	}
-	noteText := runTestsCompileNote
-	if compileDetails != "" {
-		noteText = runTestsCompileNote + " " + compileDetails
-	}
-	note, err := json.Marshal(noteText)
-	if err != nil {
+	if err := setField(fields, runTestsCompileNoteField, note); err != nil {
 		return nil, err
 	}
-	fields["CompileNote"] = note
 	return json.Marshal(fields)
 }
 

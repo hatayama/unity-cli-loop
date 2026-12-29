@@ -467,8 +467,7 @@ func TestRunDynamicProjectToolWithCompileNoteSkipsNoteWhenUnityFails(t *testing.
 		projectRoot,
 		&stdout,
 		&stderr,
-		true,
-		"",
+		runTestsCompileNote,
 	)
 
 	if code != 1 {

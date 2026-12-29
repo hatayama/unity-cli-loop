@@ -1,6 +1,7 @@
 package tooldocs
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,21 +50,13 @@ func VisibleOptionNamesForTool(tool tools.ToolDefinition) []string {
 		options = append(options, "--"+OptionNameForProperty(tool.Name, propertyName, property))
 	}
 	options = appendDynamicCodeFileOptionName(tool, options)
-	options = appendRunTestsSkipCompileOptionName(tool, options)
-	sort.Strings(options)
-	return options
-}
-
-func appendRunTestsSkipCompileOptionName(tool tools.ToolDefinition, options []string) []string {
-	if tool.Name != runTestsCommandName {
-		return options
-	}
-	for _, option := range options {
-		if option == RunTestsSkipCompileOptionName {
-			return options
+	for _, option := range ToolCLIOnlyOptions(tool.Name) {
+		if name := "--" + option.FlagName; !slices.Contains(options, name) {
+			options = append(options, name)
 		}
 	}
-	return append(options, RunTestsSkipCompileOptionName)
+	sort.Strings(options)
+	return options
 }
 
 func IsBooleanProperty(property tools.ToolProperty) bool {

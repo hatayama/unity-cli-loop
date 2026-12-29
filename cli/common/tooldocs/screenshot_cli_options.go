@@ -28,18 +28,3 @@ func ScreenshotCLIOnlyOptions() []PausePointCLIOnlyOption {
 		},
 	}
 }
-
-// ToolCLIOnlyOptions returns the CLI-only flags of toolName that the one-shot style runners parse, and nil
-// for a tool without any.
-func ToolCLIOnlyOptions(toolName string) []PausePointCLIOnlyOption {
-	switch toolName {
-	case RecordVideoCommandName:
-		return RecordVideoCLIOnlyOptions()
-	case ProfileCommandName:
-		return ProfileCLIOnlyOptions()
-	case ScreenshotCommandName:
-		return ScreenshotCLIOnlyOptions()
-	default:
-		return nil
-	}
-}

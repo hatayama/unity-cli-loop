@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "No {0} tests exist in this project. Run uloop run-tests without --list-only to see which test assembly setup is missing.";
 
         /// <summary>
-        /// Listed, NoTestsFound, or ExecutionFailed; ReadyToRun for a CheckOnly request that nothing refuses.
+        /// Listed, NothingAffected, NoTestsFound, or ExecutionFailed; ReadyToRun for a CheckOnly request that nothing refuses.
         /// </summary>
         public string Status { get; }
 
@@ -80,6 +80,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public RunTestsCategorySummary[] UnfilteredCategories { get; private set; }
 
+        /// <summary>
+        /// How the request's AffectedClasses match the existing tests, for the CLI that sent them.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RunTestsAffectedTests AffectedTests { get; internal set; }
+
         private RunTestsListResponse(bool success, string status, string message, int testCount)
         {
             Success = success;
@@ -123,6 +129,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 UnfilteredTestNames = echo.UnfilteredTestNames,
                 UnfilteredCategories = echo.UnfilteredCategories
             };
+        }
+
+        internal static RunTestsListResponse CreateNothingAffected(UnityCliLoopTestMode testMode)
+        {
+            return new RunTestsListResponse(
+                true,
+                RunTestsExecutionStatus.NothingAffected,
+                string.Format(CultureInfo.InvariantCulture, RunTestsResponse.NothingAffectedMessageFormat, testMode),
+                0);
         }
 
         private static string DescribeCutOffs(int testCount, int categoryCount)

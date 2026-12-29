@@ -43,6 +43,8 @@ var toolsWithoutParameterTable = map[string]bool{
 var cliOnlyParameterTableOptions = map[string]map[string]bool{
 	"run-tests": {
 		tooldocs.RunTestsSkipCompileFlagName: true,
+		tooldocs.RunTestsAffectedFlagName:    true,
+		tooldocs.RunTestsSinceFlagName:       true,
 	},
 	"clear-pause-point": {
 		tooldocs.PausePointFileFlagName: true,

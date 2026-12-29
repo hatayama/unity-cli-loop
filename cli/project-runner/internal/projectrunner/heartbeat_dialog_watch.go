@@ -38,6 +38,7 @@ var internalBridgeMethods = map[string]bool{
 	setCodeOptimizationDebugCommandName:        true,
 	setCodeOptimizationDebugStartupCommandName: true,
 	"get-tool-details":                         true,
+	getScriptAssembliesCommandName:             true,
 	"quit-editor":                              true,
 }
 

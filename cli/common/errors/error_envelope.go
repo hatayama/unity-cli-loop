@@ -321,7 +321,7 @@ func UnknownCommandError(command string, availableCommands []string, context Err
 
 func isSafeRetryCommand(command string) bool {
 	switch command {
-	case "list", "sync", "get-version", "get-logs", "get-tool-details":
+	case "list", "sync", "get-version", "get-logs", "get-tool-details", "get-script-assemblies":
 		return true
 	default:
 		return false

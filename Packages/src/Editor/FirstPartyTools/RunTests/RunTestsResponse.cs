@@ -22,6 +22,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string NothingToRerunMessageFormat =
             "The {0} run completed at {1} had no failed or inconclusive tests; nothing to rerun.";
 
+        // Format: TestMode.
+        internal const string NothingAffectedMessageFormat = "The change can affect no {0} test.";
+
         public static readonly string TestFrameworkUnavailableMessage =
             $"run-tests requires the Unity Test Framework package ({UnityCliLoopConstants.PACKAGE_NAME_TEST_FRAMEWORK}). Install it via Package Manager to use test execution.";
 
@@ -166,6 +169,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string RerunSourceCompletedAt { get; set; }
+
+        /// <summary>
+        /// How the request's AffectedClasses match the existing tests, for the CLI that sent them. Null without them; omitted from JSON.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RunTestsAffectedTests AffectedTests { get; set; }
 
         public bool ShouldSerializeProposedTestAsmdef()
         {
@@ -323,6 +332,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 RerunTargetCount = 0,
                 RerunSourceCompletedAt = sourceCompletedAt
+            };
+        }
+
+        /// <summary>
+        /// The response of an --affected run that stopped because the change can affect none of the tests.
+        /// </summary>
+        internal static RunTestsResponse CreateNothingAffected(
+            UnityCliLoopTestMode testMode,
+            RunTestsAffectedTests affectedTests)
+        {
+            return new RunTestsResponse(
+                success: true,
+                message: string.Format(CultureInfo.InvariantCulture, NothingAffectedMessageFormat, testMode),
+                completedAt: DateTime.UtcNow.ToString("o"),
+                testCount: 0,
+                passedCount: 0,
+                failedCount: 0,
+                skippedCount: 0,
+                inconclusiveCount: 0,
+                xmlPath: null,
+                status: RunTestsExecutionStatus.NothingAffected,
+                hasFailures: false,
+                noTestsFound: false,
+                noTestsFoundExplanation: string.Empty)
+            {
+                AffectedTests = affectedTests
             };
         }
     }

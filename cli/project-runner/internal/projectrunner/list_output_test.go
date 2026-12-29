@@ -94,12 +94,16 @@ func TestNewListCatalogUsesSpecialOptionAliases(t *testing.T) {
 		unsavedChanges.Values[2] != "discard" {
 		t.Fatalf("unsaved-changes values mismatch: %#v", unsavedChanges)
 	}
-	skipCompile := findListOption(t, runTestsTool, tooldocs.RunTestsSkipCompileOptionName)
+	skipCompile := findListOption(t, runTestsTool, "--skip-compile")
 	if skipCompile.Type != "boolean" {
 		t.Fatalf("skip-compile type mismatch: %#v", skipCompile)
 	}
 	if skipCompile.Description != "Skip the automatic compile before running tests; use only while validating active hot-reload patches." {
 		t.Fatalf("skip-compile description mismatch: %#v", skipCompile)
+	}
+
+	if affected := findListOption(t, runTestsTool, "--affected"); affected.Type != "boolean" || affected.Description == "" {
+		t.Fatalf("affected mismatch: %#v", affected)
 	}
 
 	compileTool := findListTool(t, catalog, clicore.CompileCommandName)
