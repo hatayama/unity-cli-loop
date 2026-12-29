@@ -46,6 +46,7 @@ The official Unity CLI also reaches into running development builds of the Playe
 - **Tools for finding the cause**: `pause-point` stops at any source line and reads the variables without a code change, `record-video` shows even a flicker that lasts one frame, and `replay-input` plays recorded input again. The official Unity CLI has none of these.
 - **From a slow frame to its source line in two commands**: `profile` names the method behind the slow frames, and `profile --lines` shows how long each of its lines takes. After a fix, `--compare` shows whether it helped. With the official Unity CLI you look through several Profiler commands, and they end at the method.
 - **An agent can act on what it captured**: `screenshot` labels the clickable UI elements and also returns the name and click coordinates of each. The official `capture` returns only the image, so the coordinates have to be estimated from it.
+- **People can watch what the agent checked**: `record-video` records the game to MP4 (WebM on Linux) while the agent operates it. The file can be attached to a GitHub pull request as it is, so reviewers see the real behavior too. The official Unity CLI has no command that records video.
 - **Operates the UI in projects on the old Input Manager**: `simulate-mouse-ui` clicks, long-presses, and drags there too. The official input commands need the Input System (key presses need it in uloop too).
 - **Light, both while it waits and in what it returns**: an idle Editor without a window used 1.8% CPU (25% with the official Unity CLI), and the newest 20 logs were 1,203 bytes (6,112).
 
@@ -80,7 +81,7 @@ Bold marks where a tool does better than the other.
 | What you want to do | Unity CLI Loop |
 |---|---|
 | Stop at a source line without editing code, and read the variables | `pause-point` |
-| Record the Game view or any Editor window as video, and read it as frame sheets instead of watching it | `record-video` |
+| **Record the Game view or any Editor window as a video**. When an agent operates the game to check a change, **a person can watch what it did**. The file is MP4 (WebM on Linux), so it **can be attached to a GitHub pull request or issue as it is**. The agent reads a sheet of frames and change numbers instead of the video | `record-video` |
 | Replay input recorded in Play Mode (recorded from the Editor's Recordings window) | `replay-input` |
 | Set the Game view resolution | `set-game-view-size` |
 | Show the Game view in the Device Simulator and pick the device | `game-view-mode` |
