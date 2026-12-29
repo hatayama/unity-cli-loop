@@ -22,8 +22,8 @@ type typeNode struct {
 	name      string
 	uses      *usedNames
 	bases     *usedNames
-	// baseNames are those of the bases of the type and of those inside it.
-	baseNames        []string
+	// declaredBases are those of the type and of the ones inside it.
+	declaredBases    []declaredBase
 	extensionMethods []string
 	// isAssetType says that scenes and assets can hold objects of the type.
 	isAssetType bool
@@ -39,7 +39,7 @@ func (node *typeNode) fullName() string {
 func (node *typeNode) addDeclaration(declared declaredType, text sourceText, link scriptLink) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
-	node.baseNames = append(node.baseNames, declared.baseNames...)
+	node.declaredBases = append(node.declaredBases, declared.declaredBases...)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
 	if text.version != currentText {
 		node.former.add(declared, text.script, link)
@@ -116,8 +116,8 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		marks[user] = findMarks(types, user, used)
 		for index := range resolver.resolve(types[user].assembly, types[user].bases) {
 			graph.addUser(index, user)
-			isBase := func(name string) bool { return hasPart(name, types[index].name) }
-			if slices.ContainsFunc(types[user].baseNames, isBase) {
+			isBase := func(base declaredBase) bool { return hasPart(base.name, types[index].name) }
+			if slices.ContainsFunc(types[user].declaredBases, isBase) {
 				graph.bases[user] = append(graph.bases[user], index)
 				continue
 			}

@@ -104,8 +104,8 @@ namespace N.M {
 			t.Errorf("%s names = %q, want %q", title, got, want)
 		}
 	}
-	if want := []string{"B.Base", "Outer"}; !slices.Equal(declared.baseNames, want) {
-		t.Errorf("base names = %v, want %v", declared.baseNames, want)
+	if want := []declaredBase{{"A", "B.Base"}, {"A", "Outer"}}; !slices.Equal(declared.declaredBases, want) {
+		t.Errorf("bases = %v, want %v", declared.declaredBases, want)
 	}
 	// The empty namespace holds the types declared outside any other one, and a using directive inside a namespace can
 	// name one relative to it.
@@ -171,18 +171,15 @@ func TestReadSourceFileTakesBrokenCode(t *testing.T) {
 	}
 }
 
-// Verifies that the bases of a type are told apart from those of the types inside it.
-func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
+// Verifies that each base is known with the type that has it, also inside another type.
+func TestReadSourceFileKnowsTheOwnersOfBases(t *testing.T) {
+	want := []declaredBase{{"A", "Game.Base"}, {"A", "IOther"}, {"B", "Inner"}}
 	for _, source := range []string{
 		"[Mark(new[] { 1 })] class A<T> : Game.Base<T>, IOther where T : Limit { class B : Inner { } }",
-		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { class B : Inner { } }",
+		"record A([field: Mark] int i) : Game.Base(new[] { i }, where: 1), IOther { record class @B : Inner { } }",
 	} {
-		declared := readSourceFile(source, interest{}).types[0]
-		if got := strings.Join(declared.ownBaseNames, " "); got != "Game.Base IOther" {
-			t.Errorf("own bases = %q in %s", got, source)
-		}
-		if got := strings.Join(declared.baseNames, " "); got != "Game.Base IOther Inner" {
-			t.Errorf("all bases = %q in %s", got, source)
+		if got := readSourceFile(source, interest{}).types[0].declaredBases; !slices.Equal(got, want) {
+			t.Errorf("bases = %v, want %v in %s", got, want, source)
 		}
 	}
 }

@@ -52,16 +52,14 @@ func (file sourceFile) findScriptLink(path string, name string) scriptLink {
 
 // storage is what decides whether assets can hold objects of a type, before or after the change.
 type storage struct {
-	// baseNames are those of the bases of the type and of the types inside it, and ownBaseNames those of the type itself.
-	baseNames    []string
-	ownBaseNames []string
+	// bases are those of the type and of the ones inside it.
+	bases []declaredBase
 	// scripts are those with a part of the type.
 	scripts map[string]scriptLink
 }
 
 func (stored *storage) add(declared declaredType, script string, link scriptLink) {
-	stored.baseNames = append(stored.baseNames, declared.baseNames...)
-	stored.ownBaseNames = append(stored.ownBaseNames, declared.ownBaseNames...)
+	stored.bases = append(stored.bases, declared.declaredBases...)
 	if stored.scripts == nil {
 		stored.scripts = map[string]scriptLink{}
 	}
@@ -90,17 +88,18 @@ func (node *typeNode) hasLostScript() bool {
 // are gone have to tell the rest.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
 	node := &graph.types[index]
-	lost := without(node.former.baseNames, node.current.baseNames)
+	lost := without(node.former.bases, node.current.bases)
 	if node.hasLostScript() {
 		// A script stands for the type itself, and for none inside it.
-		lost = append(lost, node.former.ownBaseNames...)
+		isOfAnother := func(base declaredBase) bool { return base.owner != node.name }
+		lost = append(lost, slices.DeleteFunc(slices.Clone(node.former.bases), isOfAnother)...)
 	}
 	return graph.couldBeStored(index, lost, map[int]bool{})
 }
 
-// without returns the names that are left when each of the others takes away one.
-func without(names []string, others []string) []string {
-	left := slices.Clone(names)
+// without returns the bases that are left when each of the others takes away one.
+func without(bases []declaredBase, others []declaredBase) []declaredBase {
+	left := slices.Clone(bases)
 	for _, other := range others {
 		if index := slices.Index(left, other); index >= 0 {
 			left = slices.Delete(left, index, index+1)
@@ -109,24 +108,24 @@ func without(names []string, others []string) []string {
 	return left
 }
 
-// couldBeStored reports whether one of the bases that a type had let scenes and assets hold objects.
+// couldBeStored reports whether one of the declared bases that a type had let scenes and assets hold objects.
 // Why the bases of the types inside a base count like its own: a name does not show which of these it leads to, and
 // too many tests are better than too few.
-func (graph *typeGraph) couldBeStored(index int, baseNames []string, seen map[int]bool) bool {
+func (graph *typeGraph) couldBeStored(index int, declared []declaredBase, seen map[int]bool) bool {
 	bases := graph.bases[index]
-	return slices.ContainsFunc(baseNames, func(name string) bool {
-		last := name[strings.LastIndexByte(name, '.')+1:]
+	return slices.ContainsFunc(declared, func(former declaredBase) bool {
+		last := former.name[strings.LastIndexByte(former.name, '.')+1:]
 		isInProject := slices.ContainsFunc(bases, func(base int) bool { return graph.types[base].name == last })
 		if !isInProject && !isNeverStored(last) {
 			return true
 		}
 		return slices.ContainsFunc(bases, func(base int) bool {
 			node := &graph.types[base]
-			if seen[base] || !hasPart(name, node.name) {
+			if seen[base] || !hasPart(former.name, node.name) {
 				return false
 			}
 			seen[base] = true
-			return graph.referenced[base] || graph.couldBeStored(base, node.former.baseNames, seen)
+			return graph.referenced[base] || graph.couldBeStored(base, node.former.bases, seen)
 		})
 	})
 }

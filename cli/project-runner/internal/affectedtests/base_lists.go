@@ -31,27 +31,12 @@ func splitBaseLists(tokens []token) (rest []token, baseLists []token) {
 	return rest, baseLists
 }
 
-// findOwnBaseList returns the base list of the first type declared in tokens, without those of the types inside it.
-func findOwnBaseList(tokens []token) []token {
-	own := []token{}
-	header := headerReader{tokens: tokens}
-	for index, next := range tokens {
-		former := header.part
-		part := header.read(index)
-		if part == inBaseList {
-			own = append(own, next)
-		}
-		if former != outsideHeader && part == outsideHeader {
-			break
-		}
-	}
-	return own
-}
-
 // headerReader follows the headers of the types declared in tokens.
 type headerReader struct {
 	tokens []token
 	part   headerPart
+	// typeName is that of the type whose header began last.
+	typeName string
 	// depth counts the open brackets in a header, whose content belongs to the part around them.
 	depth int
 }
@@ -62,6 +47,7 @@ func (header *headerReader) read(index int) headerPart {
 	if startsTypeHeader(header.tokens, index) {
 		header.part = beforeBaseList
 		header.depth = 0
+		header.typeName = header.tokens[index+1].text
 		return header.part
 	}
 	if header.part == outsideHeader {
@@ -109,24 +95,36 @@ func startsRecord(tokens []token, index int) bool {
 
 var typeModifiers = wordSet("public protected internal private file new sealed abstract partial readonly unsafe")
 
-// findBaseNames returns the names in base lists the way the code writes them, without type arguments.
-func findBaseNames(baseLists []token) []string {
-	names := []string{}
+// declaredBase is one entry in the base list of a type.
+type declaredBase struct {
+	// owner is the name of the type with that list.
+	owner string
+	// name is how the code writes the base, without type arguments.
+	name string
+}
+
+// findBases returns the bases of the types declared in tokens.
+func findBases(tokens []token) []declaredBase {
+	bases := []declaredBase{}
+	header := headerReader{tokens: tokens}
 	depth := 0
-	for index, next := range baseLists {
+	for index, next := range tokens {
+		if header.read(index) != inBaseList {
+			continue
+		}
 		switch {
 		case isMark(next, "<"):
 			depth++
 		case isMark(next, ">"):
 			depth--
 		case next.kind != tokenWord || depth > 0:
-		case isQualifierMark(baseLists[index-1]) && len(names) > 0:
-			names[len(names)-1] += "." + next.text
+		case isQualifierMark(tokens[index-1]) && len(bases) > 0:
+			bases[len(bases)-1].name += "." + next.text
 		default:
-			names = append(names, next.text)
+			bases = append(bases, declaredBase{owner: header.typeName, name: next.text})
 		}
 	}
-	return names
+	return bases
 }
 
 // hasPart reports whether a name with dots has the given part.

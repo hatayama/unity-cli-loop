@@ -437,8 +437,7 @@ func (r *declarationReader) buildTypes(span typeSpan) []declaredType {
 			digest:           digestTokens(slices.Concat(code, span.conditions, tokens)),
 			uses:             uses,
 			bases:            bases,
-			baseNames:        findBaseNames(baseLists),
-			ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
+			declaredBases:    findBases(tokens),
 			role:             span.role,
 			extensionMethods: findExtensionMethods(tokens),
 		})
