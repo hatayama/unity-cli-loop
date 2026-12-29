@@ -117,7 +117,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             UnityCliLoopTestMode testMode,
             RunTestsAffectedSelection selection)
         {
-            if (selection.Report.TotalCount == 0)
+            if (!selection.ModeHasTests)
             {
                 return RunTestsListResponse.CreateNoTests(testMode);
             }

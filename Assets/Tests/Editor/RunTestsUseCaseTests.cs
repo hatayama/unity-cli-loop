@@ -2197,6 +2197,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a mode with nothing but explicit tests is not taken for one without tests, so nothing runs.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesAndOnlyExplicitTests_RunsNothing()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                UnfilteredTestListResult = RunTestsUnfilteredTestListResult.Success(new[]
+                {
+                    RunTestsListedTestFactory.InFixture("Ns.Player.Manual", isExplicit: true)
+                })
+            };
+
+            RunTestsResponse response = await ExecuteToCompletionAsync(
+                CreateRecordingUseCase(executionService),
+                new RunTestsSchema { AffectedClasses = new[] { "Ns.Player, Example.Tests" } });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NothingAffected));
+            Assert.That(executionService.WasCalled, Is.False);
+        }
+
+        /// <summary>
         /// What: in a project without tests, the run goes on and tells the caller what is missing.
         /// </summary>
         [Test]

@@ -371,6 +371,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a mode with nothing but explicit tests is not taken for one without tests.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WithAffectedClassesAndOnlyExplicitTests_ReportsNothingAffected()
+        {
+            JObject answer = await ListAsync(
+                new RunTestsSchema { AffectedClasses = new[] { "Game.Tests.PlayerTests, Example.Tests" } },
+                RunTestsListedTestFactory.InFixture("Game.Tests.PlayerTests.Manual", isExplicit: true));
+
+            Assert.That((string)answer["Status"], Is.EqualTo("NothingAffected"));
+        }
+
+        /// <summary>
         /// Verifies a project without tests is reported as such, also for affected classes.
         /// </summary>
         [Test]

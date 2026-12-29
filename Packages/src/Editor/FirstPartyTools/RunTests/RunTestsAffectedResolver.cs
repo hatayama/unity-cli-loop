@@ -23,7 +23,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             // Why a mode without any test goes on: the run tells the caller which test setup is missing.
-            if (selection.Tests.Count == 0 && selection.Report.TotalCount > 0)
+            if (selection.Tests.Count == 0 && selection.ModeHasTests)
             {
                 return RunTestsExecutionTarget.Stop(
                     RunTestsResponse.CreateNothingAffected(parameters.TestMode, selection.Report));

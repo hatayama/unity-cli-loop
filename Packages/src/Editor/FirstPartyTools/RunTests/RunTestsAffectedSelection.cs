@@ -21,10 +21,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public RunTestsAffectedTests Report { get; }
 
-        private RunTestsAffectedSelection(IReadOnlyList<RunTestsListedTest> tests, RunTestsAffectedTests report)
+        /// <summary>
+        /// Whether the requested mode has a test at all. The explicit ones, which the counts leave out, are tests too.
+        /// </summary>
+        public bool ModeHasTests { get; }
+
+        private RunTestsAffectedSelection(
+            IReadOnlyList<RunTestsListedTest> tests,
+            RunTestsAffectedTests report,
+            bool modeHasTests)
         {
             Tests = tests;
             Report = report;
+            ModeHasTests = modeHasTests;
         }
 
         /// <summary>
@@ -50,21 +59,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsUnfilteredTestListResult requested = await executionService
                 .RetrieveUnfilteredTestListAsync(parameters.TestMode, timeout, ct)
                 .ConfigureAwait(false);
+            if (!requested.Retrieved)
+            {
+                return (null, DescribeMissingList(parameters.TestMode, parameters.TimeoutSeconds));
+            }
+
             // The first list can resume this off-thread, and Unity gives the second one on the main thread only.
             await MainThreadSwitcher.SwitchToMainThread(ct);
             RunTestsUnfilteredTestListResult other = await executionService
                 .RetrieveUnfilteredTestListAsync(otherMode, timeout, ct)
                 .ConfigureAwait(false);
-            if (!requested.Retrieved || !other.Retrieved)
+            if (!other.Retrieved)
             {
-                return (null, string.Format(
-                    CultureInfo.InvariantCulture,
-                    RunTestsConstants.TestListNotRetrievedMessageFormat,
-                    requested.Retrieved ? otherMode : parameters.TestMode,
-                    parameters.TimeoutSeconds));
+                return (null, DescribeMissingList(otherMode, parameters.TimeoutSeconds));
             }
 
             return (Create(requested.Tests, other.Tests, parameters.AffectedClasses), null);
+        }
+
+        private static string DescribeMissingList(UnityCliLoopTestMode testMode, int timeoutSeconds)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                RunTestsConstants.TestListNotRetrievedMessageFormat,
+                testMode,
+                timeoutSeconds);
         }
 
         internal static RunTestsAffectedSelection Create(
@@ -84,7 +103,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .ToArray();
             return new RunTestsAffectedSelection(
                 selected,
-                new RunTestsAffectedTests(selected.Length, runnable.Length, selectedInOtherMode.Length, classes));
+                new RunTestsAffectedTests(selected.Length, runnable.Length, selectedInOtherMode.Length, classes),
+                tests.Count > 0);
         }
 
         /// <summary>

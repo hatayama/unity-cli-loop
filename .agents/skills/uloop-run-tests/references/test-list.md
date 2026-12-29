@@ -12,7 +12,7 @@ uloop run-tests --list-only --filter-type category --filter-value Smoke
 - `Success` (boolean): `false` when no test was found or the request failed
 - `Status` (string): `Listed`, `NoTestsFound`, `NothingAffected` (`--affected` found no test; `Success` is `true`), or `ExecutionFailed`
 - `Message` (string): Summary; says so when `TestNames` or `Categories` was cut off
-- `TestCount` (number): Tests the filter selects, including explicit and ignored ones
+- `TestCount` (number): Tests the filter selects, including explicit and ignored ones. `--affected` leaves out the explicit ones, as its run does, unless `WholeSuiteReason` says that the change can affect any test.
 - `Categories` (array): `Name` and `TestCount` of up to 50 categories, those with the most tests first. A test counts for each of its categories.
 - `TestNames` (string[]): The first 20 full names
 - `ListPath` (string): JSON file with every listed test

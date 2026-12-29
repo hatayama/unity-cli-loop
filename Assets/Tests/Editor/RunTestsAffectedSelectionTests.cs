@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private static readonly RunTestsListedTest Manual = RunTestsListedTestFactory.InFixture("Ns.Player.Manual", isExplicit: true);
         private static readonly RunTestsListedTest Spawn = RunTestsListedTestFactory.InFixture("Ns.Enemy.Spawn", false, "Ns.SetUp, Example.Tests");
         private static readonly RunTestsListedTest Play = RunTestsListedTestFactory.InFixture("Ns.Scene.Play");
+        private static readonly RunTestsListedTest Watch = RunTestsListedTestFactory.InFixture("Ns.Scene.Watch", isExplicit: true);
 
         /// <summary>
         /// Verifies the tests of an affected fixture are selected by the name of the fixture, without the explicit
@@ -62,7 +63,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies affected tests of the other mode are counted and their classes reported, but not selected.
+        /// Verifies affected tests of the other mode are counted without the explicit ones and their classes reported,
+        /// but not selected.
         /// </summary>
         [Test]
         public void Create_CountsTheAffectedTestsOfTheOtherMode()
@@ -136,6 +138,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies nothing waits for the second list once the first one is missing, because the caller would learn
+        /// about it only after twice the time it allowed.
+        /// </summary>
+        [Test]
+        public async Task TryCreateAsync_WithoutTheListOfTheRequestedMode_StopsThere()
+        {
+            StubListingService service = new StubListingService(
+                RunTestsUnfilteredTestListResult.NotRetrieved(),
+                RunTestsUnfilteredTestListResult.NotRetrieved());
+
+            (RunTestsAffectedSelection selection, string errorMessage) = await RunTestsAffectedSelection.TryCreateAsync(
+                new RunTestsSchema { AffectedClasses = Array.Empty<string>() },
+                service,
+                CancellationToken.None);
+
+            Assert.That(selection, Is.Null);
+            Assert.That(errorMessage, Does.Contain("did not return the EditMode test list"));
+            Assert.That(service.RequestedModes, Is.EqualTo(new[] { UnityCliLoopTestMode.EditMode }));
+        }
+
+        /// <summary>
         /// Verifies a second filter is refused: ignoring either one would run other tests than the caller asked for.
         /// </summary>
         [Test]
@@ -165,7 +188,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             return RunTestsAffectedSelection.Create(
                 new[] { Jump, Land, Manual, Spawn },
-                new[] { Play },
+                new[] { Play, Watch },
                 affectedClasses);
         }
 
@@ -176,6 +199,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             private readonly RunTestsUnfilteredTestListResult _editMode;
             private readonly RunTestsUnfilteredTestListResult _playMode;
+
+            public List<UnityCliLoopTestMode> RequestedModes { get; } = new List<UnityCliLoopTestMode>();
 
             public StubListingService(
                 RunTestsUnfilteredTestListResult editMode,
@@ -190,6 +215,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 TimeSpan timeout,
                 CancellationToken ct)
             {
+                RequestedModes.Add(testMode);
                 return Task.FromResult(testMode == UnityCliLoopTestMode.EditMode ? _editMode : _playMode);
             }
         }
