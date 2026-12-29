@@ -94,7 +94,7 @@ func TestNewListCatalogUsesSpecialOptionAliases(t *testing.T) {
 		unsavedChanges.Values[2] != "discard" {
 		t.Fatalf("unsaved-changes values mismatch: %#v", unsavedChanges)
 	}
-	skipCompile := findListOption(t, runTestsTool, tooldocs.RunTestsSkipCompileOptionName)
+	skipCompile := findListOption(t, runTestsTool, "--skip-compile")
 	if skipCompile.Type != "boolean" {
 		t.Fatalf("skip-compile type mismatch: %#v", skipCompile)
 	}

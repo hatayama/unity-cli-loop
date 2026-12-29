@@ -31,16 +31,16 @@ Tests marked `[Explicit]` are not selected, and those of a selected class count 
 
 ## Response
 
-The answer has the fields of every run, and `Affected`:
+The answer has the fields of every run, and `Affected`, which says what was selected, also when the run failed after that:
 
 - `ComparedWith` (string): `HEAD`, or the commit that `--since` led to
 - `ChangedFiles` (number): Files that differ, those outside the project included
 - `Selected` (string, optional): For example `12 of 340 EditMode tests`
 - `AlsoAffected` (string, optional): The tests of the other mode that the change can affect and this run left out, for example `3 PlayMode tests; run again with --test-mode PlayMode`
 - `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. Scripts that the Editor does not compile count as well: those for another platform, and new ones after `--skip-compile`. `NoTestReachesCount` has the number of scripts when there are more.
-- `WholeSuiteReason` (string, optional): Why the whole suite ran, such as the file that changed
+- `WholeSuiteReason` (string, optional): Why every test was selected, such as the file that changed
 
-`Selected`, `AlsoAffected`, and `NoTestReaches` are missing when the whole suite ran, when Unity refused the run, and in a result recovered after a Domain Reload (`--respect-enter-play-mode-settings`).
+`Selected`, `AlsoAffected`, and `NoTestReaches` are missing with a `WholeSuiteReason` and in a result recovered after a Domain Reload (`--respect-enter-play-mode-settings`). When the compile failed or Unity refused the run, for example in Play Mode, no test ran, and they or the whole `Affected` are missing.
 
 `Status` is `NothingAffected`, with `Success: true` and `TestCount: 0`, when the change can affect no test of this mode. When no file differs at all, nothing is compiled either, and `Message` says so.
 

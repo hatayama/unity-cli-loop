@@ -3,10 +3,9 @@ package tooldocs
 // run-tests accepts flags that exist only in the CLI: the project runner compiles before the run, and finds from git
 // and the code which classes a change can affect. The Unity-side RunTestsSchema never describes them.
 const (
-	RunTestsAffectedFlagName      = "affected"
-	RunTestsSinceFlagName         = "since"
-	RunTestsSkipCompileFlagName   = "skip-compile"
-	RunTestsSkipCompileOptionName = "--" + RunTestsSkipCompileFlagName
+	RunTestsAffectedFlagName    = "affected"
+	RunTestsSinceFlagName       = "since"
+	RunTestsSkipCompileFlagName = "skip-compile"
 )
 
 // RunTestsCLIOnlyOptions returns run-tests' CLI-only flags. A fresh slice is built per call so a caller that sorts or

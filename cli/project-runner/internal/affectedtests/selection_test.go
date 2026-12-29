@@ -177,6 +177,7 @@ func TestSelectRecognizesHowCodeNamesAType(t *testing.T) {
 		{"without its namespace", "class T { Player p; }", ""},
 		{"in another namespace", "class T { Other.Player p; }", ""},
 		{"in the global namespace, where it is not", "using Game; class T { global::Player p; }", ""},
+		{"in a namespace, where it is not", "class T { Other.Loose l; }", ""},
 		{"as a method with the name of an extension method", "using Game; class T { int i = Twice(1); }", ""},
 		{"through a using directive relative to another namespace", "namespace Other { using Parts; class T { Wheel w; } }", ""},
 		{"in a comment", "using Game; class T { /* Player */ }", ""},
@@ -266,6 +267,8 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 		"Assets/Game/Sound.cs":             "class Sound : Plugin { }",
 		"Assets/Game/Light.cs":             "class Light : Plugin { }",
 		"Assets/Game.Tests/PluginTests.cs": "class PluginTests { object o = new Light().FindAll(); }",
+		"Assets/Game/Wrench.cs":            "class Wrench : Tool { object o = TypeCache.GetTypesDerivedFrom<Other>(); }",
+		"Assets/Game.Tests/WrenchTests.cs": "class WrenchTests { Wrench w; }",
 	}
 	for _, testCase := range []struct {
 		name string
@@ -505,6 +508,17 @@ func TestSelectTakesTheAssemblyOfARemovedScriptFromUnity(t *testing.T) {
 				t.Fatalf("whole suite reason = %q, want one: %v", selection.WholeSuiteReason, testCase.wantWhole)
 			}
 		})
+	}
+}
+
+// Verifies that a removed script which Unity still lists, as it does until it looks at the files again, selects the tests
+// of its types.
+func TestSelectFollowsARemovedScriptThatUnityStillLists(t *testing.T) {
+	assemblies := slices.Clone(testAssemblies)
+	assemblies[0].Sources = []string{"Assets/Game/Player.cs"}
+	selection := selectAfterEditIn(t, Project{Assemblies: assemblies}, game(), files{"Assets/Game/Player.cs": ""})
+	if got := classesOf(selection); got != "PlayerTests" || selection.WholeSuiteReason != "" {
+		t.Fatalf("classes = %q, want PlayerTests; whole suite: %q", got, selection.WholeSuiteReason)
 	}
 }
 

@@ -156,7 +156,7 @@ func TestVisibleOptionHelpEntriesForToolAddsCLIOnlyRowsOnce(t *testing.T) {
 				"SkipCompile": {Type: "boolean", Description: "Schema skip compile"},
 			}),
 			expected: append(PausePointCLIOnlyHelpEntries(RunTestsCLIOnlyOptions()[:2]), OptionHelpEntry{
-				Name: RunTestsSkipCompileOptionName, Usage: RunTestsSkipCompileOptionName, Description: "Schema skip compile",
+				Name: "--skip-compile", Usage: "--skip-compile", Description: "Schema skip compile",
 			}),
 		},
 	}
