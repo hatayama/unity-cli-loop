@@ -32,55 +32,75 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 2. **シーン構築、オブジェクト操作、メニュー実行、スクリーンショットからのUI改善など、Unity Editorの操作をAIに委任** — `execute-dynamic-code`, `screenshot`
 3. **PlayMode中の自動テスト — ボタンクリック、ドラッグ、キーボード入力、記録済み入力の再生、ゲーム動作の検証をAIが実行** — `simulate-mouse-ui`, `simulate-mouse-input`, `simulate-keyboard`, `replay-input`, `execute-dynamic-code`, `screenshot`
 
+# uloop だけにあるもの
+
+[公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）にはない機能です。両方でできる作業の違いは、[次の節](#公式-unity-cli-と-uloop)にまとめています。
+
+| できること | コマンド |
+|---|---|
+| **コードを書き換えずに、好きな行で止めて変数を読む**。エージェントは推測に頼らず、その瞬間の値から原因を突き止められる | `enable-pause-point` |
+| **Game ビューや任意の Editor ウィンドウを動画に録画する**。エージェントがゲームを操作して動作確認した様子を、**人が動画で確かめられる**。MP4（Linux では WebM）なので、**GitHub の Pull Request や Issue にそのまま添付できる**。エージェントはフレームを並べた画像と変化量を読むので、1 フレームだけのちらつきにも気づける | `record-video` |
+| **クリックできる UI 要素にラベルを付けて画面を撮り、クリックする座標も返す**。エージェントは座標を画像から推測せずに、そのままクリックできる | `screenshot --annotate-elements` |
+| **重いフレームの原因を、行まで突き止める**。原因のメソッドを見つけたあと、その中の行ごとの時間を測れる | `profile`、`profile --lines` |
+| Play Mode で記録した入力を再生する（記録は Editor の Recordings ウィンドウで行う） | `replay-input` |
+| Game ビューの解像度を設定する | `set-game-view-size` |
+| Game ビューを Device Simulator で表示し、デバイスを選ぶ | `game-view-mode` |
+
+## ホットリロードで uloop だけができること
+
+ホットリロードは公式 Unity CLI にもありますが、次のことができるのは uloop の `hot-reload` だけです。
+
+- **属性を付けていないコードも直せる**：メソッドとプロパティの中身を、準備なしで直せます（コンストラクタや、struct とジェネリックのメソッドなどを除く）。公式で直せるのは、あらかじめ `[MethodReload]` を付けてコンパイルしておいたメソッドだけです。付けていないメソッドを書き換えると、反映されないまま成功と返ることもあります。
+- **private なメンバーを使うコードも直せる**：`async`、`try` / `catch`、LINQ の中でも使えます（一部の書き方を除く）。公式では、private なメンバーを使うコードは別のコマンドで反映することになり、そちらでは `async` や `try` / `catch` が使えません。
+- **フィールド、プロパティ、クラス、enum も足せる**：足したものは、直したコードからすぐに使えます（`MonoBehaviour` や `ScriptableObject` を継ぐクラスと、`[Serializable]` のクラスはコンパイルが必要です）。公式で足せるのはメソッドだけです。
+- **足した `Update` や `OnTriggerEnter` も Unity から呼ばれる**：公式では、次にコンパイルするまで呼ばれません。
+- **足したフィールドに、シーンのオブジェクトを入れられる**：専用のメソッドを `execute-dynamic-code` から呼べば、コンパイルせずに入れられます。
+- **足したメソッドを、ほかのファイルからも呼べる**：同じアセンブリのファイルなら、まとめて反映できます。
+- **反映できなかったメソッドがあれば、コンパイルまで済ませる**：Edit Mode なら、同じコマンドの中で続けてコンパイルします。
+- **直したコードが呼ばれた回数が分かる**：直しても動きが変わらないときに、そもそも呼ばれていないのかどうかを見分けられます。
+- **直したばかりの行でも止められる**：直したメソッドの中なら、コンパイルしなくても `enable-pause-point` で止めて変数を読めます。
+
 # 公式 Unity CLI と uloop
 
 [公式 Unity CLI](https://docs.unity.com/ja-jp/unity-cli/use-unity-cli)（`unity`）と `uloop` は競合するものではありません。受け持つ作業が違うので、両方を使えます。公式 Unity CLI は Editor のインストールやプロジェクトの作成からライセンス、CI でのビルドとテストまで、プロジェクトの周りの作業を受け持ちます。`uloop` は、起動している Editor の中で（ウィンドウを出さない batch mode の Editor でも）AI エージェントがコードを書きながら回すループのために作られていて、そのループの作業には公式 Unity CLI より深く対応しています。
 
-公式 Unity CLI は実機を含む開発ビルドのプレイヤーも操作できます。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで扱います。
+公式 Unity CLI は、ビルドしたゲームも操作できます（Windows、macOS、Linux の開発ビルド）。`uloop` は Editor 専用で、その代わり Editor の中の細かいところまで扱います。
 
 ## Editor の中の作業に uloop を選ぶ理由
 
+[uloop だけにあるもの](#uloop-だけにあるもの)のほかに、両方でできる作業にも次の違いがあります。
+
 - **Unity 2022.3 から使える**：公式 Unity CLI で Editor の中を操作するには、Unity 6.0 以降が必要です。
-- **直したコードでテストが走る**：`run-tests` は実行前にコンパイルします。公式の `test run` はコンパイルしないので、直す前のコードで走った結果を「合格」と返すことがあります。
-- **Play Mode を止めずに、属性なしでコードを直せる**：`hot-reload` は、書き換えたメソッドをそのまま反映します。公式で直せるのは、あらかじめ `[MethodReload]` を付けておいたメソッドだけです。ほかのメソッドを書き換えても反映されず、そのことは知らされません。
-- **原因を突き止める道具がある**：コードを書き換えずに好きな行で止めて変数を読む `pause-point`、1 フレームだけのちらつきも読み取れる `record-video`、記録した操作をもう一度流す `replay-input` は、公式にはありません。
-- **重いフレームの原因を、2 つのコマンドで行まで突き止められる**：`profile` が原因のメソッドを、`profile --lines` がそのメソッドの行ごとの時間を返します。直したあとに `--compare` を付ければ、速くなったかどうかも分かります。公式では Profiler のコマンドをいくつも使って順に調べ、分かるのはメソッドまでです。
+- **直したコードで、関係するテストだけを走らせられる**：`run-tests` は実行前にコンパイルし、`--affected` を付ければ、変更に関係するテストだけを Editor を開いたまま選んで走らせます。公式の `test run` はコンパイルしないので、直す前のコードで走った結果を「合格」と返すことがあります。公式で変更に関係するテストを選ぶには、Editor を閉じて `unity test --affected` を使います。選ぶのはテストのアセンブリ単位です。
 - **旧 Input Manager のプロジェクトでも UI を操作できる**：`simulate-mouse-ui` は、クリックも長押しもドラッグもできます。公式の入力コマンドには Input System が必要です（キー入力は uloop でも Input System が必要です）。
-- **待つ間も結果も軽い**：ウィンドウのない Editor が何もしていないときの CPU 使用率は 1.5 %（公式は 25 %）、直近 20 件のログは 1,203 バイト（公式は 6,111 バイト）でした。
+- **待つ間も結果も軽い**：ウィンドウのない Editor が何もしていないときの CPU 使用率は 1.8 %（公式は 25 %）、直近 20 件のログは 1,203 バイト（公式は 6,112 バイト）です。
 
 ## 両方でできる作業
 
+太字は、もう一方より優れている点です。
+
 | やりたいこと | 公式 Unity CLI | Unity CLI Loop |
 |---|---|---|
-| 使える Unity のバージョン | Unity 6.0 以降（`com.unity.pipeline` パッケージが必要） | **Unity 2022.3 以降** |
-| パッケージの版が違う複数のプロジェクトを 1 台で使う | CLI はマシンに 1 つ。古い Pipeline パッケージにも合わせて動くが、パッケージが古すぎてコマンドを実行できないときは、必要な版を示して `unity pipeline upgrade` で上げるよう求める（公式 CLI のリリースノート） | V3 以降なら、**プロジェクトごとに、入っているパッケージに合う版の project runner を自動で取ってきて使う**。パッケージを上げなくてもそのまま動き、版の違うプロジェクトを同時に開いても切り替えは要らない |
-| テストを実行する | `test run`：名前（部分一致）、アセンブリ、カテゴリで絞り込む。`test list` で一覧を取れる。PlayMode のテストも、`--async-tests` と `--wait` を付ければ 1 つのコマンドで結果まで返す。ただし実行前にコンパイルしないので、直したばかりのテストは先に `unity recompile` を実行しないと古いコードのまま走ることがある。開いているシーンに未保存の変更があると、すぐに実行を断ってシーンの名前を返すか、`--save` で保存してから実行する | `run-tests`：完全一致の名前、**正規表現**、クラス、アセンブリ、カテゴリで絞り込む。`--list-only` で一覧を取れる。**実行前にコンパイルする**ので、直したテストがそのまま走る。PlayMode のテストも 1 つのコマンドで結果まで返す。**前回うまくいかなかったテストだけを再実行**できる。実行前に、未保存のシーンの変更を保存するか、**破棄する**か、実行をやめるかを選べる |
-| Play Mode を抜けずにコードを変える | 対象はあらかじめ `[MethodReload]` を付けたメソッド（`void`、値、`IEnumerator` のどれかを返すもの。既定の reload では、本体から使えるのはその型の public メンバーだけ）で、新しく足したメソッドも呼べる。**Editor につないだ実機の開発ビルド（IL2CPP を含む）にも、変更を送って反映できる**。実機で使える C# の構文と API には制限がある（公式の説明書による）。ただし属性の無いメソッドは、書き換えてもエラーが出ないまま反映されない。新しく足したフィールドを使うと、コンパイルに失敗する | `hot-reload`：**属性は不要**。メソッド本体の変更、新しいメンバー、新しいクラスを反映し、**新しく足したフィールドも使える**。Edit Mode でも Play Mode でも使える。コンストラクタなど一部のメンバーはコンパイルが必要で、使えるのは Editor の中だけ |
+| Editor の中を操作できる Unity のバージョン | Unity 6.0 以降 | **Unity 2022.3 以降** |
+| パッケージのバージョンが違う複数のプロジェクトを 1 台で使う | CLI はマシンに 1 つ。古い Pipeline パッケージ（`com.unity.pipeline`）にも合わせて動くが、パッケージが古すぎてコマンドを実行できないときは、必要なバージョンを示して `unity pipeline upgrade` で上げるよう求める（公式 CLI のリリースノート） | **プロジェクトごとに、入っているパッケージに合うバージョンの project runner を自動で取ってきて使う**。パッケージを上げなくてもそのまま動き、バージョンの違うプロジェクトを同時に開いても切り替えは要らない |
+| テストを実行する | `test run`：名前の一部、アセンブリ、カテゴリでテストを選べる。**EditMode と PlayMode を 1 回でまとめて走らせられる**（`--mode all`）。実行前にコンパイルしないので、先に `unity recompile` を実行しないと、直す前のコードで合格することがある | `run-tests`：実行前にコンパイルするので、**いつも直したコードで走る**。**Editor を開いたまま、変更に関係するテストだけをクラス単位で選んで走らせたり、前回失敗したテストだけを走らせ直したりできる**（公式では Editor を閉じて `unity test` の `--affected` か `--rerun-failed` を使う。`--affected` が選ぶのはテストのアセンブリ単位）。名前の正規表現やクラスでもテストを選べる |
+| ホットリロード | 直せるのは、あらかじめ `[MethodReload]` を付けたメソッドだけ。足せるのもメソッドだけ。**Editor につないだ実機の開発ビルド（IL2CPP を含む）にも、変更を送って反映できる**（実機で使える C# の構文と API には制限がある。公式の説明書による）。**ファイルを保存するたびに自動で反映する設定**や、**反映した直後に呼ぶメソッド**（`[OnMethodReloaded]`）もある | `hot-reload`：**属性は不要**で、**フィールドやクラスも足せる**（ほかの違いは[ホットリロードで uloop だけができること](#ホットリロードで-uloop-だけができること)）。コンストラクタなど一部のメンバーと、`MonoBehaviour` を継ぐ新しいクラスはコンパイルが必要。使えるのは Editor の中だけ |
 | Editor を止めているモーダルダイアログを確認して応答する | 使えるのは Unity 7.0 以降だけ（公式 CLI 1.3.0 のリリースノート）。`unity command editor dialog` で確認し、`unity command editor dialog answer <id> <button>` で応答する。Unity 6000.5 でダイアログが開いていると、メインスレッドで動くコマンドは 60 秒待ってから、ダイアログが開いているとだけ返す。どのダイアログかは分からない | macOS と Windows の **Unity 2022.3 以降**で使える（Unity 6000.7 以降は、すべての OS で `status` がダイアログを報告する）。`get-dialogs` で一覧を取り、`press-dialog-button` でボタンを押す。**`status` がダイアログのタイトル・本文・ボタンを約 1 秒で返し**、ほかのコマンドも約 1 秒で `BLOCKED_BY_DIALOG` で止まるので、何が Editor を止めているかが分かる |
 | Play Mode でキーを押す | `runtime simulate_key`：押す、離す、押して離す。押し続ける秒数は指定できず、`down` と `up` を分けて送る | `simulate-keyboard`：**1 つのコマンドで、指定した秒数だけ押し続ける**。押しっぱなしのキーをまとめて離せる。押した瞬間がゲームに届かなかったときは、結果の `Warning` で知らせる |
 | Play Mode でマウスを使う | `runtime simulate_pointer`：指定した位置での移動、押す、離す、クリック。その位置で何に当たったかを `Hits` で返し、クリックが何にも当たらなければ警告する。ドラッグは `down`、`move`、`up` を 1 つずつ送る。長押しの秒数は指定できない | `simulate-mouse-input`：クリック、長押し、**スクロール**、移動量を指定した移動、**クリックせずにその位置に当たる 3D オブジェクトを調べる**。`simulate-mouse-ui`：uGUI と UI Toolkit の要素のクリック、**指定した秒数の長押し**、**1 つのコマンドでのドラッグ**。当たった要素の名前を返す。既定では、実際のクリックと同じ要素に当たる。**`--bypass-raycast` を付ければ、レイキャストを遮る重なりの下にある uGUI の要素も、パスで指定して操作できる** |
-| コンパイルしてエラーを読む | `unity recompile`：コンパイルの完了を待ち、エラーごとにファイル、行、列、エラー番号を返す。ただし何も変えずにもう一度実行すると、エラーは返さず、`console get` で読むようにと返すだけ | `compile`：何も変えていなくても、**実行するたびにエラーを返す**。一部のエラーには、次に試すことを `NextActions` で添える |
+| コンパイルしてエラーを読む | `unity recompile`：コンパイルの完了を待ち、エラーごとにファイル、行、列、エラー番号を返す。何も変えずにもう一度実行すると、まだエラーがあることと、何もコンパイルしなかったことだけを知らせる。エラーの中身は `console get` で読む | `compile`：何も変えずにもう一度実行すると、前回から変わっていないことを知らせ、**エラーの中身ももう一度返す**。一部のエラーには、**次に試すこと**を `NextActions` で添える |
 | コンパイルエラーのあるプロジェクトを開く | Unity の「Enter Safe Mode?」の確認のダイアログで止まる。Safe Mode に入ると Pipeline パッケージが読み込まれず、公式 Unity CLI から操作できない | `launch` が **Safe Mode の確認のダイアログで Ignore を押して**起動を待つので、`compile` でエラーを一覧できる（macOS と Windows）。エラーのせいで uloop 自体が読み込まれないときは、`launch` が**エラーを表示する** |
-| Console を読む | `console get`：重要度の下限と新しいほうからの件数を指定でき、カーソルで新しいログだけを追える。ただしどのログにもスタックトレースが付き、外せない。そのため、ゲームのコードが出した直近 20 件のログは、`--result-only` を付けても 6,111 バイトだった | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**でき、前の応答より新しいログだけを読むこともできる。**スタックトレースは指定したときだけ付く**ので、同じ 20 件は 1,203 バイトだった（スタックトレース付きで 1,526 バイト）。同じ内容のログが続いたときは、1 件にまとめて回数を添える |
-| 画面をキャプチャする | `capture`：Game ビュー、Scene ビュー、開いている任意の Editor ウィンドウ（batch mode の Editor では使えない）を撮れる。URP と HDRP ではカメラのキャプチャに Screen Space - Overlay の UI も入る。UI Toolkit の要素 1 つだけを撮るのは Unity 6000.7 以降のみ。PNG を base64 で結果に入れて返すので、結果は画像の約 1.3 倍の大きさになり、試した 1280x720 の Game ビューでは 21,909 バイトだった（`--output-path` を渡せばパスだけを返す） | `screenshot`：Game ビューや任意の Editor ウィンドウ（Console、Inspector など）を、**batch mode の Editor でも**撮れる。**クリックできる UI 要素や 3D コライダーに、クリックする座標付きのラベルを付けられる**。**Prefab だけを描画する**こともできる。PNG はいつもファイルに保存してパスだけを返すので、同じ Game ビューの結果は 496 バイトだった |
+| Console を読む | `console get`：重要度の下限と新しいほうからの件数を指定でき、カーソルで新しいログだけを追える。ただしどのログにもスタックトレースが付き、外せない（直近 20 件で 6,112 バイト。`--result-only` を付けた場合） | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**でき、前の応答より新しいログだけを読むこともできる。**スタックトレースは指定したときだけ付く**（同じ 20 件で **1,203 バイト**。スタックトレース付きなら 1,526 バイト）。同じ内容のログが続いたときは、1 件にまとめて回数を添える |
+| 画面をキャプチャする | `capture`：Game ビューと Scene ビューを撮れて、**カメラを名前で選ぶこともできる**。開いている Editor ウィンドウも撮れるが、batch mode の Editor では撮れない。**UI Toolkit の要素 1 つだけも撮れる**（Unity 6000.7 以降）。返すのは画像と大きさだけなので、クリックする座標は画像から推測することになる。画像は base64 の文字で結果に入る（1280x720 の Game ビューで 38,421 バイト）。`--output-path` を渡せばパスだけを返す | `screenshot`：**エージェントに分かりやすい形で返す**。Play Mode で `--annotate-elements` を付けると、クリックできる UI 要素に A、B、C… のラベルを付けて撮り、**それぞれの名前、種類、クリックする座標**も一覧で返す。エージェントは**座標を推測せずに、その値をそのまま `simulate-mouse-ui` に渡してクリックできる**。`--annotate-raycast-grid` なら、コライダーのある 3D オブジェクトの座標も分かる（クリックは `simulate-mouse-input`）。画像はファイルに保存してパスだけを返すので、**エージェントのコンテキストを圧迫しない**（同じ Game ビューで **489 バイト**）。Console や Inspector などの Editor ウィンドウも、開いてあれば **batch mode の Editor でも撮れる**。**Prefab だけを描画する**こともできる |
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
-| ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる。何もしていないときの CPU 使用率は 25 % だった | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する**。何もしていないときの CPU 使用率は **1.5 %** だった |
+| ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる。何もしていないときの CPU 使用率は 25 % | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する**。何もしていないときの CPU 使用率は **1.8 %** |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
 | Editor で C# を実行する | `script eval`：`using` 行、トップレベルのメソッドや型、`await` を含むスクリプト全体を実行できる。`--file` で `.cs` ファイルを実行し、`--dry-run` でコンパイルだけを確かめる。プロジェクトの `.cs` ファイルを JSON の引数付きで実行するなら `script run`。途中で失敗したコードの変更はシーンに残り、普通の C# で加えた変更は Undo 1 回では戻らない | `execute-dynamic-code`：文だけでも、型やメソッドの宣言を含むコードでも実行できる。JSON のパラメーターを渡せ、`await` も使え、リストや辞書は JSON で返る。`--code-file` で `.cs` ファイルを実行する。**コードが起こしたドメインリロードの完了まで待てる**。**`--undoable` を付けると、失敗したときは開いているシーンが実行前に戻り、成功したときはシーンへの変更をすべて Undo 1 回で戻せる** |
 | Play Mode が重い原因を探す | `diagnostics profiler_record` で記録し、`profiler_summary`、`profiler_frame`、`profiler_sample` などで重いフレームの中身を順に調べる。分かるのはメソッドまで | `profile`：**1 つのコマンドで、遅いフレームの原因になったメソッドが分かる**。`--lines` で**そのメソッドの行ごとの時間**、`--compare` で修正の前後の差も分かる |
 | Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
+| シーンやアセットを編集する | 専用のコマンド（`gameobject`、`component`、`prefab`、`material`、`animation` など）があり、**C# を書かなくてよい**。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す。ただし、繰り返しや条件は書けない | `execute-dynamic-code`：C# で編集するので、**繰り返しや条件のある編集も 1 回で済む**。`--undoable` を付ければ、途中で失敗したときに、開いているシーンを実行前に戻す |
 | パッケージを追加する | `package add <名前> --confirm true`。`--wait` を付ければ、追加が終わるまで待つ | `Packages/manifest.json` を書き換えて `compile`：パッケージを読み込んでからコンパイルし、読み込めなかったときはその理由を返す |
-
-## uloop だけにあるもの
-
-| やりたいこと | Unity CLI Loop |
-|---|---|
-| コードを書き換えずにソースの行で止めて、変数を読む | `pause-point` |
-| Game ビューや任意の Editor ウィンドウを録画し、見る代わりにフレームシートとして読む | `record-video` |
-| Play Mode で記録した入力を再生する（記録は Editor の Recordings ウィンドウで行う） | `replay-input` |
-| Game ビューの解像度を設定する | `set-game-view-size` |
-| Game ビューを Device Simulator で表示し、デバイスを選ぶ | `game-view-mode` |
 
 ## 公式 Unity CLI が得意なもの
 
@@ -90,14 +110,13 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | プロジェクトの作成 | `unity projects create` |
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
-| 起動中のプレイヤービルドを操作する | `unity command --runtime` |
-| シーンやアセットを専用のコマンドで編集する | `gameobject`、`component`、`prefab`、`material`、`animation` など。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す（uloop では `execute-dynamic-code --undoable` の C# で編集する） |
+| ビルドしたゲームを起動して、Editor の外で操作する | `unity command --runtime`：ログを読む、キーやマウスを操作する、C# を実行する（IL2CPP を除く）など。対象は Windows、macOS、Linux の開発ビルド |
 
 `unity` が付いていないコマンドは `com.unity.pipeline` パッケージの Editor 側のコマンドで、`unity command` で実行します。
 
 よくある使い方は両方を組み合わせる形です。`unity install` と `unity open` で合うバージョンの Editor を用意し、その Editor の中での編集・コンパイル・テスト・ゲームの確認というエージェントのループは `uloop` で回し、CI では `unity build` と `unity test` を使います。
 
-比較の対象は公式 Unity CLI 1.4.0 と `com.unity.pipeline` 1.2.0、uloop は Unity パッケージ 3.46.0 と dispatcher 3.27.0 です（2026 年 12 月 27 日に計測）。試した環境は macOS の Unity 6000.5.8f1・Input System 1.20.2 で、数字は batch mode の Editor で測りました。バイト数は各コマンドが出力した量です。CPU 使用率は 1 コアを 100 % とした 30 秒間の値で、どちらか一方のパッケージだけを入れた 2 つのプロジェクトを並べて測りました。どちらも変更が速いので、手元のバージョンでできることは `unity --help` と `unity command` で確認してください。
+比較の対象は、公式 Unity CLI 1.4.0 と `com.unity.pipeline` 1.2.0、uloop は Unity パッケージ 3.47.0 と dispatcher 3.28.0 です。数字は 2026 年 12 月 29 日の計測値で、環境は macOS、Unity 6000.5.8f1（batch mode の Editor）、Input System 1.20.2 です。バイト数は各コマンドの出力量、CPU 使用率は 1 コアを 100 % とした 30 秒間の平均で、どちらか一方のパッケージだけを入れた 2 つのプロジェクトを並べて計測しています。どちらも変更が速いので、手元のバージョンでできることは `unity --help` と `unity command` で確認してください。
 
 # デモ
 
@@ -384,6 +403,9 @@ uloop get-logs --max-count 10
 # テストを実行
 uloop run-tests --filter-type all
 
+# 変更に関係するテストだけを実行
+uloop run-tests --affected
+
 # 動的コードを実行
 uloop execute-dynamic-code --code 'using UnityEngine; Debug.Log("Hello from CLI!");'
 ```
@@ -433,7 +455,7 @@ Unity CLI Loop はツールの数を追い求めません。C#コードの動的
 ## 自律開発ループ系ツール
 - `compile` - コンパイルを実行し、エラー・警告を返す
 - `get-logs` - Consoleと同じ内容のログを、種類や検索文字列で絞り込んで取得
-- `run-tests` - Unity Test Runnerを実行（PlayMode / EditMode対応）
+- `run-tests` - Unity Test Runnerを実行（PlayMode / EditMode対応）。全部、絞り込んだ分、変更に関係する分だけのどれでも走らせられる
 - `hot-reload` - メソッド本体の変更を再コンパイルなしで実行中のコードへ即時適用
 - `pause-point` - コードを書き換えずに任意の行でPlayModeを止め、その瞬間の変数を読む
 
