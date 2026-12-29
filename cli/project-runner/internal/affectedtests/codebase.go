@@ -17,7 +17,8 @@ type sourceText struct {
 	version  textVersion
 	// former is the code of an earlier version, which is not at the path any more.
 	former string
-	// script is the path of the script that Unity takes it for now, which is another one when that took its place.
+	// script is the path of the script that Unity takes it for now. For the text of a removed script it is that of the one
+	// that took its place, or "" when none did.
 	script string
 }
 
@@ -134,7 +135,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 					isAssetType: assetTypes[key],
 				})
 			}
-			types[position].addDeclaration(declared, texts[index], declared.isClass && declared.name == scriptClass)
+			types[position].addDeclaration(declared, texts[index], declared.name == scriptClass)
 		}
 	}
 	return &codebase{graph: newTypeGraph(types, names), positions: positions}

@@ -16,13 +16,14 @@ func findExtensionMethods(tokens []token) []string {
 
 // startsParameterType tells "this Type name" from the uses of this as a value.
 func startsParameterType(next token) bool {
-	if next.kind == tokenWord {
-		return next.isEscaped() || !valueOperators[next.text]
-	}
-	return isMark(next, "(")
+	return next.kind == tokenWord && !isValueOperator(next) || isMark(next, "(")
 }
 
-// valueOperators are the words that can follow a value or a pattern.
+// isValueOperator reports whether the word can follow a value or a pattern.
+func isValueOperator(word token) bool {
+	return !word.isEscaped() && valueOperators[word.text]
+}
+
 var valueOperators = wordSet("and as is or switch when with")
 
 // parameterModifiers can stand before this, as in "ref this Type name".
@@ -80,8 +81,9 @@ func findImplicitMethod(tokens []token, index int) string {
 	}
 }
 
-// takesValueApart reports whether the mark at index is the "=" of "(a, b) = value", or the bracket of "var (a, b)", of
-// "foreach ((int a, int b) in values)", or of a pattern such as "is (1, 2)", "case Point(1, 2)", and "switch { (1, 2) =>".
+// takesValueApart reports whether the mark at index is the "=" of "(a, b) = value", the first bracket in
+// "foreach ((int a, int b) in values)", or that of a pattern such as "is (1, 2)", "case Point(1, 2)", and
+// "switch { (1, 2) =>".
 func takesValueApart(tokens []token, index int) bool {
 	if isMark(tokens[index], "=") {
 		// Not in "(a) == b" and "(a, b) => c".
@@ -92,7 +94,7 @@ func takesValueApart(tokens []token, index int) bool {
 	}
 	before := index - 1
 	if before >= 0 && tokens[before].kind == tokenWord && !patternWords[tokens[before].text] {
-		// The name of a type.
+		// The name of a type, or var.
 		before = findNameStart(tokens, before) - 1
 	}
 	if before < 0 {
@@ -106,7 +108,7 @@ func takesValueApart(tokens []token, index int) bool {
 }
 
 // patternWords are those that a pattern can follow.
-var patternWords = wordSet("and case is not or var")
+var patternWords = wordSet("and case is not or")
 
 // findNameStart returns the position where the name begins whose last part is at index, as in "Outer.Name".
 func findNameStart(tokens []token, index int) int {

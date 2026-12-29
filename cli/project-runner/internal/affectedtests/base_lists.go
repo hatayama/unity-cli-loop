@@ -92,7 +92,7 @@ func startsTypeHeader(tokens []token, index int) bool {
 
 // startsRecord tells "record Name" from the uses of record as a name, as in "{ record is null }" and "var record in".
 func startsRecord(tokens []token, index int) bool {
-	if valueOperators[tokens[index+1].text] {
+	if isValueOperator(tokens[index+1]) {
 		return false
 	}
 	if index == 0 || tokens[index-1].kind == tokenDirective {

@@ -129,12 +129,13 @@ func TestReadSourceFileFindsAttributes(t *testing.T) {
 		"[C.X.Mark] class T { }":                                                                "C",
 		"class T { void F([A] [B] int i) { } }":                                                 "A BAttribute",
 		"class T { int i = all[0][C.Size]; }":                                                   "",
-		"class T { int i = all![C.Size]; }":                                                     "",
+		"class T { int i = all[C.Size](1) + all![C.Size](1); }":                                 "",
 		"class T { int[] all = [C.Size]; object o = new[] { [C.One], [C.Two] }; }":              "",
 		"class T { int i = all switch { [C.One] when true => 1, [C.Two] => 2 }; }":              "",
 		"class T { Func<int> f = [A] () => 1; object F() { return [B] static (int i) => i; } }": "A BAttribute",
 		"class T { object o = i > 0 ? [A] () => 1 : (Func<int>)[B] () => 2; }":                  "A BAttribute",
 		"class T { [A] ~T() { } [B] (int, int) F() { } }":                                       "A BAttribute",
+		"class T { [A] @is i; [B] @is F() { } }":                                                "A BAttribute",
 		"class T { object o = new Map { [C.One] = 1, [D.Two(1, E.Three)] = 2 }; }":              "",
 		"class T { int i = all[C.Make(1)] + Find()[D(2)] + all?[E(3)]; }":                       "",
 		"class T { int[] all = new int[C.Size(1)]; string s = i > 0 ? D(1) : E(2); }":           "",
@@ -152,6 +153,19 @@ func sortedNames(set map[string]bool) string {
 	}
 	slices.Sort(names)
 	return strings.Join(names, " ")
+}
+
+// Verifies that code which does not compile, as in an earlier version, is read to its end.
+func TestReadSourceFileTakesBrokenCode(t *testing.T) {
+	const code = "using static ((A)); using static = B; [.A, ::B] class T : .B, C { void F(this .C c) { [.D] (1, 2) = is (3); foreach ((4)) { } switch { (5) => 6 } } } class U { }"
+	wanted := interest{types: wordSet("A B C D"), extensionMethods: wordSet("Deconstruct")}
+	for cut := range code {
+		readSourceFile(code[:cut], wanted)
+		readSourceFile(code[cut:], wanted)
+	}
+	if got := typeNames(readSourceFile(code, wanted)); got != "T U" {
+		t.Fatalf("types = %s", got)
+	}
 }
 
 // Verifies that the bases of a type are told apart from those of the types inside it.

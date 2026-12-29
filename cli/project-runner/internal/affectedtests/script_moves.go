@@ -37,16 +37,12 @@ func findScriptMoves(files []changedFile) scriptMoves {
 	return moves
 }
 
-// successorOf returns the script that has the identifier of a removed one, or the removed one itself when none has it.
+// successorOf returns the path of the script that has the identifier of a removed one; "" for none.
 func (moves scriptMoves) successorOf(path string) string {
-	successor, isKnown := moves.newByName[filepath.Base(path)]
 	if identifier := moves.former[pathKey(path)]; identifier != "" {
-		successor, isKnown = moves.current[identifier]
+		return moves.current[identifier]
 	}
-	if !isKnown {
-		return path
-	}
-	return successor
+	return moves.newByName[filepath.Base(path)]
 }
 
 // cutScriptSettings returns the path of the script that a .meta file belongs to, and reports whether it is one of a script.

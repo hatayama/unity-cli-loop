@@ -51,7 +51,7 @@ func (reader *attributeReader) startsList(index int) bool {
 func canHaveAttributes(next token) bool {
 	switch next.kind {
 	case tokenWord:
-		return next.isEscaped() || !valueOperators[next.text]
+		return !isValueOperator(next)
 	case tokenDirective:
 		return true
 	default:

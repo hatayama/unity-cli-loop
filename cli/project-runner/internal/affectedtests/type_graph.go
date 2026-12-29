@@ -228,13 +228,11 @@ func (graph *typeGraph) connectAssets() {
 // component. Unity tells only which types assets can hold now, and what the type lost has to tell the rest.
 func (graph *typeGraph) hasLeftAssets(index int) bool {
 	node := &graph.types[index]
-	if node.hasLostScript() {
-		return graph.couldBeStored(index, node.former.baseNames, map[int]bool{})
+	lost := slices.Clone(node.former.baseNames)
+	if !node.hasLostScript() {
+		lost = slices.DeleteFunc(lost, func(name string) bool { return slices.Contains(node.current.baseNames, name) })
 	}
-	lost := slices.DeleteFunc(slices.Clone(node.former.baseNames), func(name string) bool {
-		return slices.Contains(node.current.baseNames, name)
-	})
-	return !node.isAssetType && graph.couldBeStored(index, lost, map[int]bool{})
+	return graph.couldBeStored(index, lost, map[int]bool{})
 }
 
 // couldBeStored reports whether one of the bases that a type had let scenes and assets hold its objects.

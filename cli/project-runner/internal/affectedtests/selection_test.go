@@ -368,7 +368,7 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a component in a file with another name", files{"Assets/Game/Door.cs": "", "Assets/Game/Renamed.cs": "class Door : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
 		{"a class that became a component in a file with another name", files{"Assets/Game/Plain.cs": "", "Assets/Game/Plains.cs": "class Plain : MonoBehaviour { }"}, "Door", "FakeTests"},
 		{"a class with a base outside the project that changed in another part", files{"Assets/Game/Feed.More.cs": "partial class Feed { int i; }"}, "Door", ""},
-		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Parts/Door.cs": door}, "Door", ""},
+		{"a component in another folder", files{"Assets/Game/Door.cs": "", "Assets/Game/Big/Door.cs": door}, "Door", ""},
 		{"a component that left its script", files{"Assets/Game/Door.cs": "class Frame { }", "Assets/Game/Parts.cs": door}, "Door", withScripts},
 		{"a component with a type parameter", files{"Assets/Game/Door.cs": "class Door<T> : MonoBehaviour { Lock lockOf; }"}, "", withScripts},
 		{"a component in a script that is now that of another class", files{"Assets/Game/Hatches.cs": before["Assets/Game/Hatches.cs"] + " class Hatches { }"}, "Door", withScripts},
