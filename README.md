@@ -32,6 +32,34 @@ Unity CLI Loop is built around three core ideas:
 2. **AI-driven Unity Editor operation — scene building, object manipulation, menu execution, and UI refinement from screenshots.** Uses `execute-dynamic-code`, `screenshot`.
 3. **PlayMode automated testing — AI clicks buttons, drags elements, presses keys, replays recorded input, and verifies game behavior.** Uses `simulate-mouse-ui`, `simulate-mouse-input`, `simulate-keyboard`, `replay-input`, `execute-dynamic-code`, `screenshot`.
 
+# Only in uloop
+
+The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) has no counterpart to these. The [next section](#official-unity-cli-and-uloop) compares the two on the tasks both cover.
+
+| What you can do | Command |
+|---|---|
+| **Stop at any source line and read the variables, without editing the code**. The agent finds the cause from the values at that moment instead of guessing | `pause-point` |
+| **Record the Game view or any Editor window as a video**. When an agent operates the game to check a change, **a person can watch what it did**. The file is MP4 (WebM on Linux), so it **can be attached to a GitHub pull request or issue as it is**. The agent reads a sheet of frames and change numbers, so it notices even a flicker that lasts one frame | `record-video` |
+| **Capture the screen with a label and click coordinates for the clickable UI elements**. The agent clicks with them as they are, with no coordinates to estimate from the image | `screenshot --annotate-elements` |
+| **Trace a slow frame down to the source line**, with the time that each line of a method takes | `profile --lines` |
+| Replay input recorded in Play Mode (recorded from the Editor's Recordings window) | `replay-input` |
+| Set the Game view resolution | `set-game-view-size` |
+| Show the Game view in the Device Simulator and pick the device | `game-view-mode` |
+
+## What only uloop can do in hot reload
+
+The official Unity CLI has hot reload too, but only `hot-reload` in uloop can do the following.
+
+- **Edit code that has no attributes**: methods and property bodies need no preparation (a few members, such as constructors, are left out). The official Unity CLI only reloads methods that were marked with `[MethodReload]` and compiled beforehand. An edit to anything else is not applied, and nothing tells you so.
+- **Edit code that uses private members, however it is written**: `async`, `try` / `catch`, and LINQ all work. With the official Unity CLI, code that uses private members needs a different command, and that one supports neither `async` nor `try` / `catch`.
+- **Add fields, properties, classes, and enums**: the code you edit can use them right away. The official Unity CLI can only add methods.
+- **Unity calls the `Update` or `OnTriggerEnter` you added**: with the official Unity CLI, it does not until the next compile.
+- **Put a scene object into a field you added**: `execute-dynamic-code` does it without a compile.
+- **Reload several files together**: within one assembly, a method added in one file can be called from another. Without file names, the files you changed are picked for you.
+- **Edits that cannot be hot reloaded get compiled**: the answer says why, and in Edit Mode the same command goes on to compile.
+- **See how often the edited code ran**: when an edit seems to change nothing, this shows whether the code is called at all.
+- **Stop at a line you just edited**: `pause-point` reads the variables there without a compile.
+
 # Official Unity CLI and uloop
 
 The [official Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (`unity`) and `uloop` are not competitors: they cover different parts of the work, so you can use both. The official Unity CLI handles everything around the project, from installing Editors and creating projects to licenses and CI builds and tests. `uloop` is built for the loop an AI agent runs inside a running Editor (a windowless batch mode Editor too) while it writes code, and there it goes further.
@@ -40,13 +68,10 @@ The official Unity CLI also reaches into running development builds of the Playe
 
 ## Why use uloop for work inside the Editor
 
+Besides [what only uloop has](#only-in-uloop), it also does better in work that both tools cover:
+
 - **Works from Unity 2022.3 on**: the official Unity CLI needs Unity 6.0 or later to work inside the Editor.
 - **Tests run the code you just edited, and only those it can affect**: `run-tests` compiles before the run, and `--affected` picks the tests that a change can affect while the Editor stays open. The official `test run` does not compile, so it can report a pass for the code as it was before your edit. Its counterpart to `--affected` needs the Editor closed and picks whole test assemblies.
-- **Edit code in Play Mode, with no attributes**: `hot-reload` applies the methods you edited as they are. The official Unity CLI only reloads methods you marked with `[MethodReload]` beforehand. An edit to any other method is not applied, and nothing tells you so.
-- **Tools for finding the cause**: `pause-point` stops at any source line and reads the variables without a code change, `record-video` shows even a flicker that lasts one frame, and `replay-input` plays recorded input again. The official Unity CLI has none of these.
-- **From a slow frame to its source line in two commands**: `profile` names the method behind the slow frames, and `profile --lines` shows how long each of its lines takes. After a fix, `--compare` shows whether it helped. With the official Unity CLI you look through several Profiler commands, and they end at the method.
-- **An agent can act on what it captured**: `screenshot` labels the clickable UI elements and also returns the name and click coordinates of each. The official `capture` returns only the image, so the coordinates have to be estimated from it.
-- **People can watch what the agent checked**: `record-video` records the game to MP4 (WebM on Linux) while the agent operates it. The file can be attached to a GitHub pull request as it is, so reviewers see the real behavior too. The official Unity CLI has no command that records video.
 - **Operates the UI in projects on the old Input Manager**: `simulate-mouse-ui` clicks, long-presses, and drags there too. The official input commands need the Input System (key presses need it in uloop too).
 - **Light, both while it waits and in what it returns**: an idle Editor without a window used 1.8% CPU (25% with the official Unity CLI), and the newest 20 logs were 1,203 bytes (6,112).
 
@@ -59,7 +84,7 @@ Bold marks where a tool does better than the other.
 | Work inside the Editor on your Unity version | Unity 6.0+ | **Unity 2022.3+** |
 | Work on several projects that use different package versions on one machine | One CLI per machine. It keeps working with older Pipeline packages (`com.unity.pipeline`), but when a package is too old to run a command, it names the version you need and asks you to upgrade with `unity pipeline upgrade` (official CLI release notes) | From V3 on, **each project gets the project runner version that matches its installed package, downloaded automatically**. Projects keep working without a package upgrade, and projects on different versions need no switching, even when open at the same time |
 | Run tests | `test run`: picks tests by part of the name, by assembly, or by category. It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. **While the Editor stays open, runs only the tests a change can affect, picked class by class, or only the tests that failed last time** (with the official Unity CLI, close the Editor and use `unity test` with `--affected`, which picks whole test assemblies, or with `--rerun-failed`). Also picks tests by class or by a regex on the name |
-| Hot reload | Methods marked `[MethodReload]` beforehand (returning `void`, a value, or `IEnumerator`; with the default reload, the body can only use public members of its type), which can call newly added methods. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP**, with limits on the C# syntax and APIs you can use there (per the official docs). But a method without the attribute is not updated when you edit it, and no error tells you so. Code that uses a newly added field fails to compile | `hot-reload`: **no attributes needed**. Applies method body changes, new members, and new classes, and **newly added fields work too**. Works in Edit Mode and Play Mode. Some members, such as constructors, still need a compile, and it works only in the Editor |
+| Hot reload | Only methods marked `[MethodReload]` beforehand can be edited, and only methods can be added. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP** (with limits on the C# syntax and APIs you can use there, per the official docs). **A method marked `[OnMethodReloaded]` runs right after a reload** | `hot-reload`: **no attributes needed**, and **fields and classes can be added too** (more in [what only uloop can do in hot reload](#what-only-uloop-can-do-in-hot-reload)). Some members, such as constructors, still need a compile, and it works only in the Editor |
 | See and answer a modal dialog that blocks the Editor | Only Unity 7.0 and later Editors (official CLI 1.3.0 release notes). `unity command editor dialog` to see it and `unity command editor dialog answer <id> <button>` to answer it. On Unity 6000.5, while a dialog is open, a command that runs on the main thread waits 60 seconds and then only says that a dialog is open, so you cannot tell which dialog it is | **Unity 2022.3+** on macOS and Windows (from Unity 6000.7, `status` reports dialogs on every OS). `get-dialogs` lists dialogs and `press-dialog-button` presses a button. **`status` returns the dialog's title, message, and buttons in about a second**, and other commands stop with `BLOCKED_BY_DIALOG` in about a second, so you can see what is blocking the Editor |
 | Press keys in Play Mode | `runtime simulate_key`: down, up, or press. No option sets how long a key stays down, so a hold is a `down` and an `up` sent separately | `simulate-keyboard`: **holds a key for a set time in one command**, and releases every held key at once. When the moment of a press did not reach the game, the result says so in `Warning` |
 | Use the mouse in Play Mode | `runtime simulate_pointer`: move, down, up, or click at a point. It returns what the event reached in `Hits`, and warns when a click reaches nothing. A drag is `down`, `move`, and `up` sent one at a time. No option sets how long a press lasts | `simulate-mouse-input`: click, long-press, **scroll**, move by a delta, and **check which 3D object a point hits without clicking**. `simulate-mouse-ui`: click, **long-press for a set time**, and **drag in one command** on uGUI and UI Toolkit elements. It returns the name of the element it hit, which by default is the one a real click would hit; **with `--bypass-raycast`, it also reaches a uGUI element behind an overlay that blocks raycasts**, picked by its hierarchy path |
@@ -75,16 +100,6 @@ Bold marks where a tool does better than the other.
 | Save Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` | Call `ProfilerDriver` (recording) and `MemoryProfiler.TakeSnapshot` (snapshots) through `execute-dynamic-code` |
 | Read scenes and prefabs | `scene get_hierarchy`: a whole scene, or the tree under a GameObject or a prefab asset, with a depth limit | `get-hierarchy`: start from a GameObject, **the current selection**, or a prefab asset, limit the depth, and leave out inactive objects. `find-game-objects` searches by name, tag, component, and more, and returns the field values of the components |
 | Add a package | `package add <name> --confirm true`. `--wait` waits until the package is added | Edit `Packages/manifest.json` and run `compile`: it loads the packages before it compiles, and when they cannot be loaded, it returns the reason |
-
-## Only in uloop
-
-| What you want to do | Unity CLI Loop |
-|---|---|
-| Stop at a source line without editing code, and read the variables | `pause-point` |
-| **Record the Game view or any Editor window as a video**. When an agent operates the game to check a change, **a person can watch what it did**. The file is MP4 (WebM on Linux), so it **can be attached to a GitHub pull request or issue as it is**. The agent reads a sheet of frames and change numbers instead of the video | `record-video` |
-| Replay input recorded in Play Mode (recorded from the Editor's Recordings window) | `replay-input` |
-| Set the Game view resolution | `set-game-view-size` |
-| Show the Game view in the Device Simulator and pick the device | `game-view-mode` |
 
 ## Where the official Unity CLI leads
 
