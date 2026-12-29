@@ -261,6 +261,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: an apply waiting on a capture that a starting compile stops fails with that reason.
+        /// Passed on as a cancellation, the apply would look as if it had given up on its own.
+        /// </summary>
+        [Test]
+        public async Task EnsureCapturedAsync_WhenACompileStopsTheCapture_FailsWithThatReason()
+        {
+            _captureBody = cancellationToken =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return true;
+            };
+            HotReloadSourceSnapshotCapture gate = CreateGate();
+            Task ensured = gate.EnsureCapturedAsync(HotReloadConstants.SourceSnapshotCaptureTriggerApply);
+
+            gate.CancelInFlight();
+            _background.RunHeldWork();
+            Exception thrown = null;
+            try
+            {
+                await ensured;
+            }
+            catch (Exception exception)
+            {
+                thrown = exception;
+            }
+
+            Assert.That(thrown, Is.InstanceOf<InvalidOperationException>());
+            Assert.That(thrown.Message, Does.StartWith("A compile or a domain reload started"));
+            Assert.That(thrown.InnerException, Is.InstanceOf<OperationCanceledException>());
+        }
+
+        /// <summary>
         /// What: a pause point that blocks after the capture finished returns without starting
         /// another capture or reading the inputs again.
         /// </summary>
