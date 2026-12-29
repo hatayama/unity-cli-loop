@@ -28,6 +28,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string[] components;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int[] componentsIdx;
+
+        /// <summary>
+        /// Number of scripts Unity cannot find, which the component names cannot list (null when there are none)
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public readonly int? missingScriptCount;
         
         /// <summary>
         /// Child nodes directly nested under this node
@@ -48,7 +54,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Constructor for HierarchyNodeNested
         /// </summary>
-        public HierarchyNodeNested(string name, bool isActive, string[] components, List<HierarchyNodeNested> children = null, int? siblingIndex = null, string tag = null, int? layer = null, string path = null, int[] componentsIdx = null)
+        public HierarchyNodeNested(string name, bool isActive, string[] components, List<HierarchyNodeNested> children = null, int? siblingIndex = null, string tag = null, int? layer = null, string path = null, int[] componentsIdx = null, int? missingScriptCount = null)
         {
             this.name = name ?? string.Empty;
             this.isActive = isActive;
@@ -59,6 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             this.tag = tag;
             this.layer = layer;
             this.path = path;
+            this.missingScriptCount = missingScriptCount;
         }
     }
 }
