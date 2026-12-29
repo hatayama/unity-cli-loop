@@ -22,6 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private List<CompilerMessage> _compileMessages = new();
         private TaskCompletionSource<CompileResult> _currentCompileTask;
         private bool _isForceCompile = false;
+        private bool _repeatsFailedCompile;
         private string _pendingPlayModeStopWarning;
         private bool _reloadExternalSceneChanges = true;
         private Func<bool, (bool CanProceed, string Message, string[] ScenePaths)> _resolveExternalSceneChangesForTesting;
@@ -277,6 +278,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     return upToDateResult;
                 }
 
+                _repeatsFailedCompile = RepeatsFailedCompile(forceRecompile);
+
                 // Register events.
                 _pipeline.SubscribeCompilationEvents(HandleCompileStarted, HandleCompileFinished, HandleAssemblyFinished);
                 eventsRegistered = true;
@@ -313,6 +316,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return !_pipeline.IsScriptCompilationPending() && !_pipeline.DidLastScriptCompilationFail();
+        }
+
+        /// <summary>
+        /// Whether the compile can only report the errors of the one before it again. Must be read after the asset
+        /// refresh, for the same reason as <see cref="IsUpToDate"/>.
+        /// </summary>
+        private bool RepeatsFailedCompile(bool forceRecompile)
+        {
+            if (forceRecompile || _pipeline.IsScriptCompilationPending() || !_pipeline.DidLastScriptCompilationFail())
+            {
+                return false;
+            }
+
+            // Why not after a package load: it compiled the changed scripts itself, so scripts did change for the caller.
+            return !LoadedPackageChangeDescriber.ReportsLoad(_resultRecordingContext.PackagesNote);
         }
 
         private bool IsCompileRequestCompleted()
@@ -556,7 +574,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             bool canMissWarnings = _isForceCompile && !TryCollectEveryMessage(context);
             CompileResult result =
-                CompileResultFactory.CreateCompileResult(_compileMessages.ToArray(), canMissWarnings);
+                CompileResultFactory.CreateCompileResult(_compileMessages.ToArray(), canMissWarnings, _repeatsFailedCompile);
             LogCompileFinishCallbackReceived(result);
             // Why only without errors: Unity reloads the domain after a compile it ran, even one with nothing
             // to compile, unless the compile has errors.
