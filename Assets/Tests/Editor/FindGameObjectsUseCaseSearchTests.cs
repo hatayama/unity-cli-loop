@@ -150,6 +150,71 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a search that only an inactive object matches names the option that finds it. The advice to try another
+        /// search mode would lead away from it.
+        /// </summary>
+        [TestCase(SearchMode.exact, GrandChildName)]
+        [TestCase(SearchMode.contains, "SearchFixtureGrandChild")]
+        [TestCase(SearchMode.regex, "^FindSearchFixtureGrandChild$")]
+        public void ExecuteAsync_WithOnlyAnInactiveMatch_SaysThatItIsLeftOut(SearchMode searchMode, string namePattern)
+        {
+            SwitchOffGrandChild();
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = namePattern,
+                SearchMode = searchMode
+            });
+
+            Assert.That(response.Success, Is.True);
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Message, Does.Contain("1 of 1 matching GameObjects"));
+            Assert.That(response.Message, Does.Contain("--include-inactive"));
+            Assert.That(response.Message, Does.Not.Contain("--search-mode"));
+        }
+
+        /// <summary>
+        /// Verifies the count of inactive matches holds the objects that an inactive parent hides, but none that another
+        /// filter keeps out.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithOnlyInactiveMatchesOfAFilter_CountsThoseThatPassIt()
+        {
+            GameObject child = _root.transform.Find(ChildName).gameObject;
+            child.tag = "EditorOnly";
+            child.transform.Find(GrandChildName).gameObject.tag = "EditorOnly";
+            _root.SetActive(false);
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = "FindSearchFixture",
+                SearchMode = SearchMode.contains,
+                Tag = "EditorOnly"
+            });
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.Message, Does.Contain("2 of 2 matching GameObjects"));
+        }
+
+        /// <summary>
+        /// Verifies an active match is returned without a word about the inactive ones.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnActiveMatchNextToAnInactiveOne_HasNoMessage()
+        {
+            SwitchOffGrandChild();
+
+            FindGameObjectsResponse response = Execute(new FindGameObjectsSchema
+            {
+                NamePattern = "FindSearchFixture",
+                SearchMode = SearchMode.contains
+            });
+
+            Assert.That(response.Results.Select(result => result.Name).ToArray(), Is.EquivalentTo(new[] { RootName, ChildName }));
+            Assert.That(response.Message, Is.Null);
+        }
+
+        /// <summary>
         /// Verifies a script that Unity cannot find is counted on its object, because Components cannot list it, and that an
         /// object without one does not mention the count.
         /// </summary>

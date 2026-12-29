@@ -190,14 +190,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// Verifies an object under an inactive parent is only returned with inactive objects included, and is
-        /// reported as switched on but not active.
+        /// reported as switched on but not active. Without them the answer says that it is left out.
         /// </summary>
         [Test]
         public void FindGameObjects_UnderAnInactiveParent_NeedsIncludeInactive()
         {
             FindGameObjectsSchema search = new() { PrefabPath = PanelPath, NamePattern = "UnderOff" };
 
-            Assert.That(Find(search).Results, Is.Empty);
+            FindGameObjectsResponse activeOnly = Find(search);
+            Assert.That(activeOnly.Results, Is.Empty);
+            Assert.That(activeOnly.Message, Does.Contain("1 of 1 matching GameObjects"));
 
             search.IncludeInactive = true;
             FindGameObjectResult found = Find(search).Results.Single();
