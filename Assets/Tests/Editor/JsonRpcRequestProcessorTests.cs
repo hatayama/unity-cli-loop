@@ -104,13 +104,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         /// <summary>
         /// Verifies the caller of a tool that gives up on its own gets an answer with the reason, instead of a dropped
-        /// connection that points at Unity, and that the Console shows where in the tool it happened.
+        /// connection that points at Unity, and that the Console shows where in the tool it happened, for a tool written
+        /// as a class and for one written as a method.
         /// </summary>
-        [Test]
-        public async Task ProcessRequest_WhenToolCancelsItself_AnswersTheReasonAndLogsThePlace()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ProcessRequest_WhenToolCancelsItself_AnswersTheReasonAndLogsThePlace(bool isMethod)
         {
-            JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService(new GivingUpTool()));
-            LogAssert.Expect(LogType.Error, new Regex($@"{nameof(GivingUpTool)}\.{nameof(GivingUpTool.ExecuteAsync)}"));
+            IUnityCliLoopTool tool = isMethod
+                ? new MethodTool(GivingUpTool.Name, typeof(GivingUpTool).GetMethod(nameof(GivingUpTool.GiveUp)))
+                : new GivingUpTool();
+            JsonRpcRequestProcessor processor = CreateProcessor(CreateRegistrarService(tool));
+            LogAssert.Expect(LogType.Error, new Regex($@"{nameof(GivingUpTool)}\."));
 
             string response = await processor.ProcessRequest(
                 BuildToolRequest(GivingUpTool.Name, "{}", false),
@@ -255,6 +260,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public ToolParameterSchema ParameterSchema => new();
 
             public Task<UnityCliLoopToolResponse> ExecuteAsync(JToken paramsToken, CancellationToken ct)
+            {
+                return Task.FromResult(GiveUp());
+            }
+
+            public static UnityCliLoopToolResponse GiveUp()
             {
                 throw new OperationCanceledException(Reason);
             }
