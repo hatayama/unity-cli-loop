@@ -236,7 +236,7 @@
           },
           "RequiredComponents": {
             "type": "array",
-            "description": "Required components",
+            "description": "Required component types, each by its short or full name",
             "items": {
               "type": "string"
             }
