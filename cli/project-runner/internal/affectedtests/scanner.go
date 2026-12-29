@@ -328,7 +328,7 @@ func (s *scanner) continuesNumber(start int) bool {
 		return s.position+1 < len(s.source) && isDigit(s.source[s.position+1])
 	case mark == '+' || mark == '-':
 		previous := s.source[s.position-1]
-		return (previous == 'e' || previous == 'E') && !strings.HasPrefix(strings.ToLower(s.source[start:]), "0x")
+		return (previous == 'e' || previous == 'E') && !strings.HasPrefix(strings.ToLower(s.source[start:s.position]), "0x")
 	default:
 		return false
 	}

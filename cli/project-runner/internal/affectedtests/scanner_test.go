@@ -3,6 +3,7 @@ package affectedtests
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func scannedWords(source string) string {
@@ -90,5 +91,21 @@ func TestScanTokensDiffersOnlyWhenTheCodeDiffers(t *testing.T) {
 				t.Fatalf("same = %v, want %v", same, testCase.wantSame)
 			}
 		})
+	}
+}
+
+// Verifies that a long table of numbers, as generated code can have one, is read without going through the rest of the
+// file at each number.
+func TestScanTokensReadsLongTablesOfNumbers(t *testing.T) {
+	const count = 100_000
+	source := strings.Repeat("1.5E-3F, ", count)
+	start := time.Now()
+	tokens := scanTokens(source)
+	// It takes some milliseconds, and most of a minute when each number costs a look at the rest.
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("reading %d numbers took %v", count, elapsed)
+	}
+	if want := 2 * count; len(tokens) != want {
+		t.Fatalf("tokens = %d, want %d", len(tokens), want)
 	}
 }
