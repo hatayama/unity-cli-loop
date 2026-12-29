@@ -193,7 +193,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return null;
             }
 
-            // Unity does not refuse an unknown tag, so the search would answer as if no object had it.
+            // No object can have an unknown tag, and an empty answer would look like one about a tag no object has.
             string[] tags = InternalEditorUtility.tags;
             return tags.Contains(parameters.Tag)
                 ? null
@@ -211,21 +211,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ct.ThrowIfCancellationRequested();
 
             SelectedGameObjects selected = _finderService.FindSelectedGameObjects(parameters.IncludeInactive);
+            string leftOut = DescribeLeftOut(selected);
 
-            // No selection
             if (selected.Found.Length == 0)
             {
                 return new FindGameObjectsResponse
                 {
                     Results = new FindGameObjectResult[0],
                     TotalFound = 0,
-                    Message = selected.InactiveCount > 0
-                        ? "Every selected GameObject is inactive in the hierarchy. Pass --include-inactive to read them."
-                        : "No GameObjects are currently selected in Unity Editor."
+                    Message = leftOut ?? "No GameObjects are currently selected in Unity Editor."
                 };
             }
 
-            string leftOut = DescribeLeftOut(selected);
             ConvertedResults converted = ConvertResults(selected.Found, ct);
             FindGameObjectResult[] resultArray = converted.Results;
             ProcessingError[] errorArray = converted.Errors;
@@ -250,7 +247,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Results = new FindGameObjectResult[0],
                     TotalFound = 0,
                     ProcessingErrors = errorArray,
-                    Message = JoinMessages("All selected GameObjects failed to process.", leftOut)
+                    Message = JoinMessages("No selected GameObject could be read. See ProcessingErrors.", leftOut)
                 };
             }
 
@@ -261,8 +258,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 ResultsFilePath = filePath,
                 TotalFound = resultArray.Length,
-                Message = JoinMessages(
-                    $"Multiple objects selected ({resultArray.Length}). Results exported to file.", leftOut),
+                Message = JoinMessages($"{resultArray.Length} selected GameObjects exported to file.", leftOut),
                 ProcessingErrors = errorArray
             };
         }

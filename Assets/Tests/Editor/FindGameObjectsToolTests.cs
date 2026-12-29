@@ -613,7 +613,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.That(response.TotalFound, Is.EqualTo(2));
                 Assert.That(response.ResultsFilePath, Is.Not.Null);
                 Assert.That(response.ResultsFilePath, Does.Contain("FindGameObjectsResults"));
-                Assert.That(response.Message, Does.Contain("Multiple objects selected"));
+                Assert.That(response.Message, Is.EqualTo("2 selected GameObjects exported to file."));
 
                 // Verify file exists
                 string fullPath = Path.Combine(UnityEngine.Application.dataPath, "..", response.ResultsFilePath);

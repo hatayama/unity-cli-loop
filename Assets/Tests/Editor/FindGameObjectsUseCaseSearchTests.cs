@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 using Newtonsoft.Json;
@@ -75,6 +76,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             Assert.That(response.Results, Is.Empty);
             Assert.That(response.Message, Does.Contain("inactive"));
+            Assert.That(response.Message, Does.Contain("1 of 1 selected GameObjects"));
             Assert.That(response.Message, Does.Contain("--include-inactive"));
         }
 
@@ -107,8 +109,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             File.Delete(response.ResultsFilePath);
 
             Assert.That(response.TotalFound, Is.EqualTo(2));
-            Assert.That(response.Message, Does.StartWith("Multiple objects selected (2)."));
+            Assert.That(response.Message, Does.StartWith("2 selected GameObjects exported to file."));
             Assert.That(response.Message, Does.Contain("1 of 3 selected GameObjects"));
+        }
+
+        /// <summary>
+        /// Verifies an inactive selected object is not reported as one that could not be read.
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_WithAnUnreadableAndAnInactiveObjectSelected_TellsThemApart()
+        {
+            GameObject inactive = SwitchOffGrandChild();
+            _useCase = new FindGameObjectsUseCase(
+                new GameObjectFinderService(),
+                new FindGameObjectsPathAndLimitTests.ThrowingComponentSerializer());
+            LogAssert.Expect(LogType.Warning, new Regex(RootName));
+
+            FindGameObjectsResponse response = ExecuteWithSelection(includeInactive: false, _root, inactive);
+
+            Assert.That(response.Results, Is.Empty);
+            Assert.That(response.ProcessingErrors.Single().GameObjectName, Is.EqualTo(RootName));
+            Assert.That(response.Message, Does.StartWith("No selected GameObject could be read"));
+            Assert.That(response.Message, Does.Contain("1 of 2 selected GameObjects"));
         }
 
         /// <summary>
