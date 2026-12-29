@@ -120,7 +120,7 @@ func newCodebase(texts []sourceText, files []sourceFile, assemblies []Assembly) 
 					isAssetType: assetTypes[key],
 				})
 			}
-			types[position].addDeclaration(declared)
+			types[position].addDeclaration(declared, texts[index].path == "")
 		}
 	}
 	return &codebase{graph: newTypeGraph(types, names), positions: positions}

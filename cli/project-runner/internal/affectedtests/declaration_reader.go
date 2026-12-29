@@ -373,6 +373,7 @@ func (r *declarationReader) buildType(span typeSpan) declaredType {
 		uses:             uses,
 		bases:            bases,
 		baseNames:        findBaseNames(baseLists),
+		ownBaseNames:     findBaseNames(findOwnBaseList(tokens)),
 		extensionMethods: findExtensionMethods(tokens),
 	}
 }

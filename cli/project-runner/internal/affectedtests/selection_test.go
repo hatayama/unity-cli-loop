@@ -203,6 +203,7 @@ func TestSelectFollowsSearchesThroughLoadedTypes(t *testing.T) {
 func TestSelectFollowsScenesAndAssets(t *testing.T) {
 	before := files{
 		"Assets/Game/Door.cs":              "class Door : MonoBehaviour { Lock lockOf; }",
+		"Assets/Game/Gate.cs":              "class Gate : Door { }",
 		"Assets/Game/Lock.cs":              "class Lock { }",
 		"Assets/Game/Knob.cs":              "class Knob : Button { }",
 		"Assets/Game/Plain.cs":             "class Plain { }",
@@ -211,9 +212,8 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		"Assets/Game.Tests/PrefabTests.cs": `class PrefabTests { object o = Resources.Load<UnityEngine.GameObject>("Door"); }`,
 		"Assets/Game.Tests/ImageTests.cs":  `class ImageTests { object o = Resources.Load<UnityEngine.Texture2D>("Door"); }`,
 		"Assets/Game.Tests/PlainTests.cs":  "class PlainTests { void Run() { } }",
+		"Assets/Game.Tests/FakeTests.cs":   "class FakeTests { class Fake : MonoBehaviour { Plain plain; } }",
 	}
-	layout := slices.Clone(testAssemblies)
-	layout[0].AssetTypes = []string{"Door", "Knob"}
 	for _, testCase := range []struct {
 		name string
 		edit files
@@ -223,12 +223,20 @@ func TestSelectFollowsScenesAndAssets(t *testing.T) {
 		{"a type that a component uses", files{"Assets/Game/Lock.cs": "class Lock { int i; }"}, "PrefabTests SceneTests"},
 		{"a component that only Unity recognizes", files{"Assets/Game/Knob.cs": "class Knob : Button { int i; }"}, "PrefabTests SceneTests"},
 		{"a removed component", files{"Assets/Game/Door.cs": ""}, "PrefabTests SceneTests"},
-		{"a type that no asset can hold", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, ""},
+		{"a removed component with a base in the project", files{"Assets/Game/Gate.cs": ""}, "PrefabTests SceneTests"},
+		{"a component that became a plain class", files{"Assets/Game/Door.cs": "class Door { Lock lockOf; }"}, "PrefabTests SceneTests"},
+		{"a type that only a component inside a test uses", files{"Assets/Game/Plain.cs": "class Plain { int i; }"}, "FakeTests"},
+		{"a test with a component inside", files{"Assets/Game.Tests/FakeTests.cs": "class FakeTests { class Fake : MonoBehaviour { } }"}, "FakeTests"},
 		{"an asset", files{"Assets/Game/Level.unity": "edited"}, "ImageTests PrefabTests SceneTests"},
 		{"the import settings of an asset", files{"Assets/Game/Door.png.meta": "edited"}, "ImageTests PrefabTests SceneTests"},
 		{"the import settings of a new script", files{"Assets/Game/New.cs.meta": "new"}, ""},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
+			layout := slices.Clone(testAssemblies)
+			layout[0].AssetTypes = []string{"Knob"}
+			if door, isEdited := testCase.edit["Assets/Game/Door.cs"]; !isEdited || strings.Contains(door, "MonoBehaviour") {
+				layout[0].AssetTypes = append(layout[0].AssetTypes, "Door")
+			}
 			if got := classesOf(selectAfterEditIn(t, layout, before, testCase.edit)); got != testCase.want {
 				t.Fatalf("classes = %q, want %q", got, testCase.want)
 			}
@@ -284,15 +292,18 @@ func TestSelectKnowsWhatOtherFilesMean(t *testing.T) {
 	}
 }
 
-// Verifies that a changed script counts as untested only when its code changed and reaches no class with tests.
+// Verifies that a changed script counts as untested only when it still exists, its code changed, and it reaches no class
+// with tests.
 func TestScriptsWithoutTests(t *testing.T) {
 	before := game()
 	before["Assets/Game/Quiet.cs"] = "class Quiet { }"
+	before["Assets/Game/Gone.cs"] = "class Gone { }"
 	selection := selectAfterEdit(t, before, files{
 		"Assets/Game/Player.cs": "namespace Game { public class Player { public int Max() { return 1; } } }",
 		"Assets/Game/Enemy.cs":  "namespace Game { public partial class Enemy { int i; } }",
 		"Assets/Game/New.cs":    "class New { }",
 		"Assets/Game/Quiet.cs":  "// Said more\nclass Quiet { }",
+		"Assets/Game/Gone.cs":   "",
 	})
 	if got := selection.ScriptsWithoutTests([]string{"PlayerTests, Game.Tests"}); !slices.Equal(got, []string{"Assets/Game/Enemy.cs", "Assets/Game/New.cs"}) {
 		t.Fatalf("scripts without tests = %v", got)

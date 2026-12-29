@@ -1,9 +1,12 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.Infrastructure;
+using io.github.hatayama.UnityCliLoop.Tests.SerializedFieldFixtures;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
@@ -64,17 +67,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies types that scenes and assets can hold are named by the class they are written in, once, and
-        /// that other types and Editor windows are not.
+        /// Verifies a component that a prefab can hold is named, once.
         /// </summary>
         [Test]
-        public void Execute_NamesTheTypesOfAssets()
+        public void Execute_NamesAComponentWithAScriptOfItsOwn()
+        {
+            string[] assetTypes = FindAssembly("UnityCLILoop.Tests.SerializedFieldFixtures").AssetTypes;
+
+            Assert.That(assetTypes, Is.EqualTo(new[] { typeof(ManagedReferenceFixture).FullName }));
+        }
+
+        /// <summary>
+        /// Verifies a class whose objects Unity stores inside those of another one is named, although only the field's
+        /// type tells.
+        /// </summary>
+        [Test]
+        public void Execute_NamesAClassStoredByReference()
         {
             string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
 
-            Assert.That(assetTypes, Does.Contain(typeof(GetScriptAssembliesBridgeCommandTests).FullName));
-            Assert.That(assetTypes, Does.Not.Contain(typeof(RunTestsAffectedSelectionTests).FullName));
-            Assert.That(assetTypes, Is.Unique);
+            Assert.That(assetTypes, Does.Contain(typeof(ScriptAssembliesStoredPart).FullName));
+        }
+
+        /// <summary>
+        /// Verifies a test class is not named for an asset type declared inside it, which Unity cannot store.
+        /// </summary>
+        [Test]
+        public void Execute_LeavesOutTheHelpersInsideAFixture()
+        {
+            string[] assetTypes = FindAssembly(ThisAssembly).AssetTypes;
+
+            Assert.That(assetTypes, Does.Not.Contain(typeof(GetScriptAssembliesBridgeCommandTests).FullName));
         }
 
         private static ScriptAssemblyInfo FindAssembly(string name)
@@ -88,10 +111,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Makes this class one that assets can hold an object of.
+        /// An asset type without a script of its own, with a field that keeps the class of what it holds.
         /// </summary>
         private sealed class NestedAsset : ScriptableObject
         {
+            [SerializeReference] public List<IScriptAssembliesStoredPart> parts = new List<IScriptAssembliesStoredPart>();
         }
+    }
+
+    /// <summary>
+    /// What the parts of the asset in the tests have in common.
+    /// </summary>
+    internal interface IScriptAssembliesStoredPart
+    {
+    }
+
+    /// <summary>
+    /// A plain class that only the field of the asset in the tests makes one that Unity stores.
+    /// </summary>
+    [Serializable]
+    internal sealed class ScriptAssembliesStoredPart : IScriptAssembliesStoredPart
+    {
     }
 }

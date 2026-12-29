@@ -8,6 +8,8 @@ type typeGraph struct {
 	// users holds, for each type, the types whose behaviour can depend on it. The entries after the last type stand
 	// for the assets of the project and for the scripts in them.
 	users [][]int
+	// bases holds, for each type, the types that it and the types inside it derive from.
+	bases [][]int
 }
 
 // typeNode is one outermost type with all of its declarations, former ones included.
@@ -19,6 +21,11 @@ type typeNode struct {
 	bases            *usedNames
 	baseNames        []string
 	extensionMethods []string
+	// ownBaseNames are the bases of the type itself, and formerOwnBaseNames those in its earlier version, which
+	// only a type in a changed script has.
+	ownBaseNames       []string
+	formerOwnBaseNames []string
+	hasFormer          bool
 	// isAssetType says that scenes and assets can hold objects of the type.
 	isAssetType bool
 }
@@ -27,11 +34,17 @@ func (node *typeNode) fullName() string {
 	return joinName(node.namespace, node.name)
 }
 
-func (node *typeNode) addDeclaration(declared declaredType) {
+func (node *typeNode) addDeclaration(declared declaredType, isFormer bool) {
 	node.uses.add(declared.uses)
 	node.bases.add(declared.bases)
 	node.baseNames = append(node.baseNames, declared.baseNames...)
 	node.extensionMethods = append(node.extensionMethods, declared.extensionMethods...)
+	if isFormer {
+		node.hasFormer = true
+		node.formerOwnBaseNames = append(node.formerOwnBaseNames, declared.ownBaseNames...)
+		return
+	}
+	node.ownBaseNames = append(node.ownBaseNames, declared.ownBaseNames...)
 }
 
 // assemblyNames is what the names in the code of one assembly can refer to.
@@ -69,9 +82,8 @@ func (graph *typeGraph) findAffected(changed []int) map[int]bool {
 }
 
 func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
-	graph := &typeGraph{types: types, users: make([][]int, len(types)+2)}
+	graph := &typeGraph{types: types, users: make([][]int, len(types)+2), bases: make([][]int, len(types))}
 	resolver := newNameResolver(types, assemblies)
-	bases := make([][]int, len(types))
 	marks := make([][]int, len(types))
 	callers := make([][]int, len(types))
 	for user := range types {
@@ -84,12 +96,12 @@ func newTypeGraph(types []typeNode, assemblies []assemblyNames) *typeGraph {
 		for base := range resolver.resolve(user, types[user].bases) {
 			graph.addUser(base, user)
 			if slices.Contains(types[user].baseNames, types[base].name) {
-				bases[user] = append(bases[user], base)
+				graph.bases[user] = append(graph.bases[user], base)
 			}
 		}
 	}
-	graph.connectSearches(bases, marks, callers)
-	graph.connectAssets(bases)
+	graph.connectSearches(marks, callers)
+	graph.connectAssets()
 	return graph
 }
 
@@ -111,11 +123,11 @@ func findMarks(types []typeNode, user int, used map[int]bool) []int {
 // connectSearches lets code that looks for types by a base or an attribute depend on the types it can find.
 // Why not every caller of a base: most of them are handed a known type, and counting them all would select a large
 // part of the tests for a change in one of many implementations.
-func (graph *typeGraph) connectSearches(bases [][]int, marks [][]int, callers [][]int) {
+func (graph *typeGraph) connectSearches(marks [][]int, callers [][]int) {
 	searches := graph.findSearchingTypes()
 	for found := range graph.types {
 		seen := map[int]bool{found: true}
-		pending := slices.Concat(bases[found], marks[found])
+		pending := slices.Concat(graph.bases[found], marks[found])
 		for len(pending) > 0 {
 			sought := pending[0]
 			pending = pending[1:]
@@ -128,7 +140,7 @@ func (graph *typeGraph) connectSearches(bases [][]int, marks [][]int, callers []
 					graph.addUser(found, caller)
 				}
 			}
-			pending = append(pending, bases[sought]...)
+			pending = append(pending, graph.bases[sought]...)
 		}
 	}
 }
@@ -150,7 +162,7 @@ func (graph *typeGraph) findSearchingTypes() map[int]bool {
 
 // connectAssets lets code that opens scenes or assets depend on every type that can be part of one, because no
 // code says which types are.
-func (graph *typeGraph) connectAssets(bases [][]int) {
+func (graph *typeGraph) connectAssets() {
 	for index := range graph.types {
 		if graph.types[index].uses.loadsAssets {
 			graph.addUser(graph.assetNode(), index)
@@ -158,22 +170,32 @@ func (graph *typeGraph) connectAssets(bases [][]int) {
 		if graph.types[index].uses.loadsScripts {
 			graph.addUser(graph.assetScriptNode(), index)
 		}
-		if graph.canBeInAsset(index, bases, map[int]bool{}) {
+		if graph.types[index].isAssetType {
 			graph.addUser(index, graph.assetScriptNode())
 		}
 	}
 }
 
-// canBeInAsset reports whether scenes and assets can hold objects of the type. Unity does not know the ones that a
-// change removed, so their bases tell.
-func (graph *typeGraph) canBeInAsset(index int, bases [][]int, seen map[int]bool) bool {
+// hasLeftAssets reports whether scenes and assets could hold objects of the type only before the change. Unity tells
+// which types they can hold now, so the bases of the earlier version have to.
+func (graph *typeGraph) hasLeftAssets(index int) bool {
+	return graph.derivesFromStoredType(index, true, map[int]bool{}) && !graph.derivesFromStoredType(index, false, map[int]bool{})
+}
+
+// derivesFromStoredType reports whether the type is a component or a ScriptableObject, before the change or now.
+func (graph *typeGraph) derivesFromStoredType(index int, beforeChange bool, seen map[int]bool) bool {
 	if seen[index] {
 		return false
 	}
 	seen[index] = true
-	node := &graph.types[index]
-	if node.isAssetType || slices.Contains(node.baseNames, "MonoBehaviour") || slices.Contains(node.baseNames, "ScriptableObject") {
+	names := graph.types[index].ownBaseNames
+	if beforeChange && graph.types[index].hasFormer {
+		names = graph.types[index].formerOwnBaseNames
+	}
+	if slices.Contains(names, "MonoBehaviour") || slices.Contains(names, "ScriptableObject") {
 		return true
 	}
-	return slices.ContainsFunc(bases[index], func(base int) bool { return graph.canBeInAsset(base, bases, seen) })
+	return slices.ContainsFunc(graph.bases[index], func(base int) bool {
+		return slices.Contains(names, graph.types[base].name) && graph.derivesFromStoredType(base, beforeChange, seen)
+	})
 }

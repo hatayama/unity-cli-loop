@@ -104,6 +104,18 @@ func sortedNames(set map[string]bool) string {
 	return strings.Join(names, " ")
 }
 
+// Verifies that the bases of a type are told apart from those of the types inside it.
+func TestReadSourceFileKeepsTheOwnBasesApart(t *testing.T) {
+	source := "[Mark(new[] { 1 })] class A<T> : Game.Base<T>, IOther where T : Limit { class B : Inner { } }"
+	declared := readSourceFile(source, interest{}).types[0]
+	if got := strings.Join(declared.ownBaseNames, " "); got != "Base IOther" {
+		t.Errorf("own bases = %q", got)
+	}
+	if got := strings.Join(declared.baseNames, " "); got != "Base IOther Inner" {
+		t.Errorf("all bases = %q", got)
+	}
+}
+
 // Verifies that names in a type header, such as those of its attributes, count for that type alone.
 func TestReadSourceFileKeepsTheNamesOfEachTypeApart(t *testing.T) {
 	wanted := interest{types: wordSet("InA B InC D")}

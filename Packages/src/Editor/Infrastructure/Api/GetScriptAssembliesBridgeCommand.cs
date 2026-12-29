@@ -73,11 +73,39 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
         private static IEnumerable<Type> FindAssetTypes()
         {
-            return TypeCache.GetTypesDerivedFrom<MonoBehaviour>()
-                .Concat(TypeCache.GetTypesDerivedFrom<ScriptableObject>())
+            return FindTypesWithScriptAsset()
                 .Concat(TypeCache.GetTypesDerivedFrom<VisualElement>())
-                .Where(type => !typeof(EditorWindow).IsAssignableFrom(type)
-                    && !typeof(UnityEditor.Editor).IsAssignableFrom(type));
+                .Concat(FindManagedReferenceTypes());
+        }
+
+        // Why by script asset and not by base class: Unity stores a component or a ScriptableObject by its script,
+        // so it cannot store one whose class has none, such as the helpers that tests declare inside their fixture.
+        private static IEnumerable<Type> FindTypesWithScriptAsset()
+        {
+            return MonoImporter.GetAllRuntimeMonoScripts()
+                .Select(script => script.GetClass())
+                .Where(type => typeof(MonoBehaviour).IsAssignableFrom(type) || typeof(ScriptableObject).IsAssignableFrom(type))
+                .Where(type => !typeof(EditorWindow).IsAssignableFrom(type) && !typeof(UnityEditor.Editor).IsAssignableFrom(type));
+        }
+
+        // Assets name the class of the object behind such a field, which the code around the field does not.
+        private static IEnumerable<Type> FindManagedReferenceTypes()
+        {
+            return TypeCache.GetFieldsWithAttribute<SerializeReference>()
+                .Select(field => FindElementType(field.FieldType))
+                .Where(type => type != typeof(object) && !type.IsGenericParameter)
+                .Distinct()
+                .SelectMany(type => TypeCache.GetTypesDerivedFrom(type));
+        }
+
+        private static Type FindElementType(Type type)
+        {
+            if (type.IsArray)
+            {
+                return type.GetElementType();
+            }
+
+            return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GetGenericArguments()[0] : type;
         }
     }
 }

@@ -22,6 +22,8 @@ type declaredType struct {
 	// of the bases themselves, without the names inside their type arguments.
 	bases     *usedNames
 	baseNames []string
+	// ownBaseNames are those of the type itself, without the types inside it.
+	ownBaseNames []string
 	// extensionMethods are the names of those the type declares.
 	extensionMethods []string
 }

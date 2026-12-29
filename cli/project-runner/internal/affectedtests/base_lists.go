@@ -25,6 +25,23 @@ func splitBaseLists(tokens []token) (rest []token, baseLists []token) {
 	return rest, baseLists
 }
 
+// findOwnBaseList returns the base list of the first type declared in tokens, without those of the types inside it.
+func findOwnBaseList(tokens []token) []token {
+	own := []token{}
+	part := outsideHeader
+	for index, next := range tokens {
+		former := part
+		part = followHeader(part, tokens, index)
+		if part == inBaseList {
+			own = append(own, next)
+		}
+		if former != outsideHeader && part == outsideHeader {
+			break
+		}
+	}
+	return own
+}
+
 func followHeader(part headerPart, tokens []token, index int) headerPart {
 	next := tokens[index]
 	switch {

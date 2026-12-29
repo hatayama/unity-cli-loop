@@ -32,10 +32,11 @@ type Selection struct {
 	scripts    []changedScript
 }
 
-// changedScript is a script with at least one type that differs from its earlier version.
+// changedScript is an existing script with at least one type that differs from its earlier version.
 type changedScript struct {
-	name  string
-	types []int
+	name string
+	// changed are the positions of what its changes touch first.
+	changed []int
 }
 
 // Select finds what the changes can affect. The assemblies come from Unity, because only the compiled project
@@ -78,6 +79,9 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 	selection := Selection{graph: code.graph, assemblies: assemblies}
 	seeds := []int{}
 	for index, file := range changes.files {
+		if slices.ContainsFunc(changedTypes[index], code.graph.hasLeftAssets) {
+			changedTypes[index] = append(changedTypes[index], code.graph.assetScriptNode())
+		}
 		seeds = append(seeds, changedTypes[index]...)
 		seeds = append(seeds, code.findTypesNaming(index)...)
 		switch roles[index] {
@@ -86,8 +90,8 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 		case roleAsset:
 			seeds = append(seeds, code.graph.assetNode())
 		}
-		if len(changedTypes[index]) > 0 {
-			selection.scripts = append(selection.scripts, changedScript{name: file.name, types: changedTypes[index]})
+		if len(changedTypes[index]) > 0 && file.status != fileDeleted {
+			selection.scripts = append(selection.scripts, changedScript{name: file.name, changed: changedTypes[index]})
 		}
 	}
 	selection.Classes = selection.findClasses(seeds)
@@ -98,7 +102,7 @@ func (changes Changes) Select(assemblies []Assembly) (Selection, error) {
 func (selection Selection) ScriptsWithoutTests(classesWithTests []string) []string {
 	found := []string{}
 	for _, script := range selection.scripts {
-		reached := selection.findClasses(script.types)
+		reached := selection.findClasses(script.changed)
 		if !slices.ContainsFunc(reached, func(class string) bool { return slices.Contains(classesWithTests, class) }) {
 			found = append(found, script.name)
 		}
