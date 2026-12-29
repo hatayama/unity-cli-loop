@@ -99,6 +99,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Play Mode が重い原因を探す | `diagnostics profiler_record` で記録し、`profiler_summary`、`profiler_frame`、`profiler_sample` などで重いフレームの中身を順に調べる。分かるのはメソッドまで | `profile`：**1 つのコマンドで、遅いフレームの原因になったメソッドが分かる**。`--lines` で**そのメソッドの行ごとの時間**、`--compare` で修正の前後の差も分かる |
 | Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
+| シーンやアセットを編集する | 専用のコマンド（`gameobject`、`component`、`prefab`、`material`、`animation` など）があり、**C# を書かなくてよい**。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す。ただし、繰り返しや条件は書けない | `execute-dynamic-code`：C# で編集するので、**繰り返しや条件のある編集も 1 回で済む**。`--undoable` を付ければ、途中で失敗したときに、開いているシーンを実行前に戻す |
 | パッケージを追加する | `package add <名前> --confirm true`。`--wait` を付ければ、追加が終わるまで待つ | `Packages/manifest.json` を書き換えて `compile`：パッケージを読み込んでからコンパイルし、読み込めなかったときはその理由を返す |
 
 ## 公式 Unity CLI が得意なもの
@@ -110,7 +111,6 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | 起動中のプレイヤービルドを操作する | `unity command --runtime` |
-| シーンやアセットを専用のコマンドで編集する | `gameobject`、`component`、`prefab`、`material`、`animation` など。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す（uloop では `execute-dynamic-code --undoable` の C# で編集する） |
 
 `unity` が付いていないコマンドは `com.unity.pipeline` パッケージの Editor 側のコマンドで、`unity command` で実行します。
 

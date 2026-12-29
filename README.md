@@ -99,6 +99,7 @@ Bold marks where a tool does better than the other.
 | Find what makes Play Mode slow | `diagnostics profiler_record` to record, then `profiler_summary`, `profiler_frame`, `profiler_sample`, and others to look into the slow frames step by step, down to the method | `profile`: **one command names the methods behind the slow frames**, `--lines` shows **the time of each source line** of one of them, and `--compare` what a fix has changed |
 | Save Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` | Call `ProfilerDriver` (recording) and `MemoryProfiler.TakeSnapshot` (snapshots) through `execute-dynamic-code` |
 | Read scenes and prefabs | `scene get_hierarchy`: a whole scene, or the tree under a GameObject or a prefab asset, with a depth limit | `get-hierarchy`: start from a GameObject, **the current selection**, or a prefab asset, limit the depth, and leave out inactive objects. `find-game-objects` searches by name, tag, component, and more, and returns the field values of the components |
+| Edit scenes and assets | Dedicated commands (`gameobject`, `component`, `prefab`, `material`, `animation`, and more), so **there is no C# to write**. `job batch` runs several edits together and undoes all of them if one fails, but it has no loops or conditions | `execute-dynamic-code`: edits in C#, so **one run covers edits with loops and conditions too**. With `--undoable`, the open scenes go back to how they were when the code fails |
 | Add a package | `package add <name> --confirm true`. `--wait` waits until the package is added | Edit `Packages/manifest.json` and run `compile`: it loads the packages before it compiles, and when they cannot be loaded, it returns the reason |
 
 ## Where the official Unity CLI leads
@@ -110,7 +111,6 @@ Bold marks where a tool does better than the other.
 | Sign in and check licenses | `unity auth`, `unity license` |
 | Build and test in CI without opening the Editor | `unity build`, `unity test` (JUnit reports, sharding, retries, code coverage) |
 | Drive a running Player build | `unity command --runtime` |
-| Edit scenes and assets with dedicated commands | `gameobject`, `component`, `prefab`, `material`, `animation`, and more. `job batch` runs several edits together and undoes all of them if one fails (with uloop, you edit in C# through `execute-dynamic-code --undoable`) |
 
 Commands without the `unity` prefix are Editor-side commands of the `com.unity.pipeline` package, run with `unity command`.
 
