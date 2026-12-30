@@ -91,7 +91,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | コンパイルしてエラーを読む | `unity recompile`：コンパイルの完了を待ち、エラーごとにファイル、行、列、エラー番号を返す。何も変えずにもう一度実行すると、まだエラーがあることと、何もコンパイルしなかったことだけを知らせる。エラーの中身は `console get` で読む | `compile`：何も変えずにもう一度実行すると、前回から変わっていないことを知らせ、**エラーの中身ももう一度返す**。一部のエラーには、**次に試すこと**を `NextActions` で添える |
 | コンパイルエラーのあるプロジェクトを開く | Unity の「Enter Safe Mode?」の確認のダイアログで止まる。Safe Mode に入ると Pipeline パッケージが読み込まれず、公式 Unity CLI から操作できない | `launch` が **Safe Mode の確認のダイアログで Ignore を押して**起動を待つので、`compile` でエラーを一覧できる（macOS と Windows）。エラーのせいで uloop 自体が読み込まれないときは、`launch` が**エラーを表示する** |
 | Console を読む | `console get`：重要度の下限と新しいほうからの件数を指定でき、カーソルで新しいログだけを追える。ただしどのログにもスタックトレースが付き、外せない（直近 20 件で 6,112 バイト。`--result-only` を付けた場合） | `get-logs`：種類で絞り込み、**本文やスタックトレースをテキストや正規表現で検索**でき、前の応答より新しいログだけを読むこともできる。**スタックトレースは指定したときだけ付く**（同じ 20 件で **1,203 バイト**。スタックトレース付きなら 1,526 バイト）。同じ内容のログが続いたときは、1 件にまとめて回数を添える |
-| 画面をキャプチャする | `capture`：Game ビューと Scene ビューを撮れて、**カメラを名前で選ぶこともできる**。開いている Editor ウィンドウも撮れるが、batch mode の Editor では撮れない。**UI Toolkit の要素 1 つだけも撮れる**（Unity 6000.7 以降）。返すのは画像と大きさだけなので、クリックする座標は画像から推測することになる。画像は base64 の文字で結果に入る（1280x720 の Game ビューで 38,421 バイト）。`--output-path` を渡せばパスだけを返す | `screenshot`：**エージェントに分かりやすい形で返す**。Play Mode で `--annotate-elements` を付けると、クリックできる UI 要素に A、B、C… のラベルを付けて撮り、**それぞれの名前、種類、クリックする座標**も一覧で返す。エージェントは**座標を推測せずに、その値をそのまま `simulate-mouse-ui` に渡してクリックできる**。`--annotate-raycast-grid` なら、コライダーのある 3D オブジェクトの座標も分かる（クリックは `simulate-mouse-input`）。画像はファイルに保存してパスだけを返すので、**エージェントのコンテキストを圧迫しない**（同じ Game ビューで **489 バイト**）。Console や Inspector などの Editor ウィンドウも、開いてあれば **batch mode の Editor でも撮れる**。**Prefab だけを描画する**こともできる |
+| 画面をキャプチャする | `capture`：Game ビューと Scene ビューを撮れて、カメラを名前で選ぶこともできる（同じ名前のカメラが複数あると、知らせずにその 1 台を撮る）。開いている Editor ウィンドウも撮れるが、batch mode の Editor では撮れない。**UI Toolkit の要素 1 つだけも撮れる**（Unity 6000.7 以降）。返すのは画像と大きさだけなので、クリックする座標は画像から推測することになる。画像は base64 の文字で結果に入る（1280x720 の Game ビューで 38,421 バイト）。`--output-path` を渡せばパスだけを返す | `screenshot`：**エージェントに分かりやすい形で返す**。Play Mode で `--annotate-elements` を付けると、クリックできる UI 要素に A、B、C… のラベルを付けて撮り、**それぞれの名前、種類、クリックする座標**も一覧で返す。エージェントは**座標を推測せずに、その値をそのまま `simulate-mouse-ui` に渡してクリックできる**。`--annotate-raycast-grid` なら、コライダーのある 3D オブジェクトの座標も分かる（クリックは `simulate-mouse-input`）。画像はファイルに保存してパスだけを返すので、**エージェントのコンテキストを圧迫しない**（同じ Game ビューで **489 バイト**）。Console や Inspector などの Editor ウィンドウも、開いてあれば **batch mode の Editor でも撮れる**。**カメラを選んで撮る**こともできて、名前でもパスでも選べる。同じ名前のカメラが複数あれば、勝手に選ばずに一覧を返す。**Prefab だけを描画する**こともできる |
 | Editor を再起動する | `unity close` のあと `unity open --until-ready` | `launch -r`：**1 つのコマンドで**再起動し、コマンドを受け付けられるようになるまで待つ |
 | ウィンドウを出さずに Editor を動かす | `unity open --batchmode`：スクリプトにコンパイルエラーがあると、Editor は準備が整う前に終了する。`--args "-ignorecompilererrors"` を渡せば起動したままになる。何もしていないときの CPU 使用率は 25 % | `launch --batch`：**オプションなしで、スクリプトにコンパイルエラーがあっても起動する**。何もしていないときの CPU 使用率は **1.8 %** |
 | Play Mode を操作する | `editor.playmode start` / `pause` / `stop` | `control-play-mode`：**1 フレームずつ進める**こともでき、未保存のシーンの変更の扱いも選べる |
@@ -467,7 +467,7 @@ Unity CLI Loop はツールの数を追い求めません。C#コードの動的
 - `find-game-objects` - シーン内のオブジェクトを検索し、コンポーネントを調査
 - `get-hierarchy` - シーン構造をJSONで取得
 - `focus-window` - Unity Editorウィンドウを前面化
-- `screenshot` - EditorWindowやGame Viewのスクリーンショットを保存
+- `screenshot` - EditorWindowやGame View、選んだカメラのスクリーンショットを保存
 - `set-game-view-size` - Game Viewのカスタム解像度を取得・設定
 - `game-view-mode` - Game ViewタブがGame / Simulatorのどちらかを確認し、切り替えて向きを合わせ、端末も選べる
 - `record-video` - Game ViewやEditorウィンドウをMP4（LinuxではWebM）へ録画し、フレームのシートとフレームごとの変化量を返す。ffmpegがあれば後から切り出し可能

@@ -54,7 +54,8 @@
         "GUID:670a53e31ca16423187984cfb31e6f51",
         "GUID:72ef907773b34a39afc789fbe6605a4b",
         "GUID:3c170a7f8143429dac0018786c6ce00c",
-        "GUID:846444796242465f9923585aaa916824"
+        "GUID:846444796242465f9923585aaa916824",
+        "GUID:15fc0a57446b3144c949da3e2b9737a9"
     ],
     "includePlatforms": [
         "Editor"
@@ -70,6 +71,11 @@
             "name": "com.unity.inputsystem",
             "expression": "",
             "define": "ULOOP_HAS_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "",
+            "define": "ULOOP_HAS_URP"
         }
     ],
     "noEngineReferences": false

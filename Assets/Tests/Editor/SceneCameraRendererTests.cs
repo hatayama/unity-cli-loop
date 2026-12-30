@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
+
+#if ULOOP_HAS_URP
+using UnityEngine.Rendering.Universal;
+#endif
+
+using Object = UnityEngine.Object;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor
+{
+    /// <summary>
+    /// Verifies that one camera is drawn the way the game shows it, whether the game draws it now or not, and that the
+    /// capture leaves the camera and the render state as they were.
+    /// </summary>
+    public sealed class SceneCameraRendererTests
+    {
+        // Far from everything the open scene may contain, so a camera here sees only what a test puts in front of it.
+        private static readonly Vector3 Stage = new(5000f, 5000f, 5000f);
+        private static readonly Vector2Int GameViewSize = new(64, 48);
+
+        private readonly List<Object> _created = new();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (Object created in _created.Where(created => created != null))
+            {
+                Object.DestroyImmediate(created);
+            }
+
+            _created.Clear();
+        }
+
+        /// <summary>
+        /// Verifies a camera that the game does not draw now is drawn all the same: a disabled one and one on an inactive
+        /// GameObject.
+        /// </summary>
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void Render_DrawsTheCameraWhetherItIsOnOrOff(bool enabled, bool active)
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.enabled = enabled;
+            camera.gameObject.SetActive(active);
+
+            Texture2D image = Render(camera);
+
+            Assert.That(new Vector2Int(image.width, image.height), Is.EqualTo(GameViewSize));
+            Assert.That(image.GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(0, 255, 0, 255) }));
+        }
+
+        /// <summary>
+        /// Verifies a camera with a part of the screen gives only that part, filled by its picture to the edges.
+        /// </summary>
+        [Test]
+        public void Render_WithAPartialViewport_GivesOnlyThatPart()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.rect = new Rect(0.5f, 0.25f, 0.5f, 0.5f);
+
+            Texture2D image = Render(camera);
+
+            Assert.That(new Vector2Int(image.width, image.height), Is.EqualTo(new Vector2Int(32, 24)));
+            Assert.That(image.GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(0, 255, 0, 255) }));
+        }
+
+        /// <summary>
+        /// Verifies a camera that draws into a texture gives a picture of that texture's size.
+        /// </summary>
+        [Test]
+        public void Render_WithATargetTexture_TakesItsSize()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.targetTexture = Keep(new RenderTexture(40, 20, 24));
+
+            Texture2D image = Render(camera);
+
+            Assert.That(new Vector2Int(image.width, image.height), Is.EqualTo(new Vector2Int(40, 20)));
+        }
+
+        /// <summary>
+        /// Verifies the picture is the one the game shows, also where colors brighter than white are drawn over: they are
+        /// lost when the camera draws into an ordinary texture.
+        /// </summary>
+        [Test]
+        public void Render_GivesTheSamePictureAsTheGame()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.black);
+            // Why the highest depth: whatever the open scene draws, this camera draws over it.
+            camera.depth = 1000f;
+            CreateQuad(camera, 3f, new Color(4f, 2f, 1f, 1f), false);
+            CreateQuad(camera, 2f, new Color(0f, 0f, 0f, 0.5f), true);
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
+
+            Color32[] shown = ReadGame(size);
+            Color32[] captured = Keep(new SceneCameraRenderer().Render(camera, size)).GetPixels32();
+
+            Assert.That(shown.Distinct().Count(), Is.GreaterThan(1), "the game shows more than one color");
+            Assert.That(FindLargestDifference(shown, captured), Is.LessThanOrEqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies the camera, the active RenderTexture, the shader compilation state and the scene are left as they were.
+        /// </summary>
+        [Test]
+        public void Render_LeavesEverythingAsItWas()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            RenderTexture ownTarget = Keep(new RenderTexture(40, 20, 24));
+            RenderTexture callerTarget = Keep(new RenderTexture(8, 8, 24));
+            Rect viewport = new(0.5f, 0f, 0.5f, 1f);
+            camera.targetTexture = ownTarget;
+            camera.rect = viewport;
+            bool sceneWasDirty = camera.gameObject.scene.isDirty;
+            bool allowedAsync = ShaderUtil.allowAsyncCompilation;
+            RenderTexture previousActive = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = callerTarget;
+                ShaderUtil.allowAsyncCompilation = true;
+
+                Render(camera);
+
+                Assert.That(RenderTexture.active, Is.SameAs(callerTarget));
+                Assert.That(ShaderUtil.allowAsyncCompilation, Is.True);
+                Assert.That(camera.targetTexture, Is.SameAs(ownTarget));
+                Assert.That(camera.rect, Is.EqualTo(viewport));
+                Assert.That(camera.gameObject.scene.isDirty, Is.EqualTo(sceneWasDirty));
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
+                ShaderUtil.allowAsyncCompilation = allowedAsync;
+            }
+        }
+
+        /// <summary>
+        /// Verifies a camera whose part of the screen lies outside the screen gives no picture instead of an empty one.
+        /// </summary>
+        [Test]
+        public void Render_WithAViewportOutsideTheScreen_GivesNothing()
+        {
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.rect = new Rect(1f, 0f, 1f, 1f);
+
+            Assert.That(new SceneCameraRenderer().Render(camera, GameViewSize), Is.Null);
+        }
+
+#if ULOOP_HAS_URP
+        /// <summary>
+        /// Verifies a camera that URP draws only on top of another one gives no picture instead of a black one.
+        /// </summary>
+        [Test]
+        public void Render_WithAnOverlayCamera_GivesNothing()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
+
+            Assert.That(new SceneCameraRenderer().Render(camera, GameViewSize), Is.Null);
+        }
+#endif
+
+        /// <summary>
+        /// Verifies the size of a part of the screen is the one Unity gives a camera with that part.
+        /// </summary>
+        [TestCase(0f, 0f, 1f, 1f)]
+        [TestCase(0.5f, 0.25f, 0.5f, 0.5f)]
+        [TestCase(0.333f, 0.1f, 0.333f, 0.77f)]
+        [TestCase(-0.25f, 0.5f, 0.75f, 0.75f)]
+        public void CalculateImageSize_MatchesTheSizeUnityGivesTheCamera(float x, float y, float width, float height)
+        {
+            Camera camera = CreateSolidColorCamera(Color.green);
+            Vector2Int frame = new(641, 359);
+            camera.targetTexture = Keep(new RenderTexture(frame.x, frame.y, 24));
+            camera.rect = new Rect(x, y, width, height);
+
+            Vector2Int size = SceneCameraRenderer.CalculateImageSize(camera.rect, frame);
+
+            Assert.That(size, Is.EqualTo(new Vector2Int(camera.pixelWidth, camera.pixelHeight)));
+        }
+
+        private Texture2D Render(Camera camera)
+        {
+            return Keep(new SceneCameraRenderer().Render(camera, GameViewSize));
+        }
+
+        private Color32[] ReadGame(Vector2Int size)
+        {
+            RenderTexture game;
+            using (OffscreenViewPaint paint = new())
+            {
+                game = OffscreenGameRender.RenderToTemporary(paint);
+            }
+
+            try
+            {
+                Texture2D image = Keep(new Texture2D(size.x, size.y, TextureFormat.RGB24, false));
+                PlayModeViewReadback.ReadUpright(game, image);
+                return image.GetPixels32();
+            }
+            finally
+            {
+                OffscreenGameRender.Release(game);
+            }
+        }
+
+        private Camera CreateSolidColorCamera(Color background)
+        {
+            GameObject cameraObject = Keep(new GameObject("SceneCameraRendererTestsCamera"));
+            // Why: the tests must not mark the open scene as changed.
+            cameraObject.hideFlags = HideFlags.DontSave;
+            cameraObject.transform.position = Stage;
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = background;
+            camera.farClipPlane = 10f;
+            return camera;
+        }
+
+        // Puts a square in front of the camera that leaves a border of the background.
+        private void CreateQuad(Camera camera, float distance, Color color, bool transparent)
+        {
+            GameObject quad = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad));
+            quad.hideFlags = HideFlags.DontSave;
+            quad.transform.position = camera.transform.position + Vector3.forward * distance;
+            Material material = Keep(new Material(Shader.Find("Sprites/Default")));
+            material.SetInt("_SrcBlend", (int)(transparent ? BlendMode.SrcAlpha : BlendMode.One));
+            material.color = color;
+            quad.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        private static int FindLargestDifference(Color32[] first, Color32[] second)
+        {
+            return first
+                .Zip(second, (a, b) => Math.Max(Math.Abs(a.r - b.r), Math.Max(Math.Abs(a.g - b.g), Math.Abs(a.b - b.b))))
+                .Max();
+        }
+
+        private static void IgnoreWithoutARealGpu()
+        {
+            GraphicsDeviceType device = SystemInfo.graphicsDeviceType;
+            if (device == GraphicsDeviceType.Null || device == GraphicsDeviceType.OpenGLCore)
+            {
+                Assert.Ignore("Reading rendered pixels needs a real GPU; skipped on the Null and OpenGLCore devices.");
+            }
+        }
+
+        private T Keep<T>(T created) where T : Object
+        {
+            _created.Add(created);
+            return created;
+        }
+    }
+}
