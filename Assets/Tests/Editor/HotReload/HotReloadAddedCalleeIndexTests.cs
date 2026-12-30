@@ -18,7 +18,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a call is recorded with the label the ledger registers the added member under,
-        /// nested types in their reflection spelling, and with the file that declared the member.
+        /// nested types in their reflection spelling, and with the file that declared the member and
+        /// the content that file had.
         /// The keys are written as the worker emits them, so a key format that drifts from the
         /// worker's fails here.
         /// </summary>
@@ -37,7 +38,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 {
                     BuildAddedEntry(typeMetadataName, methodName, parameterTypeFullNames),
                     caller
-                });
+                },
+                path => "hash of " + path);
 
             (IReadOnlyList<HotReloadCalledAddedMember> callees, string errorMessage) = index.Resolve(caller);
 
@@ -45,6 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(callees.Count, Is.EqualTo(1));
             Assert.That(callees[0].Label, Is.EqualTo(expectedLabel));
             Assert.That(callees[0].DeclaringFilePath, Is.EqualTo(HostPath));
+            Assert.That(callees[0].DeclaringContentSha256, Is.EqualTo("hash of " + HostPath));
         }
 
         /// <summary>
@@ -56,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             TransformWorkerEntryDto caller = BuildCallerEntry();
             caller.calledAddedMethodKeys = null;
-            HotReloadAddedCalleeIndex index = new HotReloadAddedCalleeIndex(new[] { caller });
+            HotReloadAddedCalleeIndex index = new HotReloadAddedCalleeIndex(new[] { caller }, path => "hash of " + path);
 
             (IReadOnlyList<HotReloadCalledAddedMember> callees, string errorMessage) = index.Resolve(caller);
 
@@ -83,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 entries.Add(existing);
             }
 
-            HotReloadAddedCalleeIndex index = new HotReloadAddedCalleeIndex(entries.ToArray());
+            HotReloadAddedCalleeIndex index = new HotReloadAddedCalleeIndex(entries.ToArray(), path => "hash of " + path);
 
             (IReadOnlyList<HotReloadCalledAddedMember> callees, string errorMessage) = index.Resolve(caller);
 

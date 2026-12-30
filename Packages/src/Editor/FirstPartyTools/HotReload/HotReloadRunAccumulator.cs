@@ -267,7 +267,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AppendAddedFieldsLifetimeWarning();
             AppendSerializedAddedFieldWarning();
             AppendUnforwardedUnityMessageWarning();
-            AppendStaleAddedMemberCallsWarning();
+            AppendStaleAddedMemberCallsWarnings();
             // Why at the end of the run and on the main thread: the added methods this run brought
             // in are in the domain by now, and building a proxy type touches Unity APIs that only
             // answer on the main thread. A type whose proxy cannot be built reports here, so the
@@ -351,17 +351,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _siblingLedgerUpdates.DescribeAfterApply(new HotReloadDomainCarriedInLookup(_domain), projectRelativePath);
         }
 
-        // Why after every group: a call is stale only once no generation registers its member, and
-        // a later group of the same run can register it again or retire it.
-        private void AppendStaleAddedMemberCallsWarning()
+        // Why after every group: which calls are stale depends on what the generations register, and
+        // a later group of the same run can register a member again or retire it.
+        private void AppendStaleAddedMemberCallsWarnings()
         {
             List<HotReloadAddedMemberCall> calls = new List<HotReloadAddedMemberCall>();
             _domain.CollectAddedMemberCalls(calls);
-            string warning = _staleAddedMemberCallers.DescribeOrNull(calls, _domain.DescribeAddedMembers(), _pathsInRun);
-            if (warning != null)
-            {
-                _warnings.Add(warning);
-            }
+            _warnings.AddRange(_staleAddedMemberCallers.Describe(
+                calls,
+                _domain.DescribeAddedMembers(),
+                _pathsInRun,
+                _domain.IsFromEarlierContent));
         }
 
         // Why one line for the run and a note per method: the note says what the method itself

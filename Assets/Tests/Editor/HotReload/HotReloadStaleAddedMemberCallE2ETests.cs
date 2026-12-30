@@ -13,9 +13,9 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
-    /// End-to-end coverage of the warning a run gives when a caller that did not apply keeps
-    /// calling an added member a later reload retired: the member leaves --status, but the caller's
-    /// earlier patch still runs the member's earlier body.
+    /// End-to-end coverage of the warnings a run gives when a caller that did not apply keeps
+    /// calling an added member a later reload retired or changed: the member leaves --status or shows
+    /// its new body there, but the caller's earlier patch still runs the member's earlier body.
     /// </summary>
     public class HotReloadStaleAddedMemberCallE2ETests
     {
@@ -93,6 +93,61 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             AssertNoFailure(fourth);
             HotReloadStaleAddedMemberCallsWarnings.AssertNone(fourth.Warnings);
             Assert.That(CallThroughCaller(), Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// What: a caller that fails in the run that changes the body of the added member it calls keeps
+        /// running the member's earlier body although the member is registered with its new one, and that
+        /// run names the call; a caller that fails while that file is unchanged is not named, and neither
+        /// is one that applies again.
+        /// </summary>
+        [Test]
+        public async Task Run_CallerFailsWhenItsAddedCalleeChangesItsBody_NamesTheCallUntilTheCallerApplies()
+        {
+            string hostPath = FixturePath(HostFileName);
+            string callerPath = FixturePath(CallerFileName);
+            string firstHostEditPath = HotReloadTestSourceWriter.WriteEditedSource(
+                "ChangedCalleeHost1.cs",
+                InsertHostMember(OneArgumentAddedMember));
+            string brokenCallerEditPath = HotReloadTestSourceWriter.WriteEditedSource(
+                "ChangedCalleeCaller2.cs",
+                ReplaceInCaller(CallerCallBodyAnchor, "return host.Added(1);", CallerOtherBodyAnchor, BrokenOtherBody));
+            HotReloadOrchestratorResult first = await RunAsync(
+                new[] { hostPath, callerPath },
+                (hostPath, firstHostEditPath),
+                Override(callerPath, "ChangedCalleeCaller1.cs", ReplaceInCaller(CallerCallBodyAnchor, "return host.Added(1);")));
+            AssertNoFailure(first);
+            HotReloadStaleAddedMemberCallsWarnings.AssertNone(first.Warnings);
+
+            HotReloadOrchestratorResult whileUnchanged = await RunAsync(
+                new[] { hostPath, callerPath },
+                (hostPath, firstHostEditPath),
+                (callerPath, brokenCallerEditPath));
+            AssertHasOutcomeForFile(whileUnchanged, callerPath, HotReloadMethodOutcomeKind.Failed);
+            HotReloadStaleAddedMemberCallsWarnings.AssertNone(whileUnchanged.Warnings);
+
+            string secondHostEditPath = HotReloadTestSourceWriter.WriteEditedSource(
+                "ChangedCalleeHost2.cs",
+                InsertHostMember(OneArgumentAddedMember.Replace("seed + 40", "seed + 70")));
+            HotReloadOrchestratorResult second = await RunAsync(
+                new[] { hostPath, callerPath },
+                (hostPath, secondHostEditPath),
+                (callerPath, brokenCallerEditPath));
+            AssertHasOutcomeForFile(second, callerPath, HotReloadMethodOutcomeKind.Failed);
+            AssertHasOutcome(second, HotReloadMethodOutcomeKind.Added, ".Added(System.Int32)");
+            Assert.That(
+                second.Warnings,
+                Does.Contain(HotReloadStaleAddedMemberCallsWarnings.ExpectedAfterChange(CallIntoOneArgumentAdded())),
+                string.Join("\n", second.Warnings));
+            Assert.That(CallThroughCaller(), Is.EqualTo(41));
+
+            HotReloadOrchestratorResult third = await RunAsync(
+                new[] { hostPath, callerPath },
+                (hostPath, secondHostEditPath),
+                Override(callerPath, "ChangedCalleeCaller3.cs", ReplaceInCaller(CallerCallBodyAnchor, "return host.Added(1);")));
+            AssertNoFailure(third);
+            HotReloadStaleAddedMemberCallsWarnings.AssertNone(third.Warnings);
+            Assert.That(CallThroughCaller(), Is.EqualTo(71));
         }
 
         /// <summary>
@@ -188,10 +243,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static string ExpectedCallIntoOneArgumentAdded()
         {
+            return HotReloadStaleAddedMemberCallsWarnings.Expected(CallIntoOneArgumentAdded());
+        }
+
+        private static string CallIntoOneArgumentAdded()
+        {
             string callLabel = HotReloadMethodKeys.FormatMethodLabel(
                 typeof(HotReloadCrossFileAddedMemberCaller).GetMethod(nameof(HotReloadCrossFileAddedMemberCaller.Call)));
-            return HotReloadStaleAddedMemberCallsWarnings.Expected(
-                HotReloadStaleAddedMemberCallsWarnings.Pair(callLabel, OneArgumentAddedLabel()));
+            return HotReloadStaleAddedMemberCallsWarnings.Pair(callLabel, OneArgumentAddedLabel());
         }
 
         private static string OneArgumentAddedLabel()

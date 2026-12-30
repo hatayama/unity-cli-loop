@@ -14,9 +14,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly Dictionary<string, HotReloadCalledAddedMember> _calleesByWireKey =
             new Dictionary<string, HotReloadCalledAddedMember>(StringComparer.Ordinal);
 
-        internal HotReloadAddedCalleeIndex(TransformWorkerEntryDto[] groupEntries)
+        /// <param name="groupEntries">The entries of every file of the group.</param>
+        /// <param name="toContentSha256">The hash of the content a file of the group was read with, by its project-relative path.</param>
+        internal HotReloadAddedCalleeIndex(TransformWorkerEntryDto[] groupEntries, Func<string, string> toContentSha256)
         {
             Debug.Assert(groupEntries != null, "groupEntries must not be null.");
+            Debug.Assert(toContentSha256 != null, "toContentSha256 must not be null.");
 
             foreach (TransformWorkerEntryDto entry in groupEntries)
             {
@@ -30,7 +33,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _calleesByWireKey[HotReloadMethodKeys.BuildMethodKey(entry)] =
                     new HotReloadCalledAddedMember(
                         HotReloadEntryResolution.FormatEntryLabel(entry),
-                        entry.sourceProjectRelativePath);
+                        entry.sourceProjectRelativePath,
+                        toContentSha256(entry.sourceProjectRelativePath));
             }
         }
 

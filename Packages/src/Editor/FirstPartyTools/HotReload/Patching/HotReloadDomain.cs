@@ -168,6 +168,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Whether the file that declared an added member was applied with other content since the body
+        /// that calls it was.
+        /// </summary>
+        internal bool IsFromEarlierContent(HotReloadCalledAddedMember callee)
+        {
+            HotReloadFileGeneration generation = FindGeneration(callee.DeclaringFilePath);
+            return generation != null && generation.HasShimSourceChangedFrom(callee.DeclaringContentSha256);
+        }
+
+        /// <summary>
         /// The generation a caller outside the apply pipeline means by this path, which may be
         /// absolute or spelled with the other separator. Null when no generation matches, or when
         /// more than one does.

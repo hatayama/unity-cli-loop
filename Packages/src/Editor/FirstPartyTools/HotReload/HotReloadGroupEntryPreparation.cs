@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEngine;
 
@@ -44,7 +46,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 context.PreparedIntroducedTypes?.Artifact);
             // Why once for the group: a body can call an added member another file of the group
             // declares, and only the whole group's entries name every added member it may call.
-            HotReloadAddedCalleeIndex addedCallees = new HotReloadAddedCalleeIndex(entriesToPatch);
+            Dictionary<string, HotReloadGroupFile> filesByPath =
+                context.Files.ToDictionary(file => file.ProjectRelativePath, StringComparer.Ordinal);
+            HotReloadAddedCalleeIndex addedCallees = new HotReloadAddedCalleeIndex(
+                entriesToPatch,
+                path => filesByPath[path].FileOutput.sourceContentSha256);
             // Why once for the group: every entry of the group that names the same home resolves
             // against the same compiled image, and reading it per entry made the patch stage grow
             // with the number of live patches in a file.

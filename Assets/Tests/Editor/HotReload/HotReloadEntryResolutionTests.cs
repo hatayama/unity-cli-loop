@@ -88,7 +88,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.True);
             Assert.That(result.ResolvedEntries, Has.Count.EqualTo(2));
@@ -128,7 +128,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.True);
             Assert.That(resolveCalls, Is.EqualTo(2));
@@ -162,7 +162,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.False);
             Assert.That(result.ResolvedEntries, Is.Empty);
@@ -207,7 +207,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.False);
             Assert.That(result.ResolvedEntries, Is.Empty);
@@ -247,7 +247,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.True);
             Assert.That(result.ResolvedEntries, Has.Count.EqualTo(1));
@@ -284,7 +284,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.True);
             Assert.That(result.ResolvedEntries[0].CalledAddedMembers, Is.Empty);
@@ -325,7 +325,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string>(),
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.False);
             Assert.That(result.ResolvedEntries, Is.Empty);
@@ -363,7 +363,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ShimAssembly,
                 entries,
                 new Dictionary<string, string> { { ShimTypeName, bindFailureReason } },
-                new HotReloadAddedCalleeIndex(entries));
+                new HotReloadAddedCalleeIndex(entries, path => "hash of " + path));
 
             Assert.That(result.AllResolved, Is.False);
             Assert.That(result.ResolvedEntries, Is.Empty);

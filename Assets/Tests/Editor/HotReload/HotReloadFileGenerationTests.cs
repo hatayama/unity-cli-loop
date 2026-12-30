@@ -728,7 +728,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static HotReloadCalledAddedMember CreateCall(string addedMethodName)
         {
-            return new HotReloadCalledAddedMember(HostType + "." + addedMethodName + "()", "Assets/Host.cs");
+            return new HotReloadCalledAddedMember(HostType + "." + addedMethodName + "()", "Assets/Host.cs", "hash");
         }
 
         // The store key spells nested types the metadata way, which is what the worker forms and

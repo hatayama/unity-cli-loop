@@ -236,7 +236,7 @@ patched body calls, and a delegate to the old method that the compiled caller cr
 before the patch still reaches that method. A call inside a lambda or local function
 stays listed under its compiler-generated name even when the method declaring it is
 patched.
-An added member that a later reload re-signatures or deletes has no compiled callers, but a
+An added member that a later reload changes or deletes has no compiled callers, but a
 hot-reloaded caller that does not apply again in that reload keeps calling the member's
 earlier body; `Warnings` then names that call (see [troubleshooting.md](troubleshooting.md)).
 

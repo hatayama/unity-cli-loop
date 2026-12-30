@@ -8,15 +8,22 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
-    /// Builds and finds the run-level warning about calls left running into retired added members,
-    /// for tests that pin whether a run reports it.
+    /// Builds and finds the run-level warnings about calls left running into retired added members and
+    /// into added members of files that changed, for tests that pin whether a run reports them.
     /// </summary>
     internal static class HotReloadStaleAddedMemberCallsWarnings
     {
         internal static string Expected(params string[] callerCallsMemberPairs)
         {
             return string.Format(
-                HotReloadConstants.StaleAddedMemberCallsWarningFormat,
+                HotReloadStaleAddedMemberCallers.IntoRetiredMembersFormat,
+                string.Join(", ", callerCallsMemberPairs));
+        }
+
+        internal static string ExpectedAfterChange(params string[] callerCallsMemberPairs)
+        {
+            return string.Format(
+                HotReloadStaleAddedMemberCallers.IntoChangedFilesFormat,
                 string.Join(", ", callerCallsMemberPairs));
         }
 
@@ -26,17 +33,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Fails when any warning is this one, whatever calls it names; the deactivation filters
+        /// Fails when any warning is one of these, whatever calls it names; the deactivation filters
         /// other tests use would let it through.
         /// </summary>
         internal static void AssertNone(IReadOnlyList<string> warnings)
         {
-            string format = HotReloadConstants.StaleAddedMemberCallsWarningFormat;
+            AssertNoneOf(HotReloadStaleAddedMemberCallers.IntoRetiredMembersFormat, warnings);
+            AssertNoneOf(HotReloadStaleAddedMemberCallers.IntoChangedFilesFormat, warnings);
+        }
+
+        private static void AssertNoneOf(string format, IReadOnlyList<string> warnings)
+        {
             string prefix = format.Substring(0, format.IndexOf("{0}", StringComparison.Ordinal));
-            foreach (string warning in warnings)
-            {
-                Assert.That(warning, Does.Not.StartWith(prefix), string.Join("\n", warnings));
-            }
+            Assert.That(warnings, Has.None.StartsWith(prefix));
         }
     }
 }

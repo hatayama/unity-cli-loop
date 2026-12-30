@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using NUnit.Framework;
 
@@ -7,8 +8,9 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
-    /// Pure coverage for the run-level warning about calls that earlier reloads left running into
-    /// added members no generation registers any more: which calls it names, and on which runs.
+    /// Pure coverage for the run-level warnings about calls that earlier reloads left running into
+    /// added members no generation registers any more, or registers from later content: which calls
+    /// they name, and on which runs.
     /// </summary>
     public class HotReloadStaleAddedMemberCallersTests
     {
@@ -22,34 +24,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// member" in the one warning of a run that touched both files.
         /// </summary>
         [Test]
-        public void DescribeOrNull_CallIntoAnUnregisteredMember_NamesThePair()
+        public void Describe_CallIntoAnUnregisteredMember_NamesThePair()
         {
-            string warning = new HotReloadStaleAddedMemberCallers().DescribeOrNull(
+            IReadOnlyList<string> warnings = new HotReloadStaleAddedMemberCallers().Describe(
                 new[] { CreateCall(CallerLabel, RetiredLabel) },
                 Array.Empty<HotReloadAddedMemberInfo>(),
-                new[] { CallerPath, HostPath });
+                new[] { CallerPath, HostPath },
+                callee => true);
 
             Assert.That(
-                warning,
-                Is.EqualTo(
+                warnings,
+                Is.EqualTo(new[]
+                {
                     string.Format(
-                        HotReloadConstants.StaleAddedMemberCallsWarningFormat,
-                        CallerLabel + " calls " + RetiredLabel)));
+                        HotReloadStaleAddedMemberCallers.IntoRetiredMembersFormat,
+                        CallerLabel + " calls " + RetiredLabel)
+                }));
         }
 
         /// <summary>
         /// What: a call into a member some generation still registers under that label is not
-        /// reported, whichever file registers it now.
+        /// reported, whichever file registers it now, unless the file that declared it was applied with
+        /// other content since.
         /// </summary>
-        [Test]
-        public void DescribeOrNull_CallIntoARegisteredMember_ReportsNothing()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Describe_CallIntoARegisteredMember_NamesItOnlyWhenItsFileChanged(bool isFromEarlierContent)
         {
-            string warning = new HotReloadStaleAddedMemberCallers().DescribeOrNull(
+            IReadOnlyList<string> warnings = new HotReloadStaleAddedMemberCallers().Describe(
                 new[] { CreateCall(CallerLabel, RetiredLabel) },
                 new[] { new HotReloadAddedMemberInfo(RetiredLabel, "Assets/HostPart.cs", null) },
-                new[] { CallerPath, HostPath });
+                new[] { CallerPath, HostPath },
+                callee => isFromEarlierContent && callee.DeclaringFilePath == HostPath);
 
-            Assert.That(warning, Is.Null);
+            string expected = string.Format(
+                HotReloadStaleAddedMemberCallers.IntoChangedFilesFormat,
+                CallerLabel + " calls " + RetiredLabel);
+            Assert.That(warnings, Is.EqualTo(isFromEarlierContent ? new[] { expected } : Array.Empty<string>()));
+        }
+
+        /// <summary>
+        /// What: calls into retired members and calls into members of changed files are told apart, one
+        /// warning for each kind.
+        /// </summary>
+        [Test]
+        public void Describe_CallsOfBothKinds_WarnsOncePerKind()
+        {
+            const string changedLabel = "Ns.Host.Foo()";
+            IReadOnlyList<string> warnings = new HotReloadStaleAddedMemberCallers().Describe(
+                new[] { CreateCall(CallerLabel, changedLabel), CreateCall(CallerLabel, RetiredLabel) },
+                new[] { new HotReloadAddedMemberInfo(changedLabel, HostPath, null) },
+                new[] { CallerPath },
+                callee => true);
+
+            Assert.That(
+                warnings,
+                Is.EqualTo(new[]
+                {
+                    string.Format(
+                        HotReloadStaleAddedMemberCallers.IntoRetiredMembersFormat,
+                        CallerLabel + " calls " + RetiredLabel),
+                    string.Format(
+                        HotReloadStaleAddedMemberCallers.IntoChangedFilesFormat,
+                        CallerLabel + " calls " + changedLabel)
+                }));
         }
 
         /// <summary>
@@ -59,14 +97,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase(CallerPath, true)]
         [TestCase(HostPath, true)]
         [TestCase("Assets/Other.cs", false)]
-        public void DescribeOrNull_ReportsOnlyWhenTheRunTouchedEitherEnd(string pathInRun, bool expectWarning)
+        public void Describe_ReportsOnlyWhenTheRunTouchedEitherEnd(string pathInRun, bool expectWarning)
         {
-            string warning = new HotReloadStaleAddedMemberCallers().DescribeOrNull(
+            IReadOnlyList<string> warnings = new HotReloadStaleAddedMemberCallers().Describe(
                 new[] { CreateCall(CallerLabel, RetiredLabel) },
                 Array.Empty<HotReloadAddedMemberInfo>(),
-                new[] { pathInRun });
+                new[] { pathInRun },
+                callee => true);
 
-            Assert.That(warning != null, Is.EqualTo(expectWarning), warning);
+            Assert.That(warnings, Has.Count.EqualTo(expectWarning ? 1 : 0));
         }
 
         /// <summary>
@@ -74,9 +113,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// generations reported them in.
         /// </summary>
         [Test]
-        public void DescribeOrNull_ListsEachStaleCallOnceInOrdinalOrder()
+        public void Describe_ListsEachStaleCallOnceInOrdinalOrder()
         {
-            string warning = new HotReloadStaleAddedMemberCallers().DescribeOrNull(
+            IReadOnlyList<string> warnings = new HotReloadStaleAddedMemberCallers().Describe(
                 new[]
                 {
                     CreateCall("Ns.Caller.Zed()", RetiredLabel),
@@ -84,14 +123,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     CreateCall(CallerLabel, RetiredLabel)
                 },
                 Array.Empty<HotReloadAddedMemberInfo>(),
-                new[] { CallerPath });
+                new[] { CallerPath },
+                callee => true);
 
             Assert.That(
-                warning,
-                Is.EqualTo(
+                warnings,
+                Is.EqualTo(new[]
+                {
                     string.Format(
-                        HotReloadConstants.StaleAddedMemberCallsWarningFormat,
-                        CallerLabel + " calls " + RetiredLabel + ", Ns.Caller.Zed() calls " + RetiredLabel)));
+                        HotReloadStaleAddedMemberCallers.IntoRetiredMembersFormat,
+                        CallerLabel + " calls " + RetiredLabel + ", Ns.Caller.Zed() calls " + RetiredLabel)
+                }));
         }
 
         private static HotReloadAddedMemberCall CreateCall(string callerLabel, string calleeLabel)
@@ -99,7 +141,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return new HotReloadAddedMemberCall(
                 callerLabel,
                 CallerPath,
-                new HotReloadCalledAddedMember(calleeLabel, HostPath));
+                new HotReloadCalledAddedMember(calleeLabel, HostPath, "hash"));
         }
     }
 }
