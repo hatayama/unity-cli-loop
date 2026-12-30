@@ -155,23 +155,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
-    /// Probe pair for JIT-inlining investigation: a tiny getter (eligible for Mono inlining)
-    /// and a NoInlining caller that is warmed before the getter is patched.
-    /// </summary>
-    internal static class HotReloadJitInliningInvestigationFixture
-    {
-        public static int Probe => 1;
-
-        // Why NoInlining on the caller only: keep ReadProbe as a stable call site while leaving
-        // Probe eligible for inlining into that already-JITed body.
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public static int ReadProbe()
-        {
-            return Probe;
-        }
-    }
-
-    /// <summary>
     /// Method wrapped in <c>#if UNITY_EDITOR</c> so a shim that copies leading directive trivia
     /// without the matching <c>#endif</c> (which lives on the next token) fails to compile.
     /// </summary>

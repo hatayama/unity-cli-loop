@@ -172,7 +172,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(result.Success, Is.True, result.ErrorMessage);
             Assert.That(result.Artifact, Is.Not.Null);
             Assert.That(environment.LoadCalls, Is.EqualTo(1));
-            Assert.That(environment.WriteSourceCalls, Is.EqualTo(1));
+            Assert.That(environment.WriteSourceCalls, Is.EqualTo(2), "the requested source and the one that switches inlining off");
         }
 
         /// <summary>

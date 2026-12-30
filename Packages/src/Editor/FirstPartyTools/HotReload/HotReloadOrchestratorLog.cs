@@ -117,6 +117,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 correlationId);
         }
 
+        internal static void LogHotReloadInlinedCallersRebuilt(
+            int editedMethodCount,
+            int callerCount,
+            int failedCount,
+            long searchMs,
+            long rebuildMs,
+            string correlationId)
+        {
+            VibeLogger.LogInfo(
+                "hot_reload_inlined_callers_rebuilt",
+                "Hot reload had the callers of edited short methods compiled again.",
+                new { editedMethodCount, callerCount, failedCount, searchMs, rebuildMs },
+                correlationId);
+        }
+
         internal static void LogHotReloadEmptyEntriesClear(
             IReadOnlyList<string> addedLabelsAtClear,
             string correlationId)

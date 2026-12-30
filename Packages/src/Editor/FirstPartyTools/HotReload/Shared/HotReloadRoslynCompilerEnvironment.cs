@@ -35,23 +35,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 emitDebugCode: true);
             List<string> references = new List<string>(request.ReferencePaths);
 
-            // The single-source entry point of the backend allows the fallback, and the other one does
-            // not unless asked to. The request already rejects a multi-source compile that asks for
-            // the fallback, so Sources[0] is the whole request here.
-            if (request.AllowAssemblyBuilderFallback)
-            {
-                return RoslynCompilerBackend.CompileAsync(
-                    request.Sources[0].Path,
-                    request.DllPath,
-                    references,
-                    paths,
-                    options,
-                    ct,
-                    markBuildStarted: static () => { },
-                    markBuildFinished: static () => { },
-                    incrementBuildCount: static () => { });
-            }
-
             List<string> sourcePaths = new List<string>(request.Sources.Count);
             foreach (HotReloadRoslynCompileSource source in request.Sources)
             {
@@ -67,7 +50,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ct,
                 markBuildStarted: static () => { },
                 markBuildFinished: static () => { },
-                incrementBuildCount: static () => { });
+                incrementBuildCount: static () => { },
+                allowAssemblyBuilderFallback: request.AllowAssemblyBuilderFallback);
         }
 
         public bool FileExists(string path)

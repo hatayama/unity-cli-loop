@@ -640,7 +640,7 @@ jobs:
       RESULTS_XML: artifacts/editmode-release-optimization.xml
       # The Test Framework splits -testFilter on ';' and matches each part
       # against full test names.
-      RELEASE_ONLY_TEST_FILTER: io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadMonoInternalAccessGrantTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReloadSpike.HotReloadSpikeS7SkipVisibilityFlagTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadDynamicCodeSnippetTests
+      RELEASE_ONLY_TEST_FILTER: io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadMonoInternalAccessGrantTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReloadSpike.HotReloadSpikeS7SkipVisibilityFlagTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadDynamicCodeSnippetTests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadInlinedCallerE2ETests;io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadInlinedCallersTests
     steps:
       - name: Checkout repository
         if: env.HAS_UNITY_LICENSE == 'true'
@@ -658,8 +658,8 @@ jobs:
 
       # Why not cache the tarball or Library: the editor archive is over 3GB, and
       # a second Library entry for this version would compete with
-      # the matrix leg's entry for the 10GB Actions cache quota. Three test
-      # classes do not need a warm import.
+      # the matrix leg's entry for the 10GB Actions cache quota. A handful of
+      # test classes does not need a warm import.
       - name: Download Linux editor
         if: env.HAS_UNITY_LICENSE == 'true'
         run: |

@@ -13,7 +13,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public int PatchedCount { get; }
         public List<string> SuppressedPausePointIds { get; }
         public List<string> RetargetedPausePointIds { get; }
-        public List<string> InlineRiskMethodLabels { get; }
 
         /// <summary>
         /// The labels of the added Unity messages the engine will not reach until a compile, so
@@ -59,7 +58,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> warnings,
             int patchedCount,
             List<string> suppressedPausePointIds = null,
-            List<string> inlineRiskMethodLabels = null,
             List<string> unforwardedUnityMessageLabels = null,
             int unchangedMethodCount = 0,
             List<string> retargetedPausePointIds = null,
@@ -77,7 +75,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Warnings = warnings;
             PatchedCount = patchedCount;
             SuppressedPausePointIds = suppressedPausePointIds ?? new List<string>();
-            InlineRiskMethodLabels = inlineRiskMethodLabels ?? new List<string>();
             UnforwardedUnityMessageLabels =
                 unforwardedUnityMessageLabels ?? new List<string>();
             UnchangedMethodCount = unchangedMethodCount;

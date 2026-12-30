@@ -24,6 +24,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 throw new InvalidOperationException("Harmony must not be reached on a refusal path.");
             }
 
+            public void Rebuild(MethodBase original)
+            {
+                throw new InvalidOperationException("Harmony must not be reached on a refusal path.");
+            }
+
             public void Unpatch(MethodBase original, HarmonyPatchType patchType, string harmonyId)
             {
                 throw new InvalidOperationException("Harmony must not be reached on a refusal path.");

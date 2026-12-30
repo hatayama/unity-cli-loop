@@ -5,7 +5,6 @@ using System.Reflection.Emit;
 
 using HarmonyLib;
 
-using UnityEditor.Compilation;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -168,7 +167,41 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     $"{exception.GetType().Name}: {exception.Message}{rootCauseSuffix}");
             }
 
-            return HotReloadPatchResult.SuccessResult(IsLikelyJitInlined(method));
+            return HotReloadPatchResult.SuccessResult();
+        }
+
+        /// <summary>
+        /// Has the JIT compile a loaded method again. It behaves as before, with every patch it has,
+        /// but holds no copy of a body that was patched since it was compiled. Returns false, and
+        /// leaves the method as it was, when that is not possible.
+        /// </summary>
+        public bool TryRebuild(MethodBase method)
+        {
+            Debug.Assert(method != null, "method must not be null.");
+
+            // Harmony cannot replace a method that is compiled once per type argument, Burst code
+            // does not run through the JIT, and a replacement would no longer take the lock.
+            if (method.ContainsGenericParameters
+                || IsBurstCompiled(method)
+                || (method.GetMethodImplementationFlags() & MethodImplAttributes.Synchronized) != 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                _harmony.Rebuild(method);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                // Same approved exception as the apply path: only Harmony knows whether it can emit
+                // a method again. It installs the new code last, so nothing is left to undo.
+                HotReloadPatcherLog.LogHotReloadRebuildFailed(
+                    HotReloadMethodKeys.FormatMethodLabel(method),
+                    exception);
+                return false;
+            }
         }
 
         /// <summary>
@@ -491,7 +524,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     $"'{method}' is declared with unresolved generic type parameters and cannot be safely patched.");
             }
 
-            if (HasBurstCompileAttribute(method) || HasBurstCompileAttribute(method.DeclaringType))
+            if (IsBurstCompiled(method))
             {
                 return HotReloadPatchResult.Failure(
                     HotReloadPatchFailureReason.UnpatchableBurstCompiled,
@@ -507,6 +540,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return HotReloadPatchResult.SuccessResult();
+        }
+
+        private static bool IsBurstCompiled(MethodBase method)
+        {
+            return HasBurstCompileAttribute(method) || HasBurstCompileAttribute(method.DeclaringType);
         }
 
         private static bool HasBurstCompileAttribute(MemberInfo member)
@@ -525,22 +563,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return false;
-        }
-
-        // Heuristic only: [AggressiveInlining] is a hint, and IL size cannot predict Mono's real
-        // inlining decision. Exists to surface a warning when HitCount-like symptoms appear.
-        // Why inject codeOptimization: Debug mode does not inline tiny getters into warmed callers
-        // (measured PR-4 To-Do 12), so the IL-size heuristic must stay Release-only.
-        private static bool IsLikelyJitInlined(MethodBase method)
-        {
-            bool hasAggressiveInlining =
-                (method.GetMethodImplementationFlags() & MethodImplAttributes.AggressiveInlining) != 0;
-            byte[] ilBytes = method.GetMethodBody()?.GetILAsByteArray();
-            int? ilByteLength = ilBytes == null ? (int?)null : ilBytes.Length;
-            return HotReloadJitInliningRisk.Evaluate(
-                hasAggressiveInlining,
-                ilByteLength,
-                CompilationPipeline.codeOptimization);
         }
     }
 }

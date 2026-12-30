@@ -6,18 +6,10 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Run-level outcome counting, distinct-id merge, and inline-risk warning formatting.
+    /// Run-level outcome counting and distinct-id merge.
     /// </summary>
     internal static class HotReloadOutcomeAggregation
     {
-        internal static string FormatInlineRiskAggregatedWarning(
-            int atRiskCount,
-            int patchedTotal,
-            IReadOnlyList<string> methodLabels)
-        {
-            return HotReloadJitInliningRisk.FormatAggregatedWarning(atRiskCount, patchedTotal, methodLabels);
-        }
-
         // Duplicate file inputs process the same source twice, producing duplicates across
         // per-file result lists; aggregated warnings must name each pause-point id / method
         // label once even then. Methods and PatchedTotal keep reflecting raw patch

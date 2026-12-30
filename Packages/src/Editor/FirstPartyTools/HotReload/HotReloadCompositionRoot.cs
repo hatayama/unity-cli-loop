@@ -137,7 +137,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // below may read the installed services, or a replacement scope would leave it bound
             // to the domain that happened to be installed when it was built.
             HotReloadPatcher patcher = new HotReloadPatcher(domain, harmony);
-            HotReloadFileEntryApplier fileEntryApplier = new HotReloadFileEntryApplier(domain, patcher);
+            HotReloadInlinedCallers inlinedCallers = new HotReloadInlinedCallers(domain, patcher);
+            HotReloadFileEntryApplier fileEntryApplier =
+                new HotReloadFileEntryApplier(domain, patcher, inlinedCallers);
             HotReloadEntryApplier entryApplier =
                 new HotReloadEntryApplier(domain, patcher, fileEntryApplier);
             TransformWorkerClient transformWorkerClient =
@@ -217,7 +219,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     packageRootCapture,
                     unityMessageForwarding,
                     warmUp,
-                    compiledCallers),
+                    compiledCallers,
+                    inlinedCallers),
                 new HotReloadStatusExecutor(
                     domain,
                     patcher,

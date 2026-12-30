@@ -21,5 +21,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     error = exception.Message
                 });
         }
+
+        internal static void LogHotReloadRebuildFailed(string methodKey, Exception exception)
+        {
+            VibeLogger.LogWarning(
+                "hot_reload_rebuild_failed",
+                "Hot reload could not have a method compiled again.",
+                new
+                {
+                    method = methodKey,
+                    error = exception.Message
+                });
+        }
     }
 }
