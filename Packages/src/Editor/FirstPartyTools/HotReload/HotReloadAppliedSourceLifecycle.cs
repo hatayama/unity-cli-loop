@@ -255,6 +255,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 null);
         }
 
+        /// <summary>
+        /// Whether a warning of a run is the line that names skipped methods whose earlier patch is still
+        /// what runs.
+        /// </summary>
+        internal static bool IsSkippedKeepsEarlierPatchWarning(string warning)
+        {
+            const string Format = HotReloadConstants.SkippedMethodKeepsActivePatchWarningFormat;
+            string start = Format.Substring(0, Format.IndexOf("{0}", StringComparison.Ordinal));
+            return warning.StartsWith(start, StringComparison.Ordinal);
+        }
+
         // Why the label has to be in all three sets: one this run deactivated is covered by the
         // deactivation sentences, one that was not active before the run keeps nothing, and one
         // whose earlier apply was an added member already has that fact in its Methods[].Reason.

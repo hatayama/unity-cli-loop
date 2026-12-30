@@ -491,10 +491,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 // Why not apply first-pass entries: a gate retry null means the replacement was
                 // not isolated. Falling through would apply the unguarded return-type change.
-                // Why every file: the gate consumed the run's one worker retry for the group, so
-                // no file of it can be retried on its own.
-                HotReloadGroupOutcomeRouter.AppendGroupFailure(
+                // Why every file with an edited method: the gate consumed the run's one worker retry for
+                // the group, so no file of it can be retried on its own.
+                HotReloadGroupOutcomeRouter.AppendFailureOfMethods(
                     files,
+                    context.WorkerOutput.entries,
                     "(signature-change-gate)",
                     HotReloadFailureDescription.Declaration(gateResult.FailureMessage));
                 return HotReloadGroupGateAndCompileResult.Failed();

@@ -19,8 +19,11 @@ switch belongs to one user of one project.
   that only a compile can bring in, such as a changed field initializer, counts as not live too, although nothing was
   refused. While Unity compiles, nobody can look at the scripts, and each answer says that instead.
 - **A refused script does not hold up the others.** Hot reload applies the scripts of an assembly together or not at
-  all. Those that were only held up are reloaded once more without the refused one, so that a script that is broken for
-  a while does not keep every other edit of its assembly out of the game.
+  all. Those that were only held up are reloaded without the refused ones, as long as that leaves out another one, so
+  that a script that is broken for a while does not keep every other edit of its assembly out of the game.
+- **A script can use what was saved before it.** Hot reload knows a new field or constant only from reading its script,
+  and applies nothing for one that nobody uses. Every later reload of the assembly therefore reads such a script again,
+  so that the declaration and its first use can be saved one after the other.
 - **Nothing changes by itself in the middle of something.** While a command runs, or a recording, a replay, or a
   measurement is going on, a save waits for its end. A command that is sent meanwhile still gets the saves before it.
 - **Too many changes at once are left to a compile.** More changed scripts than one reload can compare come from

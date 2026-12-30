@@ -76,13 +76,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// the entry in <paramref name="files"/>; it wins over the single override.
         /// <paramref name="isDefaultSelection"/> marks every input as chosen from compile snapshots,
         /// which lets a group leave out a selected file the caller never named.
+        /// <paramref name="excludedSiblingPaths"/> names files that are not brought back even if they
+        /// hold active changes.
         /// </summary>
         public async Task<HotReloadOrchestratorResult> RunAsync(
             IReadOnlyList<string> files,
             string contentPathOverride,
             CancellationToken ct,
             IReadOnlyDictionary<string, string> contentPathOverrideByFile = null,
-            bool isDefaultSelection = false)
+            bool isDefaultSelection = false,
+            IReadOnlyCollection<string> excludedSiblingPaths = null)
         {
             Debug.Assert(files != null, "files must not be null.");
             Debug.Assert(files.Count > 0, "files must not be empty.");
@@ -150,7 +153,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             IReadOnlyList<HotReloadFileGroupPlan> plans;
+            // Why the excluded files count as in the run: a file that is in it is not brought back.
             HashSet<string> pathsInRun = new HashSet<string>(
+                excludedSiblingPaths ?? Array.Empty<string>(),
                 HotReloadSourcePathNormalizer.ProjectRelativePathComparer());
             IReadOnlyList<HotReloadDeferredInputPlan> classifiedPlans;
             using (timing.MeasureDetail(HotReloadConstants.TimingDetailStepPlan))

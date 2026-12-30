@@ -176,14 +176,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         // Whether the last run was started as a default selection; null until a run starts.
         internal bool? ReceivedIsDefaultSelection { get; private set; }
 
+        // The files the last run was told not to bring back.
+        internal IReadOnlyCollection<string> ReceivedExcludedSiblingPaths { get; private set; }
+
         public Task<HotReloadOrchestratorResult> RunAsync(
             IReadOnlyList<string> files,
             string contentPathOverride,
             CancellationToken ct,
             IReadOnlyDictionary<string, string> contentPathOverrideByFile = null,
-            bool isDefaultSelection = false)
+            bool isDefaultSelection = false,
+            IReadOnlyCollection<string> excludedSiblingPaths = null)
         {
             ReceivedIsDefaultSelection = isDefaultSelection;
+            ReceivedExcludedSiblingPaths = excludedSiblingPaths;
             return _run(files, ct);
         }
     }

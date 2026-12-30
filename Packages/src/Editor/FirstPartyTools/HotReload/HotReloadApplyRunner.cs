@@ -18,14 +18,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// everything it returns: what could not be restored is named by one run only.
         /// </summary>
         /// <param name="isDefaultSelection">Whether the files were chosen because they changed, not named by somebody.</param>
+        /// <param name="excludedSiblingPaths">The files the reload must not bring back by itself.</param>
         internal static async Task<HotReloadApplyRun> RunAsync(
             HotReloadServices services,
             IReadOnlyList<string> files,
             bool isDefaultSelection,
+            IReadOnlyCollection<string> excludedSiblingPaths,
             CancellationToken ct)
         {
             HotReloadOrchestratorResult result = await services.Orchestrator
-                .RunAsync(files, contentPathOverride: null, ct, isDefaultSelection: isDefaultSelection)
+                .RunAsync(
+                    files,
+                    contentPathOverride: null,
+                    ct,
+                    isDefaultSelection: isDefaultSelection,
+                    excludedSiblingPaths: excludedSiblingPaths)
                 .ConfigureAwait(false);
             // Why switch back: SessionState for Play-entry drop recovery is a Unity Editor API.
             await MainThreadSwitcher.SwitchToMainThread(ct);

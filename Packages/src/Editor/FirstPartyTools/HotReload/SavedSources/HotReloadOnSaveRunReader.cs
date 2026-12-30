@@ -21,11 +21,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <param name="result">The run, whoever asked for it.</param>
         /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again.</param>
+        /// <param name="isAnyLeftOut">Whether the run was told not to take a refused file along.</param>
         /// <param name="callerWarnings">What the run leaves for the caller to do, beyond its own warnings.</param>
         /// <param name="toProjectRelativeScriptPath">Turns the path of a row into the path of its file.</param>
         internal static HotReloadOnSaveRun Read(
             HotReloadOrchestratorResult result,
             IReadOnlyCollection<string> pathsBackAtCompiled,
+            bool isAnyLeftOut,
             IReadOnlyList<string> callerWarnings,
             Func<string, string> toProjectRelativeScriptPath)
         {
@@ -36,22 +38,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HashSet<string> partlyLivePaths = new HashSet<string>(
                 ListLivePaths(result).Select(toProjectRelativeScriptPath),
                 pathComparer);
-            ILookup<string, string> causesByRefusedAssembly = result.Files
-                .Where(file => file.RefusedAssemblyName != null
-                    && refusalsByPath[file.ProjectRelativePath].Any(refusal => refusal.StopsItsAssembly))
-                .ToLookup(file => file.RefusedAssemblyName, file => file.ProjectRelativePath, StringComparer.Ordinal);
+            ILookup<string, string> causesByRefusedAssembly = ListCauses(result.Files, refusalsByPath);
             List<HotReloadOnSaveOutcome> outcomes = new List<HotReloadOnSaveOutcome>();
             foreach (IGrouping<string, HotReloadRunFile> file in result.Files.GroupBy(file => file.ProjectRelativePath, pathComparer))
             {
                 string hash = file.Last().ContentSha256;
                 string refusedAssembly = file.Last().RefusedAssemblyName;
                 Refusal[] refusals = OrderCauses(refusalsByPath[file.Key]);
+                string[] causes = refusedAssembly == null
+                    ? Array.Empty<string>()
+                    : causesByRefusedAssembly[refusedAssembly].Distinct(pathComparer).ToArray();
                 // Why before its own refusals: a skipped method or an edit that waits for a compile stops
                 // no other edit, and without the refused file the rest of this one may go live.
-                if (refusedAssembly != null && !refusals.Any(refusal => refusal.StopsItsAssembly))
+                if (refusedAssembly != null && !causes.Contains(file.Key, pathComparer))
                 {
-                    string cause = DescribeHoldUp(causesByRefusedAssembly[refusedAssembly].Distinct(pathComparer).ToArray(), refusals);
-                    outcomes.Add(HotReloadOnSaveOutcome.HeldBack(file.Key, hash, cause));
+                    outcomes.Add(HotReloadOnSaveOutcome.HeldBack(file.Key, hash, DescribeHoldUp(causes, refusals)));
                     continue;
                 }
 
@@ -68,10 +69,46 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : HotReloadOnSaveOutcome.NothingToApply(file.Key, hash));
             }
 
+            bool isAnyRefused = isAnyLeftOut
+                || outcomes.Any(outcome => outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive);
             return new HotReloadOnSaveRun(
                 outcomes,
-                SelectWarnings(result).Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
+                SelectWarnings(result, isAnyRefused).Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
                 HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
+        }
+
+        // The files for which hot reload refused each assembly.
+        private static ILookup<string, string> ListCauses(
+            IReadOnlyList<HotReloadRunFile> files,
+            ILookup<string, Refusal> refusalsByPath)
+        {
+            return files
+                .Where(file => file.RefusedAssemblyName != null)
+                .GroupBy(file => file.RefusedAssemblyName, StringComparer.Ordinal)
+                .SelectMany(assembly => SelectCauses(assembly.ToArray(), refusalsByPath))
+                .ToLookup(file => file.RefusedAssemblyName, file => file.ProjectRelativePath, StringComparer.Ordinal);
+        }
+
+        // Why skipped methods only when no file says more: hot reload applies the others without them, but
+        // an assembly with nothing else to apply is refused for them alone.
+        private static HotReloadRunFile[] SelectCauses(
+            IReadOnlyList<HotReloadRunFile> assembly,
+            ILookup<string, Refusal> refusalsByPath)
+        {
+            HotReloadRunFile[] refused = SelectRefusedUpTo(RefusalRank.Failed, assembly, refusalsByPath);
+            return refused.Length > 0
+                ? refused
+                : SelectRefusedUpTo(RefusalRank.Skipped, assembly, refusalsByPath);
+        }
+
+        private static HotReloadRunFile[] SelectRefusedUpTo(
+            RefusalRank weakest,
+            IReadOnlyList<HotReloadRunFile> files,
+            ILookup<string, Refusal> refusalsByPath)
+        {
+            return files
+                .Where(file => refusalsByPath[file.ProjectRelativePath].Any(refusal => refusal.Rank <= weakest))
+                .ToArray();
         }
 
         // Why not the words on files that were taken along, left as they were or read again: one of them
@@ -80,7 +117,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Why not an edit that waits for a compile either: it is the reason its file is not live. The
         // added messages Unity does not call yet are such edits, which the run names in one line for all
         // files.
-        private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result)
+        // Why not the skipped methods that go on running an earlier body while a file is refused: that is
+        // what a refused file does, and in the others they are those that need what it holds.
+        private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result, bool isAnyRefused)
         {
             IEnumerable<string> onFilesReadAgain = result.Files.Select(file => string.Format(
                 CultureInfo.InvariantCulture,
@@ -92,7 +131,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .Concat(onFilesReadAgain),
                 StringComparer.Ordinal);
             return result.Warnings.Where(warning => !leftOut.Contains(warning)
-                && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning));
+                && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning)
+                && !(isAnyRefused && HotReloadAppliedSourceLifecycle.IsSkippedKeepsEarlierPatchWarning(warning)));
         }
 
         private static IEnumerable<Refusal> ListRefusals(
@@ -300,12 +340,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal string Path { get; }
 
             internal RefusalRank Rank { get; }
-
-            /// <summary>
-            /// Whether hot reload can refuse the other files of the assembly for it. A method it skips and
-            /// an edit that waits for a compile stay out by themselves.
-            /// </summary>
-            internal bool StopsItsAssembly => Rank == RefusalRank.WholeFile || Rank == RefusalRank.Failed;
 
             internal string Describe()
             {

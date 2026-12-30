@@ -20,6 +20,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         private const string Player = "Assets/Game/Player.cs";
         private const string Enemy = "Assets/Game/Enemy.cs";
+        private const string Broken = "Assets/Game/Broken.cs";
         private const string Recorder = "record-video";
         private const string Profiler = "profile";
 
@@ -61,7 +62,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// Verifies that the scripts of a save are applied as files that were chosen because they
-        /// changed, at full speed, and that what became of each of them is read from the run.
+        /// changed, at full speed and without the script that is to be left out, and that what became of
+        /// each of them is read from the run.
         /// </summary>
         [Test]
         public void ReloadAsync_AppliesTheSavedScripts()
@@ -79,15 +81,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
             {
-                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(new[]
-                {
-                    HotReloadSavedSource.Changed(Player, "a", 1),
-                    HotReloadSavedSource.BackAtCompiled(Enemy, 1)
-                });
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
+                    new[]
+                    {
+                        HotReloadSavedSource.Changed(Player, "a", 1),
+                        HotReloadSavedSource.BackAtCompiled(Enemy, 1)
+                    },
+                    leftOut: new[] { Broken });
 
                 Assert.That(reload.Status, Is.EqualTo(TaskStatus.RanToCompletion), reload.Exception?.ToString());
                 Assert.That(applied, Is.EqualTo(new[] { Player, Enemy }));
                 Assert.That(orchestrator.ReceivedIsDefaultSelection, Is.True);
+                Assert.That(orchestrator.ReceivedExcludedSiblingPaths, Is.EqualTo(new[] { Broken }));
                 Assert.That(
                     reload.Result.Outcomes.Select(outcome => outcome.Kind),
                     Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, HotReloadOnSaveOutcomeKind.Applied }));
@@ -108,11 +113,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
             {
-                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(new[] { HotReloadSavedSource.Changed(Player, "a", 1) });
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
+                    new[] { HotReloadSavedSource.Changed(Player, "a", 1) },
+                    leftOut: Array.Empty<string>());
 
                 Assert.That(reload.IsFaulted, Is.True);
                 Assert.That(reload.Exception.GetBaseException().Message, Is.EqualTo("broken"));
                 Assert.That(_releases, Is.EqualTo(_holds));
+            }
+        }
+
+        /// <summary>
+        /// Verifies that hot reload remembers a script it is to take along with the content it was read
+        /// with, but not one with active changes, which it takes along for these and only as long as they
+        /// are there.
+        /// </summary>
+        [Test]
+        public void TakeAlongFromNowOn_RemembersTheScriptUnlessItHasActiveChanges()
+        {
+            using (new HotReloadDomainTestScope())
+            {
+                HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
+                new HotReloadDomainTestAccess().ReplaceAddedFields(Enemy, new[] { "Enemy.Armor" });
+
+                _host.TakeAlongFromNowOn(Player, "a");
+                _host.TakeAlongFromNowOn(Enemy, "b");
+
+                Assert.That(domain.CompanionSources.TryGetHash(Player), Is.EqualTo("a"));
+                Assert.That(domain.CompanionSources.TryGetHash(Enemy), Is.Null);
             }
         }
 

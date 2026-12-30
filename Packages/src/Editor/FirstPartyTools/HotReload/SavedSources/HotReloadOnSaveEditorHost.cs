@@ -69,7 +69,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _findSavedSources();
         }
 
-        public async Task<HotReloadOnSaveRun> ReloadAsync(IReadOnlyList<HotReloadSavedSource> sources)
+        public async Task<HotReloadOnSaveRun> ReloadAsync(
+            IReadOnlyList<HotReloadSavedSource> sources,
+            IReadOnlyCollection<string> leftOut)
         {
             HotReloadServices services = _getServices();
             string[] files = sources.Select(source => source.Path).ToArray();
@@ -85,10 +87,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     services,
                     files,
                     isDefaultSelection: true,
+                    leftOut,
                     CancellationToken.None);
                 return HotReloadOnSaveRunReader.Read(
                     run.Result,
                     backAtCompiled,
+                    isAnyLeftOut: leftOut.Count > 0,
                     HotReloadApplyWarningsAssembler.CollectNeedsCallerAction(
                         run.Result,
                         run.RewireFields,
@@ -96,6 +100,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         EditorApplication.isPlaying,
                         EditorApplication.isPaused),
                     path => HotReloadPatchTargetSupport.ToProjectRelativeScriptPath(services.PackageRootCapture, path));
+            }
+        }
+
+        public void TakeAlongFromNowOn(string path, string contentHash)
+        {
+            HotReloadDomain domain = _getServices().Domain;
+            // Why not a script with active changes: hot reload takes it along for these, and once they
+            // are taken off it must not come back by itself.
+            if (!new HotReloadDomainCarriedInLookup(domain).IsActive(path))
+            {
+                domain.CompanionSources.Record(path, contentHash);
             }
         }
 

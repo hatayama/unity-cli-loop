@@ -117,16 +117,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that nothing is reloaded a second time when every saved script is held back, for one
-        /// the reload took along by itself, as it would end the same way: the script is named as not
-        /// live and is tried again together with the next save.
+        /// Verifies that a script held back for one the reload took along by itself goes live too: the
+        /// second reload is told to leave that one out, as it would refuse it again otherwise.
         /// </summary>
         [Test]
-        public void Tick_WhenEverySavedScriptIsHeldBack_WaitsForTheNextSave()
+        public void Tick_WhenAScriptTheReloadTookAlongIsRefused_BringsTheSavedOneLiveWithoutIt()
         {
             _host.NextRun = RunOf(
-                HotReloadOnSaveOutcome.HeldBack(Player, null, "It waits."),
-                HotReloadOnSaveOutcome.NotLive(Broken, null, Reason));
+                HotReloadOnSaveOutcome.HeldBack(Player, "v1", "It waits."),
+                HotReloadOnSaveOutcome.NotLive(Broken, "broken", Reason));
+            _host.Save(Player, "v1");
+
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Player }));
+            Assert.That(_host.LeftOut, Is.EqualTo(new[] { string.Empty, Broken }));
+            Assert.That(_onSave.TakeReport(AnyTool).Applied, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that nothing is reloaded a second time when no script is named as refused, as the
+        /// next reload would be the same one again: the held back script is named as not live and is
+        /// tried again together with the next save.
+        /// </summary>
+        [Test]
+        public void Tick_WhenNoRefusedScriptIsNamed_WaitsForTheNextSave()
+        {
+            _host.NextRun = RunOf(HotReloadOnSaveOutcome.HeldBack(Player, null, "It waits."));
             _host.Save(Player, "v1");
             UpdateFor(1);
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
@@ -137,6 +154,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Enemy + " " + Player }));
             Assert.That(_onSave.TakeReport(AnyTool).NotLive, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a script the second reload takes along and refuses is left out of the third one
+        /// without a word about it: it can be missing just what the first refused script declares, and
+        /// what it had live stays live.
+        /// </summary>
+        [Test]
+        public void Tick_WhenTheSecondReloadRefusesAScriptItTookAlong_LeavesThatOneOutWithoutAWord()
+        {
+            _host.HoldsReloads = true;
+            _host.Save(Broken, "broken");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _host.NextRun = RunOf(
+                HotReloadOnSaveOutcome.HeldBack(Player, "v1", "It waits."),
+                HotReloadOnSaveOutcome.NotLive(Enemy, "v1", "It calls a method of the broken one."));
+            _host.FinishReload();
+            UpdateFor(0.02);
+            _host.HoldsReloads = false;
+            _host.FinishReload();
+            UpdateFor(1);
+            SavedEditsReport report = _onSave.TakeReport(AnyTool);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Broken + " " + Player, Player, Player }));
+            Assert.That(_host.LeftOut, Is.EqualTo(new[] { string.Empty, Broken, Broken + " " + Enemy }));
+            Assert.That(report.Applied, Is.EqualTo(new[] { Player }));
+            Assert.That(report.NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Broken }));
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(1), "only the broken one is worth a warning");
         }
 
         /// <summary>
@@ -160,9 +207,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that the refused script keeps its own reason when the second reload takes it along
-        /// and holds it back for the one it refuses, and that a script the first reload brought live
-        /// stays applied when the second one finds nothing to do for it.
+        /// Verifies that what the first reload said about a script stays when the second one takes it
+        /// along and leaves it as it was: the reason of a refused one it holds back, and that a live one
+        /// was applied.
         /// </summary>
         [Test]
         public void Tick_WhenTheSecondReloadLeavesAScriptAsItWas_KeepsWhatTheFirstSaid()
@@ -194,6 +241,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 report.NotLive.Select(edit => edit.File + ": " + edit.Reason),
                 Is.EqualTo(new[] { Broken + ": " + Reason, Player + ": It is broken too." }));
+        }
+
+        /// <summary>
+        /// Verifies that a script the second reload takes along, and in which there is nothing to apply any
+        /// more, is taken along from now on, as one of the scripts the first reload was given would be.
+        /// </summary>
+        [Test]
+        public void Tick_WhenTheSecondReloadFindsNothingToApplyInAScript_TakesItAlongFromNowOn()
+        {
+            const string Fields = "Assets/Fields.cs";
+            _host.HoldsReloads = true;
+            _host.NextRun = RunOf(
+                HotReloadOnSaveOutcome.NotLive(Broken, "broken", Reason),
+                HotReloadOnSaveOutcome.HeldBack(Player, "v1", "It waits."),
+                HotReloadOnSaveOutcome.HeldBack(Fields, "fields", "It waits."));
+            _host.Save(Broken, "broken");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _host.NextRun = RunOf(
+                HotReloadOnSaveOutcome.Applied(Player, "v1"),
+                HotReloadOnSaveOutcome.NothingToApply(Fields, "fields"));
+            _host.FinishReload();
+            UpdateFor(0.02);
+            Assert.That(_host.TakenAlong, Is.Empty);
+            _host.HoldsReloads = false;
+            _host.FinishReload();
+            UpdateFor(1);
+
+            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Fields + " fields" }));
         }
 
         /// <summary>
@@ -237,6 +314,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 _host.Reloads,
                 Is.EqualTo(new[] { Broken + " " + Player, Player, Broken + " " + Player, Player }));
             Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().File, Is.EqualTo(Broken));
+        }
+
+        /// <summary>
+        /// Verifies that what the first reload brought live, refused and warned about is reported although
+        /// Unity was not ready for the second one, as no later reload says any of it again, and that only
+        /// the held back script is still to come.
+        /// </summary>
+        [Test]
+        public void Tick_WhenUnityIsNotReadyForTheSecondReload_ReportsWhatTheFirstDid()
+        {
+            const string Live = "Assets/Live.cs";
+            _host.HoldsReloads = true;
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.NotLive(Broken, "broken", Reason),
+                    HotReloadOnSaveOutcome.Applied(Live, "v1"),
+                    HotReloadOnSaveOutcome.HeldBack(Player, "v1", "It waits.")
+                },
+                new[] { "The first says this." },
+                isEditorNotReady: false);
+            _host.Save(Broken, "broken");
+            _host.Save(Live, "v1");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _host.HoldsReloads = false;
+            _host.RefusesAsNotReady = true;
+            _host.FinishReload();
+            UpdateFor(0.1);
+            SavedEditsReport report = _onSave.TakeReport(AnyTool);
+
+            Assert.That(report.Applied, Is.EqualTo(new[] { Live }));
+            Assert.That(report.NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Broken }));
+            Assert.That(report.Warnings, Is.EqualTo(new[] { "The first says this." }));
+
+            _host.RefusesAsNotReady = false;
+            UpdateFor(2);
+            Assert.That(_onSave.TakeReport(AnyTool).Applied, Is.EqualTo(new[] { Player }));
         }
 
         private static HotReloadOnSaveRun RunOf(params HotReloadOnSaveOutcome[] outcomes)

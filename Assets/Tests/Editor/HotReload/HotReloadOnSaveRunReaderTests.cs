@@ -60,6 +60,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
                 Result(Array.Empty<HotReloadMethodOutcome>(), new[] { Untouched(Player), Untouched(Enemy) }),
                 pathsBackAtCompiled: new[] { Player },
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
@@ -183,6 +184,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that skipped methods are the cause when hot reload applied nothing of an assembly and
+        /// no file of it says more: their file is not live for them, and the others are held back for it.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheRefusedAssemblyOnlySkippedMethods_HoldsTheOthersBackForThem()
+        {
+            HotReloadOnSaveOutcome[] outcomes = Read(
+                new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player) },
+                OfRefusedAssembly(Player, "Game"),
+                new HotReloadRunFile(
+                    Enemy,
+                    "hash",
+                    isChanged: false,
+                    unappliedEdits: new[] { Unapplied },
+                    refusedAssemblyName: "Game")).Outcomes.ToArray();
+
+            Assert.That(outcomes[0].Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(outcomes[0].Reason, Is.EqualTo("Player.Move(float): The signature changed."));
+            Assert.That(outcomes[1].Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.HeldBack));
+            Assert.That(outcomes[1].Reason, Does.StartWith("Hot reload refused Assets/Game/Player.cs,"));
+        }
+
+        /// <summary>
         /// Verifies that a file of a refused assembly is held back also when the run took one of its
         /// earlier changes off before the refusal, and when no file of the assembly says why.
         /// </summary>
@@ -212,6 +236,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     activePatchTotal: 0,
                     files: new[] { new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied }) }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
@@ -268,6 +293,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     activePatchTotal: 1,
                     files: new[] { new HotReloadRunFile(Player, "hash", isChanged: true, new[] { Refused, Unapplied }) }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
@@ -318,6 +344,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         new HotReloadRunFile(Enemy, "hash", isChanged: true, new[] { NotCalledYet("Enemy.OnDisable()") })
                     }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
@@ -487,6 +514,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
                 result,
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
@@ -504,6 +532,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", "/project/" + Player) },
                     new[] { Untouched(Player) }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path.Replace("/project/", string.Empty));
 
@@ -596,6 +625,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     files: new[] { Changed(Player) },
                     siblingWarnings: new[] { TakenAlong }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: new[] { "Arm the pause point again." },
                 toProjectRelativeScriptPath: path => path);
 
@@ -607,6 +637,44 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     "Arm the pause point again.",
                     "Player.Start(), Player.Awake(): " + Note
                 }));
+        }
+
+        /// <summary>
+        /// Verifies that the line on skipped methods that go on running an earlier body is left out beside
+        /// a refused file, which is not live for a reason of its own, also in the reload that is made
+        /// without that file, and is given when there is none.
+        /// </summary>
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void Read_WhenSkippedMethodsKeepAnEarlierBody_SaysSoOnlyWithoutARefusedFile(bool isRefused, bool isLeftOut)
+        {
+            string keepsEarlierBody = string.Format(HotReloadConstants.SkippedMethodKeepsActivePatchWarningFormat, "Enemy.Attack()");
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    new[]
+                    {
+                        isRefused
+                            ? HotReloadMethodOutcome.Failed(Move, "CS0103", Player)
+                            : HotReloadMethodOutcome.Patched(Move, Player),
+                        HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Kept.", Enemy)
+                    },
+                    new[] { keepsEarlierBody, "A warning of the run." },
+                    patchedTotal: 0,
+                    activePatchTotal: 1,
+                    reappliedSiblingPaths: new[] { Enemy },
+                    activePatchSiblingPaths: new[] { Enemy },
+                    files: new[] { Changed(Player), Untouched(Enemy) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: isLeftOut,
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(
+                run.Warnings,
+                Is.EqualTo(isRefused || isLeftOut
+                    ? new[] { "A warning of the run." }
+                    : new[] { keepsEarlierBody, "A warning of the run." }));
         }
 
         /// <summary>
@@ -655,6 +723,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     introducedTypes: types,
                     files: new[] { Untouched(Player) }),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
         }
@@ -666,6 +735,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return HotReloadOnSaveRunReader.Read(
                 Result(rows, files),
                 pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
         }

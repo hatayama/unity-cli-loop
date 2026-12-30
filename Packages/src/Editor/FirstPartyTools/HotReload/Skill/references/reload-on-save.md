@@ -21,7 +21,9 @@ Files that are saved together go live together.
 
 Any command can carry it while the mode is on. It is left out when there is nothing to say.
 
-- `Applied`: saved files that went live since the last answer. `AppliedTotal` counts them when the list is cut.
+- `Applied`: saved files that went live since the last answer. `AppliedTotal` counts them when the list is cut. A file
+  with nothing to apply is in neither list, such as one that only got a field. The file that uses the field can be saved
+  later.
 - `NotLive`: `{ File, Reason }` for every saved file with an edit that is not live. It comes with every answer until the
   whole file is live. `NotLiveTotal` counts them when the list is cut.
 - `Warnings`: what else the reloads since the last answer warned about.

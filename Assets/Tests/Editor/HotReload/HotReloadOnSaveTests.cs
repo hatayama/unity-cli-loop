@@ -165,6 +165,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that the scripts Unity was ready for are reported as live at once, and that only the
+        /// others are tried again without being called refused.
+        /// </summary>
+        [Test]
+        public void Tick_WhenUnityWasReadyForAPartOnly_ReportsThatPartAndTriesTheRestAgain()
+        {
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.Applied(Enemy, null),
+                    HotReloadOnSaveOutcome.NotLive(Player, null, "Unity is compiling.")
+                },
+                new[] { "Said once." },
+                isEditorNotReady: true);
+            _host.Save(Enemy, "v1");
+            _host.Save(Player, "v1");
+
+            UpdateFor(0.35);
+            SavedEditsReport first = _onSave.TakeReport(AnyTool);
+            UpdateFor(2);
+            SavedEditsReport second = _onSave.TakeReport(AnyTool);
+
+            Assert.That(first.Applied, Is.EqualTo(new[] { Enemy }));
+            Assert.That(first.NotLive, Is.Empty);
+            Assert.That(first.Warnings, Is.EqualTo(new[] { "Said once." }));
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Enemy + " " + Player, Player }));
+            Assert.That(second.Applied, Is.EqualTo(new[] { Player }));
+            Assert.That(_host.ConsoleWarnings, Is.Empty);
+        }
+
+        /// <summary>
         /// Verifies that a mass change is not applied, that the Console says so once, and that the
         /// edits go live once few enough are left.
         /// </summary>
@@ -926,6 +957,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_host.ConsoleWarnings, Is.Empty);
             Assert.That(report.Applied, Is.Empty, "a requested reload has its own response");
             Assert.That(report.NotLive.Single().File, Is.EqualTo(Enemy));
+        }
+
+        /// <summary>
+        /// Verifies that a script in which there was nothing to apply is taken along from now on, whoever
+        /// asked for the reload, and that no other one is, nor one whose content the reload did not read.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Reload_WhenThereWasNothingToApplyInAScript_TakesItAlongFromNowOn(bool isRequested)
+        {
+            HotReloadOnSaveRun run = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.Applied(Player, "v1"),
+                    HotReloadOnSaveOutcome.NothingToApply(Enemy, "fields"),
+                    HotReloadOnSaveOutcome.NothingToApply("Assets/Unread.cs", null),
+                    HotReloadOnSaveOutcome.NotLive(Weapon, "broken", "CS1002: ; expected")
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.Save(Player, "v1");
+            _host.Save(Enemy, "fields");
+            _host.Save(Weapon, "broken");
+
+            if (isRequested)
+            {
+                _onSave.RecordRequestedReload(run);
+            }
+            else
+            {
+                _host.NextRun = run;
+            }
+
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Has.Count.EqualTo(isRequested ? 0 : 1));
+            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Enemy + " fields" }));
         }
 
         /// <summary>

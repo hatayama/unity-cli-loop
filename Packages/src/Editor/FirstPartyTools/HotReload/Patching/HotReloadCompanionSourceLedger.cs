@@ -8,7 +8,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// <summary>
     /// Unchanged files an earlier reload was given beside the files it applied, with the source
     /// hash each was given at. A later reload of the same assembly brings them back, so the bodies
-    /// it re-applies still bind the way the reload that listed them did.
+    /// it re-applies still bind the way the reload that listed them did. Reload on save also has the
+    /// saved files remembered here in which there was nothing to apply.
     /// </summary>
     /// <remarks>
     /// Why the files are remembered at all: such a file leaves no patch and no added member, so no

@@ -421,15 +421,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _reload = null;
             // Why at once: a script can have been saved while the reload ran.
             _nextLookAt = _host.Now;
+            if (isActive)
+            {
+                TakeOutcomes(run, reloaded, warnsInConsole: true);
+                PublishState();
+            }
+
             if (isActive && run.IsEditorNotReady)
             {
                 NoteEditorNotReady();
                 _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsUntilEditorIsReady;
-            }
-            else if (isActive)
-            {
-                TakeOutcomes(run, reloaded, warnsInConsole: true);
-                PublishState();
             }
 
             _waiters.ReleaseAnswered();
@@ -472,6 +473,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 _record.TakeAsLive(outcome.Path, contentId);
+                if (outcome.Kind == HotReloadOnSaveOutcomeKind.NothingToApply
+                    && !string.IsNullOrEmpty(outcome.ContentHash))
+                {
+                    _host.TakeAlongFromNowOn(outcome.Path, outcome.ContentHash);
+                }
+
                 // Why only a script it was given: a reload takes scripts of the same assembly along
                 // unchanged, and nobody has saved those.
                 if (wasGiven && outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)
@@ -480,7 +487,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            if (reloaded.Count > 0)
+            // Why not one Unity was not ready for at all: it did nothing, and it is made up for.
+            if (reloaded.Count > 0 && run.Outcomes.Count > 0)
             {
                 _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
                 _report.AddReload(applied, run.Warnings);

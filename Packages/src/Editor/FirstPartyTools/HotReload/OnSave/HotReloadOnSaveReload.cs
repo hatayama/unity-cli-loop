@@ -17,9 +17,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal sealed class HotReloadOnSaveReload
     {
         private readonly IHotReloadOnSaveHost _host;
+        private readonly List<string> _leftOut = new List<string>();
         private IReadOnlyList<HotReloadSavedSource> _given;
         private Task<HotReloadOnSaveRun> _running;
-        private HotReloadOnSaveRun _finished;
+        private HotReloadOnSaveRun _finished = new HotReloadOnSaveRun(
+            Array.Empty<HotReloadOnSaveOutcome>(),
+            Array.Empty<string>(),
+            isEditorNotReady: false);
 
         internal HotReloadOnSaveReload(IHotReloadOnSaveHost host, IReadOnlyList<HotReloadSavedSource> sources)
         {
@@ -33,7 +37,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Takes the work one step further, and returns what became of the scripts once it is done and
-        /// null until then.
+        /// null until then. A script Unity was not ready for has no outcome.
         /// </summary>
         /// <param name="mayStartAnother">Whether the held back scripts may still go live. If not, the reload ends with what it has.</param>
         internal HotReloadOnSaveRun Continue(bool mayStartAnother)
@@ -41,15 +45,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             while (_running.IsCompleted)
             {
                 HotReloadOnSaveRun run = ReadRun(_running);
-                _finished = _finished == null ? run : JoinWithFinished(run);
+                _finished = JoinWithFinished(run);
                 HotReloadSavedSource[] heldBack = SelectHeldBack(run);
-                // Why not when it is all of them: the script they wait for is one the reload took along
-                // by itself, so the next one would end the same way.
-                if (!mayStartAnother || run.IsEditorNotReady || heldBack.Length == 0 || heldBack.Length == _given.Count)
+                string[] refused = SelectRefused(run);
+                // Why not when nothing more can be left out: the next reload would be this one again.
+                if (!mayStartAnother || run.IsEditorNotReady || heldBack.Length == 0 || refused.Length == 0)
                 {
                     return _finished;
                 }
 
+                _leftOut.AddRange(refused);
                 Start(heldBack);
             }
 
@@ -59,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private void Start(IReadOnlyList<HotReloadSavedSource> sources)
         {
             _given = sources;
-            _running = _host.ReloadAsync(sources);
+            _running = _host.ReloadAsync(sources, _leftOut.ToArray());
         }
 
         private HotReloadSavedSource[] SelectHeldBack(HotReloadOnSaveRun run)
@@ -72,27 +77,58 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _given.Where(source => heldBack.Contains(source.Path)).ToArray();
         }
 
-        // Why a reload Unity was not ready for leaves the whole set undecided: the scripts it was given
-        // have to be tried again, and those before it lose nothing by going along.
-        private HotReloadOnSaveRun JoinWithFinished(HotReloadOnSaveRun later)
+        // Why also a script the reload took along by itself: it would come along with the next one too
+        // and hold the same scripts back again.
+        private string[] SelectRefused(HotReloadOnSaveRun run)
         {
-            HotReloadOnSaveOutcome[] decided = later.Outcomes.Where(IsDecision).ToArray();
-            HashSet<string> decidedPaths = new HashSet<string>(
-                decided.Select(outcome => outcome.Path),
-                StringComparer.Ordinal);
-            return new HotReloadOnSaveRun(
-                _finished.Outcomes.Where(outcome => !decidedPaths.Contains(outcome.Path)).Concat(decided).ToArray(),
-                _finished.Warnings.Union(later.Warnings, StringComparer.Ordinal).ToArray(),
-                later.IsEditorNotReady);
+            return run.Outcomes
+                .Where(outcome => outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+                .Select(outcome => outcome.Path)
+                .Except(_leftOut, StringComparer.Ordinal)
+                .ToArray();
         }
 
-        // Whether the outcome replaces what an earlier reload made of the script. Why not always: a
-        // reload takes scripts along that it was not given, and leaves some of them as they were.
-        private bool IsDecision(HotReloadOnSaveOutcome outcome)
+        private HotReloadOnSaveRun JoinWithFinished(HotReloadOnSaveRun run)
         {
-            return outcome.Kind == HotReloadOnSaveOutcomeKind.Applied
-                || outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive
-                || _given.Any(source => source.Path == outcome.Path);
+            HotReloadOnSaveOutcome[] decided = run.Outcomes.Where(outcome => IsDecision(outcome, run)).ToArray();
+            HashSet<string> replacedPaths = new HashSet<string>(
+                _given.Select(source => source.Path).Concat(decided.Select(outcome => outcome.Path)),
+                StringComparer.Ordinal);
+            // Why without the warnings of a reload that decided nothing: it is made up for as a whole
+            // and says them then.
+            IReadOnlyList<string> warnings = decided.Length > 0 ? run.Warnings : Array.Empty<string>();
+            return new HotReloadOnSaveRun(
+                _finished.Outcomes.Where(outcome => !replacedPaths.Contains(outcome.Path)).Concat(decided).ToArray(),
+                _finished.Warnings.Union(warnings, StringComparer.Ordinal).ToArray(),
+                run.IsEditorNotReady);
+        }
+
+        // Whether the outcome is the last word on the script so far.
+        private bool IsDecision(HotReloadOnSaveOutcome outcome, HotReloadOnSaveRun run)
+        {
+            switch (outcome.Kind)
+            {
+                case HotReloadOnSaveOutcomeKind.Applied:
+                    return true;
+                case HotReloadOnSaveOutcomeKind.NothingToApply:
+                    // Why not after it was applied: the later reload took it along and found it so.
+                    return !WasApplied(outcome.Path);
+                default:
+                    // Why no refusal of a script a later reload took along: the script is as it was
+                    // before, and only the scripts that are left out can have caused the refusal.
+                    return !run.IsEditorNotReady && (_leftOut.Count == 0 || IsGiven(outcome.Path));
+            }
+        }
+
+        private bool WasApplied(string path)
+        {
+            return _finished.Outcomes.Any(outcome =>
+                outcome.Path == path && outcome.Kind == HotReloadOnSaveOutcomeKind.Applied);
+        }
+
+        private bool IsGiven(string path)
+        {
+            return _given.Any(source => source.Path == path);
         }
 
         // A reload that broke down is a refusal of everything it was given: it has to be said, and

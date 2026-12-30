@@ -68,6 +68,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>What the next reload ends with instead of the usual result; taken once.</summary>
         internal HotReloadOnSaveRun NextRun { get; set; }
 
+        /// <summary>What reloads the scripts in place of the made-up results below, or null.</summary>
+        internal Func<IReadOnlyList<HotReloadSavedSource>, IReadOnlyCollection<string>, Task<HotReloadOnSaveRun>> ReloadsWith { get; set; }
+
         internal bool RefusesAsNotReady { get; set; }
 
         /// <summary>
@@ -82,6 +85,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>The scripts of each reload, joined in the order they were handed over.</summary>
         internal List<string> Reloads { get; } = new List<string>();
+
+        /// <summary>The scripts each reload was told to leave out, joined like those of <see cref="Reloads"/>.</summary>
+        internal List<string> LeftOut { get; } = new List<string>();
+
+        /// <summary>The scripts to take along from now on, each with the content it was read with.</summary>
+        internal List<string> TakenAlong { get; } = new List<string>();
+
+        /// <summary>What is told about them as well, or null.</summary>
+        internal Action<string, string> TakesAlongWith { get; set; }
 
         internal List<string> ConsoleWarnings { get; } = new List<string>();
 
@@ -166,9 +178,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return Task.FromResult(DescribeFiles());
         }
 
-        public Task<HotReloadOnSaveRun> ReloadAsync(IReadOnlyList<HotReloadSavedSource> sources)
+        public Task<HotReloadOnSaveRun> ReloadAsync(
+            IReadOnlyList<HotReloadSavedSource> sources,
+            IReadOnlyCollection<string> leftOut)
         {
             Reloads.Add(string.Join(" ", sources.Select(source => source.Path)));
+            LeftOut.Add(string.Join(" ", leftOut));
+            if (ReloadsWith != null)
+            {
+                return ReloadsWith(sources, leftOut);
+            }
+
             if (NextReloadFailure != null)
             {
                 Exception failure = NextReloadFailure;
@@ -196,6 +216,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _openReload = new TaskCompletionSource<HotReloadOnSaveRun>();
             _openReloadRun = run;
             return _openReload.Task;
+        }
+
+        public void TakeAlongFromNowOn(string path, string contentHash)
+        {
+            TakenAlong.Add(path + " " + contentHash);
+            TakesAlongWith?.Invoke(path, contentHash);
         }
 
         public void Warn(string message)

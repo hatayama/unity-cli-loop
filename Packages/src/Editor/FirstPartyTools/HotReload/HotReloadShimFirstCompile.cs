@@ -165,8 +165,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return ResolveIsolatedEntriesToPatch(context, isolation);
         }
 
-        // Why one failure per file: the errors could not be tied to any edited method, so the
-        // group as a whole is what failed. A single-entry group still names its method, because
+        // Why one failure per file with an edited method: the errors could not be tied to one of them,
+        // so all of them are what failed. A single-entry group still names its method, because
         // "(shim-compile)" would hide the only body the agent edited.
         private static void AppendUnattributableCompileFailure(
             HotReloadApplyContext context,
@@ -192,8 +192,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 fallbackErrorMessages.Add(compileResult.Errors[errorIndex].Message);
             }
 
-            HotReloadGroupOutcomeRouter.AppendGroupFailure(
+            HotReloadGroupOutcomeRouter.AppendFailureOfMethods(
                 context.Files,
+                entries,
                 failureMethodLabel,
                 HotReloadFailureDescription.Declaration(
                     HotReloadSkippedMemberCompileNote.AppendNotes(

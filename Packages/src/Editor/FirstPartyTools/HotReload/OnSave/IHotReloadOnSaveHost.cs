@@ -65,7 +65,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Brings the saved content of <paramref name="sources"/> live in one reload, as far as hot
         /// reload can.
         /// </summary>
-        Task<HotReloadOnSaveRun> ReloadAsync(IReadOnlyList<HotReloadSavedSource> sources);
+        /// <param name="leftOut">The paths of the scripts the reload must not take along by itself, because a reload has just refused what they hold.</param>
+        Task<HotReloadOnSaveRun> ReloadAsync(
+            IReadOnlyList<HotReloadSavedSource> sources,
+            IReadOnlyCollection<string> leftOut);
+
+        /// <summary>
+        /// Makes every later reload of its assembly read a script again in which there was nothing to
+        /// apply. A script saved later can use what it declares, such as a field nobody has used yet,
+        /// and hot reload knows of such a declaration only while it reads the script.
+        /// </summary>
+        /// <param name="contentHash">The content the reload read. Hot reload stops when the script holds another one, which is a save of its own.</param>
+        void TakeAlongFromNowOn(string path, string contentHash);
 
         /// <summary>Writes one warning to the Console.</summary>
         void Warn(string message);

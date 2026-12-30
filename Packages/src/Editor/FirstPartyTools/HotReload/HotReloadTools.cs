@@ -393,12 +393,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 services,
                 selection.Files,
                 selection.IsDefaultSelection,
+                excludedSiblingPaths: Array.Empty<string>(),
                 ct);
             HotReloadOrchestratorResult result = run.Result;
             onSave.RecordRequestedReload(HotReloadOnSaveRunReader.Read(
                 result,
-                Array.Empty<string>(),
-                Array.Empty<string>(),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: false,
+                callerWarnings: Array.Empty<string>(),
                 path => HotReloadPatchTargetSupport.ToProjectRelativeScriptPath(services.PackageRootCapture, path)));
 
             // Play Mode state and the Play Mode compile setting are read here because the run ended on

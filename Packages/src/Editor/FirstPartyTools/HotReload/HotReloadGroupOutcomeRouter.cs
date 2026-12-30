@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEngine;
 
@@ -67,6 +68,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 file.Sinks.Outcomes.Add(
                     HotReloadMethodOutcome.FailedBecause(methodLabel, failure, file.AssemblyResolvePath));
             }
+        }
+
+        // For a stage that works on the methods of the group.
+        // Why not a row for a file without one: a file that only adds a field or a type cannot be what
+        // broke the stage, and its row would name the failure of another file.
+        internal static void AppendFailureOfMethods(
+            IReadOnlyList<HotReloadGroupFile> files,
+            IReadOnlyList<TransformWorkerEntryDto> entries,
+            string methodLabel,
+            HotReloadFailureDescription failure)
+        {
+            Debug.Assert(entries != null, "entries must not be null.");
+
+            HashSet<string> pathsWithMethods = new HashSet<string>(
+                entries.Select(entry => entry.sourceProjectRelativePath),
+                StringComparer.Ordinal);
+            HotReloadGroupFile[] withMethods = files
+                .Where(file => pathsWithMethods.Contains(file.ProjectRelativePath))
+                .ToArray();
+            AppendGroupFailure(withMethods.Length > 0 ? withMethods : files, methodLabel, failure);
         }
     }
 }

@@ -32,8 +32,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 gateResult.DeletedCallerExemptions);
             if (lostReplacementKeys.Count > 0)
             {
-                HotReloadGroupOutcomeRouter.AppendGroupFailure(
+                HotReloadGroupOutcomeRouter.AppendFailureOfMethods(
                     context.Files,
+                    context.WorkerOutput.entries,
                     "(signature-change-gate)",
                     HotReloadFailureDescription.Declaration(
                         string.Format(
