@@ -71,6 +71,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Mathf.Max(0, FindPixelEdge(viewport.yMax, frame.y) - FindPixelEdge(viewport.yMin, frame.y)));
         }
 
+        /// <summary>
+        /// Whether the game keeps the picture of the cameras before and draws this one over it. That is so only in the
+        /// Built-in pipeline: the others clear the picture for each camera, or promise nothing about what is left of it.
+        /// </summary>
+        internal static bool DrawsOverOthers(Camera camera)
+        {
+            return GraphicsSettings.currentRenderPipeline == null
+                && camera.clearFlags is CameraClearFlags.Depth or CameraClearFlags.Nothing;
+        }
+
         // Why not Mathf.RoundToInt: it rounds a half to the even number, and Unity rounds a camera's edge up.
         private static int FindPixelEdge(float position, int length)
         {
@@ -122,6 +132,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             RenderTexture ownTarget = camera.targetTexture;
             Rect viewport = camera.rect;
+            CameraClearFlags clearFlags = camera.clearFlags;
             Color background = camera.backgroundColor;
             bool allowedAsync = ShaderUtil.allowAsyncCompilation;
             Camera.onPostRender += OnBuiltInCameraDrawn;
@@ -132,6 +143,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why the whole target instead of a part of it: with HDR the Built-in pipeline stretches the picture of a
                 // part over the whole texture.
                 camera.rect = WholeFrame;
+                if (DrawsOverOthers(camera))
+                {
+                    // Why not leave it to the black target: with HDR or deferred shading the Built-in pipeline first copies the
+                    // target into a texture of its own, and Unity 6 reports an error when the target has several samples.
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = Color.black;
+                }
+
                 // A shader variant that compiles in the background is drawn as a cyan placeholder until it is ready.
                 ShaderUtil.allowAsyncCompilation = false;
                 // Screen Space - Camera canvases lay out for the camera's pixel size, so they update after the target is set.
@@ -148,6 +167,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ShaderUtil.allowAsyncCompilation = allowedAsync;
                 camera.rect = viewport;
                 camera.targetTexture = ownTarget;
+                camera.clearFlags = clearFlags;
                 // URP makes the background of a camera with MSAA black while it draws the skybox.
                 camera.backgroundColor = background;
             }
@@ -155,8 +175,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return wasReported;
         }
 
-        // Why black before every drawing: a camera that does not clear the picture keeps what the texture holds. That is an
-        // old picture from the pool the first time and its own the second time, which would show translucent things twice.
+        // Why black before every drawing: a pipeline that does not clear the picture for a camera keeps what the texture holds.
+        // That is an old picture from the pool the first time and its own the second time, which would show translucent things
+        // twice.
         private static void DrawOverBlack(Camera camera, RenderTexture target)
         {
             RenderTexture.active = target;

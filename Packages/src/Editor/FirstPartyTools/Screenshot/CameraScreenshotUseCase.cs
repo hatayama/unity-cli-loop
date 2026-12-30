@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
@@ -101,7 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 Success = true,
                 ResolvedCaptureMode = UnityCliLoopConstants.SCREENSHOT_RESOLVED_CAPTURE_MODE_CAMERA,
-                Message = answers.DescribeCapture(chosen, DrawsOverOthers(camera)),
+                Message = answers.DescribeCapture(chosen, SceneCameraRenderer.DrawsOverOthers(camera)),
                 Screenshots = new List<ScreenshotInfo> { info }
             };
         }
@@ -128,14 +127,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 UnityEngine.Object.DestroyImmediate(image);
             }
-        }
-
-        // Whether the game keeps the picture of the cameras before and draws this one over it. Why only in the Built-in
-        // pipeline: the others clear the picture for each camera, or promise nothing about what is left of it.
-        private static bool DrawsOverOthers(Camera camera)
-        {
-            return GraphicsSettings.currentRenderPipeline == null
-                && camera.clearFlags is CameraClearFlags.Depth or CameraClearFlags.Nothing;
         }
     }
 }

@@ -191,18 +191,24 @@ Shader ""Hidden/SceneCameraRendererTests""
 
         /// <summary>
         /// Verifies something translucent is drawn over black exactly once for a camera that does not clear the picture: as
-        /// for one that clears it to black.
+        /// for one that clears it to black. The Built-in pipeline does not show the background color of such a camera.
         /// </summary>
-        [TestCase(CameraClearFlags.Depth)]
-        [TestCase(CameraClearFlags.Nothing)]
-        public void Render_WithACameraThatDoesNotClear_DrawsTranslucentThingsOnce(CameraClearFlags clearFlags)
+        [TestCase(true, CameraClearFlags.Depth)]
+        [TestCase(true, CameraClearFlags.Nothing)]
+        [TestCase(false, CameraClearFlags.Depth)]
+        [TestCase(false, CameraClearFlags.Nothing)]
+        public void Render_WithACameraThatDoesNotClear_DrawsTranslucentThingsOnce(
+            bool inBuiltInPipeline, CameraClearFlags clearFlags)
         {
             IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
+            QualitySettings.antiAliasing = 4;
             Camera camera = CreateSolidColorCamera(Color.black);
             CreateQuad(camera, 2f, new Color(1f, 1f, 1f, 0.5f), true);
             Color32[] overBlack = Render(camera).GetPixels32();
 
             camera.clearFlags = clearFlags;
+            camera.backgroundColor = inBuiltInPipeline ? Color.green : Color.black;
             Color32[] captured = Render(camera).GetPixels32();
 
             Assert.That(overBlack.Distinct().Count(), Is.GreaterThan(1), "the square is in the picture");
@@ -352,6 +358,7 @@ Shader ""Hidden/SceneCameraRendererTests""
             Rect viewport = new(0.5f, 0f, 0.5f, 1f);
             camera.targetTexture = ownTarget;
             camera.rect = viewport;
+            camera.clearFlags = CameraClearFlags.Depth;
             bool allowedAsync = ShaderUtil.allowAsyncCompilation;
             bool wroteSrgb = GL.sRGBWrite;
             RenderTexture previousActive = RenderTexture.active;
@@ -377,6 +384,8 @@ Shader ""Hidden/SceneCameraRendererTests""
                 Assert.That(Camera.onPostRender, Is.EqualTo(previousListeners));
                 Assert.That(camera.targetTexture, Is.SameAs(ownTarget));
                 Assert.That(camera.rect, Is.EqualTo(viewport));
+                Assert.That(camera.clearFlags, Is.EqualTo(CameraClearFlags.Depth));
+                Assert.That(camera.backgroundColor, Is.EqualTo(Color.green));
                 Assert.That(camera.gameObject.scene.isDirty, Is.False);
             }
             finally
