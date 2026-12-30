@@ -27,33 +27,42 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly object _gate = new object();
         private readonly List<string> _applied = new List<string>();
         private readonly List<string> _warnings = new List<string>();
-        private IReadOnlyList<string> _warningsOfLastReload = Array.Empty<string>();
+        private readonly List<SaidWarning> _said = new List<SaidWarning>();
         private IReadOnlyList<SavedEditNotLive> _notLive = Array.Empty<SavedEditNotLive>();
         private string _message = string.Empty;
 
         /// <summary>Adds what the next response says once.</summary>
-        internal void AddReload(IReadOnlyList<string> applied, IReadOnlyList<string> warnings)
+        /// <param name="applied">The saved scripts that went live.</param>
+        /// <param name="warnings">What the reload warned about, whether it is news or not.</param>
+        /// <param name="livePaths">Every script the reload has found live or made so, saved or not.</param>
+        internal void AddReload(
+            IReadOnlyList<string> applied,
+            IReadOnlyList<string> warnings,
+            IReadOnlyList<string> livePaths)
         {
             lock (_gate)
             {
                 AddAsLatest(_applied, applied);
-                // Why without those of the reload before: a file is applied with everything that was
-                // ever changed in it, so a warning on an old change comes back with every save.
-                AddAsLatest(_warnings, warnings.Except(_warningsOfLastReload).ToArray());
-                _warningsOfLastReload = warnings;
+                // Why without those that were said: a file is applied with everything that was ever
+                // changed in it, so a warning on an old change comes back with every save.
+                AddAsLatest(_warnings, warnings.Except(_said.Select(said => said.Text)).ToArray());
+                // Why only those of the same scripts: a reload of another assembly, or one that was
+                // refused, does not show whether a warning it lacks still holds.
+                _said.RemoveAll(said => said.LivePaths.Count == 0 || said.LivePaths.Intersect(livePaths).Any());
+                _said.AddRange(warnings.Select(warning => new SaidWarning(warning, livePaths)));
                 _warnings.RemoveRange(0, Math.Max(0, _warnings.Count - MaxKeptWarnings));
             }
         }
 
         /// <summary>
-        /// Makes the next reload say all its warnings, also those the reload before had. For when a
-        /// change was taken back: made again, it is a new one.
+        /// Makes the next reload say all its warnings, also those that were said. For when a change was
+        /// taken back: made again, it is a new one.
         /// </summary>
-        internal void ForgetWarningsOfLastReload()
+        internal void ForgetSaidWarnings()
         {
             lock (_gate)
             {
-                _warningsOfLastReload = Array.Empty<string>();
+                _said.Clear();
             }
         }
 
@@ -76,7 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 _applied.Clear();
                 _warnings.Clear();
-                _warningsOfLastReload = Array.Empty<string>();
+                _said.Clear();
                 _notLive = Array.Empty<SavedEditNotLive>();
                 _message = string.Empty;
             }
@@ -134,6 +143,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ? reason
                     : reason.Substring(0, MaxReasonLength) + Ellipsis
             };
+        }
+
+        private readonly struct SaidWarning
+        {
+            internal SaidWarning(string text, IReadOnlyList<string> livePaths)
+            {
+                Text = text;
+                LivePaths = livePaths;
+            }
+
+            internal string Text { get; }
+
+            // The scripts that were live after the reload that gave the warning.
+            internal IReadOnlyList<string> LivePaths { get; }
         }
     }
 }

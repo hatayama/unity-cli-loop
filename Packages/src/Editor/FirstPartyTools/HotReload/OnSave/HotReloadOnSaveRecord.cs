@@ -13,7 +13,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private readonly Dictionary<string, Attempt> _attemptByPath =
             new Dictionary<string, Attempt>(StringComparer.Ordinal);
-        private readonly HashSet<string> _changedAtLastLook = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, HotReloadSavedSource> _sourceAtLastLook =
+            new Dictionary<string, HotReloadSavedSource>(StringComparer.Ordinal);
 
         /// <summary>
         /// Forgets the scripts a look does not name any more: they hold their compiled content, so
@@ -46,7 +47,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // content already, and one the looks never named, such as a script a requested reload took
                 // along unchanged, was not saved at all. Taken for an edit that was taken back, such a
                 // script would start the same reload again and again for as long as it is refused.
-                bool isTakenBack = _changedAtLastLook.Contains(path);
+                bool isTakenBack = _sourceAtLastLook.TryGetValue(path, out HotReloadSavedSource source)
+                    && !source.IsBackAtCompiled;
                 isAnyTakenBack |= isTakenBack;
                 isRefusedOneTakenBack |= isTakenBack && _attemptByPath[path].IsRefused;
                 _attemptByPath.Remove(path);
@@ -57,20 +59,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 MakeRefusedDue();
             }
 
-            RememberChanged(sources);
-            return isAnyTakenBack;
-        }
-
-        private void RememberChanged(IReadOnlyList<HotReloadSavedSource> sources)
-        {
-            _changedAtLastLook.Clear();
+            _sourceAtLastLook.Clear();
             foreach (HotReloadSavedSource source in sources)
             {
-                if (!source.IsBackAtCompiled)
-                {
-                    _changedAtLastLook.Add(source.Path);
-                }
+                _sourceAtLastLook[source.Path] = source;
             }
+
+            return isAnyTakenBack;
         }
 
         /// <summary>Whether the script was tried, whatever came of it.</summary>
@@ -143,13 +138,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Takes everything that was tried as refused for <paramref name="reason"/>, with the content
-        /// it was tried with, so that only content saved later is new.
+        /// it was tried with, so that only content saved later is new. A script that holds what Unity
+        /// compiled is live instead, since that is what runs once every change is taken off.
         /// </summary>
-        internal void RefuseAll(string reason)
+        internal void TakeAllOff(string reason)
         {
             foreach (string path in new List<string>(_attemptByPath.Keys))
             {
-                _attemptByPath[path] = new Attempt(_attemptByPath[path].ContentId, reason);
+                string contentId = _attemptByPath[path].ContentId;
+                bool isCompiledContent = _sourceAtLastLook.TryGetValue(path, out HotReloadSavedSource source)
+                    && source.IsBackAtCompiled
+                    && source.ContentId == contentId;
+                _attemptByPath[path] = new Attempt(contentId, isCompiledContent ? string.Empty : reason);
             }
         }
 
@@ -185,7 +185,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal void Clear()
         {
             _attemptByPath.Clear();
-            _changedAtLastLook.Clear();
+            _sourceAtLastLook.Clear();
         }
 
         private bool WasTried(HotReloadSavedSource source)

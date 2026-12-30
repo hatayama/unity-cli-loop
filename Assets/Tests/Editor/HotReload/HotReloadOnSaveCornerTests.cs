@@ -130,6 +130,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a warning is not said again when a reload in between did not have it that cannot
+        /// tell whether it still holds: one of other scripts only, such as those of another assembly, or one
+        /// that was refused.
+        /// </summary>
+        [TestCase(Enemy, "v2")]
+        [TestCase(Player, "broken")]
+        public void TakeReport_WhenAReloadInBetweenDidNotReadTheScriptOfAWarning_DoesNotRepeatIt(string path, string content)
+        {
+            const string Warning = "The value of the field lasts until the next compile.";
+            _host.Refuse("broken", Reason);
+            _host.NextWarnings = new[] { Warning };
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            Assert.That(_onSave.TakeReport(AnyTool).Warnings, Is.EqualTo(new[] { Warning }));
+            _host.Save(path, content);
+            UpdateFor(1);
+            _onSave.TakeReport(AnyTool);
+
+            _host.NextWarnings = new[] { Warning };
+            _host.Save(Player, "v3");
+            UpdateFor(1);
+
+            Assert.That(_onSave.TakeReport(AnyTool).Warnings, Is.Empty);
+        }
+
+        /// <summary>
         /// Verifies that a command goes on when the look it waits for fails, and says so, instead of
         /// waiting for a later look.
         /// </summary>
@@ -521,6 +547,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(report.Applied, Is.Empty);
             Assert.That(report.Warnings, Is.Empty);
             Assert.That(report.NotLive.Single().File, Is.EqualTo(Player));
+        }
+
+        /// <summary>
+        /// Verifies that --revert-all does not call a script taken off that holds what Unity compiled:
+        /// nothing of it is missing in the game, and nothing comes back with the next save. The looks can go
+        /// on naming it, since a new type it brought in stays.
+        /// </summary>
+        [Test]
+        public void RecordRevertAll_WhenAScriptIsBackAtItsCompiledContent_DoesNotCallItTakenOff()
+        {
+            _host.Save(Player, "v1");
+            _host.Save(Enemy, "v1");
+            UpdateFor(1);
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
+            UpdateFor(1);
+
+            _onSave.RecordRevertAll();
+            UpdateFor(1);
+
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Enemy }));
+            Assert.That(_host.Reloads, Has.Count.EqualTo(2));
+        }
+
+        /// <summary>
+        /// Verifies that a script nobody has saved, which a requested reload refused together with a saved
+        /// one, does not count as an edit that was taken back when the next look does not name it: the saved
+        /// one would then be tried again by itself, which nobody asked for.
+        /// </summary>
+        [Test]
+        public void RecordRequestedReload_WhenAScriptNobodySavedIsRefusedToo_LeavesTheSavedOneAtThat()
+        {
+            _host.Save(Player, "broken");
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.NotLive(Player, "broken", Reason),
+                    HotReloadOnSaveOutcome.NotLive(Enemy, HotReloadOnSaveFakeHost.CompiledContent, Reason)
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.Empty);
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Player }));
         }
 
         /// <summary>

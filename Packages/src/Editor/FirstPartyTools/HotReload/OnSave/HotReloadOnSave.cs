@@ -148,7 +148,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            _record.RefuseAll(HotReloadOnSaveTexts.TakenOffReason);
+            _record.TakeAllOff(HotReloadOnSaveTexts.TakenOffReason);
             _report.Clear();
             PublishState();
         }
@@ -328,7 +328,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 found.LookSeconds * HotReloadOnSaveLimits.RestPerLookSecond);
             if (_record.KeepOnly(found.Sources))
             {
-                _report.ForgetWarningsOfLastReload();
+                _report.ForgetSaidWarnings();
             }
 
             IReadOnlyList<HotReloadSavedSource> untried = _record.SelectUntried(found.Sources);
@@ -488,8 +488,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (reloaded.Count > 0 && run.Outcomes.Count > 0)
             {
                 _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
-                _report.AddReload(applied, run.Warnings);
+                _report.AddReload(applied, run.Warnings, ListLivePaths(run));
             }
+        }
+
+        private static IReadOnlyList<string> ListLivePaths(HotReloadOnSaveRun run)
+        {
+            return run.Outcomes.Where(outcome => outcome.IsLive).Select(outcome => outcome.Path).ToArray();
         }
 
         // Whether there is anything to note about a script the reload was not given. Why not about one it
