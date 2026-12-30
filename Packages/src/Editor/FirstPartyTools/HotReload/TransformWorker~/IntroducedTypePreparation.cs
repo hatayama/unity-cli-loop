@@ -206,6 +206,7 @@ internal static class IntroducedTypePreparation
                 SourceContentSha256 = unit.SourceContentSha256,
                 ParseErrors = unit.ParseErrors.ToArray(),
                 DeclarationDriftWarnings = Array.Empty<string>(),
+                UnappliedEditWarnings = Array.Empty<string>(),
                 RemovedMembers = Array.Empty<WorkerRemovedMember>(),
                 RemovedMethodSignatures = Array.Empty<WorkerRemovedMethodSignature>(),
                 AddedFieldNames = Array.Empty<string>(),

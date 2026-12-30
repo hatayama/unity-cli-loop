@@ -82,7 +82,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
             {
-                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
                 HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
                 updates.NoteRevertedRetry(EnumPath);
                 updates.ApplyTo(domain);
@@ -100,7 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
             {
-                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
                 domain.CompanionSources.Record(EnumPath, OlderHash);
                 HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
                 updates.NoteRevertedRetry(EnumPath);
@@ -179,7 +179,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
             {
-                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                domain.AppliedSources.RecordAppliedSource(EnumPath, CurrentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
                 HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
                 updates.Observe(EnumPath, SkippedResult(EnumPath));
                 updates.ApplyTo(domain);

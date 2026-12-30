@@ -1481,6 +1481,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: only an edit that waits for a compile is listed as unapplied, next to an edited
+        /// method body and an added field, which hot reload applies.
+        /// </summary>
+        [TestCase(
+            "private int _secret = 10;",
+            "private int _secret = 12;",
+            "Edits outside method bodies in UnappliedEdit.cs (field initializer: _secret) since the last compile are not applied by hot reload; run uloop compile to pick them up.")]
+        [TestCase(
+            "Active = 1",
+            "Active = 1,\n        Paused = 2",
+            "Edits outside method bodies in UnappliedEdit.cs (fields, initializers, or attributes) since the last compile are not applied by hot reload; run uloop compile to pick them up.")]
+        [TestCase("private int _secret = 10;", "private int _secret = 10;\n        private int _added = 3;", null)]
+        public async Task Run_ListsOnlyEditsThatWaitForACompileAsUnapplied(string compiled, string edited, string expected)
+        {
+            string onDisk = File.ReadAllText(ResolveE2EFixturePath());
+            string editedSource = onDisk
+                .Replace(compiled, edited, StringComparison.Ordinal)
+                .Replace("return _secret + delta;", "return _secret + delta + 1;", StringComparison.Ordinal);
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string directory = Path.Combine(projectRoot, HotReloadConstants.TestSourcesRelativeDirectory);
+            Directory.CreateDirectory(directory);
+            string sourcePath = Path.Combine(directory, "UnappliedEdit.cs");
+            File.WriteAllText(sourcePath, editedSource);
+
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                sourcePath,
+                ResolveE2EFixtureProjectRelativePath(),
+                snapshotSource: onDisk);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(result.Output.entries, Is.Not.Empty, "Precondition: the method body must be edited too.");
+            Assert.That(
+                result.Output.files[0].unappliedEditWarnings,
+                Is.EqualTo(expected == null ? Array.Empty<string>() : new[] { expected }));
+        }
+
+        /// <summary>
         /// What: adding a using directive plus a method-body edit does not emit the
         /// outside-method-body drift warning, and the body edit is still Patched.
         /// </summary>

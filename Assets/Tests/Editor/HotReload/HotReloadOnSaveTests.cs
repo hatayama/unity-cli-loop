@@ -929,6 +929,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a requested reload that finds a refused script as it was, and therefore does
+        /// not say which content it read, neither starts another reload nor repeats the warning.
+        /// </summary>
+        [Test]
+        public void RecordRequestedReload_WhenARefusalIsUnchanged_LeavesItAtThat()
+        {
+            _host.Refuse("v1", "An initializer needs a compile.");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, null, "An initializer needs a compile.") },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(1));
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().File, Is.EqualTo(Player));
+        }
+
+        /// <summary>
         /// Verifies that changes --revert-all has taken off stay off until the next save, instead of
         /// coming back a moment later.
         /// </summary>

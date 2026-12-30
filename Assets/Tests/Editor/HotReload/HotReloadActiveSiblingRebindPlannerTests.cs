@@ -367,7 +367,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new HotReloadSourceContentHasher().ComputeContentHash(File.ReadAllBytes(workerSourcePath)),
                 isFullyApplied,
                 "/worker-copy/Recorded.cs",
-                Array.Empty<HotReloadUnappliedRow>());
+                Array.Empty<HotReloadUnappliedRow>(),
+                Array.Empty<string>());
         }
 
         private string WriteWorkerSource(string projectRelativePath)

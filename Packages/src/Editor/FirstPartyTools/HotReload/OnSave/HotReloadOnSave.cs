@@ -531,10 +531,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Nobody knows which content the outcome is about, so the next look decides afresh. Why a
         // refusal is forgotten first: it took off what the script had live, and the look would
-        // otherwise find the same content and take it for live still.
+        // otherwise find the same content and take it for live still. Why not one that is known
+        // already: the script is as it was, and forgetting it would only start another reload.
         private void TakeUnknownContent(HotReloadOnSaveOutcome outcome)
         {
-            if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+            if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive
+                && !_record.IsRefusedFor(outcome.Path, outcome.Reason))
             {
                 _record.Forget(outcome.Path);
             }

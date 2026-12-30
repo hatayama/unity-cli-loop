@@ -33,12 +33,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // short-circuit; it exists only so an identical reload can explain why it re-applies.
         // Why the path and the rows: the pause-point tool asks whether the file on disk is still
         // what that reload read, and which rows it left unapplied.
+        // Why the edits: a reload of the same content does not read the file again and still has to
+        // know what of it waits for a compile.
         internal void RecordAppliedSource(
             string projectRelativePath,
             string sourceContentSha256,
             bool isFullyApplied,
             string sourcePath,
-            IReadOnlyList<HotReloadUnappliedRow> unappliedRows)
+            IReadOnlyList<HotReloadUnappliedRow> unappliedRows,
+            IReadOnlyList<string> unappliedEdits)
         {
             Debug.Assert(!string.IsNullOrEmpty(projectRelativePath), "projectRelativePath must not be empty.");
 
@@ -46,7 +49,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 sourceContentSha256,
                 isFullyApplied,
                 sourcePath,
-                unappliedRows);
+                unappliedRows,
+                unappliedEdits);
+        }
+
+        /// <summary>
+        /// What the last reload of the file said about its edits that wait for a compile; empty when
+        /// there are none or no reload has read it.
+        /// </summary>
+        internal IReadOnlyList<string> ListUnappliedEdits(string projectRelativePath)
+        {
+            return _appliedSourceByPath.TryGetValue(projectRelativePath, out HotReloadAppliedSourceRecord record)
+                ? record.UnappliedEdits
+                : Array.Empty<string>();
         }
 
         /// <summary>The files a reload has read since the last compile and not taken off again.</summary>
@@ -185,12 +200,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string hash,
             bool isFullyApplied,
             string sourcePath,
-            IReadOnlyList<HotReloadUnappliedRow> unappliedRows)
+            IReadOnlyList<HotReloadUnappliedRow> unappliedRows,
+            IReadOnlyList<string> unappliedEdits)
         {
             Debug.Assert(!string.IsNullOrEmpty(hash), "hash must not be empty.");
 
-            // Why these two stop in every build: a record with no path would let the pause-point
-            // port report the file as unchanged, and one with no rows would claim a clean reload.
+            // Why these stop in every build: a record with no path would let the pause-point port
+            // report the file as unchanged, and one with no rows or edits would claim a clean reload.
             if (string.IsNullOrEmpty(sourcePath))
             {
                 throw new ArgumentException("An applied-source record needs the path the reload read.", nameof(sourcePath));
@@ -201,10 +217,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(unappliedRows));
             }
 
+            if (unappliedEdits == null)
+            {
+                throw new ArgumentNullException(nameof(unappliedEdits));
+            }
+
             Hash = hash;
             IsFullyApplied = isFullyApplied;
             SourcePath = sourcePath;
             UnappliedRows = unappliedRows;
+            UnappliedEdits = unappliedEdits;
         }
 
         /// <summary>The hash of the bytes that reload read.</summary>
@@ -221,5 +243,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>The Skipped and Failed rows of that reload, in the order it reported them.</summary>
         internal IReadOnlyList<HotReloadUnappliedRow> UnappliedRows { get; }
+
+        /// <summary>What that reload said about edits that wait for a compile.</summary>
+        internal IReadOnlyList<string> UnappliedEdits { get; }
     }
 }

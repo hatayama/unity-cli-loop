@@ -146,6 +146,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public string[] parseErrors;
         public string[] declarationDriftWarnings;
 
+        // Those of declarationDriftWarnings about edits of this file that wait for a compile, such
+        // as a field initializer. Kept apart so that nobody has to match warning texts to know
+        // whether the whole file is live.
+        public string[] unappliedEditWarnings;
+
         // True when snapshotSource was provided but a duplicate syntax-method key on either side
         // disabled baseline comparison (silent patch-all fallback). False when snapshotSource is null.
         public bool baselineDisabledByDuplicateKeys;

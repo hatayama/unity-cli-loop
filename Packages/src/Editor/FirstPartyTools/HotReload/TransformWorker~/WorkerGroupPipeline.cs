@@ -397,11 +397,12 @@ internal static class WorkerGroupPipeline
             unit.Baseline.SnapshotRoot,
             unit.PlainRoot,
             Path.GetFileName(unit.Input.SourcePath),
-            unit.DeclarationDriftWarnings,
+            unit.UnappliedEditWarnings,
             addedMethodCatalog,
             addedFieldCatalog,
             unit.KindChangeSyntaxKeys.PropertySyntaxKeys,
             unit.KindChangeSyntaxKeys.EventSyntaxKeys);
+        unit.DeclarationDriftWarnings.AddRange(unit.UnappliedEditWarnings);
     }
 
     internal static (List<MetadataReference> References, MetadataReference TargetTypesReference)
@@ -503,6 +504,7 @@ internal static class WorkerGroupPipeline
             SourceContentSha256 = unit.SourceContentSha256,
             ParseErrors = unit.ParseErrors.ToArray(),
             DeclarationDriftWarnings = unit.DeclarationDriftWarnings.ToArray(),
+            UnappliedEditWarnings = unit.UnappliedEditWarnings.ToArray(),
             // A unit that failed to load has no baseline, so duplicate keys never disabled one.
             BaselineDisabledByDuplicateKeys =
                 unit.Baseline != null && unit.Baseline.BaselineDisabledByDuplicateKeys,

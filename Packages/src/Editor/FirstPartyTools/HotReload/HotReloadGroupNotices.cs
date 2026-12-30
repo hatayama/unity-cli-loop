@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -108,6 +109,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + fileSkipped.Count
                     + rows.UnchangedFor(file.ProjectRelativePath).Count;
                 file.FileOutput = rows.FileOutputFor(file.ProjectRelativePath);
+                file.Sinks.UnappliedEdits = file.FileOutput.unappliedEditWarnings ?? Array.Empty<string>();
                 // Why SkipApply and not an empty entry list: only SkipApply leaves the file
                 // unapplied while keeping its generations, so the previous reload's patches stay
                 // active. The NoEntriesToApply path clears the generation instead.

@@ -17,6 +17,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string Enemy = "Assets/Game/Enemy.cs";
         private const string Move = "Player.Move(float)";
         private const string Jump = "Player.Jump()";
+        private const string Unapplied = "Edits outside method bodies are not applied.";
 
         /// <summary>
         /// Verifies that a file whose code the run changed is applied, with the content it held.
@@ -115,6 +116,61 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 outcome.Reason,
                 Is.EqualTo("Player.Jump(): CS0103 (1 more edit of the file is not live.) The other edits of the file are live."));
+        }
+
+        /// <summary>
+        /// Verifies that an edit that waits for a compile makes its file not live with the text of the
+        /// run as the reason, which is then no warning besides.
+        /// </summary>
+        [Test]
+        public void Read_WhenAnEditWaitsForACompile_SaysNotLive()
+        {
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    Array.Empty<HotReloadMethodOutcome>(),
+                    new[] { Unapplied, "A warning of the run." },
+                    patchedTotal: 0,
+                    activePatchTotal: 0,
+                    files: new[] { new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied }) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(run.Outcomes.Single().Reason, Is.EqualTo(Unapplied));
+            Assert.That(run.Warnings, Is.EqualTo(new[] { "A warning of the run." }));
+        }
+
+        /// <summary>
+        /// Verifies that the reason is the same whether the run brought the other edits of the file
+        /// live or found them live: a new reason would be news in the Console.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheOtherEditsAreLiveAlready_GivesTheSameReasonAsBefore()
+        {
+            HotReloadRunFile file = new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied });
+
+            string first = Read(new[] { HotReloadMethodOutcome.Patched(Move, Player) }, file).Outcomes.Single().Reason;
+            string second = Read(new[] { HotReloadMethodOutcome.AlreadyActive(Move, Player) }, file).Outcomes.Single().Reason;
+
+            Assert.That(first, Is.EqualTo(Unapplied + " The other edits of the file are live."));
+            Assert.That(second, Is.EqualTo(first));
+        }
+
+        /// <summary>
+        /// Verifies that a refused method comes before an edit that waits for a compile anyway, which
+        /// is counted.
+        /// </summary>
+        [Test]
+        public void Read_WhenAMethodWasRefusedAsWell_GivesThatReasonFirst()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player) },
+                new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied })).Outcomes.Single();
+
+            Assert.That(
+                outcome.Reason,
+                Is.EqualTo("Player.Move(float): The signature changed. (1 more edit of the file is not live.)"));
         }
 
         /// <summary>

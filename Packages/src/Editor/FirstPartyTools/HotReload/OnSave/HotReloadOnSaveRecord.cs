@@ -73,6 +73,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return notLive;
         }
 
+        /// <summary>Whether the last try of the script was refused for this very reason.</summary>
+        internal bool IsRefusedFor(string path, string reason)
+        {
+            return _attemptByPath.TryGetValue(path, out Attempt last) && last.IsRefused && last.Reason == reason;
+        }
+
         internal void TakeAsLive(string path, string contentId)
         {
             _attemptByPath[path] = new Attempt(contentId, string.Empty);

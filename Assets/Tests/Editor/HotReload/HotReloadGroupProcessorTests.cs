@@ -1439,7 +1439,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public void RecordAppliedSourceHashes_FailedResultWithoutWorkerHash_KeepsTheEarlierRecord()
         {
             HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
-            domain.AppliedSources.RecordAppliedSource(CoverageCallerPath, "earlier-hash", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+            domain.AppliedSources.RecordAppliedSource(CoverageCallerPath, "earlier-hash", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
             HotReloadRunAccumulator run = new HotReloadRunAccumulator(
                 domain,
                 HotReloadCompositionRoot.Services.Patcher,

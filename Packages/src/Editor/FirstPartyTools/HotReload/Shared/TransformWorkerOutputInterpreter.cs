@@ -115,6 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 fileOutput.sourceContentSha256 ??= string.Empty;
                 fileOutput.parseErrors ??= Array.Empty<string>();
                 fileOutput.declarationDriftWarnings ??= Array.Empty<string>();
+                fileOutput.unappliedEditWarnings ??= Array.Empty<string>();
                 fileOutput.removedMembers ??= Array.Empty<TransformWorkerRemovedMemberDto>();
                 fileOutput.removedMethodSignatures ??= Array.Empty<TransformWorkerRemovedMethodSignatureDto>();
                 fileOutput.addedFieldNames ??= Array.Empty<string>();

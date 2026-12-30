@@ -97,7 +97,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 slot.Result = new HotReloadFileProcessResult(
                     slot.GroupFile.Sinks.Outcomes,
                     slot.GroupFile.Sinks.Warnings,
-                    0);
+                    0,
+                    unappliedEdits: slot.GroupFile.Sinks.UnappliedEdits);
             }
         }
 

@@ -252,7 +252,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 newSourceMembershipEvidence: file.NewSourceMembershipEvidence,
                 introducedTypeNoticeCount: sinks.IntroducedTypeNoticeCount,
                 addedEnumMemberNames: file.FileOutput != null ? file.FileOutput.addedEnumMemberNames : null,
-                workerSourcePath: Path.GetFullPath(file.WorkerSourcePath));
+                workerSourcePath: Path.GetFullPath(file.WorkerSourcePath),
+                unappliedEdits: sinks.UnappliedEdits);
         }
 
         /// <summary>
@@ -313,7 +314,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 newSourceMembershipEvidence: file.NewSourceMembershipEvidence,
                 introducedTypeNoticeCount: sinks.IntroducedTypeNoticeCount,
                 addedEnumMemberNames: file.FileOutput != null ? file.FileOutput.addedEnumMemberNames : null,
-                workerSourcePath: Path.GetFullPath(file.WorkerSourcePath));
+                workerSourcePath: Path.GetFullPath(file.WorkerSourcePath),
+                unappliedEdits: sinks.UnappliedEdits);
         }
 
         private int ApplyResolvedEntries(
