@@ -409,6 +409,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a new script in an older folder without scripts, which no look finds, is watched
+        /// from the moment a reload has brought it in, and so is its folder: somebody named it to hot
+        /// reload once and does not expect to do so for every save.
+        /// </summary>
+        [Test]
+        public void Find_WhenAReloadBroughtInAScriptNoLookFinds_FollowsItAndItsFolder()
+        {
+            const string Loader = "Assets/Textures/Loader.cs";
+            const string Cache = "Assets/Textures/Cache.cs";
+            Directory.CreateDirectory(AbsolutePath("Assets/Textures"));
+            AgeFolder("Assets");
+            Save(Loader, "v1", 1);
+            Assert.That(Find(), Is.Empty);
+
+            string first = _finder.Find(_compiled, new[] { Loader }).Single().ContentId;
+            Save(Loader, "v2", 2);
+            string second = _finder.Find(_compiled, new[] { Loader }).Single().ContentId;
+            Save(Cache, "v1", 3);
+
+            Assert.That(second, Is.Not.EqualTo(first));
+            Assert.That(
+                _finder.Find(_compiled, new[] { Loader }).Select(source => source.Path),
+                Is.EquivalentTo(new[] { Loader, Cache }));
+        }
+
+        /// <summary>
         /// Verifies that a script Unity left out of the compile, such as one for another platform, is
         /// not taken for a new one.
         /// </summary>

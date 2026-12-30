@@ -69,7 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            foreach (string path in _newScriptWatch.FindAdded())
+            foreach (string path in _newScriptWatch.FindAdded(reloaded))
             {
                 _newScripts.Add(new HotReloadWatchedScript(_projectRoot, path));
             }
