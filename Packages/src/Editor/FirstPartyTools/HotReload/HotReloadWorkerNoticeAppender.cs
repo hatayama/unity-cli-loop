@@ -150,6 +150,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 || EndsLike(warning, HotReloadConstants.NoCompiledMethodBodyBaselineWarningFormat);
         }
 
+        /// <summary>
+        /// Whether a warning of a run says that a constant is only in the edited source, so that no file
+        /// outside the run can use it.
+        /// </summary>
+        internal static bool IsOnNewConst(string warning)
+        {
+            return warning.EndsWith(HotReloadConstants.NewConstWarningEnding, StringComparison.Ordinal);
+        }
+
         // Why the words after the last value: only those are the same for every file and assembly.
         private static bool EndsLike(string warning, string format)
         {

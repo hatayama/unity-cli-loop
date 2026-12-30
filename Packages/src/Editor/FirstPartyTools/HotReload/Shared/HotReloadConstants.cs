@@ -469,6 +469,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             + "edited-method detection; patching all methods. This is expected for files that only "
             + "declare types without bodies.";
 
+        // How the worker's warning on a constant that no compiled assembly has ends, which it says of no
+        // other declaration. Keep in sync with ConstDriftCollector.NewConstWarningFormat: the worker
+        // cannot use this class.
+        public const string NewConstWarningEnding =
+            "Run 'uloop compile' when one of those files has to see it.";
+
         // Format: file count, comma-separated project-relative paths. The per-kind summaries of the
         // warnings above for files a run only re-applied; see HotReloadSiblingBaselineNotices.
         public const string SiblingIntroducedTypeNoBaselineWarningFormat =

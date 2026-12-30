@@ -602,7 +602,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// Verifies that the warnings hold those of the run, those the caller has to act on, and one
         /// line per note on methods that will not run again by themselves, but neither the note that an
         /// added Unity message works nor the words on unchanged files that were taken along or, as
-        /// something of them is not live, read again, nor those on a baseline that no file of its kind has.
+        /// something of them is not live, read again, nor those on a baseline that no file of its kind has
+        /// or on a new constant, which a script saved later can use all the same.
         /// </summary>
         [Test]
         public void Read_CollectsWarningsAndNotes()
@@ -613,6 +614,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string onNewType = string.Format(HotReloadConstants.IntroducedTypeSourceNoBaselineWarningFormat, "Player.cs", "Game");
             string onFieldsOnly = string.Format(HotReloadConstants.NoCompiledMethodBodyBaselineWarningFormat, "Player.cs", "Game");
             string onOldSnapshot = string.Format(HotReloadConstants.NoVerifiedSourceSnapshotMismatchWarningFormat, "Player.cs", "Game");
+            string onNewConst = "const Player.Speed exists only in the edited source. " + HotReloadConstants.NewConstWarningEnding;
             HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
                 new HotReloadOrchestratorResult(
                     new[]
@@ -622,7 +624,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         HotReloadMethodOutcome.Added("Player.Update()", Player, HotReloadUnityMessageNotes.Forwarded),
                         HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded)
                     },
-                    new[] { TakenAlong, readAgain, onNewType, onFieldsOnly, onOldSnapshot, "A warning of the run." },
+                    new[] { TakenAlong, readAgain, onNewType, onFieldsOnly, onNewConst, onOldSnapshot, "A warning of the run." },
                     patchedTotal: 2,
                     activePatchTotal: 2,
                     files: new[] { Changed(Player) },
