@@ -319,7 +319,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that what the first reload brought live, refused and warned about is reported although
         /// Unity was not ready for the second one, as no later reload says any of it again, and that only
-        /// the held back script is still to come.
+        /// the held back script is still to come. What the second one warned about comes with the reload
+        /// that makes up for it.
         /// </summary>
         [Test]
         public void Tick_WhenUnityIsNotReadyForTheSecondReload_ReportsWhatTheFirstDid()
@@ -342,6 +343,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             _host.HoldsReloads = false;
             _host.RefusesAsNotReady = true;
+            _host.NextWarnings = new[] { "The second says this." };
             _host.FinishReload();
             UpdateFor(0.1);
             SavedEditsReport report = _onSave.TakeReport(AnyTool);

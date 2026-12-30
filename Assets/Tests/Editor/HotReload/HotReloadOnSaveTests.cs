@@ -147,7 +147,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// Verifies that a reload Unity refused because it was compiling is made up for without
-        /// another save.
+        /// another save, and that it does not count as the last reload.
         /// </summary>
         [Test]
         public void Tick_WhenUnityWasNotReady_TriesTheSameEditAgain()
@@ -155,6 +155,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _host.RefusesAsNotReady = true;
             _host.Save(Player, "v1");
             UpdateFor(0.3);
+            Assert.That(_host.Reloads.Count, Is.EqualTo(1), "Precondition: Unity has refused one.");
+            Assert.That(_onSave.Describe().LastReload, Is.Null);
             _host.RefusesAsNotReady = false;
 
             UpdateFor(2);

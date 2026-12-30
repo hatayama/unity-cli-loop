@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityEditor.Compilation;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 
@@ -106,17 +107,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a script is found that holds its compiled content again after a reload brought
-        /// something of it live, also when that is a new type only, for which hot reload keeps no record
-        /// of the file it came from.
+        /// Verifies that a script is found that holds its compiled content again after a reload read it,
+        /// also when all that is live of it is a new type, for which hot reload keeps no record of the
+        /// file it came from.
         /// </summary>
-        [Test]
-        public void FindAsync_WhenAScriptWithANewTypeIsBackAtItsCompiledContent_FindsIt()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void FindAsync_WhenAReloadedScriptIsBackAtItsCompiledContent_FindsIt(bool isOnlyATypeLive)
         {
             HotReloadSavedSourceLook look = CreateLook(Task.CompletedTask);
             Assert.That(PathsOf(look.FindAsync()), Is.EqualTo(new[] { Added }), "Precondition: it is as compiled.");
 
-            IntroduceTypeOf(Old);
+            if (isOnlyATypeLive)
+            {
+                IntroduceTypeOf(Old);
+            }
+            else
+            {
+                RecordReloadOf(Old);
+            }
 
             Assert.That(PathsOf(look.FindAsync()), Is.EquivalentTo(new[] { Old, Added }));
         }
@@ -151,6 +160,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(found.IsFaulted, Is.True);
             Assert.That(found.Exception.GetBaseException().Message, Is.EqualTo("disk full"));
+        }
+
+        private static void RecordReloadOf(string path)
+        {
+            HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(
+                path,
+                "edited",
+                isFullyApplied: false,
+                path,
+                Array.Empty<HotReloadUnappliedRow>(),
+                Array.Empty<string>());
         }
 
         private static void IntroduceTypeOf(string path)
