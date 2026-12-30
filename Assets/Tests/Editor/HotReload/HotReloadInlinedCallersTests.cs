@@ -77,6 +77,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a method that hot reload edited before and that cannot be rebuilt is named like a
+        /// caller, because nothing reads whether its edited body calls the short method. The short
+        /// method, which is edited as well, is no caller of itself.
+        /// </summary>
+        [Test]
+        public async Task Refresh_EditedMethodThatCannotBeRebuilt_IsNamed()
+        {
+            IgnoreOutsideRelease();
+            RecordingHarmony harmony = new RecordingHarmony(
+                nameof(CallerFixture.Short),
+                nameof(CallerFixture.EditedBefore));
+            HotReloadInlinedCallers inlinedCallers =
+                CreateWithEdited(harmony, nameof(CallerFixture.Short), nameof(CallerFixture.EditedBefore));
+
+            string warning = await RefreshAfterPatchOfAsync(inlinedCallers, nameof(CallerFixture.Short));
+
+            Assert.That(
+                warning,
+                Does.StartWith(
+                    "1 caller may keep running the old body of " + FixtureLabel + "Short() until 'uloop compile': "
+                    + FixtureLabel + "EditedBefore(System.Int32). "));
+        }
+
+        /// <summary>
         /// What: nothing is rebuilt for a method that is too long to be copied.
         /// </summary>
         [Test]
@@ -117,15 +141,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static HotReloadInlinedCallers Create(IHotReloadHarmony harmony)
         {
+            return CreateWithEdited(harmony);
+        }
+
+        private static HotReloadInlinedCallers CreateWithEdited(IHotReloadHarmony harmony, params string[] methodNames)
+        {
             HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain();
+            HotReloadFileGeneration generation = domain.BeginGeneration(
+                "Assets/Edited.cs",
+                new byte[] { 1 },
+                null,
+                typeof(CallerFixture).Assembly,
+                "Edited.shim.cs",
+                "sha");
+            foreach (MethodInfo method in methodNames.Select(FindFixtureMethod))
+            {
+                generation.RegisterShimMethod(method, new HotReloadShimMethodEntry(method, false, 1, 2));
+                generation.BeginPatch(method, method);
+                generation.CommitPatch(method);
+            }
+
             return new HotReloadInlinedCallers(domain, new HotReloadPatcher(domain, harmony));
         }
 
         private static Task<string> RefreshAfterPatchOfAsync(HotReloadInlinedCallers inlinedCallers, string methodName)
         {
-            inlinedCallers.NotePatched(
-                typeof(CallerFixture).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic));
+            inlinedCallers.NotePatched(FindFixtureMethod(methodName));
             return RefreshAsync(inlinedCallers);
+        }
+
+        private static MethodInfo FindFixtureMethod(string name)
+        {
+            return typeof(CallerFixture).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
         }
 
         private static async Task<string> RefreshAsync(HotReloadInlinedCallers inlinedCallers)
@@ -236,6 +283,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             internal static int BehindBehindShortCaller(int value)
             {
                 return BehindShortCaller(value);
+            }
+
+            // As it was compiled. What an edit made of it is not in the compiled code.
+            internal static int EditedBefore(int value)
+            {
+                return Long(value);
             }
         }
     }

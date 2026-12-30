@@ -364,6 +364,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 && string.Equals(declaringType.FullName, reflectionTypeName.Value, StringComparison.Ordinal);
         }
 
+        /// <summary>Whether a live hot-reload patch replaces the compiled body of the method.</summary>
+        internal bool IsPatchActive(MethodBase method)
+        {
+            HotReloadFileGeneration generation = FindGenerationForMethod(method);
+            return generation != null && generation.IsPatchActive(method);
+        }
+
         /// <summary>Every method with a live hot-reload patch, in no particular order.</summary>
         internal IReadOnlyList<MethodBase> ListActiveMethods()
         {

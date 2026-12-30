@@ -120,6 +120,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static void LogHotReloadInlinedCallersRebuilt(
             int editedMethodCount,
             int callerCount,
+            int patchedCount,
             int failedCount,
             long searchMs,
             long rebuildMs,
@@ -128,7 +129,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             VibeLogger.LogInfo(
                 "hot_reload_inlined_callers_rebuilt",
                 "Hot reload had the callers of edited short methods compiled again.",
-                new { editedMethodCount, callerCount, failedCount, searchMs, rebuildMs },
+                new { editedMethodCount, callerCount, patchedCount, failedCount, searchMs, rebuildMs },
                 correlationId);
         }
 
