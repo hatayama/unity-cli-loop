@@ -246,20 +246,66 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a script another program is writing at the moment is no failure and is found
-        /// once it can be read.
+        /// Verifies that a saved script that cannot be read now, as while another program writes it,
+        /// counts as saved, so that no command runs on the old code without a word, and that its
+        /// content is new once it can be read.
+        /// </summary>
+        [TestCase(Player)]
+        [TestCase(Added)]
+        public void Find_WhileAScriptIsLocked_ReportsItAndItsContentAfterwards(string path)
+        {
+            Find();
+            Save(path, "v1", 1);
+            _now = CompiledAt.AddSeconds(1);
+            string lockedContentId;
+            using (Lock(path))
+            {
+                HotReloadSavedSource locked = Find().Single();
+                lockedContentId = locked.ContentId;
+                Assert.That(locked.Path, Is.EqualTo(path));
+                Assert.That(locked.SecondsSinceWritten, Is.EqualTo(0).Within(0.1));
+                Assert.That(Find().Single().ContentId, Is.EqualTo(lockedContentId), "the same save is no news");
+            }
+
+            string contentId = Find().Single().ContentId;
+            Assert.That(contentId, Is.Not.EqualTo(lockedContentId));
+            Assert.That(Find().Single().ContentId, Is.EqualTo(contentId));
+        }
+
+        /// <summary>
+        /// Verifies that a script that cannot be read keeps no other script from being found with its
+        /// content.
         /// </summary>
         [Test]
-        public void Find_WhileAScriptIsLocked_FindsItAfterwards()
+        public void Find_WhileOneScriptIsLocked_ReadsTheOthers()
         {
             Find();
             Save(Player, "v1", 1);
-            using (new FileStream(AbsolutePath(Player), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Save(Enemy, "v1", 1);
+            string enemyContentId;
+            using (Lock(Player))
             {
-                Assert.That(Find(), Is.Empty);
+                IReadOnlyList<HotReloadSavedSource> found = Find();
+                Assert.That(found.Select(source => source.Path), Is.EquivalentTo(new[] { Player, Enemy }));
+                enemyContentId = found.Single(source => source.Path == Enemy).ContentId;
             }
 
-            Assert.That(Find().Single().Path, Is.EqualTo(Player));
+            Assert.That(Find().Single(source => source.Path == Enemy).ContentId, Is.EqualTo(enemyContentId));
+        }
+
+        /// <summary>
+        /// Verifies that a deleted script does not count as saved because another one is locked.
+        /// </summary>
+        [Test]
+        public void Find_WhileOneScriptIsLocked_LeavesOutADeletedOne()
+        {
+            Find();
+            Save(Player, "v1", 1);
+            File.Delete(AbsolutePath(Enemy));
+            using (Lock(Player))
+            {
+                Assert.That(Find().Single().Path, Is.EqualTo(Player));
+            }
         }
 
         /// <summary>
@@ -471,6 +517,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private void AgeFolder(string path)
         {
             Directory.SetLastWriteTimeUtc(AbsolutePath(path), BeforeCompile);
+        }
+
+        // Keeps everybody else from reading the script, as a program does on Windows while it writes one.
+        private IDisposable Lock(string path)
+        {
+            return new FileStream(AbsolutePath(path), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
 
         private string AbsolutePath(string path)

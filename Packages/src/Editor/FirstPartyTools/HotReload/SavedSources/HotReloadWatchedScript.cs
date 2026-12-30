@@ -18,6 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly FileInfo _file;
         private long _judgedLength = LengthOfUnjudgedFile;
         private DateTime _judgedWriteTimeUtc;
+        private bool _isUnreadable;
         private long _length;
         private DateTime _writeTimeUtc;
 
@@ -40,7 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal DateTime WriteTimeUtc => _judgedWriteTimeUtc;
 
         /// <summary>
-        /// The hash of what the script holds, or null while it holds what the last compile read.
+        /// The hash of what the script holds, or null while it holds what the last compile read. For
+        /// a script that could not be read it names the write instead.
         /// </summary>
         internal string ChangedContentHash { get; private set; }
 
@@ -49,14 +51,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Looks at the file and returns whether it was written, created or deleted since it was
-        /// judged last.
+        /// judged last, or could not be read then.
         /// </summary>
         internal bool WasTouched()
         {
             _file.Refresh();
             _length = _file.Exists ? _file.Length : LengthOfMissingFile;
             _writeTimeUtc = _length >= 0 ? _file.LastWriteTimeUtc : default;
-            return _length != _judgedLength || _writeTimeUtc != _judgedWriteTimeUtc;
+            return _isUnreadable || _length != _judgedLength || _writeTimeUtc != _judgedWriteTimeUtc;
         }
 
         /// <summary>
@@ -68,7 +70,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             _judgedLength = _length;
             _judgedWriteTimeUtc = _writeTimeUtc;
+            _isUnreadable = false;
             ChangedContentHash = changedContentHash;
+        }
+
+        /// <summary>
+        /// Takes the script for changed although it cannot be read now. Why not for unchanged: a
+        /// command would then run on the old code without a word, while a reload either can read the
+        /// script by then or says why it is not live.
+        /// </summary>
+        internal void JudgeUnreadable()
+        {
+            Judge("unreadable, " + _length + " bytes written at " + _writeTimeUtc.Ticks);
+            _isUnreadable = true;
         }
     }
 }

@@ -122,9 +122,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            if (_touched.Count == 0)
+            if (TryJudgeTogether(assembly))
             {
                 return;
+            }
+
+            // Why a second try: a script that is being written at this moment can be locked, which is
+            // usual on Windows, and must not hide the others.
+            SetUnreadableApart();
+            if (!TryJudgeTogether(assembly))
+            {
+                _touched.ForEach(script => script.JudgeUnreadable());
+            }
+        }
+
+        // Returns false when one of the scripts cannot be read now, or what it is compared with.
+        private bool TryJudgeTogether(WatchedAssembly assembly)
+        {
+            if (_touched.Count == 0)
+            {
+                return true;
             }
 
             try
@@ -137,13 +154,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     StringComparer.Ordinal);
                 foreach (HotReloadWatchedScript script in _touched)
                 {
-                    JudgeIfReadable(script, changed.Contains(script.Path));
+                    Judge(script, changed.Contains(script.Path));
                 }
+
+                return true;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                // Why no failure: a script that is being written at this moment can be locked, which
-                // is usual on Windows. It stays touched, so the next look compares it again.
+                return false;
+            }
+        }
+
+        private void SetUnreadableApart()
+        {
+            for (int index = _touched.Count - 1; index >= 0; index--)
+            {
+                HotReloadWatchedScript script = _touched[index];
+                if (script.WasThere && _hasher.TryComputeContentHashOfFileOrNull(script.AbsolutePath) == null)
+                {
+                    script.JudgeUnreadable();
+                    _touched.RemoveAt(index);
+                }
             }
         }
 
@@ -152,11 +183,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (script.WasTouched())
             {
-                JudgeIfReadable(script, isChanged: script.WasThere);
+                Judge(script, isChanged: script.WasThere);
             }
         }
 
-        private void JudgeIfReadable(HotReloadWatchedScript script, bool isChanged)
+        private void Judge(HotReloadWatchedScript script, bool isChanged)
         {
             if (!isChanged)
             {
@@ -165,10 +196,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             string hash = _hasher.TryComputeContentHashOfFileOrNull(script.AbsolutePath);
-            if (hash != null)
+            if (hash == null)
             {
-                script.Judge(hash);
+                script.JudgeUnreadable();
+                return;
             }
+
+            script.Judge(hash);
         }
 
         private static void AddIfNotRunning(
