@@ -45,7 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 string hash = file.Last().ContentSha256;
                 string refusedAssembly = file.Last().RefusedAssemblyName;
-                Refusal[] refusals = refusalsByPath[file.Key].OrderBy(refusal => refusal.Rank).ToArray();
+                Refusal[] refusals = OrderCauses(refusalsByPath[file.Key]);
                 // Why before its own refusals: a skipped method or an edit that waits for a compile stops
                 // no other edit, and without the refused file the rest of this one may go live.
                 if (refusedAssembly != null && !refusals.Any(refusal => refusal.StopsItsAssembly))
@@ -122,10 +122,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     yield return new Refusal(
                         file.ProjectRelativePath,
                         string.Empty,
-                        string.Join(" ", file.UnappliedEdits),
+                        string.Join(" ", file.UnappliedEdits.Select(edit => ToSentence(edit, file.ProjectRelativePath))),
                         RefusalRank.WaitsForCompile);
                 }
             }
+        }
+
+        // Why the path is taken off: these are the words of a warning, which has to name the file
+        // itself, while the outcome does it here.
+        private static string ToSentence(string unappliedEdit, string path)
+        {
+            string prefix = path + ": ";
+            string text = unappliedEdit.StartsWith(prefix, StringComparison.Ordinal)
+                ? unappliedEdit.Substring(prefix.Length)
+                : unappliedEdit;
+            return text.EndsWith(".", StringComparison.Ordinal) ? text : text + ".";
         }
 
         // Why in this order: a refusal of the whole file is the cause of the rows below it, a skipped
@@ -138,7 +149,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return RefusalRank.WholeFile;
             }
 
+            if (method.WorkerReason?.Code == HotReloadWorkerReasonCode.AddedMethodTypeNotIntroduced)
+            {
+                return RefusalRank.OnMissingType;
+            }
+
             return method.Kind == HotReloadMethodOutcomeKind.Failed ? RefusalRank.Failed : RefusalRank.Skipped;
+        }
+
+        // Why the methods of a missing type only when there is nothing else: they are not live because
+        // the type is not, which the file says in a text of its own, and counted beside it they would
+        // look like further edits.
+        private static Refusal[] OrderCauses(IEnumerable<Refusal> refusals)
+        {
+            Refusal[] ordered = refusals.OrderBy(refusal => refusal.Rank).ToArray();
+            Refusal[] causes = ordered.Where(refusal => refusal.Rank != RefusalRank.OnMissingType).ToArray();
+            return causes.Length > 0 ? causes : ordered;
         }
 
         private static IEnumerable<string> ListLivePaths(HotReloadOrchestratorResult result)
@@ -223,7 +249,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             WholeFile = 0,
             Failed = 1,
             Skipped = 2,
-            WaitsForCompile = 3
+            WaitsForCompile = 3,
+            OnMissingType = 4
         }
 
         private readonly struct Refusal

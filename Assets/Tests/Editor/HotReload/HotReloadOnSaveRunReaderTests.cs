@@ -249,6 +249,50 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a new type that waits for a compile is the reason, without the rows on its
+        /// methods, which only follow from it, that its text names the file no second time and ends as a
+        /// sentence, and that it is no warning besides.
+        /// </summary>
+        [Test]
+        public void Read_WhenANewTypeWaitsForACompile_GivesThatAsTheReason()
+        {
+            const string Refused = Player + ": Nested type requires a compile: Game.Player/Shield";
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    new[] { HotReloadMethodOutcome.Patched(Move, Player), OnTypeThatIsMissing("Game.Player+Shield.Block()") },
+                    new[] { Refused },
+                    patchedTotal: 1,
+                    activePatchTotal: 1,
+                    files: new[] { new HotReloadRunFile(Player, "hash", isChanged: true, new[] { Refused, Unapplied }) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(
+                run.Outcomes.Single().Reason,
+                Is.EqualTo("Nested type requires a compile: Game.Player/Shield. " + Unapplied + " The other edits of the file are live."));
+            Assert.That(run.Warnings, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that the methods of a new type that is missing are the reason when nothing else says
+        /// why it is.
+        /// </summary>
+        [Test]
+        public void Read_WhenOnlyTheMethodsOfAMissingTypeAreNamed_GivesThem()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { OnTypeThatIsMissing("Game.Shield.Block()"), OnTypeThatIsMissing("Game.Shield.Drop()") },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(
+                outcome.Reason,
+                Is.EqualTo("Game.Shield.Block(): Declared on a type that is missing. (1 more edit of the file is not live.)"));
+        }
+
+        /// <summary>
         /// Verifies that a file given twice waits for a compile only when it still did as it was read
         /// last.
         /// </summary>
@@ -511,6 +555,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 .ToArray();
 
             Assert.That(Read(rows, Changed(Player)).Warnings, Is.EqualTo(new[] { expected }));
+        }
+
+        private static HotReloadMethodOutcome OnTypeThatIsMissing(string method)
+        {
+            return HotReloadMethodOutcome.Skipped(method, "Declared on a type that is missing.", Player)
+                .WithWorkerReason(HotReloadWorkerReasonFacts.From(
+                    new TransformWorkerReasonDto { code = HotReloadWorkerReasonCode.AddedMethodTypeNotIntroduced }));
         }
 
         // A run of one file that declares new types.

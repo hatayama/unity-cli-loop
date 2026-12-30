@@ -452,6 +452,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a new type hot reload refused is an edit of its file that waits for a compile, like
+        /// those the worker names, and comes before them: they often only follow from it.
+        /// </summary>
+        [Test]
+        public void AppendPerFileWorkerNotices_WhenANewTypeWasRefused_ListsItAmongTheEditsThatWaitForACompile()
+        {
+            const string WorkerText = "Edits outside method bodies are not applied.";
+            HotReloadGroupFile file = CreateFile(
+                HealthySourcePath,
+                Path.GetFullPath(Path.Combine(Application.dataPath, "..")),
+                FindCompilationAssembly());
+            file.RefusedTypeNotices.Add("refused");
+            TransformWorkerFileOutputDto fileOutput = CreateWorkerFileOutput(HealthySourcePath, Array.Empty<string>());
+            fileOutput.unappliedEditWarnings = new[] { WorkerText };
+            HotReloadWorkerRowsByFile rows = HotReloadWorkerRowsByFile.Build(
+                new TransformWorkerOutputDto
+                {
+                    shimSource = string.Empty,
+                    entries = Array.Empty<TransformWorkerEntryDto>(),
+                    skipped = Array.Empty<TransformWorkerSkippedDto>(),
+                    unchangedMethods = Array.Empty<TransformWorkerUnchangedMethodDto>(),
+                    files = new[] { fileOutput },
+                    parseErrors = Array.Empty<string>(),
+                    siblingConstDriftWarnings = Array.Empty<string>()
+                },
+                new List<string> { HealthySourcePath });
+
+            HotReloadGroupNotices.AppendPerFileWorkerNotices(new List<HotReloadGroupFile> { file }, rows);
+
+            Assert.That(file.Sinks.UnappliedEdits, Is.EqualTo(new[] { "refused", WorkerText }));
+        }
+
+        /// <summary>
         /// What: a file already skipped for parse errors stays skipped when the isolation plan
         /// does not name it, and a file the plan names becomes skipped. The stage accumulates,
         /// it never clears an earlier decision.

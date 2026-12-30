@@ -106,7 +106,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             HotReloadGroupFile enumFile = CreateDefaultFile(EnumPath);
             enumFile.DeclaresIntroducedType = flag == NewTypeFlag.Introduced;
-            enumFile.DeclaresRefusedIntroducedType = flag == NewTypeFlag.Refused;
+            if (flag == NewTypeFlag.Refused)
+            {
+                enumFile.RefusedTypeNotices.Add("refused");
+            }
+
             HotReloadGroupFile callerFile = CreateDefaultFile(CallerPath);
             FakeWorker worker = new FakeWorker(EnumPath);
             GateRecorder gate = new GateRecorder();

@@ -45,10 +45,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (HotReloadIntroducedTypeNotice notice in notices)
             {
                 HotReloadGroupFile carrier = FindCarrier(files, notice.OwnerProjectRelativePath);
-                carrier.Sinks.Warnings.Add(
-                    string.IsNullOrEmpty(notice.OwnerProjectRelativePath)
-                        ? notice.Text
-                        : notice.OwnerProjectRelativePath + ": " + notice.Text);
+                string warning = string.IsNullOrEmpty(notice.OwnerProjectRelativePath)
+                    ? notice.Text
+                    : notice.OwnerProjectRelativePath + ": " + notice.Text;
+                carrier.Sinks.Warnings.Add(warning);
                 carrier.Sinks.IntroducedTypeNoticeCount++;
                 // Why only when the carrier is the named file: an unattributed notice travels on the
                 // first file of the group without being about it. Why only a declaration notice: a
@@ -56,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (notice.NamesDeclaration
                     && string.Equals(carrier.ProjectRelativePath, notice.OwnerProjectRelativePath, StringComparison.Ordinal))
                 {
-                    carrier.DeclaresRefusedIntroducedType = true;
+                    carrier.RefusedTypeNotices.Add(warning);
                 }
             }
         }

@@ -125,10 +125,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // every file and would answer no to a question the preparation already answered.
         internal bool DeclaresIntroducedType { get; set; }
 
-        // Set when a type notice names this file: it declares a type hot reload refused to
-        // introduce. Why apart from DeclaresIntroducedType: that one's warning calls the missing
-        // baseline expected, while here the notice already says the file needs a compile.
-        internal bool DeclaresRefusedIntroducedType { get; set; }
+        // What the type notices say about the types this file declares and hot reload refused to
+        // introduce, in the words of the warnings: each is an edit of the file that waits for a
+        // compile.
+        internal List<string> RefusedTypeNotices { get; } = new List<string>();
+
+        // Why apart from DeclaresIntroducedType: that one's warning calls the missing baseline
+        // expected, while here the notice already says the file needs a compile.
+        internal bool DeclaresRefusedIntroducedType => RefusedTypeNotices.Count > 0;
 
         // Patch labels already active for this file when the group's apply started. Snapshotted
         // because a run mutates the ledgers between files.
