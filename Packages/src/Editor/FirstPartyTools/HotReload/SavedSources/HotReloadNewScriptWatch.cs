@@ -53,10 +53,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int index = 0; index < _folders.Count; index++)
             {
                 WatchedFolder folder = _folders[index];
-                if (folder.WasTouchedSince(_writtenFromUtc))
+                if (folder.WasTouchedSince(_writtenFromUtc)
+                    && folder.TryList(out FileInfo[] files, out DirectoryInfo[] subfolders))
                 {
                     added ??= new List<string>();
-                    CollectAdded(folder, added);
+                    CollectAdded(folder.Path, files, added);
+                    WatchAdded(folder.Path, subfolders);
                 }
             }
 
@@ -75,11 +77,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private void CollectAdded(WatchedFolder folder, List<string> added)
+        private void CollectAdded(string folder, FileInfo[] files, List<string> added)
         {
-            foreach (FileInfo file in folder.ListFiles())
+            foreach (FileInfo file in files)
             {
-                string path = folder.Path + "/" + file.Name;
+                string path = folder + "/" + file.Name;
                 if (file.Name.EndsWith(ScriptExtension, StringComparison.OrdinalIgnoreCase)
                     && IsImportedByUnity(file.Name)
                     && file.LastWriteTimeUtc >= _writtenFromUtc
@@ -88,10 +90,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     added.Add(path);
                 }
             }
+        }
 
-            foreach (DirectoryInfo subfolder in folder.ListFolders())
+        private void WatchAdded(string folder, DirectoryInfo[] subfolders)
+        {
+            foreach (DirectoryInfo subfolder in subfolders)
             {
-                string path = folder.Path + "/" + subfolder.Name;
+                string path = folder + "/" + subfolder.Name;
                 if (IsImportedByUnity(subfolder.Name)
                     && subfolder.LastWriteTimeUtc >= _writtenFromUtc
                     && _knownFolders.Add(path))
@@ -147,14 +152,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return true;
             }
 
-            internal IEnumerable<FileInfo> ListFiles()
+            // False for a folder that cannot be read now, such as one that goes away with a switch of
+            // the branch. Why no exception: it would end the look, and with it lose the new scripts the
+            // look has found in other folders. The next look tries again if the folder is still there.
+            internal bool TryList(out FileInfo[] files, out DirectoryInfo[] subfolders)
             {
-                return _directory.EnumerateFiles();
-            }
-
-            internal IEnumerable<DirectoryInfo> ListFolders()
-            {
-                return _directory.EnumerateDirectories();
+                try
+                {
+                    files = _directory.GetFiles();
+                    subfolders = _directory.GetDirectories();
+                    return true;
+                }
+                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                {
+                    _listedWriteTimeUtc = default;
+                    files = Array.Empty<FileInfo>();
+                    subfolders = Array.Empty<DirectoryInfo>();
+                    return false;
+                }
             }
         }
     }
