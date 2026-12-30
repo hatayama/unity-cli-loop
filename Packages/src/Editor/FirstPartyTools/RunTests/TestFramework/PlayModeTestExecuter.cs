@@ -64,6 +64,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(options != null, "options must not be null");
             ct.ThrowIfCancellationRequested();
             DomainReloadDisableScope.RecoverAbandonedScopeBeforeNewRun();
+            PlayModeTestAssemblyList.Forget(
+                typeof(UnityEngine.TestTools.UnityTestAttribute).Assembly.GetType(PlayModeTestAssemblyList.ProviderTypeName));
             bool respectEnterPlayModeSettings = options.RespectEnterPlayModeSettings;
             if (respectEnterPlayModeSettings)
             {
