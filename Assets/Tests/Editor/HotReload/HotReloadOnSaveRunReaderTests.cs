@@ -572,13 +572,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that the warnings hold those of the run, those the caller has to act on, and one
         /// line per note on methods that will not run again by themselves, but neither the note that an
-        /// added Unity message works nor the word on unchanged files that were taken along.
+        /// added Unity message works nor the words on unchanged files that were taken along or, as
+        /// something of them is not live, read again.
         /// </summary>
         [Test]
         public void Read_CollectsWarningsAndNotes()
         {
             const string Note = "It takes effect only for newly created objects.";
             const string TakenAlong = "Also re-applied 1 unchanged file(s).";
+            string readAgain = string.Format(HotReloadConstants.UnchangedSourceNonBaselineWarningFormat, Player);
             HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
                 new HotReloadOrchestratorResult(
                     new[]
@@ -588,7 +590,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         HotReloadMethodOutcome.Added("Player.Update()", Player, HotReloadUnityMessageNotes.Forwarded),
                         HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded)
                     },
-                    new[] { TakenAlong, "A warning of the run." },
+                    new[] { TakenAlong, readAgain, "A warning of the run." },
                     patchedTotal: 2,
                     activePatchTotal: 2,
                     files: new[] { Changed(Player) },

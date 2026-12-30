@@ -68,20 +68,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : HotReloadOnSaveOutcome.NothingToApply(file.Key, hash));
             }
 
-            // Why not the word on unchanged files that were taken along: it would follow almost every
-            // save, and it asks for nothing.
-            // Why not an edit that waits for a compile either: it is the reason its file is not live. The
-            // added messages Unity does not call yet are such edits, which the run names in one line for
-            // all files.
-            HashSet<string> saidElsewhere = new HashSet<string>(
-                result.Files.SelectMany(file => file.UnappliedEdits).Concat(result.SiblingSummaryWarnings),
-                StringComparer.Ordinal);
-            IEnumerable<string> runWarnings = result.Warnings.Where(warning => !saidElsewhere.Contains(warning)
-                && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning));
             return new HotReloadOnSaveRun(
                 outcomes,
-                runWarnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
+                SelectWarnings(result).Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
                 HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
+        }
+
+        // Why not the words on unchanged files that were taken along or read again: one of them would
+        // follow almost every save, and neither asks for anything.
+        // Why not an edit that waits for a compile either: it is the reason its file is not live. The
+        // added messages Unity does not call yet are such edits, which the run names in one line for all
+        // files.
+        private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result)
+        {
+            IEnumerable<string> onFilesReadAgain = result.Files.Select(file => string.Format(
+                CultureInfo.InvariantCulture,
+                HotReloadConstants.UnchangedSourceNonBaselineWarningFormat,
+                file.ProjectRelativePath));
+            HashSet<string> leftOut = new HashSet<string>(
+                result.Files.SelectMany(file => file.UnappliedEdits)
+                    .Concat(result.SiblingSummaryWarnings)
+                    .Concat(onFilesReadAgain),
+                StringComparer.Ordinal);
+            return result.Warnings.Where(warning => !leftOut.Contains(warning)
+                && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning));
         }
 
         private static IEnumerable<Refusal> ListRefusals(
@@ -118,7 +128,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why the last one and all its edits in one: a file that is in the run twice was read last
             // for the second one, and one compile brings in everything that waits for it.
-            foreach (HotReloadRunFile file in result.Files.GroupBy(file => file.ProjectRelativePath).Select(file => file.Last()))
+            IEnumerable<HotReloadRunFile> lastReads = result.Files
+                .GroupBy(file => file.ProjectRelativePath, HotReloadSourcePathNormalizer.ProjectRelativePathComparer())
+                .Select(file => file.Last());
+            foreach (HotReloadRunFile file in lastReads)
             {
                 if (file.UnappliedEdits.Count > 0)
                 {
