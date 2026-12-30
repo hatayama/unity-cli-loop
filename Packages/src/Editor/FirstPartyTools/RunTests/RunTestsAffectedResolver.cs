@@ -22,8 +22,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     RunTestsUseCase.CreateFailureResponse(errorMessage, RunTestsUseCase.NoHotReloadChangesObserved));
             }
 
-            // Why a mode without any test goes on: the run tells the caller which test setup is missing.
-            if (selection.Tests.Count == 0 && selection.ModeHasTests)
+            // Why a mode without any test goes on: the run tells the caller which test setup is missing. A command for both
+            // modes needs that only when the other one has no test either.
+            bool isSetupKnown = selection.ModeHasTests || (parameters.CoversOtherMode && selection.OtherModeHasTests);
+            if (selection.Tests.Count == 0 && isSetupKnown)
             {
                 return RunTestsExecutionTarget.Stop(
                     RunTestsResponse.CreateNothingAffected(parameters.TestMode, selection.Report));

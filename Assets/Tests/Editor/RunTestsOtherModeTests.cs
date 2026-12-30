@@ -233,6 +233,69 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a rerun of both modes that lacks one record still names the failures of the other mode, because
+        /// that failure ends the whole command.
+        /// </summary>
+        [Test]
+        public async Task Rerun_OfACommandForBothModesWithoutARecord_NamesTheFailuresOfTheOtherMode()
+        {
+            _recordStore.TryWrite(UnityCliLoopTestMode.PlayMode, CompletedAt, new[] { "Game.A.B" });
+
+            RunTestsResponse response =
+                await ExecuteAsync(new RunTestsSchema { RerunFailed = true, CoversOtherMode = true });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.ExecutionFailed));
+            Assert.That(response.Message, Does.EndWith("pass --test-mode PlayMode to rerun them."));
+        }
+
+        /// <summary>
+        /// Verifies a mode without any test is answered without a run, and without forgetting its last failures, when the
+        /// same command covers the other mode and that one has tests.
+        /// </summary>
+        [TestCase(UnityCliLoopTestMode.EditMode)]
+        [TestCase(UnityCliLoopTestMode.PlayMode)]
+        public async Task Affected_InAModeWithoutTests_RunsNothingWhenTheOtherModeHasSome(UnityCliLoopTestMode testMode)
+        {
+            RunTestsUnfilteredTestListResult someTests = RunTestsListedTestFactory.ListOf("Game.PlayerTests.Jump");
+            _service.EditMode = testMode == UnityCliLoopTestMode.EditMode ? _service.EditMode : someTests;
+            _service.PlayMode = testMode == UnityCliLoopTestMode.PlayMode ? _service.PlayMode : someTests;
+            _recordStore.TryWrite(testMode, CompletedAt, new[] { "Game.A.B" });
+
+            RunTestsResponse response = await ExecuteAsync(new RunTestsSchema
+            {
+                TestMode = testMode,
+                AffectedClasses = Array.Empty<string>(),
+                CoversOtherMode = true
+            });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NothingAffected));
+            Assert.That(_service.RunModes, Is.Empty);
+            Assert.That(_recordStore.Read(testMode).Status, Is.EqualTo(RunTestsLastRunRecordReadStatus.Found));
+        }
+
+        /// <summary>
+        /// Verifies a caller still learns that a mode has no test at all: when the other mode has none either, and when
+        /// the command is for this mode only.
+        /// </summary>
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public async Task Affected_InAModeWithoutTests_ReportsThatThereAreNone(bool coversOtherMode, bool otherModeHasTests)
+        {
+            _service.EditMode = otherModeHasTests
+                ? RunTestsListedTestFactory.ListOf("Game.PlayerTests.Jump")
+                : RunTestsListedTestFactory.ListOf();
+
+            RunTestsResponse response = await ExecuteAsync(new RunTestsSchema
+            {
+                TestMode = UnityCliLoopTestMode.PlayMode,
+                AffectedClasses = Array.Empty<string>(),
+                CoversOtherMode = coversOtherMode
+            });
+
+            Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NoTestsFound));
+        }
+
+        /// <summary>
         /// Verifies a rerun says nothing about the other mode when nothing failed there.
         /// </summary>
         [Test]
