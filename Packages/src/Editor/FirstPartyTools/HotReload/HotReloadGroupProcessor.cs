@@ -68,7 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 if (!_dependencies.ValidateNewSourceMembership(files))
                 {
-                    return _fileEntryApplier.BuildUnappliedGroupResults(files);
+                    return _fileEntryApplier.BuildRefusedGroupResults(files);
                 }
             }
 
@@ -153,7 +153,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             HotReloadFailureDescription.Declaration(preparation.ErrorMessage));
                     }
 
-                    return _fileEntryApplier.BuildUnappliedGroupResults(files);
+                    return _fileEntryApplier.BuildRefusedGroupResults(files);
                 }
 
                 refusedTypes = HotReloadRefusedIntroducedType.CollectFrom(preparation.Notices);
@@ -341,7 +341,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 files,
                 "(file)",
                 HotReloadFailureDescription.Declaration(errorMessage));
-            return _fileEntryApplier.BuildUnappliedGroupResults(files);
+            return _fileEntryApplier.BuildRefusedGroupResults(files);
         }
 
         // Why the first run's rows: the left-out file gets the notices, hash and counts it would
@@ -414,7 +414,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         ct,
                         () => _entryApplier.RevertUnchangedPatchesPerFile(files, rows)).ConfigureAwait(false))
                 {
-                    return _fileEntryApplier.BuildUnappliedGroupResults(files);
+                    return _fileEntryApplier.BuildRefusedGroupResults(files);
                 }
             }
 
@@ -445,7 +445,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             timing.AddShimCompile(gateWatch.ElapsedMilliseconds);
             if (gateAndCompile.Outcome == HotReloadGroupGateAndCompileOutcome.Failed)
             {
-                return _fileEntryApplier.BuildUnappliedGroupResults(files);
+                return _fileEntryApplier.BuildRefusedGroupResults(files);
             }
 
             Stopwatch patchWatch = Stopwatch.StartNew();
@@ -544,14 +544,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 && gateResult.DidScan
                 && !HotReloadGroupNotices.AppendSignatureChangeCoverageNotices(context, gateResult, compile))
             {
-                return _fileEntryApplier.BuildUnappliedGroupResults(context.Files);
+                return _fileEntryApplier.BuildRefusedGroupResults(context.Files);
             }
 
             await MainThreadSwitcher.SwitchToMainThread(ct);
             ct.ThrowIfCancellationRequested();
             if (!TryAppendNewSourceMembershipFailure(_collaborators, context.Files))
             {
-                return _fileEntryApplier.BuildUnappliedGroupResults(context.Files);
+                return _fileEntryApplier.BuildRefusedGroupResults(context.Files);
             }
 
             ct.ThrowIfCancellationRequested();
@@ -560,7 +560,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (staleFailure != null)
             {
                 HotReloadGroupOutcomeRouter.AppendGroupFailure(context.Files, "(file)", staleFailure);
-                return _fileEntryApplier.BuildUnappliedGroupResults(context.Files);
+                return _fileEntryApplier.BuildRefusedGroupResults(context.Files);
             }
 
             // Why the whole group is resolved before any file is mutated: a file whose entries

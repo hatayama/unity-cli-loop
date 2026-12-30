@@ -16,6 +16,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         private const string Player = "Assets/Game/Player.cs";
         private const string Enemy = "Assets/Game/Enemy.cs";
+        private const string Builder = "Assets/Tools/Builder.cs";
         private const string Move = "Player.Move(float)";
         private const string Jump = "Player.Jump()";
         private const string Unapplied = "Edits outside method bodies are not applied.";
@@ -117,6 +118,80 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 outcome.Reason,
                 Is.EqualTo("Player.Jump(): CS0103 (1 more edit of the file is not live.) The other edits of the file are live."));
+        }
+
+        /// <summary>
+        /// Verifies that a file is held back when hot reload applied nothing of its assembly because
+        /// it refused another file of it, and that the reason names that one: the file has no row of
+        /// its own, like one without an edit.
+        /// </summary>
+        [Test]
+        public void Read_WhenAnotherFileOfTheAssemblyWasRefused_IsHeldBackForThatOne()
+        {
+            HotReloadOnSaveOutcome[] outcomes = Read(
+                new[]
+                {
+                    HotReloadMethodOutcome.Failed(Move, "CS0103", Player),
+                    HotReloadMethodOutcome.Failed("Builder.Build()", "CS0246", Builder)
+                },
+                OfRefusedAssembly(Player, "Game"),
+                OfRefusedAssembly(Enemy, "Game"),
+                OfRefusedAssembly(Builder, "Tools")).Outcomes.ToArray();
+
+            Assert.That(
+                outcomes.Select(outcome => outcome.Kind),
+                Is.EqualTo(new[]
+                {
+                    HotReloadOnSaveOutcomeKind.NotLive,
+                    HotReloadOnSaveOutcomeKind.HeldBack,
+                    HotReloadOnSaveOutcomeKind.NotLive
+                }));
+            Assert.That(outcomes[0].Reason, Is.EqualTo("Player.Move(float): CS0103"));
+            Assert.That(outcomes[1].Path, Is.EqualTo(Enemy));
+            Assert.That(outcomes[1].ContentHash, Is.EqualTo("hash of " + Enemy));
+            Assert.That(
+                outcomes[1].Reason,
+                Is.EqualTo("Hot reload refused Assets/Game/Player.cs, and it applies the edits of an assembly together or not at all."));
+        }
+
+        /// <summary>
+        /// Verifies that a file whose own refusals stop no other edit, a skipped method and an edit that
+        /// waits for a compile, is held back like one without any: the rest of it can still go live.
+        /// </summary>
+        [Test]
+        public void Read_WhenAFileOfTheRefusedAssemblyOnlySkipsAMethod_IsHeldBack()
+        {
+            HotReloadOnSaveOutcome[] outcomes = Read(
+                new[]
+                {
+                    HotReloadMethodOutcome.Failed(Move, "CS0103", Player),
+                    HotReloadMethodOutcome.Skipped("Enemy.Hit()", "The signature changed.", Enemy)
+                },
+                OfRefusedAssembly(Player, "Game"),
+                new HotReloadRunFile(
+                    Enemy,
+                    "hash",
+                    isChanged: false,
+                    unappliedEdits: new[] { Unapplied },
+                    refusedAssemblyName: "Game")).Outcomes.ToArray();
+
+            Assert.That(outcomes[1].Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.HeldBack));
+            Assert.That(outcomes[1].Reason, Does.StartWith("Hot reload refused Assets/Game/Player.cs,"));
+        }
+
+        /// <summary>
+        /// Verifies that a file of a refused assembly is held back also when the run took one of its
+        /// earlier changes off before the refusal, and when no file of the assembly says why.
+        /// </summary>
+        [Test]
+        public void Read_WhenNoFileOfTheRefusedAssemblySaysWhy_IsHeldBackAllTheSame()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(Player, "hash", isChanged: true, refusedAssemblyName: "Game")).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.HeldBack));
+            Assert.That(outcome.Reason, Is.EqualTo("Hot reload refused it without saying why."));
         }
 
         /// <summary>
@@ -482,6 +557,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private static HotReloadRunFile Untouched(string path)
         {
             return new HotReloadRunFile(path, "hash of " + path, isChanged: false);
+        }
+
+        private static HotReloadRunFile OfRefusedAssembly(string path, string assemblyName)
+        {
+            return new HotReloadRunFile(path, "hash of " + path, isChanged: false, refusedAssemblyName: assemblyName);
         }
     }
 }

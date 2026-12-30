@@ -64,6 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadApplyContext context,
             IReadOnlyList<HotReloadPreparedGroupFile> preparedFiles)
         {
+            HotReloadFileEntryApplier.MarkGroupRefused(context.Files);
             List<HotReloadFileProcessResult> results =
                 new List<HotReloadFileProcessResult>(preparedFiles.Count);
             foreach (HotReloadPreparedGroupFile prepared in preparedFiles)
@@ -104,7 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (uncoveredTypes.Count > 0)
                 {
                     HotReloadIntroducedTypeOutcomeSink.Append(files, uncoveredTypes);
-                    return _fileEntryApplier.BuildUnappliedGroupResults(files);
+                    return _fileEntryApplier.BuildRefusedGroupResults(files);
                 }
 
                 _domain.IntroducedTypes.Activate(prepared.Artifact);

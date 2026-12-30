@@ -40,8 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private double _nextLookAt;
         private double _lookStartedAt;
         private Task<HotReloadSavedSources> _look;
-        private Task<HotReloadOnSaveRun> _reload;
-        private IReadOnlyList<HotReloadSavedSource> _reloading;
+        private HotReloadOnSaveReload _reload;
         private IReadOnlyList<HotReloadSavedSource> _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
         private bool _isTooMany;
         private string _message = string.Empty;
@@ -306,7 +305,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _nextLookAt = _host.Now + Math.Max(
                 HotReloadOnSaveLimits.MinRestAfterFailedLookSeconds,
                 (_host.Now - _lookStartedAt) * HotReloadOnSaveLimits.RestPerLookSecond);
-            Exception failure = ReadFailure(look);
+            Exception failure = HotReloadOnSaveFailure.Of(look);
             string message = string.Format(
                 CultureInfo.InvariantCulture,
                 HotReloadOnSaveTexts.LookFailedFormat,
@@ -350,8 +349,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why the refused ones too: the script saved now can be what they were missing, such as a
             // method they call.
-            _reloading = notLive;
-            _reload = _host.ReloadAsync(notLive);
+            _reload = new HotReloadOnSaveReload(_host, notLive);
         }
 
         // Whether nothing was written for a moment, so that the files of one save go live together
@@ -409,18 +407,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private void FinishReload(bool isActive)
         {
-            if (_reload == null || !_reload.IsCompleted)
+            HotReloadOnSaveRun run = _reload?.Continue(mayStartAnother: isActive);
+            if (run == null)
             {
                 return;
             }
 
-            Task<HotReloadOnSaveRun> reload = _reload;
-            IReadOnlyList<HotReloadSavedSource> reloaded = _reloading;
+            IReadOnlyList<HotReloadSavedSource> reloaded = _reload.Sources;
             _reload = null;
-            _reloading = null;
             // Why at once: a script can have been saved while the reload ran.
             _nextLookAt = _host.Now;
-            HotReloadOnSaveRun run = ReadRun(reload, reloaded);
             if (isActive && run.IsEditorNotReady)
             {
                 NoteEditorNotReady();
@@ -433,55 +429,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             _waiters.ReleaseAnswered();
-        }
-
-        // A reload that broke down is a refusal of everything it was given: it has to be said, and
-        // it must not be repeated with every look.
-        private HotReloadOnSaveRun ReadRun(
-            Task<HotReloadOnSaveRun> reload,
-            IReadOnlyList<HotReloadSavedSource> reloaded)
-        {
-            if (reload.Status == TaskStatus.RanToCompletion)
-            {
-                return RefuseLeftOut(reload.Result, reloaded);
-            }
-
-            Exception failure = ReadFailure(reload);
-            _host.ReportFailure(failure);
-            string reason = string.Format(
-                CultureInfo.InvariantCulture,
-                HotReloadOnSaveTexts.ReloadFailedFormat,
-                failure.Message);
-            return new HotReloadOnSaveRun(
-                reloaded.Select(source => HotReloadOnSaveOutcome.NotLive(source.Path, null, reason)).ToList(),
-                Array.Empty<string>(),
-                isEditorNotReady: false);
-        }
-
-        // Why checked: a script the reload says nothing about would count as not tried, and every
-        // look after it would start the same reload again.
-        private HotReloadOnSaveRun RefuseLeftOut(
-            HotReloadOnSaveRun run,
-            IReadOnlyList<HotReloadSavedSource> reloaded)
-        {
-            string[] leftOut = reloaded
-                .Select(source => source.Path)
-                .Except(run.Outcomes.Select(outcome => outcome.Path), StringComparer.Ordinal)
-                .ToArray();
-            if (leftOut.Length == 0 || run.IsEditorNotReady)
-            {
-                return run;
-            }
-
-            _host.ReportFailure(new InvalidOperationException(
-                "A reload must say what became of every script it was given: " + string.Join(", ", leftOut)));
-            return new HotReloadOnSaveRun(
-                run.Outcomes
-                    .Concat(leftOut.Select(path =>
-                        HotReloadOnSaveOutcome.NotLive(path, null, HotReloadOnSaveTexts.LeftOutReason)))
-                    .ToList(),
-                run.Warnings,
-                isEditorNotReady: false);
         }
 
         private void TakeOutcomes(
@@ -499,6 +446,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
             {
                 bool wasGiven = contentIdByPath.TryGetValue(outcome.Path, out string looked);
+                bool isHeldBack = outcome.Kind == HotReloadOnSaveOutcomeKind.HeldBack;
+                // Why nothing is noted: the reload took the script along and left it as it was.
+                if (isHeldBack && !wasGiven)
+                {
+                    continue;
+                }
+
                 string contentId = wasGiven ? looked : outcome.ContentHash;
                 if (string.IsNullOrEmpty(contentId))
                 {
@@ -506,7 +460,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+                if (isHeldBack || outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
                 {
                     notLive.Add(outcome.Path);
                     TakeRefusal(outcome, contentId, warnsInConsole);
@@ -558,11 +512,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private void PublishState()
         {
             _report.SetState(_record.DescribeRefused(), _message);
-        }
-
-        private static Exception ReadFailure(Task task)
-        {
-            return task.Exception?.GetBaseException() ?? new OperationCanceledException();
         }
 
         private sealed class FinishedReload

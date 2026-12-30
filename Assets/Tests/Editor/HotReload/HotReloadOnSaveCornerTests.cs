@@ -382,6 +382,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a refused script is tried again, once, when another refused one is back at
+        /// what Unity compiled: that one can have been what it was refused for, and no save follows.
+        /// </summary>
+        [Test]
+        public void Tick_WhenARefusedScriptIsGone_TriesTheOtherRefusedOnesAgain()
+        {
+            _host.Refuse("broken", Reason);
+            _host.Refuse("needs the other", Reason);
+            _host.Save(Enemy, "broken");
+            _host.Save(Player, "needs the other");
+            UpdateFor(1);
+            int warningsBefore = _host.ConsoleWarnings.Count;
+
+            _host.RemoveFromLooks(Enemy);
+            UpdateFor(2);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Enemy + " " + Player, Player }));
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().File, Is.EqualTo(Player));
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(warningsBefore), "the same refusal is no news");
+        }
+
+        /// <summary>
         /// Verifies that --revert-all takes back at once that a script went live, and says instead that
         /// it is not live.
         /// </summary>

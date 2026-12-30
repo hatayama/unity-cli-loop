@@ -595,6 +595,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     Is.Null,
                     "A reload that only introduces a type must not fail any method.");
                 Assert.That(
+                    result.Files[0].RefusedAssemblyName,
+                    Is.Null,
+                    "A file without a method to patch must not look like one of a refused assembly.");
+                Assert.That(
                     HotReloadCompositionRoot.Services.Domain.IntroducedTypes.PreparedCount,
                     Is.EqualTo(0),
                     "The commit boundary must move the prepared membership, not leave it prepared.");
@@ -1012,6 +1016,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadCompositionRoot.Services.Patcher.ActivePatchCount,
                 Is.EqualTo(0),
                 "A run stopped at the commit boundary must apply no patch.");
+            AssertTheWholeAssemblyWasRefused(result);
+        }
+
+        // Every file has to say so, the ones without a row of their own above all: nothing else tells
+        // them from a file that had nothing to apply.
+        private static void AssertTheWholeAssemblyWasRefused(HotReloadOrchestratorResult result)
+        {
+            Assert.That(result.Files, Is.Not.Empty);
+            foreach (HotReloadRunFile file in result.Files)
+            {
+                Assert.That(
+                    file.RefusedAssemblyName,
+                    Is.EqualTo(ResolveAssemblyName(FixturePath("HotReloadCrossFileAddedMemberHost.cs"))),
+                    file.ProjectRelativePath);
+            }
         }
 
         private static string DescribeOutcomes(HotReloadOrchestratorResult result)
@@ -1509,11 +1528,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 using (HotReloadServicesTestScope.BeginWithDependencies(collaborators =>
                     CreateFailingPreparationDependencies(collaborators, stages)))
                 {
-                    await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                    HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
                         new[] { hostPath, callerPath },
                         contentPathOverride: null,
                         CancellationToken.None,
                         CreateIntroducedTypeEdits(hostPath, callerPath, "PreparationFailure"));
+
+                    AssertTheWholeAssemblyWasRefused(result);
                 }
 
                 Assert.That(

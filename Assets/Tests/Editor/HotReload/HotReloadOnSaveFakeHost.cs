@@ -12,6 +12,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     internal sealed class HotReloadOnSaveFakeHost : IHotReloadOnSaveHost
     {
+        internal const string HeldBackReason = "It waits for another one.";
+
         private readonly SortedDictionary<string, SavedFile> _files =
             new SortedDictionary<string, SavedFile>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _refusals = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -68,6 +70,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal bool RefusesAsNotReady { get; set; }
 
+        /// <summary>
+        /// Whether a refused script holds back the others of its reload, as one of the same assembly does.
+        /// </summary>
+        internal bool RefusesTogether { get; set; }
+
+        /// <summary>The warnings of the next reload that ends with the usual result; taken once.</summary>
         internal IReadOnlyList<string> NextWarnings { get; set; } = Array.Empty<string>();
 
         internal int LookCount { get; private set; }
@@ -168,12 +176,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 return Task.FromException<HotReloadOnSaveRun>(failure);
             }
 
-            HotReloadOnSaveRun run = NextRun ?? new HotReloadOnSaveRun(
-                sources.Select(Describe).ToList(),
-                NextWarnings,
-                RefusesAsNotReady);
+            bool holdsBack = RefusesTogether && sources.Any(source => _refusals.ContainsKey(source.ContentId));
+            HotReloadOnSaveRun run = NextRun;
             NextRun = null;
-            NextWarnings = Array.Empty<string>();
+            if (run == null)
+            {
+                run = new HotReloadOnSaveRun(
+                    sources.Select(source => Describe(source, holdsBack)).ToList(),
+                    NextWarnings,
+                    RefusesAsNotReady);
+                NextWarnings = Array.Empty<string>();
+            }
+
             if (!HoldsReloads)
             {
                 return Task.FromResult(run);
@@ -208,15 +222,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return new HotReloadSavedSources(sources, LookSeconds);
         }
 
-        private HotReloadOnSaveOutcome Describe(HotReloadSavedSource source)
+        private HotReloadOnSaveOutcome Describe(HotReloadSavedSource source, bool holdsBack)
         {
             if (RefusesAsNotReady)
             {
                 return HotReloadOnSaveOutcome.NotLive(source.Path, null, "Unity is compiling.");
             }
 
-            return _refusals.TryGetValue(source.ContentId, out string reason)
-                ? HotReloadOnSaveOutcome.NotLive(source.Path, source.ContentId, reason)
+            if (_refusals.TryGetValue(source.ContentId, out string reason))
+            {
+                return HotReloadOnSaveOutcome.NotLive(source.Path, source.ContentId, reason);
+            }
+
+            return holdsBack
+                ? HotReloadOnSaveOutcome.HeldBack(source.Path, null, HeldBackReason)
                 : HotReloadOnSaveOutcome.Applied(source.Path, null);
         }
 

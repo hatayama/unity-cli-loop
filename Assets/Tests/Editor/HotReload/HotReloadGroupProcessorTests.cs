@@ -84,6 +84,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Assert.That(result.Outcomes[0].Method, Is.EqualTo("(signature-change-gate)"));
                 Assert.That(result.Outcomes[0].Reason, Does.Contain(TargetKey));
                 Assert.That(result.Outcomes[0].FilePath, Is.EqualTo(expectedPaths[index]));
+                Assert.That(result.RefusedAssemblyName, Is.EqualTo(AssemblyName));
             }
         }
 
@@ -165,6 +166,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Assert.That(results[index].Outcomes, Has.Count.EqualTo(1));
                 Assert.That(results[index].Outcomes[0].Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Failed));
                 Assert.That(results[index].Outcomes[0].Reason, Does.Contain("compiled assembly changed"));
+                Assert.That(results[index].RefusedAssemblyName, Is.EqualTo(AssemblyName));
             }
         }
 
@@ -654,6 +656,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].SourceContentSha256, Is.Null);
             Assert.That(results[0].PatchedCount, Is.EqualTo(0));
+            Assert.That(results[0].RefusedAssemblyName, Is.EqualTo(AssemblyName));
             Assert.That(CountFileFailedRows(file), Is.EqualTo(1));
         }
 
@@ -700,6 +703,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(stubs.GateCalls, Is.EqualTo(1), "The run must reach the gate.");
             Assert.That(stubs.ApplyCalls, Is.EqualTo(0), "A failed gate must not apply.");
+            Assert.That(stubs.GroupFile.IsGroupRefused, Is.True, "The file must say that its group was refused.");
             Assert.That(breakdown.ShimCompileMs, Is.GreaterThanOrEqualTo(stubs.GateMs), "ShimCompileMs");
             Assert.That(breakdown.PatchMs, Is.EqualTo(0), "PatchMs");
         }

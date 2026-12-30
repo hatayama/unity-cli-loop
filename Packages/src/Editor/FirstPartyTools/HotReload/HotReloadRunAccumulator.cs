@@ -145,7 +145,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     projectRelativePath,
                     fileResult.SourceContentSha256,
                     HasChangedRunningCode(fileResult),
-                    fileResult.UnappliedEdits));
+                    fileResult.UnappliedEdits,
+                    fileResult.RefusedAssemblyName));
             }
 
             HotReloadOutcomeAggregation.AppendDistinct(_suppressedPausePointIds, fileResult.SuppressedPausePointIds);

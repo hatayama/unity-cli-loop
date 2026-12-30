@@ -56,6 +56,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public IReadOnlyList<string> UnappliedEdits { get; }
 
+        /// <summary>
+        /// The assembly of the file when hot reload applied nothing of it because it refused at least
+        /// one of its files, and null otherwise. Set also on a file that has no row of its own.
+        /// </summary>
+        public string RefusedAssemblyName { get; }
+
         /// <summary>How many of Warnings are type notices that say their type needs a compile.</summary>
         public int IntroducedTypeNoticeCount { get; }
 
@@ -76,7 +82,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             int introducedTypeNoticeCount = 0,
             string[] addedEnumMemberNames = null,
             string workerSourcePath = null,
-            IReadOnlyList<string> unappliedEdits = null)
+            IReadOnlyList<string> unappliedEdits = null,
+            string refusedAssemblyName = null)
         {
             Outcomes = outcomes;
             Warnings = warnings;
@@ -96,6 +103,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AddedEnumMemberNames = addedEnumMemberNames ?? Array.Empty<string>();
             WorkerSourcePath = workerSourcePath;
             UnappliedEdits = unappliedEdits ?? Array.Empty<string>();
+            RefusedAssemblyName = refusedAssemblyName;
         }
     }
 }

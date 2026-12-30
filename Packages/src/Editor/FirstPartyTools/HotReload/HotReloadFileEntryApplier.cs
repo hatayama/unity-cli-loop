@@ -253,7 +253,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 introducedTypeNoticeCount: sinks.IntroducedTypeNoticeCount,
                 addedEnumMemberNames: file.FileOutput != null ? file.FileOutput.addedEnumMemberNames : null,
                 workerSourcePath: Path.GetFullPath(file.WorkerSourcePath),
-                unappliedEdits: sinks.UnappliedEdits);
+                unappliedEdits: sinks.UnappliedEdits,
+                refusedAssemblyName: file.IsGroupRefused ? file.AssemblyName : null);
         }
 
         /// <summary>
@@ -271,6 +272,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             return results;
         }
+
+        /// <summary>
+        /// The results of a group hot reload refused as a whole: the files that are the cause have
+        /// their rows by now, and the others only say that their group was refused.
+        /// </summary>
+        internal List<HotReloadFileProcessResult> BuildRefusedGroupResults(
+            IReadOnlyList<HotReloadGroupFile> files)
+        {
+            MarkGroupRefused(files);
+            return BuildUnappliedGroupResults(files);
+        }
+
+        internal static void MarkGroupRefused(IReadOnlyList<HotReloadGroupFile> files)
+        {
+            foreach (HotReloadGroupFile file in files)
+            {
+                file.IsGroupRefused = true;
+            }
+        }
+
         private HotReloadFileProcessResult FinishFileResult(
             HotReloadApplyContext context,
             HotReloadGroupFile file,
@@ -315,7 +336,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 introducedTypeNoticeCount: sinks.IntroducedTypeNoticeCount,
                 addedEnumMemberNames: file.FileOutput != null ? file.FileOutput.addedEnumMemberNames : null,
                 workerSourcePath: Path.GetFullPath(file.WorkerSourcePath),
-                unappliedEdits: sinks.UnappliedEdits);
+                unappliedEdits: sinks.UnappliedEdits,
+                refusedAssemblyName: file.IsGroupRefused ? file.AssemblyName : null);
         }
 
         private int ApplyResolvedEntries(

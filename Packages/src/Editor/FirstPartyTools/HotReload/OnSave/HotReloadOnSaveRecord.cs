@@ -16,7 +16,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// Forgets the scripts a look does not name any more: they hold their compiled content, so
-        /// nothing that was tried with them matters.
+        /// nothing that was tried with them matters. When a refused one is among them, the other
+        /// refused ones count as not tried yet, as that one can have been what was wrong with them.
         /// </summary>
         internal void KeepOnly(IReadOnlyList<HotReloadSavedSource> sources)
         {
@@ -35,9 +36,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
+            bool isRefusedOneGone = false;
             foreach (string path in gone)
             {
+                isRefusedOneGone |= _attemptByPath[path].IsRefused;
                 _attemptByPath.Remove(path);
+            }
+
+            if (isRefusedOneGone)
+            {
+                MakeRefusedDue();
             }
         }
 
@@ -115,6 +123,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        // Why they are marked and not forgotten: until they are tried they are still not live, and the
+        // same refusal once more is nothing new.
+        private void MakeRefusedDue()
+        {
+            foreach (string path in new List<string>(_attemptByPath.Keys))
+            {
+                if (_attemptByPath[path].IsRefused)
+                {
+                    _attemptByPath[path] = _attemptByPath[path].AsDue();
+                }
+            }
+        }
+
         /// <summary>The refused scripts with the full reason of each, in the order of their paths.</summary>
         internal IReadOnlyList<SavedEditNotLive> DescribeRefused()
         {
@@ -138,15 +159,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private bool WasTried(HotReloadSavedSource source)
         {
-            return _attemptByPath.TryGetValue(source.Path, out Attempt last) && last.ContentId == source.ContentId;
+            return _attemptByPath.TryGetValue(source.Path, out Attempt last)
+                && last.ContentId == source.ContentId
+                && !last.IsDue;
         }
 
         private readonly struct Attempt
         {
-            internal Attempt(string contentId, string reason)
+            internal Attempt(string contentId, string reason, bool isDue = false)
             {
                 ContentId = contentId;
                 Reason = reason;
+                IsDue = isDue;
             }
 
             internal string ContentId { get; }
@@ -155,6 +179,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal string Reason { get; }
 
             internal bool IsRefused => Reason.Length > 0;
+
+            // Whether it has to be tried again although nobody has saved the script since.
+            internal bool IsDue { get; }
+
+            internal Attempt AsDue()
+            {
+                return new Attempt(ContentId, Reason, isDue: true);
+            }
         }
     }
 }

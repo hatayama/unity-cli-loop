@@ -11,9 +11,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class HotReloadOnSaveRunReader
     {
-        private const int MaxMethodsPerNote = 5;
+        private const int MaxNamesPerSentence = 5;
         private const string PartlyLiveSentence = "The other edits of the file are live.";
         private const string ReasonOfUnexplainedRefusal = "Hot reload refused it without saying why.";
+
+        // Format: the refused files.
+        private const string HeldBackFormat =
+            "Hot reload refused {0}, and it applies the edits of an assembly together or not at all.";
 
         /// <param name="result">The run, whoever asked for it.</param>
         /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again.</param>
@@ -32,11 +36,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HashSet<string> partlyLivePaths = new HashSet<string>(
                 ListLivePaths(result).Select(toProjectRelativeScriptPath),
                 pathComparer);
+            ILookup<string, string> causesByRefusedAssembly = result.Files
+                .Where(file => file.RefusedAssemblyName != null
+                    && refusalsByPath[file.ProjectRelativePath].Any(refusal => refusal.StopsItsAssembly))
+                .ToLookup(file => file.RefusedAssemblyName, file => file.ProjectRelativePath, StringComparer.Ordinal);
             List<HotReloadOnSaveOutcome> outcomes = new List<HotReloadOnSaveOutcome>();
             foreach (IGrouping<string, HotReloadRunFile> file in result.Files.GroupBy(file => file.ProjectRelativePath, pathComparer))
             {
                 string hash = file.Last().ContentSha256;
+                string refusedAssembly = file.Last().RefusedAssemblyName;
                 Refusal[] refusals = refusalsByPath[file.Key].OrderBy(refusal => refusal.Rank).ToArray();
+                // Why before its own refusals: a skipped method or an edit that waits for a compile stops
+                // no other edit, and without the refused file the rest of this one may go live.
+                if (refusedAssembly != null && !refusals.Any(refusal => refusal.StopsItsAssembly))
+                {
+                    string cause = DescribeHoldUp(causesByRefusedAssembly[refusedAssembly].Distinct(pathComparer).ToArray(), refusals);
+                    outcomes.Add(HotReloadOnSaveOutcome.HeldBack(file.Key, hash, cause));
+                    continue;
+                }
+
                 if (refusals.Length > 0)
                 {
                     string reason = DescribeRefusals(refusals, partlyLivePaths.Contains(file.Key));
@@ -156,6 +174,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return isPartlyLive ? reason + " " + PartlyLiveSentence : reason;
         }
 
+        private static string DescribeHoldUp(IReadOnlyList<string> causes, IReadOnlyList<Refusal> ownRefusals)
+        {
+            if (causes.Count > 0)
+            {
+                return string.Format(CultureInfo.InvariantCulture, HeldBackFormat, ListNames(causes));
+            }
+
+            return ownRefusals.Count > 0
+                ? DescribeRefusals(ownRefusals, isPartlyLive: false)
+                : ReasonOfUnexplainedRefusal;
+        }
+
         // Why these notes become warnings: they say that a method that went live will not run again
         // by itself, and nothing else tells somebody who only saved a file. One line per note, as
         // the notes on several methods are often the same.
@@ -170,14 +200,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static string ListNames(IReadOnlyList<string> names)
         {
-            string listed = string.Join(", ", names.Take(MaxMethodsPerNote));
-            return names.Count <= MaxMethodsPerNote
+            string listed = string.Join(", ", names.Take(MaxNamesPerSentence));
+            return names.Count <= MaxNamesPerSentence
                 ? listed
                 : string.Format(
                     CultureInfo.InvariantCulture,
                     "{0} and {1} more",
                     listed,
-                    names.Count - MaxMethodsPerNote);
+                    names.Count - MaxNamesPerSentence);
         }
 
         private static HotReloadFailureKinds CollectFailureKinds(HotReloadOrchestratorResult result)
@@ -216,6 +246,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal string Path { get; }
 
             internal RefusalRank Rank { get; }
+
+            /// <summary>
+            /// Whether hot reload can refuse the other files of the assembly for it. A method it skips and
+            /// an edit that waits for a compile stay out by themselves.
+            /// </summary>
+            internal bool StopsItsAssembly => Rank == RefusalRank.WholeFile || Rank == RefusalRank.Failed;
 
             internal string Describe()
             {

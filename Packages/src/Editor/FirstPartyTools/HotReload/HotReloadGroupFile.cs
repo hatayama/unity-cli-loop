@@ -144,6 +144,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // its generations alone and keep the patches of the previous run in place.
         internal bool SkipApply { get; set; }
 
+        // Set on every file of a group hot reload refused as a whole, whichever of them is the cause:
+        // the others get no row, and would otherwise look like files that had nothing to apply.
+        internal bool IsGroupRefused { get; set; }
+
         // This file's row set inside the group worker output.
         internal TransformWorkerFileOutputDto FileOutput { get; set; }
 
