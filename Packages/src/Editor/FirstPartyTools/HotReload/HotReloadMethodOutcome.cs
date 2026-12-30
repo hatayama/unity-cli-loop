@@ -24,6 +24,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // other row.
         public HotReloadFailureKinds FailureKinds { get; }
 
+        // Whether what runs for the method of a Skipped row is still the body an earlier reload applied.
+        public bool KeepsEarlierBody { get; }
+
         /// <summary>
         /// True for a Skipped row of a compiled member without a body that could not be compared
         /// with the compiled source. It has no body to apply, so it is not an unapplied edit: the
@@ -44,7 +47,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string lifecycleNote,
             HotReloadWorkerReasonFacts workerReason = null,
             HotReloadAddedMemberInfo addedMember = null,
-            HotReloadFailureKinds failureKinds = HotReloadFailureKinds.None)
+            HotReloadFailureKinds failureKinds = HotReloadFailureKinds.None,
+            bool keepsEarlierBody = false)
         {
             Kind = kind;
             Method = method;
@@ -54,6 +58,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             WorkerReason = workerReason;
             AddedMember = addedMember;
             FailureKinds = failureKinds;
+            KeepsEarlierBody = keepsEarlierBody;
         }
 
         public static HotReloadMethodOutcome Patched(
@@ -184,7 +189,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 lifecycleNote,
                 WorkerReason,
                 AddedMember,
-                FailureKinds);
+                FailureKinds,
+                KeepsEarlierBody);
         }
 
         public HotReloadMethodOutcome WithReason(string reason)
@@ -197,7 +203,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 LifecycleNote,
                 WorkerReason,
                 AddedMember,
-                FailureKinds);
+                FailureKinds,
+                KeepsEarlierBody);
+        }
+
+        public HotReloadMethodOutcome KeepingEarlierBody()
+        {
+            return new HotReloadMethodOutcome(
+                Kind,
+                Method,
+                Reason,
+                FilePath,
+                LifecycleNote,
+                WorkerReason,
+                AddedMember,
+                FailureKinds,
+                keepsEarlierBody: true);
         }
 
         public HotReloadMethodOutcome WithWorkerReason(HotReloadWorkerReasonFacts workerReason)
@@ -210,7 +231,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 LifecycleNote,
                 workerReason,
                 AddedMember,
-                FailureKinds);
+                FailureKinds,
+                KeepsEarlierBody);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -137,6 +138,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return snapshotMissReason == HotReloadSnapshotMissReason.NoDocumentInPdb
                 ? HotReloadMissingBaselineKind.NoCompiledMethodBody
                 : HotReloadMissingBaselineKind.NoVerifiedSourceSnapshot;
+        }
+
+        /// <summary>
+        /// Whether a warning of a run says that a file has no baseline where none is to be expected,
+        /// which leaves the reader nothing to do.
+        /// </summary>
+        internal static bool IsExpectedMissingBaseline(string warning)
+        {
+            return EndsLike(warning, HotReloadConstants.IntroducedTypeSourceNoBaselineWarningFormat)
+                || EndsLike(warning, HotReloadConstants.NoCompiledMethodBodyBaselineWarningFormat);
+        }
+
+        // Why the words after the last value: only those are the same for every file and assembly.
+        private static bool EndsLike(string warning, string format)
+        {
+            const string LastValue = "{1}";
+            int end = format.IndexOf(LastValue, StringComparison.Ordinal) + LastValue.Length;
+            return warning.EndsWith(format.Substring(end), StringComparison.Ordinal);
         }
 
         private static string ChooseMissingBaselineWarningFormat(

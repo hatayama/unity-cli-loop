@@ -231,7 +231,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why here too: a run the signature-change gate left without a single entry never
             // reaches FinishFileResult, and a skip that keeps an earlier patch alive is exactly
             // what that run produces.
-            HotReloadAppliedSourceLifecycle.AppendSkippedKeepsEarlierPatchWarning(
+            HotReloadAppliedSourceLifecycle.ReportSkippedKeepsEarlierPatch(
                 _domain,
                 sinks.Warnings,
                 file.SnapshotLabels,
@@ -316,7 +316,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 file.ProjectRelativePath,
                 context.WorkerOutput,
                 sinks.Outcomes);
-            HotReloadAppliedSourceLifecycle.AppendSkippedKeepsEarlierPatchWarning(
+            HotReloadAppliedSourceLifecycle.ReportSkippedKeepsEarlierPatch(
                 _domain,
                 sinks.Warnings,
                 file.SnapshotLabels,

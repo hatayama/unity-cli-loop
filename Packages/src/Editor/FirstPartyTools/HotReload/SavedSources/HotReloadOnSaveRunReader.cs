@@ -15,6 +15,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string PartlyLiveSentence = "The other edits of the file are live.";
         private const string ReasonOfUnexplainedRefusal = "Hot reload refused it without saying why.";
 
+        // Format: why hot reload skipped the method.
+        private const string KeepsEarlierBodyFormat =
+            "What runs is still the body an earlier reload applied. {0}";
+
+        // Format: the words of the compiler.
+        private const string NoLongerCompilesFormat =
+            "The method does not compile with what was saved since ({0}).";
+
         // Format: the refused files.
         private const string HeldBackFormat =
             "Hot reload refused {0}, and it applies the edits of an assembly together or not at all.";
@@ -71,9 +79,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             bool isAnyRefused = isAnyLeftOut
                 || outcomes.Any(outcome => outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive);
+            // Why not of a refused assembly: every file of it goes on as it was.
+            HashSet<string> refusedPaths = new HashSet<string>(
+                result.Files.Where(file => file.RefusedAssemblyName != null).Select(file => file.ProjectRelativePath),
+                pathComparer);
+            IEnumerable<HotReloadMethodOutcome> stayedBehind = SelectStayedBehind(result, isAnyRefused, toProjectRelativeScriptPath)
+                .Where(method => !refusedPaths.Contains(toProjectRelativeScriptPath(method.FilePath)));
             return new HotReloadOnSaveRun(
                 outcomes,
-                SelectWarnings(result, isAnyRefused).Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
+                SelectWarnings(result)
+                    .Concat(NameMethodsPerText(stayedBehind, DescribeEarlierBody))
+                    .Concat(callerWarnings)
+                    .Concat(DescribeNotes(result.Methods))
+                    .ToArray(),
                 HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
         }
 
@@ -117,9 +135,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Why not an edit that waits for a compile either: it is the reason its file is not live. The
         // added messages Unity does not call yet are such edits, which the run names in one line for all
         // files.
-        // Why not the skipped methods that go on running an earlier body while a file is refused: that is
-        // what a refused file does, and in the others they are those that need what it holds.
-        private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result, bool isAnyRefused)
+        // Why not the line on skipped methods that go on running an earlier body: it sends the reader to
+        // the rows of the run, which the answer about a save does not have. They are described here.
+        // Why not a missing baseline that is to be expected: it would follow every save of a script with
+        // a new type, and there is nothing to do about it.
+        private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result)
         {
             IEnumerable<string> onFilesReadAgain = result.Files.Select(file => string.Format(
                 CultureInfo.InvariantCulture,
@@ -132,7 +152,48 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 StringComparer.Ordinal);
             return result.Warnings.Where(warning => !leftOut.Contains(warning)
                 && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning)
-                && !(isAnyRefused && HotReloadAppliedSourceLifecycle.IsSkippedKeepsEarlierPatchWarning(warning)));
+                && !HotReloadWorkerNoticeAppender.IsExpectedMissingBaseline(warning)
+                && !HotReloadAppliedSourceLifecycle.IsSkippedKeepsEarlierPatchWarning(warning));
+        }
+
+        // The methods that go on running an earlier body although the file they are in is not refused,
+        // which nothing else tells: nobody saved that file.
+        private static IEnumerable<HotReloadMethodOutcome> SelectStayedBehind(
+            HotReloadOrchestratorResult result,
+            bool isAnyRefused,
+            Func<string, string> toProjectRelativeScriptPath)
+        {
+            HotReloadReappliedSiblingFiles activePatchSiblings =
+                HotReloadReappliedSiblingFiles.ForActivePatches(result, toProjectRelativeScriptPath);
+            return result.Methods.Where(method => method.KeepsEarlierBody
+                && !HotReloadCompileFallbackDecider.IsUnappliedMethod(method, activePatchSiblings)
+                && !(isAnyRefused && NeedsWhatAnotherFileHolds(method)));
+        }
+
+        // Why asked: with a refused file in the run or left out of it, such a method goes on calling what
+        // that file held before, and the file is said to be refused.
+        private static bool NeedsWhatAnotherFileHolds(HotReloadMethodOutcome method)
+        {
+            switch (method.WorkerReason?.Code)
+            {
+                case HotReloadWorkerReasonCode.MethodTransformSiblingBodyBindsCompiledType:
+                case HotReloadWorkerReasonCode.EditorIsolatedAddedMethodCaller:
+                case HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall:
+                case HotReloadWorkerReasonCode.AddedPropertyUnavailableAddedProperty:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // Why words of its own where a name is gone: the reason of the run asks for the file with that
+        // name to be passed, while it was saved without it.
+        private static string DescribeEarlierBody(HotReloadMethodOutcome method)
+        {
+            string reason = method.WorkerReason?.Code == HotReloadWorkerReasonCode.MethodTransformSiblingBodyUnbound
+                ? string.Format(CultureInfo.InvariantCulture, NoLongerCompilesFormat, method.WorkerReason.Args[0])
+                : method.Reason;
+            return string.Format(CultureInfo.InvariantCulture, KeepsEarlierBodyFormat, reason);
         }
 
         private static IEnumerable<Refusal> ListRefusals(
@@ -280,15 +341,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         // Why these notes become warnings: they say that a method that went live will not run again
-        // by itself, and nothing else tells somebody who only saved a file. One line per note, as
-        // the notes on several methods are often the same.
+        // by itself, and nothing else tells somebody who only saved a file.
         private static IEnumerable<string> DescribeNotes(IReadOnlyList<HotReloadMethodOutcome> methods)
         {
+            return NameMethodsPerText(
+                methods.Where(method => !string.IsNullOrEmpty(method.LifecycleNote)
+                    && !HotReloadUnityMessageNotes.IsUnityMessageNote(method.LifecycleNote)),
+                method => method.LifecycleNote);
+        }
+
+        // Why one line per text: what there is to say about several methods is often the same.
+        private static IEnumerable<string> NameMethodsPerText(
+            IEnumerable<HotReloadMethodOutcome> methods,
+            Func<HotReloadMethodOutcome, string> describe)
+        {
             return methods
-                .Where(method => !string.IsNullOrEmpty(method.LifecycleNote)
-                    && !HotReloadUnityMessageNotes.IsUnityMessageNote(method.LifecycleNote))
-                .GroupBy(method => method.LifecycleNote, method => method.Method, StringComparer.Ordinal)
-                .Select(note => ListNames(note.Distinct().ToArray()) + ": " + note.Key);
+                .GroupBy(describe, method => method.Method, StringComparer.Ordinal)
+                .Select(text => ListNames(text.Distinct().ToArray()) + ": " + text.Key);
         }
 
         private static string ListNames(IReadOnlyList<string> names)

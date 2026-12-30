@@ -26,7 +26,8 @@ Any command can carry it while the mode is on. It is left out when there is noth
   later.
 - `NotLive`: `{ File, Reason }` for every saved file with an edit that is not live. It comes with every answer until the
   whole file is live. `NotLiveTotal` counts them when the list is cut.
-- `Warnings`: what else the reloads since the last answer warned about.
+- `Warnings`: what else the reloads since the last answer warned about, such as a method of a file nobody saved that still
+  runs an earlier body, because a name it uses is gone.
 - `Message`: why saved edits are not even tried, and what to do. While Unity compiles or imports, it says that saved
   edits wait, whether there are any or not.
 

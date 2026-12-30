@@ -256,7 +256,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ResolveSkippedNextSteps();
             // Why first: the per-file warnings of the re-applied files were merged last, so the
             // summary of their missing baselines lands right after them.
-            _siblingBaselineNotices.AppendTo(_warnings);
+            List<string> onSiblingBaselines = new List<string>();
+            _siblingBaselineNotices.AppendTo(onSiblingBaselines);
+            _warnings.AddRange(onSiblingBaselines);
+            SiblingWarnings.AddRange(onSiblingBaselines);
             // Why the patches active now rather than at each gate: a later group can patch a
             // caller in another assembly or peel its earlier patch, and only the state after the
             // last group says which callers still run the compiled body.

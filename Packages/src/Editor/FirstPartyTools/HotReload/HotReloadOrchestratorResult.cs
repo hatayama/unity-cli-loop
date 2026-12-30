@@ -30,7 +30,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public IReadOnlyList<HotReloadIntroducedTypeOutcome> IntroducedTypes { get; }
 
         // The part of Warnings about files nobody asked for: which came back beside the requested ones,
-        // and which did not and why. It is for a caller who chose the files of the run by hand.
+        // which of them have no baseline, and which did not come back and why. It is for a caller who
+        // chose the files of the run by hand.
         public IReadOnlyList<string> SiblingWarnings { get; }
 
         // How many of Warnings are type notices, each saying its type needs a compile.

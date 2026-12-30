@@ -217,7 +217,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Reports the methods this run skipped whose earlier patch is still what runs.
+        /// Reports the methods this run skipped whose earlier patch is still what runs, in one line and
+        /// on the row of each.
         /// </summary>
         /// <remarks>
         /// Why separate from the deactivation warnings: this one has to reach the paths that
@@ -225,13 +226,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// builds its file results without ever asking what it deactivated. Every terminal
         /// calls this exactly once, so the line is never emitted twice for one file.
         /// </remarks>
-        internal static void AppendSkippedKeepsEarlierPatchWarning(
+        internal static void ReportSkippedKeepsEarlierPatch(
             HotReloadDomain domain,
             List<string> warnings,
             HashSet<string> snapshotLabels,
             HashSet<string> snapshotAddedLabels,
             string projectRelativePath,
-            IReadOnlyList<HotReloadMethodOutcome> outcomes)
+            List<HotReloadMethodOutcome> outcomes)
         {
             Debug.Assert(domain != null, "domain must not be null.");
             Debug.Assert(warnings != null, "warnings must not be null.");
@@ -244,15 +245,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            List<string> labels = CollectSkippedLabelsKeepingEarlierPatch(
+                CollectSkippedLabels(outcomes),
+                snapshotLabels,
+                snapshotAddedLabels,
+                CollectActiveLabelsForFile(domain, projectRelativePath));
             AppendDeactivatedWarningLine(
                 warnings,
-                CollectSkippedLabelsKeepingEarlierPatch(
-                    CollectSkippedLabels(outcomes),
-                    snapshotLabels,
-                    snapshotAddedLabels,
-                    CollectActiveLabelsForFile(domain, projectRelativePath)),
+                labels,
                 HotReloadConstants.SkippedMethodKeepsActivePatchWarningFormat,
                 null);
+            for (int index = 0; index < outcomes.Count; index++)
+            {
+                HotReloadMethodOutcome outcome = outcomes[index];
+                if (outcome.Kind == HotReloadMethodOutcomeKind.Skipped && labels.Contains(outcome.Method))
+                {
+                    outcomes[index] = outcome.KeepingEarlierBody();
+                }
+            }
         }
 
         /// <summary>

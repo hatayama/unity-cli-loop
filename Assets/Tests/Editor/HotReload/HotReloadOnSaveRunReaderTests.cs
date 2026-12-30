@@ -602,7 +602,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// Verifies that the warnings hold those of the run, those the caller has to act on, and one
         /// line per note on methods that will not run again by themselves, but neither the note that an
         /// added Unity message works nor the words on unchanged files that were taken along or, as
-        /// something of them is not live, read again.
+        /// something of them is not live, read again, nor those on a baseline that no file of its kind has.
         /// </summary>
         [Test]
         public void Read_CollectsWarningsAndNotes()
@@ -610,6 +610,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             const string Note = "It takes effect only for newly created objects.";
             const string TakenAlong = "Also re-applied 1 unchanged file(s).";
             string readAgain = string.Format(HotReloadConstants.UnchangedSourceNonBaselineWarningFormat, Player);
+            string onNewType = string.Format(HotReloadConstants.IntroducedTypeSourceNoBaselineWarningFormat, "Player.cs", "Game");
+            string onFieldsOnly = string.Format(HotReloadConstants.NoCompiledMethodBodyBaselineWarningFormat, "Player.cs", "Game");
+            string onOldSnapshot = string.Format(HotReloadConstants.NoVerifiedSourceSnapshotMismatchWarningFormat, "Player.cs", "Game");
             HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
                 new HotReloadOrchestratorResult(
                     new[]
@@ -619,7 +622,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         HotReloadMethodOutcome.Added("Player.Update()", Player, HotReloadUnityMessageNotes.Forwarded),
                         HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded)
                     },
-                    new[] { TakenAlong, readAgain, "A warning of the run." },
+                    new[] { TakenAlong, readAgain, onNewType, onFieldsOnly, onOldSnapshot, "A warning of the run." },
                     patchedTotal: 2,
                     activePatchTotal: 2,
                     files: new[] { Changed(Player) },
@@ -633,6 +636,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 run.Warnings,
                 Is.EqualTo(new[]
                 {
+                    onOldSnapshot,
                     "A warning of the run.",
                     "Arm the pause point again.",
                     "Player.Start(), Player.Awake(): " + Note
@@ -640,41 +644,105 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that the line on skipped methods that go on running an earlier body is left out beside
-        /// a refused file, which is not live for a reason of its own, also in the reload that is made
-        /// without that file, and is given when there is none.
+        /// Verifies that the skipped methods of a file nobody saved that go on running an earlier body are
+        /// named with the reason, one line for those with the same one, instead of the line of the run
+        /// that points to its rows.
+        /// </summary>
+        [Test]
+        public void Read_WhenMethodsOfAnUntouchedFileKeepAnEarlierBody_SaysWhy()
+        {
+            HotReloadOnSaveRun run = ReadBesideAnUntouchedFile(
+                HotReloadMethodOutcome.Patched(Move, Player),
+                isLeftOut: false,
+                isAssemblyRefused: false,
+                HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Cannot be told apart.", Enemy).KeepingEarlierBody(),
+                HotReloadMethodOutcome.Skipped("Enemy.Rest()", "Cannot be told apart.", Enemy).KeepingEarlierBody(),
+                HotReloadMethodOutcome.Skipped("Enemy.Walk()", "Has no earlier body.", Enemy));
+
+            Assert.That(run.Warnings, Is.EqualTo(new[]
+            {
+                "A warning of the run.",
+                "Enemy.Attack(), Enemy.Rest(): What runs is still the body an earlier reload applied. Cannot be told apart."
+            }));
+        }
+
+        /// <summary>
+        /// Verifies that such a method that needs what another file holds is left out where a file is
+        /// refused, which is not live for a reason of its own, also in the reload that is made without
+        /// that file, and is named when there is none.
         /// </summary>
         [TestCase(true, false)]
         [TestCase(false, true)]
         [TestCase(false, false)]
-        public void Read_WhenSkippedMethodsKeepAnEarlierBody_SaysSoOnlyWithoutARefusedFile(bool isRefused, bool isLeftOut)
+        public void Read_WhenAKeptBodyNeedsWhatAnotherFileHolds_NamesItOnlyWithoutARefusedFile(bool isRefused, bool isLeftOut)
         {
-            string keepsEarlierBody = string.Format(HotReloadConstants.SkippedMethodKeepsActivePatchWarningFormat, "Enemy.Attack()");
-            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
-                new HotReloadOrchestratorResult(
-                    new[]
-                    {
-                        isRefused
-                            ? HotReloadMethodOutcome.Failed(Move, "CS0103", Player)
-                            : HotReloadMethodOutcome.Patched(Move, Player),
-                        HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Kept.", Enemy)
-                    },
-                    new[] { keepsEarlierBody, "A warning of the run." },
-                    patchedTotal: 0,
-                    activePatchTotal: 1,
-                    reappliedSiblingPaths: new[] { Enemy },
-                    activePatchSiblingPaths: new[] { Enemy },
-                    files: new[] { Changed(Player), Untouched(Enemy) }),
-                pathsBackAtCompiled: Array.Empty<string>(),
-                isAnyLeftOut: isLeftOut,
-                callerWarnings: Array.Empty<string>(),
-                toProjectRelativeScriptPath: path => path);
+            HotReloadOnSaveRun run = ReadBesideAnUntouchedFile(
+                isRefused
+                    ? HotReloadMethodOutcome.Failed(Move, "CS0103", Player)
+                    : HotReloadMethodOutcome.Patched(Move, Player),
+                isLeftOut,
+                isAssemblyRefused: false,
+                HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Calls what was skipped.", Enemy)
+                    .WithWorkerReason(ReasonOf(HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall))
+                    .KeepingEarlierBody());
 
             Assert.That(
-                run.Warnings,
-                Is.EqualTo(isRefused || isLeftOut
-                    ? new[] { "A warning of the run." }
-                    : new[] { keepsEarlierBody, "A warning of the run." }));
+                run.Warnings.Any(warning => warning.StartsWith("Enemy.Attack(): ", StringComparison.Ordinal)),
+                Is.EqualTo(!isRefused && !isLeftOut));
+        }
+
+        /// <summary>
+        /// Verifies that a method that uses a name that is gone is named with the words of the compiler,
+        /// also beside a refused file, as that one has nothing to do with it.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Read_WhenAKeptBodyUsesANameThatIsGone_GivesTheWordsOfTheCompiler(bool isRefused)
+        {
+            HotReloadOnSaveRun run = ReadBesideAnUntouchedFile(
+                isRefused
+                    ? HotReloadMethodOutcome.Failed(Move, "CS0103", Player)
+                    : HotReloadMethodOutcome.Patched(Move, Player),
+                isLeftOut: false,
+                isAssemblyRefused: false,
+                HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Pass the file to --files.", Enemy)
+                    .WithWorkerReason(ReasonOf(HotReloadWorkerReasonCode.MethodTransformSiblingBodyUnbound, "CS1061: No 'Speed'."))
+                    .KeepingEarlierBody());
+
+            Assert.That(run.Warnings.Last(), Is.EqualTo(
+                "Enemy.Attack(): What runs is still the body an earlier reload applied. "
+                + "The method does not compile with what was saved since (CS1061: No 'Speed'.)."));
+        }
+
+        /// <summary>
+        /// Verifies that no method of a refused assembly is named so: nothing of the assembly changed, and
+        /// the reload that is made without the refused file says it.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheAssemblyOfAKeptBodyWasRefused_SaysNothingOfIt()
+        {
+            HotReloadOnSaveRun run = ReadBesideAnUntouchedFile(
+                HotReloadMethodOutcome.Failed(Move, "CS0103", Player),
+                isLeftOut: false,
+                isAssemblyRefused: true,
+                HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Cannot be told apart.", Enemy).KeepingEarlierBody());
+
+            Assert.That(run.Warnings, Is.EqualTo(new[] { "A warning of the run." }));
+        }
+
+        /// <summary>
+        /// Verifies that a method of a saved file that goes on running an earlier body is not named so: the
+        /// file is said not to be live, with that method and its reason.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheKeptBodyIsInASavedFile_OnlySaysThatTheFileIsNotLive()
+        {
+            HotReloadOnSaveRun run = Read(
+                new[] { HotReloadMethodOutcome.Skipped(Move, "Cannot be told apart.", Player).KeepingEarlierBody() },
+                Untouched(Player));
+
+            Assert.That(run.Outcomes.Single().Reason, Is.EqualTo(Move + ": Cannot be told apart."));
+            Assert.That(run.Warnings, Is.Empty);
         }
 
         /// <summary>
@@ -690,6 +758,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 .ToArray();
 
             Assert.That(Read(rows, Changed(Player)).Warnings, Is.EqualTo(new[] { expected }));
+        }
+
+        // A run of a saved file and of one that came along for its live changes, with the line of the run
+        // on the methods it skipped.
+        private static HotReloadOnSaveRun ReadBesideAnUntouchedFile(
+            HotReloadMethodOutcome saved,
+            bool isLeftOut,
+            bool isAssemblyRefused,
+            params HotReloadMethodOutcome[] untouched)
+        {
+            string keepsEarlierBody = string.Format(HotReloadConstants.SkippedMethodKeepsActivePatchWarningFormat, untouched[0].Method);
+            return HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    new[] { saved }.Concat(untouched).ToArray(),
+                    new[] { keepsEarlierBody, "A warning of the run." },
+                    patchedTotal: 0,
+                    activePatchTotal: 1,
+                    reappliedSiblingPaths: new[] { Enemy },
+                    activePatchSiblingPaths: new[] { Enemy },
+                    files: isAssemblyRefused
+                        ? new[] { OfRefusedAssembly(Player, "Game"), OfRefusedAssembly(Enemy, "Game") }
+                        : new[] { Changed(Player), Untouched(Enemy) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                isAnyLeftOut: isLeftOut,
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+        }
+
+        private static HotReloadWorkerReasonFacts ReasonOf(HotReloadWorkerReasonCode code, params string[] args)
+        {
+            return HotReloadWorkerReasonFacts.From(new TransformWorkerReasonDto { code = code, args = args });
         }
 
         // What the worker makes of a private OnEnable added to a MonoBehaviour.

@@ -18,13 +18,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string Host = "HotReloadCrossFileAddedMemberHost.cs";
         private const string Caller = "HotReloadCrossFileAddedMemberCaller.cs";
         private const string Holder = "HotReloadCrossFileAddedMemberHolder.cs";
+        // Why it is not on disk: Unity would compile it, and then its type were not new.
+        private const string NewScript = "UncompiledOnSavePlate.cs";
         private const string AddedMethod = "        public int Added(int seed)\n        {\n            return seed + 40;\n        }\n\n";
         private const string AddedField = "        public int Extra = 3;\n\n";
         private const string AddedConst = "        public const int Extra = 3;\n\n";
+        private const string NewType =
+            "    public sealed class Plate\n    {\n        public int Block()\n        {\n            return 5;\n        }\n    }\n\n";
         private const string TypeThatDoesNotCompile =
             "    public sealed class Shield\n    {\n        public int Block()\n        {\n            return \"no\";\n        }\n    }\n\n";
         private const string BeforeHostType = "    /// <summary>\n    /// Compiled host type";
+        private const string BeforeCallerType = "    /// <summary>\n    /// Compiled caller type";
         private const string BeforeHostMethod = "        public int Value()";
+        private const string BeforeHolderType = "    /// Compiled holder type";
         private const string BeforeHolderProperty = "        public HotReloadCrossFileAddedMemberHost Host";
         private const string ScaledBody = "            return factor;";
         private const string ScaledBodyThatDoesNotCompile = "            return \"no\";";
@@ -32,6 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string CallAddedBody = "            return host.Added(1);";
         private const string OtherBody = "            return 7;";
         private const string OtherBodyThatReadsTheField = "            return new HotReloadCrossFileAddedMemberHolder().Extra;";
+        private const string EarlierBody = "Caller.Other(): What runs is still the body an earlier reload applied.";
         private const string OtherBodyThatReadsTheConst = "            return HotReloadCrossFileAddedMemberHolder.Extra;";
 
         private HotReloadOnSaveE2EScope _scope;
@@ -114,6 +121,54 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: that also holds when something of the script with the constant went live, but nothing hot
+        /// reload keeps a record of its content for: a new type, saved before the constant or with it, or
+        /// a method that was taken back. An unrelated save in between changes nothing about it.
+        /// </summary>
+        [TestCase("type; type, constant")]
+        [TestCase("type, constant")]
+        [TestCase("method; constant")]
+        public async Task Save_WhenItUsesWhatAScriptWithoutARecordDeclared_GoesLive(string earlierSaves)
+        {
+            foreach (string earlierSave in earlierSaves.Split(';'))
+            {
+                SavedEditsReport earlier = await _scope.SaveAsync((Host, WriteHost(earlierSave)));
+                Assert.That(earlier.NotLive, Is.Empty, "Precondition: the earlier saves are live.");
+            }
+
+            await _scope.SaveAsync((Holder, Edit(Holder, BeforeHolderProperty, AddedField + BeforeHolderProperty)));
+
+            SavedEditsReport used = await _scope.SaveAsync(
+                (Caller, Edit(Caller, OtherBody, "            return HotReloadCrossFileAddedMemberHost.Extra;")));
+
+            Assert.That(used.NotLive, Is.Empty);
+            Assert.That(used.Applied, Is.EqualTo(new[] { PathOf(Caller) }));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// What: that also holds for a script Unity has never compiled, whose type got the constant or the
+        /// field with a later save than the first one. That there is no compiled version of the script to
+        /// compare it with is to be expected and not said with any of the saves.
+        /// </summary>
+        [TestCase(AddedConst, "            return UncompiledOnSavePlate.Extra;")]
+        [TestCase(AddedField, "            return new UncompiledOnSavePlate().Extra;")]
+        public async Task Save_WhenItUsesWhatANewScriptGotLater_GoesLive(string added, string usingBody)
+        {
+            await _scope.SaveAsync((NewScript, WriteNewScript(string.Empty)));
+            SavedEditsReport gotLater = await _scope.SaveAsync((NewScript, WriteNewScript(added)));
+            SavedEditsReport unrelated = await _scope.SaveAsync((Host, Edit(Host, ScaledBody, "            return factor + 1;")));
+
+            SavedEditsReport used = await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, usingBody)));
+
+            Assert.That(used.NotLive, Is.Empty);
+            Assert.That(used.Applied, Is.EqualTo(new[] { PathOf(Caller) }));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(3));
+            Assert.That(gotLater.Warnings, Is.Empty);
+            Assert.That(unrelated.Warnings, Is.Empty);
+        }
+
+        /// <summary>
         /// What: a script can use a field that was in use before and that nobody uses any more.
         /// </summary>
         [Test]
@@ -151,8 +206,65 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a script that was live, breaks and is repaired goes live again, however it was broken and
+        /// however often it was saved so: the script with the field it uses is not forgotten while hot
+        /// reload refuses both, whether something else of that one is live or not.
+        /// </summary>
+        [TestCase(OtherBody, "            return \"no\";", false)]
+        [TestCase(OtherBody, "            return \"no\";", true)]
+        [TestCase(OtherBody, "            return 7", false)]
+        [TestCase(BeforeCallerType, TypeThatDoesNotCompile + BeforeCallerType, false)]
+        public async Task Save_WhenALiveScriptBreaksAndIsRepaired_StillFindsTheFieldItUses(
+            string text,
+            string brokenText,
+            bool isThereANewType)
+        {
+            string holder = Edit(Holder, BeforeHolderProperty, AddedField + BeforeHolderProperty);
+            holder = isThereANewType ? Replace(holder, BeforeHolderType, NewType + BeforeHolderType) : holder;
+            await _scope.SaveAsync((Holder, holder), (Caller, Edit(Caller, OtherBody, OtherBodyThatReadsTheField)));
+            for (int save = 0; save < 3; save++)
+            {
+                SavedEditsReport broken = await _scope.SaveAsync(
+                    (Caller, Edit(Caller, text, brokenText) + "// Saved again: " + save + "\n"));
+                AssertOnlyNotLive(broken, Caller);
+            }
+
+            SavedEditsReport repaired = await _scope.SaveAsync(
+                (Caller, Edit(Caller, OtherBody, OtherBodyThatReadsTheField.Replace(";", " + 4;"))));
+
+            Assert.That(repaired.NotLive, Is.Empty);
+            Assert.That(repaired.Applied, Is.EqualTo(new[] { PathOf(Caller) }));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(7));
+        }
+
+        /// <summary>
+        /// What: when a save takes away a field that a script nobody touched uses, that script goes on with
+        /// the body it had, and the answer says so with the compiler's reason, also beside another script
+        /// that is not live for a reason of its own.
+        /// </summary>
+        [TestCase(ScaledBody, ScaledBody)]
+        [TestCase(ScaledBody, ScaledBodyThatDoesNotCompile)]
+        [TestCase(ScaledBody, "            return factor")]
+        [TestCase("        private int _stored;", "        private int _stored = 5;")]
+        public async Task Save_WhenItTakesAwayWhatAnUntouchedScriptUses_SaysWhatGoesOnWithTheEarlierBody(string text, string replacement)
+        {
+            await _scope.SaveAsync(
+                (Holder, Edit(Holder, BeforeHolderProperty, AddedField + BeforeHolderProperty)),
+                (Caller, Edit(Caller, OtherBody, OtherBodyThatReadsTheField)));
+
+            SavedEditsReport report = await _scope.SaveAsync(
+                (Holder, Edit(Holder, BeforeHolderProperty, AddedField.Replace("Extra", "Renamed") + BeforeHolderProperty)),
+                (Host, Edit(Host, text, replacement)));
+
+            string onCaller = report.Warnings.Single(warning => warning.Contains("Caller.Other()"));
+            Assert.That(onCaller, Does.Contain(EarlierBody).And.Contain("(CS1061: ").And.Contain("'Extra'"));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// What: a script that was not touched and calls what a refused script added goes on as it was and
-        /// is neither named nor warned about, however the refused one is broken.
+        /// is neither named nor warned about, however the refused one is broken, even beside another script
+        /// that goes live.
         /// </summary>
         [TestCase(ScaledBody, "            return factor")]
         [TestCase(ScaledBody, ScaledBodyThatDoesNotCompile)]
@@ -168,8 +280,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 (Holder, Edit(Holder, BeforeHolderProperty, AddedField + BeforeHolderProperty)));
 
             AssertOnlyNotLive(report, Host);
-            Assert.That(report.Warnings, Has.None.StartsWith("This run skipped these methods"));
+            Assert.That(report.Warnings, Has.None.Contains(EarlierBody));
             Assert.That(CallThroughCaller(), Is.EqualTo(41));
+        }
+
+        /// <summary>
+        /// What: the same holds for a property the refused script added.
+        /// </summary>
+        [Test]
+        public async Task Save_WhenAnUntouchedScriptReadsAPropertyOfTheRefusedOne_SaysNothingOfIt()
+        {
+            const string AddedProperty = "        public int Doubled => 6;\n\n";
+            await _scope.SaveAsync(
+                (Host, Edit(Host, BeforeHostMethod, AddedProperty + BeforeHostMethod)),
+                (Caller, Edit(Caller, OtherBody, "            return new HotReloadCrossFileAddedMemberHost().Doubled;")));
+
+            SavedEditsReport report = await _scope.SaveAsync(
+                (Host, Edit(Host, BeforeHostMethod, AddedProperty.Replace("6", "\"no\"") + BeforeHostMethod)),
+                (Holder, Edit(Holder, BeforeHolderProperty, AddedField + BeforeHolderProperty)));
+
+            AssertOnlyNotLive(report, Host);
+            Assert.That(report.Warnings, Has.None.Contains(EarlierBody));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(6));
         }
 
         /// <summary>
@@ -197,6 +329,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(repaired.NotLive, Is.Empty);
             Assert.That(repaired.Warnings, Is.Empty);
             Assert.That(CallThroughCaller(), Is.EqualTo(71));
+        }
+
+        private static string WriteNewScript(string members)
+        {
+            return "namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload\n{\n"
+                + "    public sealed class UncompiledOnSavePlate\n    {\n" + members
+                + "        public int Block()\n        {\n            return 5;\n        }\n    }\n}\n";
+        }
+
+        // The host with those of a new type, an edited method and a new constant that the text names.
+        private static string WriteHost(string edits)
+        {
+            string host = HotReloadOnSaveE2EScope.ReadSource(Host);
+            host = edits.Contains("type") ? Replace(host, BeforeHostType, NewType + BeforeHostType) : host;
+            host = edits.Contains("method") ? Replace(host, ScaledBody, "            return factor * 2;") : host;
+            return edits.Contains("constant") ? Replace(host, BeforeHostMethod, AddedConst + BeforeHostMethod) : host;
         }
 
         private static void AssertOnlyNotLive(SavedEditsReport report, string fileName)
