@@ -24,8 +24,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public class HotReloadInlinedCallerE2ETests
     {
-        private const string BodyFixtureFileName = "HotReloadInlinedBodyFixture.cs";
-        private const string EditedCallerFixtureFileName = "HotReloadInlinedEditedCallerFixture.cs";
+        private const string BodyFixturePath = "HotReload/HotReloadInlinedBodyFixture.cs";
+        private const string EditedCallerFixturePath = "HotReload/HotReloadInlinedEditedCallerFixture.cs";
+        private const string CrossAssemblyCallerFixturePath =
+            "HotReloadCallSiteCrossAssembly/HotReloadInlinedCrossAssemblyCallerFixture.cs";
         private const string CrossAssemblyName = "UnityCLILoop.Tests.Editor.HotReload.CallSiteCrossAssembly";
         private const string CrossAssemblyCallerTypeName =
             "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadInlinedCrossAssemblyCallerFixture";
@@ -114,46 +116,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: an edit reaches a method an earlier hot reload edited, and a lambda the game kept
-        /// from that edit.
+        /// What: an edit reaches the methods an earlier hot reload edited, in the same and in another
+        /// assembly, and a lambda the game kept from that edit.
         /// </summary>
         [Test]
         public async Task Run_BodyOfCallersEditedBefore_ReachesThem()
         {
             await RunAsync(new Dictionary<string, string>
             {
-                [EditedCallerFixtureFileName] = EditSource(
-                    EditedCallerFixtureFileName,
+                [EditedCallerFixturePath] = EditSource(
+                    EditedCallerFixturePath,
                     ("return -1;", "return HotReloadInlinedBodyFixture.EditedCallerProbe;"),
-                    ("() => -2;", "() => HotReloadInlinedBodyFixture.EditedCallerProbe;"))
+                    ("() => -2;", "() => HotReloadInlinedBodyFixture.EditedCallerProbe;")),
+                [CrossAssemblyCallerFixturePath] = EditSource(
+                    CrossAssemblyCallerFixturePath,
+                    ("return -5;", "return HotReloadInlinedBodyFixture.EditedCallerProbe;"))
             });
             Func<int> keptLambda = HotReloadInlinedEditedCallerFixture.MakeLambda();
             Assert.That(HotReloadInlinedEditedCallerFixture.Plain(), Is.EqualTo(1), "Precondition");
             Assert.That(keptLambda(), Is.EqualTo(1), "Precondition");
+            Assert.That(CallOtherAssembly("EditedBefore"), Is.EqualTo(1), "Precondition");
 
             await EditBodyAsync("int EditedCallerProbe => 1;", "int EditedCallerProbe => 2;");
 
             Assert.That(HotReloadInlinedEditedCallerFixture.Plain(), Is.EqualTo(2));
             Assert.That(keptLambda(), Is.EqualTo(2));
+            Assert.That(CallOtherAssembly("EditedBefore"), Is.EqualTo(2));
         }
 
         /// <summary>
-        /// What: an edit reaches a caller edited in the same run, although the caller comes first.
+        /// What: an edit reaches a caller edited in the same run, although the caller is patched first.
         /// </summary>
         [Test]
         public async Task Run_CallerAndBodyEditedTogether_ReachesTheCaller()
         {
             await RunAsync(new Dictionary<string, string>
             {
-                [EditedCallerFixtureFileName] = EditSource(
-                    EditedCallerFixtureFileName,
-                    ("return -3;", "return HotReloadInlinedBodyFixture.SameRunProbe;")),
-                [BodyFixtureFileName] = EditSource(
-                    BodyFixtureFileName,
+                [CrossAssemblyCallerFixturePath] = EditSource(
+                    CrossAssemblyCallerFixturePath,
+                    ("return -6;", "return HotReloadInlinedBodyFixture.SameRunProbe;")),
+                [BodyFixturePath] = EditSource(
+                    BodyFixturePath,
                     ("int SameRunProbe => 1;", "int SameRunProbe => 2;"))
             });
 
-            Assert.That(HotReloadInlinedEditedCallerFixture.SameRun(), Is.EqualTo(2));
+            Assert.That(CallOtherAssembly("EditedTogether"), Is.EqualTo(2));
         }
 
         /// <summary>
@@ -172,9 +179,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "    }\n\n";
             await RunAsync(new Dictionary<string, string>
             {
-                [EditedCallerFixtureFileName] = EditSource(
-                    EditedCallerFixtureFileName,
-                    ("return -4;", "return HotReloadInlinedIntroducedCaller.Read();"),
+                [EditedCallerFixturePath] = EditSource(
+                    EditedCallerFixturePath,
+                    ("return -3;", "return HotReloadInlinedIntroducedCaller.Read();"),
                     ("    /// <summary>\n    /// Methods the tests edit", IntroducedType + "    /// <summary>\n    /// Methods the tests edit"))
             });
             Assert.That(HotReloadInlinedEditedCallerFixture.ThroughIntroducedType(), Is.EqualTo(1), "Precondition");
@@ -246,29 +253,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ["nested type"] = HotReloadInlinedCallerFixture.Nested.Read(),
                 ["struct method"] = structCaller.Read(),
                 ["interface method of a struct"] = (int)boxed.Current,
-                ["other assembly"] = ReadThroughOtherAssembly()
+                ["other assembly"] = CallOtherAssembly("Read")
             };
         }
 
         // The other assembly references this one, so it is reached by name.
-        private static int ReadThroughOtherAssembly()
+        private static int CallOtherAssembly(string methodName)
         {
             Type caller = Assembly.Load(CrossAssemblyName).GetType(CrossAssemblyCallerTypeName, throwOnError: true);
-            return (int)caller.GetMethod("Read").Invoke(null, null);
+            return (int)caller.GetMethod(methodName).Invoke(null, null);
         }
 
         private static async Task<HotReloadOrchestratorResult> EditBodyAsync(string compiled, string edited)
         {
-            HotReloadOrchestratorResult result = await RunAsync(new Dictionary<string, string>
+            return await RunAsync(new Dictionary<string, string>
             {
-                [BodyFixtureFileName] = EditSource(BodyFixtureFileName, (compiled, edited))
+                [BodyFixturePath] = EditSource(BodyFixturePath, (compiled, edited))
             });
-            return result;
         }
 
-        private static string EditSource(string fixtureFileName, params (string Compiled, string Edited)[] edits)
+        private static string EditSource(string fixturePath, params (string Compiled, string Edited)[] edits)
         {
-            string source = File.ReadAllText(ResolveFixturePath(fixtureFileName)).Replace("\r\n", "\n");
+            string source = File.ReadAllText(ResolveFixturePath(fixturePath)).Replace("\r\n", "\n");
             foreach ((string Compiled, string Edited) edit in edits)
             {
                 Assert.That(source, Does.Contain(edit.Compiled), "Precondition: the edit must change the source.");
@@ -283,7 +289,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             Dictionary<string, string> overrides = editedSources.ToDictionary(
                 pair => ResolveFixturePath(pair.Key),
-                pair => HotReloadTestSourceWriter.WriteEditedSource(pair.Key, pair.Value));
+                pair => HotReloadTestSourceWriter.WriteEditedSource(Path.GetFileName(pair.Key), pair.Value));
             HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
                 overrides.Keys.ToArray(),
                 null,
@@ -302,9 +308,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return result;
         }
 
-        private static string ResolveFixturePath(string fileName)
+        private static string ResolveFixturePath(string pathBelowEditorTests)
         {
-            return Path.GetFullPath(Path.Combine(Application.dataPath, "Tests", "Editor", "HotReload", fileName));
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "Tests", "Editor", pathBelowEditorTests));
         }
 
         private static List<string> FindInliningWarnings(HotReloadOrchestratorResult result)

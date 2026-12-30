@@ -20,18 +20,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         /// <summary>
         /// What: every method that calls the target is found once, and so are the callers of an
-        /// accepted caller; a method that only makes a delegate of it and a static constructor are not.
+        /// accepted caller, also when it calls itself; the callers of another one, a method that only
+        /// makes a delegate of the target and a static constructor are not.
         /// </summary>
         [Test]
         public void Find_FollowsAcceptedCallers_AndLeavesOutWhatCannotHoldABody()
         {
             IReadOnlyList<HotReloadLoadedCall> calls = Find(
                 GetMethod(nameof(CallerFixture.Target)),
-                caller => caller.Name == nameof(CallerFixture.Direct));
+                caller => caller.Name == nameof(CallerFixture.Direct) || caller.Name == nameof(CallerFixture.Recursive));
 
             Assert.That(
                 calls.Select(call => call.Caller.Name + " calls " + call.Target.Name),
-                Is.EquivalentTo(new[] { "Direct calls Target", "Twice calls Target", "ThroughDirect calls Direct" }));
+                Is.EquivalentTo(new[]
+                {
+                    "Direct calls Target",
+                    "Twice calls Target",
+                    "Recursive calls Target",
+                    "ThroughDirect calls Direct",
+                    "Recursive calls Recursive"
+                }));
             Assert.That(
                 calls.Select(call => call.Caller.DeclaringType).Distinct(),
                 Is.EqualTo(new[] { typeof(CallerFixture) }));
@@ -89,6 +97,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             internal static int Twice()
             {
                 return Target() + Target();
+            }
+
+            internal static int ThroughTwice()
+            {
+                return Twice();
+            }
+
+            internal static int Recursive(int depth)
+            {
+                return depth == 0 ? Target() : Recursive(depth - 1);
             }
 
             internal static int ThroughDirect()

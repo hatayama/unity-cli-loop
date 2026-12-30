@@ -22,15 +22,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static int SameRun()
-        {
-            return -3;
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static int ThroughIntroducedType()
         {
-            return -4;
+            return -3;
         }
     }
 }

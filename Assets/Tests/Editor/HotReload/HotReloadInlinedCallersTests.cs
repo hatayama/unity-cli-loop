@@ -20,18 +20,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public class HotReloadInlinedCallersTests
     {
+        private const string FixtureLabel =
+            "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadInlinedCallersTests+CallerFixture.";
+
         /// <summary>
-        /// What: the callers of a short method are rebuilt after its first edit only, because the
-        /// JIT does not copy it again.
+        /// What: the callers of a short method, and those behind a caller that is short itself, are
+        /// rebuilt after its first edit only, because the JIT does not copy it again.
         /// </summary>
         [Test]
         public async Task Refresh_ShortMethodPatchedTwice_RebuildsItsCallersOnce()
         {
-            if (CompilationPipeline.codeOptimization != CodeOptimization.Release)
-            {
-                Assert.Ignore("The JIT copies bodies into their callers in Release only.");
-            }
-
+            IgnoreOutsideRelease();
             RecordingHarmony harmony = new RecordingHarmony();
             HotReloadInlinedCallers inlinedCallers = Create(harmony);
 
@@ -39,10 +38,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string[] rebuiltFirst = harmony.TakeRebuilt();
             string secondWarning = await RefreshAfterPatchOfAsync(inlinedCallers, nameof(CallerFixture.Short));
 
-            Assert.That(rebuiltFirst, Is.EqualTo(new[] { nameof(CallerFixture.CallsBoth) }));
+            Assert.That(
+                rebuiltFirst,
+                Is.EquivalentTo(new[]
+                {
+                    nameof(CallerFixture.CallsBoth),
+                    nameof(CallerFixture.ShortCaller),
+                    nameof(CallerFixture.BehindShortCaller)
+                }));
             Assert.That(harmony.TakeRebuilt(), Is.Empty);
             Assert.That(firstWarning, Is.Null);
             Assert.That(secondWarning, Is.Null);
+        }
+
+        /// <summary>
+        /// What: callers that cannot be rebuilt are named in order at every edit of the short method,
+        /// also the one behind a caller that is short itself, and not when it was not edited.
+        /// </summary>
+        [Test]
+        public async Task Refresh_CallersThatCannotBeRebuilt_AreNamedWheneverTheMethodWasPatched()
+        {
+            IgnoreOutsideRelease();
+            HotReloadInlinedCallers inlinedCallers = Create(new RecordingHarmony(
+                nameof(CallerFixture.CallsBoth),
+                nameof(CallerFixture.BehindShortCaller)));
+
+            string first = await RefreshAfterPatchOfAsync(inlinedCallers, nameof(CallerFixture.Short));
+            string withoutAnEdit = await RefreshAsync(inlinedCallers);
+            string second = await RefreshAfterPatchOfAsync(inlinedCallers, nameof(CallerFixture.Short));
+
+            Assert.That(
+                first,
+                Does.StartWith(
+                    "2 callers may keep running the old body of " + FixtureLabel + "Short() until 'uloop compile': "
+                    + FixtureLabel + "BehindShortCaller(System.Int32), " + FixtureLabel + "CallsBoth(System.Int32). "));
+            Assert.That(withoutAnEdit, Is.Null);
+            Assert.That(second, Is.EqualTo(first));
         }
 
         /// <summary>
@@ -74,26 +105,49 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(warning, Does.StartWith(expectedStart));
         }
 
+        // Why Ignore, not Assume: batchmode -runTests exits with 2 on an inconclusive test even when
+        // nothing failed, which fails the CI job that runs the Editor directly under Debug.
+        private static void IgnoreOutsideRelease()
+        {
+            if (CompilationPipeline.codeOptimization != CodeOptimization.Release)
+            {
+                Assert.Ignore("The JIT copies bodies into their callers in Release only.");
+            }
+        }
+
         private static HotReloadInlinedCallers Create(IHotReloadHarmony harmony)
         {
             HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain();
             return new HotReloadInlinedCallers(domain, new HotReloadPatcher(domain, harmony));
         }
 
-        private static async Task<string> RefreshAfterPatchOfAsync(HotReloadInlinedCallers inlinedCallers, string methodName)
+        private static Task<string> RefreshAfterPatchOfAsync(HotReloadInlinedCallers inlinedCallers, string methodName)
+        {
+            inlinedCallers.NotePatched(
+                typeof(CallerFixture).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic));
+            return RefreshAsync(inlinedCallers);
+        }
+
+        private static async Task<string> RefreshAsync(HotReloadInlinedCallers inlinedCallers)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             using HotReloadCompiledCallersRun run =
                 await HotReloadCompositionRoot.Services.CompiledCallers.BeginRunAsync();
-            inlinedCallers.NotePatched(
-                typeof(CallerFixture).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic));
             return inlinedCallers.Refresh(projectRoot, run, "test");
         }
 
-        /// <summary>Records which methods would be rebuilt, and changes none.</summary>
+        /// <summary>
+        /// Records which methods would be rebuilt, and changes none. Fails for the refused ones.
+        /// </summary>
         private sealed class RecordingHarmony : IHotReloadHarmony
         {
+            private readonly string[] _refused;
             private readonly List<string> _rebuilt = new List<string>();
+
+            internal RecordingHarmony(params string[] refused)
+            {
+                _refused = refused;
+            }
 
             internal string[] TakeRebuilt()
             {
@@ -109,6 +163,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             public void Rebuild(MethodBase original)
             {
+                if (_refused.Contains(original.Name))
+                {
+                    throw new InvalidOperationException("rebuild refused");
+                }
+
                 _rebuilt.Add(original.Name);
             }
 
@@ -141,15 +200,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 return sum + 1;
             }
 
+            // The bodies below are too long to be copied unless their name says otherwise.
             internal static int CallsBoth(int value)
             {
-                int sum = Long(value);
+                int sum = Long(value) * 2 + Long(value + 1) * 3 + Long(value + 2) * 5;
                 for (int index = 0; index < 3; index++)
                 {
                     sum += Short() * value;
                 }
 
                 return sum;
+            }
+
+            internal static int BehindCallsBoth(int value)
+            {
+                return CallsBoth(value);
+            }
+
+            internal static int ShortCaller()
+            {
+                return Short();
+            }
+
+            internal static int BehindShortCaller(int value)
+            {
+                int sum = Long(value) * 2 + Long(value + 1) * 3 + Long(value + 2) * 5;
+                for (int index = 0; index < 3; index++)
+                {
+                    sum += ShortCaller() * value;
+                }
+
+                return sum;
+            }
+
+            internal static int BehindBehindShortCaller(int value)
+            {
+                return BehindShortCaller(value);
             }
         }
     }
