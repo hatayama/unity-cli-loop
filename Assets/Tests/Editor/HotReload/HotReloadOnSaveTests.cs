@@ -880,8 +880,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// Verifies that after a Play Mode with reload on save Unity compiles as usual, although the
-        /// changes of that Play Mode are still active, until a requested reload makes changes worth
-        /// keeping.
+        /// changes of that Play Mode are still active, until somebody asks for a reload, whose changes
+        /// are meant to stay.
         /// </summary>
         [Test]
         public void HoldsAutoRefresh_AfterPlayMode_LeavesTheChangesToTheCompile()
@@ -890,10 +890,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: true), Is.False);
 
-            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
-                new[] { HotReloadOnSaveOutcome.Applied(Player, "v1") },
-                Array.Empty<string>(),
-                isEditorNotReady: false));
+            _onSave.ExpectRequestedReload();
 
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: true), Is.True);
         }
