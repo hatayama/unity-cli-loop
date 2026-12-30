@@ -1,0 +1,365 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+using NUnit.Framework;
+
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// Which scripts of a project on disk count as saved but not compiled, look after look.
+    /// </summary>
+    public sealed class HotReloadSavedSourceFinderTests
+    {
+        private const string Player = "Assets/Game/Player.cs";
+        private const string Enemy = "Assets/Game/Enemy.cs";
+        private const string Added = "Assets/Game/Added.cs";
+        private const string SnapshotDirectory = "Game-mvid";
+        private const string Compiled = "compiled";
+
+        private static readonly DateTime CompiledAt = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        private static readonly DateTime BeforeCompile = CompiledAt.AddHours(-1);
+
+        private string _projectRoot;
+        private DateTime _now;
+        private HotReloadSavedSourceFinder _finder;
+        private HotReloadCompiledScripts _compiled;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _projectRoot = Path.Combine(Path.GetTempPath(), "hot-reload-saved-" + Guid.NewGuid().ToString("N"));
+            _now = CompiledAt;
+            WriteCompiled(Player);
+            WriteCompiled(Enemy);
+            AgeFolder("Assets");
+            AgeFolder("Assets/Game");
+            _compiled = DescribeCompile(Player, Enemy);
+            _finder = new HotReloadSavedSourceFinder(_projectRoot, () => _now);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Directory.Delete(_projectRoot, recursive: true);
+        }
+
+        /// <summary>
+        /// Verifies that scripts that hold what the last compile read are not reported.
+        /// </summary>
+        [Test]
+        public void Find_WhenNothingWasSaved_FindsNothing()
+        {
+            Assert.That(Find(), Is.Empty);
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a script saved before the first look is found, with the age of its save.
+        /// </summary>
+        [Test]
+        public void Find_WhenAScriptWasSavedBeforeTheFirstLook_ReportsItWithItsAge()
+        {
+            Save(Player, "v1", 30);
+            _now = CompiledAt.AddSeconds(32);
+
+            HotReloadSavedSource found = Find().Single();
+
+            Assert.That(found.Path, Is.EqualTo(Player));
+            Assert.That(found.IsBackAtCompiled, Is.False);
+            Assert.That(found.SecondsSinceWritten, Is.EqualTo(2).Within(0.01));
+        }
+
+        /// <summary>
+        /// Verifies that a save between two looks is found, that the content keeps its identity until
+        /// the next save, and that other content gets another one.
+        /// </summary>
+        [Test]
+        public void Find_WhenAScriptIsSavedAgain_ReportsAnotherContent()
+        {
+            Find();
+            Save(Player, "v1", 1);
+            string first = Find().Single().ContentId;
+            string repeated = Find().Single().ContentId;
+            Save(Player, "v2", 2);
+            string second = Find().Single().ContentId;
+
+            Assert.That(repeated, Is.EqualTo(first));
+            Assert.That(second, Is.Not.EqualTo(first));
+        }
+
+        /// <summary>
+        /// Verifies that saving the compiled content again, as a formatter or an undo does, is not
+        /// reported.
+        /// </summary>
+        [Test]
+        public void Find_WhenTheCompiledContentIsSavedAgain_FindsNothing()
+        {
+            Find();
+            Save(Player, "v1", 1);
+            Find();
+            Save(Player, Compiled, 2);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a script that a reload changed and that holds its compiled content again is
+        /// reported as such, because the change of the reload is still in the running code.
+        /// </summary>
+        [Test]
+        public void Find_WhenAReloadedScriptIsBackAtItsCompiledContent_SaysSo()
+        {
+            Find();
+            Save(Player, "v1", 1);
+            Find();
+            Save(Player, Compiled, 2);
+
+            HotReloadSavedSource found = _finder.Find(_compiled, new[] { Player }).Single();
+
+            Assert.That(found.Path, Is.EqualTo(Player));
+            Assert.That(found.IsBackAtCompiled, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies that every changed script is reported, although one hot reload compares only the
+        /// first ones of an assembly: the caller has to know how many there are.
+        /// </summary>
+        [Test]
+        public void Find_WhenVeryManyScriptsWereSaved_ReportsAllOfThem()
+        {
+            string[] paths = Enumerable.Range(0, 60).Select(index => "Assets/Game/Many" + index + ".cs").ToArray();
+            foreach (string path in paths)
+            {
+                WriteCompiled(path);
+                Save(path, "v1", 1);
+            }
+
+            _compiled = DescribeCompile(paths);
+
+            Assert.That(Find(), Has.Count.EqualTo(60));
+        }
+
+        /// <summary>
+        /// Verifies that a deleted script is not reported: there is no content to bring live.
+        /// </summary>
+        [Test]
+        public void Find_WhenAScriptIsDeleted_FindsNothing()
+        {
+            Save(Player, "v1", 1);
+            Find();
+            File.Delete(AbsolutePath(Player));
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a script listed for two assemblies is reported once.
+        /// </summary>
+        [Test]
+        public void Find_WhenTwoAssembliesListTheSameScript_ReportsItOnce()
+        {
+            Save(Player, "v1", 1);
+            _compiled = new HotReloadCompiledScripts(
+                new[]
+                {
+                    new HotReloadSnapshotAssembly(SnapshotDirectory, new[] { Player }),
+                    new HotReloadSnapshotAssembly(SnapshotDirectory, new[] { Player })
+                },
+                new[] { new[] { Player, Enemy } },
+                CompiledAt.Ticks);
+
+            Assert.That(Find(), Has.Count.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies that a script another program is writing at the moment is no failure and is found
+        /// once it can be read.
+        /// </summary>
+        [Test]
+        public void Find_WhileAScriptIsLocked_FindsItAfterwards()
+        {
+            Find();
+            Save(Player, "v1", 1);
+            using (new FileStream(AbsolutePath(Player), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(Find(), Is.Empty);
+            }
+
+            Assert.That(Find().Single().Path, Is.EqualTo(Player));
+        }
+
+        /// <summary>
+        /// Verifies that a script added after the last compile is found, beside compiled ones and in
+        /// a folder above them, before and after the first look.
+        /// </summary>
+        [TestCase(Added, true)]
+        [TestCase(Added, false)]
+        [TestCase("Assets/Above.cs", true)]
+        [TestCase("Assets/Above.cs", false)]
+        public void Find_WhenAScriptWasAdded_ReportsIt(string path, bool isAddedBeforeFirstLook)
+        {
+            if (!isAddedBeforeFirstLook)
+            {
+                Find();
+            }
+
+            Save(path, "v1", 1);
+
+            Assert.That(Find().Single().Path, Is.EqualTo(path));
+            Assert.That(Find().Single().Path, Is.EqualTo(path), "it stays reported");
+        }
+
+        /// <summary>
+        /// Verifies that an added script is watched like the others: another save gives it another
+        /// content, and deleting it ends the report.
+        /// </summary>
+        [Test]
+        public void Find_WhenAnAddedScriptIsSavedAgainAndDeleted_FollowsIt()
+        {
+            Save(Added, "v1", 1);
+            string first = Find().Single().ContentId;
+            Save(Added, "v2", 2);
+            string second = Find().Single().ContentId;
+            File.Delete(AbsolutePath(Added));
+
+            Assert.That(second, Is.Not.EqualTo(first));
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that scripts in a new folder are found, however deep, and later ones in it too.
+        /// </summary>
+        [Test]
+        public void Find_WhenAFolderWithScriptsWasAdded_ReportsThem()
+        {
+            Find();
+            Save("Assets/Game/New/Deep/First.cs", "v1", 1);
+            string[] first = Find().Select(source => source.Path).ToArray();
+            Save("Assets/Game/New/Deep/Second.cs", "v1", 2);
+            string[] both = Find().Select(source => source.Path).ToArray();
+
+            Assert.That(first, Is.EqualTo(new[] { "Assets/Game/New/Deep/First.cs" }));
+            Assert.That(both, Is.EquivalentTo(new[] { "Assets/Game/New/Deep/First.cs", "Assets/Game/New/Deep/Second.cs" }));
+        }
+
+        /// <summary>
+        /// Verifies that a script Unity left out of the compile, such as one for another platform, is
+        /// not taken for a new one.
+        /// </summary>
+        [Test]
+        public void Find_WhenAnUncompiledScriptIsOlderThanTheCompile_LeavesItOut()
+        {
+            Write(Added, "for another platform", BeforeCompile);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that files Unity never imports are left out.
+        /// </summary>
+        [TestCase("Assets/Game/.Hidden.cs")]
+        [TestCase("Assets/Game/Samples~/Sample.cs")]
+        [TestCase("Assets/Game/.git/Hook.cs")]
+        [TestCase("Assets/Game/Notes.txt")]
+        public void Find_WhenUnityWouldNotImportTheFile_LeavesItOut(string path)
+        {
+            Find();
+            Save(path, "v1", 1);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that scripts of packages that hot reload does not touch are not taken for new
+        /// ones when they share a folder with editable scripts.
+        /// </summary>
+        [Test]
+        public void Find_WhenAnotherAssemblyCompiledTheScript_LeavesItOut()
+        {
+            Save(Added, "v1", 1);
+            _compiled = new HotReloadCompiledScripts(
+                new[] { new HotReloadSnapshotAssembly(SnapshotDirectory, new[] { Player, Enemy }) },
+                new[] { new[] { Player, Enemy }, new[] { Added } },
+                CompiledAt.Ticks);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that after another compile the scripts are compared with that one.
+        /// </summary>
+        [Test]
+        public void Find_AfterAnotherCompile_StartsFromIt()
+        {
+            const string NextSnapshotDirectory = "Game-next-mvid";
+            Save(Player, "v1", 1);
+            Save(Added, "v1", 1);
+            Assert.That(Find(), Has.Count.EqualTo(2));
+
+            string[] paths = { Player, Enemy, Added };
+            WriteSnapshot(NextSnapshotDirectory, Player, "v1");
+            WriteSnapshot(NextSnapshotDirectory, Enemy, Compiled);
+            WriteSnapshot(NextSnapshotDirectory, Added, "v1");
+            _compiled = new HotReloadCompiledScripts(
+                new[] { new HotReloadSnapshotAssembly(NextSnapshotDirectory, paths) },
+                new[] { paths },
+                CompiledAt.AddSeconds(5).Ticks);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        private IReadOnlyList<HotReloadSavedSource> Find()
+        {
+            return _finder.Find(_compiled, Array.Empty<string>());
+        }
+
+        private static HotReloadCompiledScripts DescribeCompile(params string[] paths)
+        {
+            return new HotReloadCompiledScripts(
+                new[] { new HotReloadSnapshotAssembly(SnapshotDirectory, paths) },
+                new[] { paths },
+                CompiledAt.Ticks);
+        }
+
+        // Puts a script and the snapshot of it in place, as they are after a compile.
+        private void WriteCompiled(string path)
+        {
+            Write(path, Compiled, BeforeCompile);
+            WriteSnapshot(SnapshotDirectory, path, Compiled);
+        }
+
+        private void WriteSnapshot(string directoryName, string path, string content)
+        {
+            string directory = Path.Combine(HotReloadSourceSnapshotLayout.Root(_projectRoot), directoryName);
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, path), content);
+        }
+
+        private void Save(string path, string content, int secondsAfterCompile)
+        {
+            Write(path, content, CompiledAt.AddSeconds(secondsAfterCompile));
+        }
+
+        private void Write(string path, string content, DateTime writtenAtUtc)
+        {
+            string absolutePath = AbsolutePath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(absolutePath));
+            File.WriteAllText(absolutePath, content);
+            File.SetLastWriteTimeUtc(absolutePath, writtenAtUtc);
+        }
+
+        private void AgeFolder(string path)
+        {
+            Directory.SetLastWriteTimeUtc(AbsolutePath(path), BeforeCompile);
+        }
+
+        private string AbsolutePath(string path)
+        {
+            return Path.Combine(_projectRoot, path.Replace('/', Path.DirectorySeparatorChar));
+        }
+    }
+}

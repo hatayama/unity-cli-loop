@@ -198,6 +198,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 new Lazy<HotReloadSourceStampManifest>(() => HotReloadSourceStampManifest.Load(snapshotDirectory)));
         }
 
+        /// <summary>
+        /// Returns those of <paramref name="sourceFiles"/> that differ from the last compile snapshot,
+        /// all of them however many there are, and none when the directory does not exist. A caller
+        /// that may ask with every look passes only the sources that were written since its last one.
+        /// </summary>
+        internal static List<string> ListChangedFromSnapshotDirectory(
+            string projectRoot,
+            string assemblySnapshotDirectoryName,
+            string[] sourceFiles)
+        {
+            Debug.Assert(!string.IsNullOrEmpty(projectRoot), "projectRoot must not be null or empty.");
+            Debug.Assert(
+                !string.IsNullOrEmpty(assemblySnapshotDirectoryName),
+                "assemblySnapshotDirectoryName must not be null or empty.");
+            Debug.Assert(sourceFiles != null, "sourceFiles must not be null.");
+
+            string snapshotDirectory = Path.Combine(
+                HotReloadSourceSnapshotLayout.Root(projectRoot),
+                assemblySnapshotDirectoryName);
+            return Directory.Exists(snapshotDirectory)
+                ? ListChangedSources(projectRoot, snapshotDirectory, sourceFiles, excludedProjectRelativePaths: null)
+                : new List<string>();
+        }
+
         private static HotReloadChangedSourceScanResult DetectChangedFromSnapshotDirectory(
             string projectRoot,
             string assemblySnapshotDirectoryName,
@@ -212,6 +236,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return new HotReloadChangedSourceScanResult(false, new List<string>(), string.Empty);
             }
 
+            return LimitChangedSources(
+                ListChangedSources(projectRoot, snapshotDirectory, sourceFiles, excludedProjectRelativePaths));
+        }
+
+        private static List<string> ListChangedSources(
+            string projectRoot,
+            string snapshotDirectory,
+            string[] sourceFiles,
+            IReadOnlyCollection<string> excludedProjectRelativePaths)
+        {
             // Why lazily: a run whose verdicts all come from the per-domain memo never opens the
             // manifest, and a run that needs it reads it once for every source.
             Lazy<HotReloadSourceStampManifest> manifest = new Lazy<HotReloadSourceStampManifest>(
@@ -219,7 +253,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> changedProjectRelativePaths = new List<string>();
             if (sourceFiles == null || sourceFiles.Length == 0)
             {
-                return new HotReloadChangedSourceScanResult(true, changedProjectRelativePaths, string.Empty);
+                return changedProjectRelativePaths;
             }
 
             // Why one listing and not File.Exists per source: asking for every snapshot copy one by
@@ -242,7 +276,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            return LimitChangedSources(changedProjectRelativePaths);
+            return changedProjectRelativePaths;
         }
 
         private static HashSet<string> ListSnapshotFileNames(string snapshotDirectory)
