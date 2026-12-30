@@ -95,11 +95,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            foreach (HotReloadRunFile file in result.Files)
+            // Why the last one and all its edits in one: a file that is in the run twice was read last
+            // for the second one, and one compile brings in everything that waits for it.
+            foreach (HotReloadRunFile file in result.Files.GroupBy(file => file.ProjectRelativePath).Select(file => file.Last()))
             {
-                foreach (string edit in file.UnappliedEdits.Distinct())
+                if (file.UnappliedEdits.Count > 0)
                 {
-                    yield return new Refusal(file.ProjectRelativePath, string.Empty, edit, RefusalRank.WaitsForCompile);
+                    yield return new Refusal(
+                        file.ProjectRelativePath,
+                        string.Empty,
+                        string.Join(" ", file.UnappliedEdits),
+                        RefusalRank.WaitsForCompile);
                 }
             }
         }
@@ -200,7 +206,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Path = path;
                 Rank = rank;
                 _name = name;
-                _reason = string.IsNullOrEmpty(reason) ? ReasonOfUnexplainedRefusal : reason;
+                // Why the path is shortened: the compiler names a file that does not parse by its full
+                // path, and the reason goes into every response until the edit is live.
+                _reason = string.IsNullOrEmpty(reason)
+                    ? ReasonOfUnexplainedRefusal
+                    : reason.Replace(System.IO.Path.GetFullPath(path), path);
             }
 
             internal string Path { get; }

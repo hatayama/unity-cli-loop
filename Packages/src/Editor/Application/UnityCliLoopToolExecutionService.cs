@@ -100,9 +100,11 @@ namespace io.github.hatayama.UnityCliLoop.Application
 
                 executionToken.ThrowIfCancellationRequested();
                 ISavedEditsGate savedEdits = SavedEditsCoordination.Gate;
-                if (savedEdits != null)
+                Task savedEditsLive = savedEdits?.BringSavedEditsLiveAsync(toolName, executionToken) ?? Task.CompletedTask;
+                // Why not always: with nothing to wait for, a command goes on as if there were no gate.
+                if (savedEditsLive.Status != TaskStatus.RanToCompletion)
                 {
-                    await savedEdits.BringSavedEditsLiveAsync(toolName, executionToken).ConfigureAwait(false);
+                    await savedEditsLive.ConfigureAwait(false);
                     await MainThreadSwitcher.SwitchToMainThread(executionToken);
                 }
 

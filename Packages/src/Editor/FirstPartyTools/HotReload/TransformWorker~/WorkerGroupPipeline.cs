@@ -341,12 +341,21 @@ internal static class WorkerGroupPipeline
         List<WorkerUnchangedMethod> unchangedMethods,
         ShimNameAllocator shimNames)
     {
-        unit.DeclarationDriftWarnings.AddRange(
-            ConstDriftCollector.CollectConstDriftWarnings(
-                unit.BindingRoot,
-                unit.SemanticModel,
-                home,
-                constDriftSeenTypeMetadataNames));
+        List<ConstDrift> constDrifts = ConstDriftCollector.CollectConstDrifts(
+            unit.BindingRoot,
+            unit.SemanticModel,
+            home,
+            constDriftSeenTypeMetadataNames);
+        unit.DeclarationDriftWarnings.AddRange(constDrifts.Select(drift => drift.Warning));
+        // Why here and not with the other edits outside method bodies: those need a snapshot, and a
+        // file without methods, such as one that only declares an enum, never has one.
+        OutsideMethodBodyDriftChecker.AppendNamedWarningIfNeeded(
+            Path.GetFileName(unit.Input.SourcePath),
+            unit.UnappliedEditWarnings,
+            constDrifts
+                .Where(drift => drift.WaitingLabel != null)
+                .Select(drift => drift.WaitingLabel)
+                .ToList());
         // Why here: a compiled property/event can disappear or change kind with no
         // touched body, so the generic outside-body warning would bury the name.
         unit.KindChangeSyntaxKeys =
@@ -393,16 +402,18 @@ internal static class WorkerGroupPipeline
         // Why after property emit: added-property syntax keys are registered when a skip
         // row is written. Running the drift check first would miss those keys and keep
         // the false outside-body warning for added properties that already have a row.
+        List<string> warnings = new List<string>();
         OutsideMethodBodyDriftChecker.AppendOutsideMethodBodyDriftWarningIfNeeded(
             unit.Baseline.SnapshotRoot,
             unit.PlainRoot,
             Path.GetFileName(unit.Input.SourcePath),
-            unit.UnappliedEditWarnings,
+            warnings,
             addedMethodCatalog,
             addedFieldCatalog,
             unit.KindChangeSyntaxKeys.PropertySyntaxKeys,
             unit.KindChangeSyntaxKeys.EventSyntaxKeys);
-        unit.DeclarationDriftWarnings.AddRange(unit.UnappliedEditWarnings);
+        unit.DeclarationDriftWarnings.AddRange(warnings);
+        unit.UnappliedEditWarnings.AddRange(warnings);
     }
 
     internal static (List<MetadataReference> References, MetadataReference TargetTypesReference)

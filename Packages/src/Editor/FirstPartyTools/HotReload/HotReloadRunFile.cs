@@ -12,7 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="projectRelativePath">The path of the script with forward slashes.</param>
         /// <param name="contentSha256">The hash of the bytes the run read, or null when it ended before reading them.</param>
         /// <param name="isChanged">Whether the run changed the running code to match the file, by applying edits or by taking earlier ones off.</param>
-        /// <param name="unappliedEdits">Says for each edit of the file that waits for a compile what it is, whether the other edits are live or not.</param>
+        /// <param name="unappliedEdits">Names the edits of the file that wait for a compile, whether the other edits are live or not.</param>
         internal HotReloadRunFile(
             string projectRelativePath,
             string contentSha256,

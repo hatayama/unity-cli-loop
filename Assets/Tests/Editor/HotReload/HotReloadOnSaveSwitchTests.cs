@@ -146,6 +146,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that the block says everything it holds, and that empty parts of it are left out.
+        /// </summary>
+        [Test]
+        public void Status_InTheResponseJson_LeavesOutWhatIsEmpty()
+        {
+            string[] none = Array.Empty<string>();
+            HotReloadOnSaveState silent = new HotReloadOnSaveState(
+                isOn: true,
+                isActive: true,
+                new HotReloadOnSaveLastReload(1.26, new[] { Player }, none, none),
+                Array.Empty<SavedEditNotLive>(),
+                string.Empty);
+            HotReloadOnSaveState telling = new HotReloadOnSaveState(
+                isOn: true,
+                isActive: true,
+                new HotReloadOnSaveLastReload(1, none, new[] { Enemy }, new[] { "A warning." }),
+                Array.Empty<SavedEditNotLive>(),
+                "Unity is compiling.");
+
+            Assert.That(
+                ToJson(HotReloadOnSaveStatus.From(silent)).ToString(Formatting.None),
+                Is.EqualTo("{\"Enabled\":true,\"Active\":true,\"LastReload\":{\"SecondsAgo\":1.3,\"Applied\":[\"" + Player + "\"]}}"));
+            Assert.That(
+                ToJson(HotReloadOnSaveStatus.From(telling)).ToString(Formatting.None),
+                Is.EqualTo(
+                    "{\"Enabled\":true,\"Active\":true,\"LastReload\":{\"SecondsAgo\":1.0,\"Applied\":[],\"NotLive\":[\"" + Enemy
+                    + "\"],\"Warnings\":[\"A warning.\"]},\"Message\":\"Unity is compiling.\"}"));
+        }
+
+        /// <summary>
         /// Verifies that a requested reload is not repeated by itself for the same content, and that
         /// its own response says nothing about reload on save.
         /// </summary>
@@ -241,9 +271,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static async Task<JObject> ExecuteAsync(JObject parameters)
         {
-            UnityCliLoopToolResponse response = await new HotReloadTool().ExecuteAsync(parameters, CancellationToken.None);
+            return ToJson(await new HotReloadTool().ExecuteAsync(parameters, CancellationToken.None));
+        }
+
+        private static JObject ToJson(object value)
+        {
             return JObject.Parse(JsonConvert.SerializeObject(
-                response,
+                value,
                 Formatting.None,
                 UnityCliLoopJsonResponseSerializerSettings.Settings));
         }

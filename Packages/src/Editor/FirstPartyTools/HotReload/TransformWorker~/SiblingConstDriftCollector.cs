@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -53,11 +54,12 @@ internal static class SiblingConstDriftCollector
                 syntaxTree,
                 ignoreAccessibility: true);
             warnings.AddRange(
-                ConstDriftCollector.CollectConstDriftWarnings(
-                    root,
-                    semanticModel,
-                    home,
-                    new HashSet<string>(StringComparer.Ordinal)));
+                ConstDriftCollector.CollectConstDrifts(
+                        root,
+                        semanticModel,
+                        home,
+                        new HashSet<string>(StringComparer.Ordinal))
+                    .Select(drift => drift.Warning));
         }
 
         return warnings;

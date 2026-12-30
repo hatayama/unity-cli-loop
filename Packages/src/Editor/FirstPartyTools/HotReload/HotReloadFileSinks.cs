@@ -40,9 +40,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal List<string> Warnings { get; }
 
-        // Those of Warnings about edits of the file that wait for a compile. Why replaced and not
-        // appended to: a file that was taken as unchanged brings those of its last reload, and the
-        // worker says it anew when it reads the file after all.
+        // Names the edits of the file that wait for a compile. Why replaced and not appended to: a
+        // file that was taken as unchanged brings those of its last reload, and the worker says it
+        // anew when it reads the file after all.
         internal IReadOnlyList<string> UnappliedEdits { get; set; } = Array.Empty<string>();
 
         internal List<string> SuppressedPausePointIds { get; }

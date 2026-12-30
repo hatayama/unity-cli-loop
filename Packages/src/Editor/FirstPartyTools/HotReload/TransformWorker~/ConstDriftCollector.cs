@@ -38,16 +38,16 @@ internal static class ConstDriftCollector
     /// A type whose metadata name is already in seenTypeMetadataNames is not compared again, and
     /// every type compared is added to it.
     /// </summary>
-    internal static List<string> CollectConstDriftWarnings(
+    internal static List<ConstDrift> CollectConstDrifts(
         CompilationUnitSyntax root,
         SemanticModel semanticModel,
         WorkerTypeHome home,
         HashSet<string> seenTypeMetadataNames)
     {
-        List<string> warnings = new List<string>();
+        List<ConstDrift> drifts = new List<ConstDrift>();
         if (home.AssemblySymbol == null)
         {
-            return warnings;
+            return drifts;
         }
 
         foreach (BaseTypeDeclarationSyntax typeDeclaration
@@ -95,7 +95,11 @@ internal static class ConstDriftCollector
                 string constDisplayName = sourceType.ToDisplayString() + "." + sourceField.Name;
                 if (compiledField == null)
                 {
-                    warnings.Add(FormatNewConstWarning(sourceType, sourceField, constDisplayName));
+                    // Why only an enum member waits: the value of a new const is folded into the
+                    // bodies that name it, so nothing of it is missing in the running code.
+                    drifts.Add(new ConstDrift(
+                        FormatNewConstWarning(sourceType, sourceField, constDisplayName),
+                        sourceType.TypeKind == TypeKind.Enum ? FormatLabel(sourceType, sourceField) : null));
                     continue;
                 }
 
@@ -104,17 +108,24 @@ internal static class ConstDriftCollector
                     continue;
                 }
 
-                warnings.Add(
+                drifts.Add(new ConstDrift(
                     string.Format(
                         CultureInfo.InvariantCulture,
                         ChangedConstWarningFormat,
                         constDisplayName,
                         FormatConstValue(sourceField.ConstantValue),
-                        FormatConstValue(compiledField.ConstantValue)));
+                        FormatConstValue(compiledField.ConstantValue)),
+                    FormatLabel(sourceType, sourceField)));
             }
         }
 
-        return warnings;
+        return drifts;
+    }
+
+    // Names a const the way the warning about edits outside method bodies names a member.
+    private static string FormatLabel(INamedTypeSymbol sourceType, IFieldSymbol sourceField)
+    {
+        return (sourceType.TypeKind == TypeKind.Enum ? "enum member: " : "const: ") + sourceField.Name;
     }
 
     /// <summary>

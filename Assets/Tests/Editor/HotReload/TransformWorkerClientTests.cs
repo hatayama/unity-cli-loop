@@ -1482,18 +1482,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: only an edit that waits for a compile is listed as unapplied, next to an edited
-        /// method body and an added field, which hot reload applies.
+        /// method body and an added field or constant, which hot reload applies. A constant and an
+        /// enum member are named without a snapshot as well, which a file without methods never has.
         /// </summary>
-        [TestCase(
-            "private int _secret = 10;",
-            "private int _secret = 12;",
-            "Edits outside method bodies in UnappliedEdit.cs (field initializer: _secret) since the last compile are not applied by hot reload; run uloop compile to pick them up.")]
-        [TestCase(
-            "Active = 1",
-            "Active = 1,\n        Paused = 2",
-            "Edits outside method bodies in UnappliedEdit.cs (fields, initializers, or attributes) since the last compile are not applied by hot reload; run uloop compile to pick them up.")]
-        [TestCase("private int _secret = 10;", "private int _secret = 10;\n        private int _added = 3;", null)]
-        public async Task Run_ListsOnlyEditsThatWaitForACompileAsUnapplied(string compiled, string edited, string expected)
+        [TestCase("private int _secret = 10;", "private int _secret = 12;", true, "field initializer: _secret")]
+        [TestCase("private const int TuningConst = 3;", "private const int TuningConst = 4;", true, "const: TuningConst")]
+        [TestCase("private const int TuningConst = 3;", "private const int TuningConst = 4;", false, "const: TuningConst")]
+        [TestCase("Active = 1", "Active = 1,\n        Paused = 2", true, "enum member: Paused|fields, initializers, or attributes")]
+        [TestCase("Active = 1", "Active = 1,\n        Paused = 2", false, "enum member: Paused")]
+        [TestCase("Active = 1", "Active = 5", false, "enum member: Active")]
+        [TestCase("private int _secret = 10;", "private int _secret = 10;\n        private int _added = 3;", true, "")]
+        [TestCase("private int _secret = 10;", "private int _secret = 10;\n        private const int Added = 3;", true, "")]
+        public async Task Run_ListsOnlyEditsThatWaitForACompileAsUnapplied(
+            string compiled,
+            string edited,
+            bool hasSnapshot,
+            string expectedLabels)
         {
             string onDisk = File.ReadAllText(ResolveE2EFixturePath());
             string editedSource = onDisk
@@ -1508,13 +1512,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
                 sourcePath,
                 ResolveE2EFixtureProjectRelativePath(),
-                snapshotSource: onDisk);
+                snapshotSource: hasSnapshot ? onDisk : null);
 
             Assert.That(result.Success, Is.True, result.ErrorMessage);
             Assert.That(result.Output.entries, Is.Not.Empty, "Precondition: the method body must be edited too.");
             Assert.That(
                 result.Output.files[0].unappliedEditWarnings,
-                Is.EqualTo(expected == null ? Array.Empty<string>() : new[] { expected }));
+                Is.EqualTo(Array.ConvertAll(
+                    expectedLabels.Split('|', StringSplitOptions.RemoveEmptyEntries),
+                    label => "Edits outside method bodies in UnappliedEdit.cs (" + label
+                        + ") since the last compile are not applied by hot reload; run uloop compile to pick them up.")));
         }
 
         /// <summary>

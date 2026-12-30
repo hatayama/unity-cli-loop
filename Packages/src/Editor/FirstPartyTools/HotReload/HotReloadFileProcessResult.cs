@@ -51,8 +51,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public HotReloadNewSourceMembershipEvidence NewSourceMembershipEvidence { get; }
 
         /// <summary>
-        /// Those of Warnings about edits of the file that wait for a compile, such as a field
-        /// initializer. An unchanged file repeats those of the reload that read it.
+        /// Names the edits of the file that wait for a compile, such as a field initializer or the
+        /// value of a constant. An unchanged file repeats those of the reload that read it.
         /// </summary>
         public IReadOnlyList<string> UnappliedEdits { get; }
 

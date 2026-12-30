@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using NUnit.Framework;
@@ -158,6 +159,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that everything of a file that waits for a compile is named at once: one compile
+        /// brings all of it in, so nothing of it shows up later by itself.
+        /// </summary>
+        [Test]
+        public void Read_WhenSeveralEditsWaitForACompile_NamesAllOfThem()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied, "A constant is not applied." }))
+                .Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.EqualTo(Unapplied + " A constant is not applied."));
+        }
+
+        /// <summary>
+        /// Verifies that a file given twice waits for a compile only when it still did as it was read
+        /// last.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheEditIsGoneAtTheSecondRead_DoesNotWaitForACompile()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(Player, "first", isChanged: false, new[] { Unapplied }),
+                new HotReloadRunFile(Player, "second", isChanged: false)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NothingToApply));
+        }
+
+        /// <summary>
         /// Verifies that a refused method comes before an edit that waits for a compile anyway, which
         /// is counted.
         /// </summary>
@@ -179,22 +210,60 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Read_WhenANewTypeWasRefused_NamesIt()
         {
-            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+            HotReloadOnSaveOutcome outcome = ReadTypes(
                 Array.Empty<HotReloadMethodOutcome>(),
-                Array.Empty<string>(),
-                patchedTotal: 0,
-                activePatchTotal: 0,
-                introducedTypes: new[] { HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", Player, "CS0246") },
-                files: new[] { Untouched(Player) });
-
-            HotReloadOnSaveOutcome outcome = HotReloadOnSaveRunReader.Read(
-                result,
-                pathsBackAtCompiled: Array.Empty<string>(),
-                callerWarnings: Array.Empty<string>(),
-                toProjectRelativeScriptPath: path => path).Outcomes.Single();
+                HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", Player, "CS0246")).Outcomes.Single();
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
             Assert.That(outcome.Reason, Is.EqualTo("Game.Boss: CS0246"));
+        }
+
+        /// <summary>
+        /// Verifies that a refused type that belongs to no known file is no failure of another one.
+        /// </summary>
+        [Test]
+        public void Read_WhenARefusedTypeHasNoFile_LeavesTheOthersAlone()
+        {
+            HotReloadOnSaveOutcome outcome = ReadTypes(
+                Array.Empty<HotReloadMethodOutcome>(),
+                HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", string.Empty, "CS0246")).Outcomes.Single();
+
+            Assert.That(outcome.Path, Is.EqualTo(Player));
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NothingToApply));
+        }
+
+        /// <summary>
+        /// Verifies that a new type of the file that is live, since this run or an earlier one, counts
+        /// as the part of the file that is.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Read_WhenANewTypeIsLive_SaysThatAPartOfTheFileIs(bool isLiveAlready)
+        {
+            HotReloadOnSaveOutcome outcome = ReadTypes(
+                new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player) },
+                isLiveAlready
+                    ? HotReloadIntroducedTypeOutcome.AlreadyActive("Game.Boss", "Game", Player, bodyEdited: false)
+                    : HotReloadIntroducedTypeOutcome.Introduced("Game.Boss", "Game", Player)).Outcomes.Single();
+
+            Assert.That(
+                outcome.Reason,
+                Is.EqualTo("Player.Move(float): The signature changed. The other edits of the file are live."));
+        }
+
+        /// <summary>
+        /// Verifies that a reason names the script the way the outcome does, without the folders the
+        /// project lies in: it goes into every response until the edit is live.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheReasonHoldsTheFullPath_ShortensIt()
+        {
+            const string Error = "(12,29): error CS1525: Invalid expression term ';'";
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Failed("(file)", Path.GetFullPath(Player) + Error, Player) },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.EqualTo(Player + Error));
         }
 
         /// <summary>
@@ -292,6 +361,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a run that also refused a new type did not come too early: waiting would not
+        /// change that.
+        /// </summary>
+        [Test]
+        public void Read_WhenUnityWasCompilingAndANewTypeFailed_IsNotTooEarly()
+        {
+            HotReloadOnSaveRun run = ReadTypes(
+                new[] { HotReloadMethodOutcome.FailedBecause("(file)", HotReloadFailureDescription.EditorNotReady("Compiling."), Player) },
+                HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", Player, "CS0246"));
+
+            Assert.That(run.IsEditorNotReady, Is.False);
+        }
+
+        /// <summary>
         /// Verifies that a run with nothing refused is not taken for one that came too early.
         /// </summary>
         [Test]
@@ -338,6 +421,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     "Arm the pause point again.",
                     "Player.Start(), Player.Awake(): " + Note
                 }));
+        }
+
+        /// <summary>
+        /// Verifies that a note on very many methods names the first ones and counts the rest, as it is
+        /// one line of a response.
+        /// </summary>
+        [TestCase(5, "M0(), M1(), M2(), M3(), M4(): Note.")]
+        [TestCase(7, "M0(), M1(), M2(), M3(), M4() and 2 more: Note.")]
+        public void Read_WhenManyMethodsShareANote_CountsTheRest(int methodCount, string expected)
+        {
+            HotReloadMethodOutcome[] rows = Enumerable.Range(0, methodCount)
+                .Select(index => HotReloadMethodOutcome.Patched("M" + index + "()", Player, "Note."))
+                .ToArray();
+
+            Assert.That(Read(rows, Changed(Player)).Warnings, Is.EqualTo(new[] { expected }));
+        }
+
+        // A run of one file that declares new types.
+        private static HotReloadOnSaveRun ReadTypes(
+            IReadOnlyList<HotReloadMethodOutcome> rows,
+            params HotReloadIntroducedTypeOutcome[] types)
+        {
+            return HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    rows,
+                    Array.Empty<string>(),
+                    patchedTotal: 0,
+                    activePatchTotal: 0,
+                    introducedTypes: types,
+                    files: new[] { Untouched(Player) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
         }
 
         private static HotReloadOnSaveRun Read(
