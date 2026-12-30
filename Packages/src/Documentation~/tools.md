@@ -32,8 +32,9 @@ This allows you to retrieve logs while keeping the context small.
 → Identify cause from stacktrace, fix relevant code
 ```
 
-### 3. run-tests - Execute TestRunner (PlayMode, EditMode supported)
+### 3. run-tests - Execute TestRunner (EditMode, PlayMode, or both)
 Executes Unity Test Runner and retrieves test results. You can set conditions with FilterType and FilterValue.
+- TestMode: EditMode (default), PlayMode, or All, which runs the EditMode tests and then the PlayMode tests and returns both results in one answer
 - FilterType: all (all tests), exact (individual test method name), regex (regex over full test names), assembly (assembly name), class (test class name, bare or namespace-qualified), category (category of the test, its fixture, or its assembly)
 - FilterValue: Value according to filter type (class name, namespace, etc.)
 - UnsavedChanges: How to handle unsaved loaded Scene and Prefab Stage changes before tests. `save` (default) writes them, `fail` stops if any remain, `discard` reloads disk state (Untitled scenes fail).
@@ -48,6 +49,7 @@ This is also a strategy to avoid consuming context.
 → run-tests (FilterType: category, FilterValue: "Smoke")
 → run-tests (--list-only, see which tests and categories exist without running them)
 → run-tests (--rerun-failed, rerun only what failed in the last completed run)
+→ run-tests (--test-mode All, run the EditMode and PlayMode tests with one command)
 → Check failed tests, fix implementation to pass tests
 ```
 > [!WARNING]

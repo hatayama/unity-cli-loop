@@ -1227,7 +1227,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: filter-all NoTestsFound keeps the original message and omits unfiltered echo fields.
+        /// What: filter-all NoTestsFound omits unfiltered echo fields.
         /// </summary>
         [Test]
         public async Task ExecuteAsync_WhenFilterAllNoTestsFound_OmitsUnfilteredEchoFields()
@@ -1253,7 +1253,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             RunTestsResponse response = await useCase.ExecuteAsync(parameters, CancellationToken.None);
 
-            Assert.That(response.Message, Is.EqualTo(RunTestsResponse.NoTestsFoundMessage));
+            Assert.That(response.NoTestsFound, Is.EqualTo(true));
             Assert.That(response.ShouldSerializeFilterType(), Is.EqualTo(false));
             Assert.That(response.ShouldSerializeFilterValue(), Is.EqualTo(false));
             Assert.That(response.ShouldSerializeUnfilteredTestNames(), Is.EqualTo(false));
@@ -1941,7 +1941,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Success, Is.False);
             Assert.That(
                 response.Message,
-                Is.EqualTo(
+                Does.StartWith(
                     "No completed PlayMode run is recorded for this project. Run uloop run-tests without --rerun-failed first."));
             Assert.That(executionService.WasCalled, Is.False);
         }
@@ -2715,6 +2715,75 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private const string RunCompletedAt = "2026-01-03T04:05:06.0000000Z";
 
+        [TestCase(UnityCliLoopTestMode.PlayMode, true)]
+        [TestCase(UnityCliLoopTestMode.EditMode, false)]
+        public async Task ExecuteAsync_KeepsSettingsOutOfTheirFiles_DuringAPlayModeRunAndItsCleanup(
+            UnityCliLoopTestMode testMode,
+            bool expected)
+        {
+            // Verifies the files are left alone until the Test Framework has cleaned up, and that an EditMode run
+            // does not hold a save back, because its tests can be about saved settings.
+            List<bool> states = new();
+            StubTestExecutionService executionService = new()
+            {
+                OnExecuteStarted = () => states.Add(RunTestsSettingsFileGuard.IsActive)
+            };
+            RunTestsUseCase useCase = new(
+                new TestFilterCreationService(),
+                executionService,
+                new StubTestExecutionStateValidationService(ValidationResult.Success()),
+                _recordStore,
+                _logStackTraceSuppressor,
+                waitForTestRunnerCleanupAsync: (runGuid, ct) =>
+                {
+                    states.Add(RunTestsSettingsFileGuard.IsActive);
+                    return NoCleanupWait(runGuid, ct);
+                });
+
+            await useCase.ExecuteAsync(new RunTestsSchema { TestMode = testMode }, CancellationToken.None);
+
+            Assert.That(states, Is.EqualTo(new[] { expected, expected }));
+            Assert.That(RunTestsSettingsFileGuard.IsActive, Is.False);
+        }
+
+        [Test]
+        public async Task ExecuteAsync_WhenAPlayModeRunFails_LetsSettingsBeSavedAgain()
+        {
+            // Verifies a run that ends with an error does not keep the settings out of their files for good.
+            bool wasActive = false;
+            bool isThrown = false;
+            StubTestExecutionService executionService = new()
+            {
+                OnExecuteStarted = () =>
+                {
+                    wasActive = RunTestsSettingsFileGuard.IsActive;
+                    throw new InvalidOperationException("The run ended with an error.");
+                }
+            };
+            RunTestsUseCase useCase = new(
+                new TestFilterCreationService(),
+                executionService,
+                new StubTestExecutionStateValidationService(ValidationResult.Success()),
+                _recordStore,
+                _logStackTraceSuppressor,
+                waitForTestRunnerCleanupAsync: NoCleanupWait);
+
+            try
+            {
+                await useCase.ExecuteAsync(
+                    new RunTestsSchema { TestMode = UnityCliLoopTestMode.PlayMode },
+                    CancellationToken.None);
+            }
+            catch (InvalidOperationException)
+            {
+                isThrown = true;
+            }
+
+            Assert.That(isThrown, Is.True);
+            Assert.That(wasActive, Is.True);
+            Assert.That(RunTestsSettingsFileGuard.IsActive, Is.False);
+        }
+
         private static SerializableTestResult CreateCompletedRunResult(
             string status,
             int testCount,
@@ -2733,7 +2802,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 testCount = testCount,
                 passedCount = testCount - failedCount,
                 failedCount = failedCount,
-                rerunTargetFullNames = rerunTargets
+                rerunTargetFullNames = rerunTargets,
+                runGuid = "run"
             };
         }
 
@@ -2813,12 +2883,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public bool LastRespectEnterPlayModeSettings { get; private set; }
             public string LastRequestId { get; private set; }
             // Default stub result satisfies RunTestsResponse preconditions (non-null status
-            // and noTestsFoundExplanation); individual tests override NextResult when they
-            // need a specific execution status.
+            // and noTestsFoundExplanation) and comes from a run; individual tests override
+            // NextResult when they need a specific execution status.
             public SerializableTestResult NextResult { get; set; } = new()
             {
                 status = RunTestsExecutionStatus.Passed,
-                noTestsFoundExplanation = string.Empty
+                noTestsFoundExplanation = string.Empty,
+                runGuid = "run"
             };
 
             public override bool IsTestFrameworkAvailable => TestFrameworkAvailable;

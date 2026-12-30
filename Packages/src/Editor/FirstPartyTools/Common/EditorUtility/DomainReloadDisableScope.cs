@@ -27,8 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // scope owns the static count; Dispose must ignore stale instances.
             _createdGeneration = _generation;
             
-            EditorSettings.enterPlayModeOptionsEnabled = true;
-            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            DomainReloadDisableScopeRecovery.ApplySettings(true, EnterPlayModeOptions.DisableDomainReload);
         }
         
         public void Dispose()

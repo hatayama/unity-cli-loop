@@ -86,6 +86,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             public int? Line { get; set; }
         }
 
+        /// <summary>
+        /// The result of a run that selects no test, for a request that is answered without starting one.
+        /// </summary>
+        internal static SerializableTestResult CreateNoTestsFound()
+        {
+            return new SerializableTestResult
+            {
+                success = false,
+                status = RunTestsExecutionStatus.NoTestsFound,
+                noTestsFound = true,
+                noTestsFoundExplanation = RunTestsResponse.NoTestsFoundExplanationText,
+                message = RunTestsResponse.NoTestsFoundMessage,
+                completedAt = DateTime.UtcNow.ToString("o")
+            };
+        }
+
         public static SerializableTestResult CreateTestFrameworkUnavailable()
         {
             return new SerializableTestResult
