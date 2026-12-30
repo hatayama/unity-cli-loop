@@ -27,8 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 CapturedEditorSynchronizationContext.RequireCurrent("Edit Mode scene settling");
             // Why the size first and then an update: outside Play Mode components such as CanvasScaler take a new screen size or
             // an edit only in an update of the scenes.
-            // Why not ask Unity for the update: an Editor whose window is in the background may not run it before the capture,
-            // and the UI of a camera in a scene that was not updated since it was opened is not drawn at all.
+            // Why not ask Unity for the update: Unity runs it later, which can be after the capture, and the UI of a camera in a
+            // scene that was not updated since it was opened is not drawn at all.
             OffscreenGameRender.PrepareLayoutSize();
             SceneUpdateBridge.UpdateOpenScenes();
             bool framesReady = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(

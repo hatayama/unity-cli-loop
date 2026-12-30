@@ -63,7 +63,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public IEnumerator SettleAsync_AppliesAnEditMadeWhileItWaits()
         {
             Task<bool> settling = EditModeSceneSettler.SettleAsync(TimeoutMilliseconds, CancellationToken.None);
-            // Why a tick later: Unity's own update, which the wait asks for, has passed by then, so it cannot hand over the edit.
+            // Why a tick later: otherwise Unity's own update, which the wait asks for, could hand over the edit.
             yield return null;
             _scaler.scaleFactor = 3f;
             yield return WaitFor(settling);
