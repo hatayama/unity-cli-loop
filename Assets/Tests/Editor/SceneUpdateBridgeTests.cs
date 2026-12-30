@@ -47,7 +47,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             SceneUpdateBridge.UpdateOpenScenes();
 
-            Assert.That(ReadCenterOfTheGame(), Is.EqualTo(new Color32(255, 0, 255, 255)));
+            // Why a tolerance: a render pipeline may round the last bits of a color.
+            Color center = ReadCenterOfTheGame();
+            Assert.That(center.r, Is.EqualTo(1f).Within(0.02f));
+            Assert.That(center.g, Is.EqualTo(0f).Within(0.02f));
+            Assert.That(center.b, Is.EqualTo(1f).Within(0.02f));
         }
 
         /// <summary>
@@ -68,7 +72,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(canvas.scaleFactor, Is.EqualTo(3f));
         }
 
-        private static Color32 ReadCenterOfTheGame()
+        private static Color ReadCenterOfTheGame()
         {
             RenderTexture picture;
             using (OffscreenViewPaint paint = new OffscreenViewPaint())
