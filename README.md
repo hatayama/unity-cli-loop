@@ -71,7 +71,7 @@ The official Unity CLI can also operate a built game (development builds for Win
 Besides [what only uloop has](#only-in-uloop), it also does better in work that both tools cover:
 
 - **Works from Unity 2022.3 on**: the official Unity CLI needs Unity 6.0 or later to work inside the Editor.
-- **Tests run the code you just edited, and only those it can affect**: `run-tests` compiles before the run, and `--affected` picks the tests that a change can affect while the Editor stays open. The official `test run` does not compile, so it can report a pass for the code as it was before your edit. To run only the tests a change can affect, the official way is `unity test --affected` with the Editor closed, and it picks whole test assemblies.
+- **Tests run the code you just edited, and only those it can affect**: `run-tests` compiles before the run, and `--affected` picks the EditMode and PlayMode tests that a change can affect while the Editor stays open. The official `test run` does not compile, so it can report a pass for the code as it was before your edit. To run only the tests a change can affect, the official way is `unity test --affected` with the Editor closed. It picks whole test assemblies and runs one of the two modes.
 - **Operates the UI in projects on the old Input Manager**: `simulate-mouse-ui` clicks, long-presses, and drags there too. The official input commands need the Input System (key presses need it in uloop too).
 - **Light, both while it waits and in what it returns**: an idle Editor without a window uses 1.8% CPU (25% with the official Unity CLI), and the newest 20 logs take 1,203 bytes (6,112).
 
@@ -83,7 +83,7 @@ Bold marks where a tool does better than the other.
 |---|---|---|
 | Work inside the Editor on your Unity version | Unity 6.0+ | **Unity 2022.3+** |
 | Work on several projects that use different package versions on one machine | One CLI per machine. It keeps working with older Pipeline packages (`com.unity.pipeline`), but when a package is too old to run a command, it names the version you need and asks you to upgrade with `unity pipeline upgrade` (official CLI release notes) | **Each project gets the project runner version that matches its installed package, downloaded automatically**. Projects keep working without a package upgrade, and projects on different versions need no switching, even when open at the same time |
-| Run tests | `test run`: picks tests by part of the name, by assembly, or by category. **Runs EditMode and PlayMode tests in one go** (`--mode all`). It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. **While the Editor stays open, runs only the tests a change can affect, picked class by class, or only the tests that failed last time** (with the official Unity CLI, close the Editor and use `unity test` with `--affected`, which picks whole test assemblies, or with `--rerun-failed`). Also picks tests by class or by a regex on the name |
+| Run tests | `test run`: picks tests by part of the name, by assembly, or by category. `--mode all` runs EditMode and PlayMode tests together, but only starts them and returns at once, so you ask `test status` until the results are there. **Other commands, such as a screenshot or C# code, work while the tests run** (a recompile does not). It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. **`--test-mode All` runs the EditMode tests and then the PlayMode tests, and returns both results in one answer when they are done**. **While the Editor stays open, runs only the tests a change can affect, picked class by class, or only the tests that failed last time** (with the official Unity CLI, close the Editor and use `unity test` with `--affected`, which picks whole test assemblies, or with `--rerun-failed`). Also picks tests by class or by a regex on the name |
 | Hot reload | Only methods marked `[MethodReload]` beforehand can be edited, and only methods can be added. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP** (with limits on the C# syntax and APIs you can use there, per the official docs). It **can also reload whenever you save a file**, and **call a method right after a reload** (`[OnMethodReloaded]`) | `hot-reload`: **no attributes needed**, and **fields and classes can be added too** (more in [what only uloop can do in hot reload](#what-only-uloop-can-do-in-hot-reload)). Some members, such as constructors, and new classes that derive from `MonoBehaviour` need a compile. It works only in the Editor |
 | See and answer a modal dialog that blocks the Editor | Only Unity 7.0 and later Editors (official CLI 1.3.0 release notes). `unity command editor dialog` to see it and `unity command editor dialog answer <id> <button>` to answer it. On Unity 6000.5, while a dialog is open, a command that runs on the main thread waits 60 seconds and then only says that a dialog is open, so you cannot tell which dialog it is | **Unity 2022.3+** on macOS and Windows (from Unity 6000.7, `status` reports dialogs on every OS). `get-dialogs` lists dialogs and `press-dialog-button` presses a button. **`status` returns the dialog's title, message, and buttons in about a second**, and other commands stop with `BLOCKED_BY_DIALOG` in about a second, so you can see what is blocking the Editor |
 | Press keys in Play Mode | `runtime simulate_key`: down, up, or press. No option sets how long a key stays down, so a hold is a `down` and an `up` sent separately | `simulate-keyboard`: **holds a key for a set time in one command**, and releases every held key at once. When the moment of a press did not reach the game, the result says so in `Warning` |
@@ -403,6 +403,9 @@ uloop get-logs --max-count 10
 # Run tests
 uloop run-tests --filter-type all
 
+# Run the EditMode and PlayMode tests with one command
+uloop run-tests --test-mode All
+
 # Run only the tests your edits can affect
 uloop run-tests --affected
 
@@ -455,7 +458,7 @@ For detailed descriptions and usage examples of every tool, see the **[Tool Refe
 ## Development Loop Tools
 - `compile` - Run compilation and return errors and warnings
 - `get-logs` - Retrieve the same logs as the Console, filtered by type or search string
-- `run-tests` - Run Unity Test Runner (PlayMode / EditMode): all tests, a filtered part, or only what a change can affect
+- `run-tests` - Run Unity Test Runner (EditMode, PlayMode, or both): all tests, a filtered part, or only what a change can affect
 - `hot-reload` - Apply method-body changes to running code instantly, without recompiling
 - `pause-point` - Pause PlayMode at any line without editing code and read the variables at that moment
 
