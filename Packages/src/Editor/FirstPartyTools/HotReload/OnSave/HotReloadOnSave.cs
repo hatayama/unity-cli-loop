@@ -74,7 +74,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            bool isDue = !_host.IsInUse && _host.Now >= _nextLookAt;
+            bool isDue = _host.Now >= _nextLookAt && !_host.IsInUse;
             if (isDue || _waiters.HasUnanswered)
             {
                 _waiters.AnswerAll();

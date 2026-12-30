@@ -55,7 +55,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Why these need the caller: a pause point has to be re-armed or re-checked by hand, and a
         // compile does not bring back values wired into added fields.
-        private static List<string> CollectNeedsCallerAction(
+        internal static List<string> CollectNeedsCallerAction(
             HotReloadOrchestratorResult result,
             IReadOnlyList<string> rewireFields,
             IReadOnlyList<HotReloadWiredValueRestoreFailure> unrestoredWiredValues,

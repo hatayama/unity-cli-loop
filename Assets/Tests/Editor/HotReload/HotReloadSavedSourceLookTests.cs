@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using UnityEditor.Compilation;
+
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+
+using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// What a look for saved scripts makes sure of before it compares them, and when it learns that
+    /// there was another compile.
+    /// </summary>
+    public sealed class HotReloadSavedSourceLookTests
+    {
+        private const string Old = "Assets/Old.cs";
+        private const string Added = "Assets/Added.cs";
+        private const string CompiledDll = "Library/ScriptAssemblies/Game.dll";
+
+        private string _projectRoot;
+        private IReadOnlyList<UnityCompilationAssembly> _assemblies;
+        private int _compileReads;
+        private IDisposable _capture;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _projectRoot = Path.Combine(Path.GetTempPath(), "hot-reload-look-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(_projectRoot, "Assets"));
+            PlantCompiledAssembly();
+            File.WriteAllText(Path.Combine(_projectRoot, Old), "compiled");
+            File.WriteAllText(Path.Combine(_projectRoot, Added), "new");
+            _assemblies = CompileOf(Old);
+            _compileReads = 0;
+            CaptureWith(() => true);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _capture.Dispose();
+            Directory.Delete(_projectRoot, recursive: true);
+        }
+
+        /// <summary>
+        /// Verifies that a look compares the scripts with the last compile and reads that compile
+        /// once, because reading it holds up the main thread.
+        /// </summary>
+        [Test]
+        public void FindAsync_WhileThereIsNoOtherCompile_ReadsTheCompileOnce()
+        {
+            HotReloadSavedSourceLook look = CreateLook(Task.CompletedTask);
+
+            string[] first = PathsOf(look.FindAsync());
+            string[] second = PathsOf(look.FindAsync());
+
+            Assert.That(first, Is.EqualTo(new[] { Added }));
+            Assert.That(second, Is.EqualTo(new[] { Added }));
+            Assert.That(_compileReads, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies that the first look after another compile compares with that one.
+        /// </summary>
+        [Test]
+        public void FindAsync_AfterAnotherCompile_ComparesWithIt()
+        {
+            HotReloadSavedSourceLook look = CreateLook(Task.CompletedTask);
+            look.FindAsync();
+            _assemblies = CompileOf(Old, Added);
+
+            Assert.That(PathsOf(look.FindAsync()), Is.Empty);
+            Assert.That(_compileReads, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// Verifies that nothing is compared before the list of the assemblies is rebuilt after a
+        /// domain reload: asking Unity for it instead can stop the main thread for long.
+        /// </summary>
+        [Test]
+        public void FindAsync_BeforeTheAssemblyListIsRebuilt_Waits()
+        {
+            // Never completed, and nothing waits for the look, so it ends with this test.
+            TaskCompletionSource<bool> listReady = new TaskCompletionSource<bool>();
+
+            Task<HotReloadSavedSources> found = CreateLook(listReady.Task).FindAsync();
+
+            Assert.That(found.IsCompleted, Is.False);
+            Assert.That(_compileReads, Is.Zero);
+        }
+
+        /// <summary>
+        /// Verifies that a look fails with the cause when the sources of the last compile could not
+        /// be read, since everything compared with nothing would look unchanged.
+        /// </summary>
+        [Test]
+        public void FindAsync_WhenTheCompiledSourcesCannotBeRead_FailsWithTheCause()
+        {
+            _capture.Dispose();
+            CaptureWith(() => throw new IOException("disk full"));
+
+            Task<HotReloadSavedSources> found = CreateLook(Task.CompletedTask).FindAsync();
+
+            Assert.That(found.IsFaulted, Is.True);
+            Assert.That(found.Exception.GetBaseException().Message, Is.EqualTo("disk full"));
+        }
+
+        private HotReloadSavedSourceLook CreateLook(Task assemblyListReady)
+        {
+            return new HotReloadSavedSourceLook(
+                _projectRoot,
+                assemblyListReady,
+                () => HotReloadCompositionRoot.Services,
+                () => _assemblies,
+                ReadCompileStart,
+                work => Task.FromResult(work()));
+        }
+
+        private HotReloadCompileStart ReadCompileStart()
+        {
+            _compileReads++;
+            return HotReloadCompileStart.At(DateTime.UtcNow.AddMinutes(-1).Ticks);
+        }
+
+        private void CaptureWith(Func<bool> capture)
+        {
+            _capture = HotReloadServicesTestScope.BeginWithSourceSnapshotCapture(
+                HotReloadSourceSnapshotCaptureTestDoubles.CompletingSynchronously(capture));
+        }
+
+        // Hot reload looks at the scripts of assemblies that have their output on disk only.
+        private void PlantCompiledAssembly()
+        {
+            string dllPath = Path.Combine(_projectRoot, CompiledDll);
+            Directory.CreateDirectory(Path.GetDirectoryName(dllPath));
+            string anyDllPath = typeof(HotReloadSavedSourceLookTests).Assembly.Location;
+            File.Copy(anyDllPath, dllPath);
+            File.Copy(Path.ChangeExtension(anyDllPath, ".pdb"), Path.ChangeExtension(dllPath, ".pdb"));
+        }
+
+        private static IReadOnlyList<UnityCompilationAssembly> CompileOf(params string[] scripts)
+        {
+            return new[]
+            {
+                new UnityCompilationAssembly(
+                    "Game",
+                    CompiledDll,
+                    scripts,
+                    Array.Empty<string>(),
+                    Array.Empty<UnityCompilationAssembly>(),
+                    Array.Empty<string>(),
+                    AssemblyFlags.None)
+            };
+        }
+
+        // Every part of the look ends on the calling thread here, so it is over when it returns.
+        private static string[] PathsOf(Task<HotReloadSavedSources> look)
+        {
+            Assert.That(look.Status, Is.EqualTo(TaskStatus.RanToCompletion), look.Exception?.ToString());
+            return look.Result.Sources.Select(source => source.Path).ToArray();
+        }
+    }
+}

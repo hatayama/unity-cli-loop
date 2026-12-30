@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using UnityEngine;
+using UnityEngine.TestTools;
+
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// How reload on save is connected to the hot-reload tool and to the rest of the Editor side.
+    /// </summary>
+    public sealed class HotReloadOnSaveEditorHostTests
+    {
+        private const string Player = "Assets/Game/Player.cs";
+        private const string Enemy = "Assets/Game/Enemy.cs";
+        private const string Recorder = "record-video";
+        private const string Profiler = "profile";
+
+        private Func<bool> _readMode;
+        private bool? _storedMode;
+        private bool _isCommandRunning;
+        private bool _isRecording;
+        private int _holds;
+        private int _releases;
+        private HotReloadOnSaveEditorHost _host;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _readMode = () => _storedMode ?? false;
+            _storedMode = null;
+            _isCommandRunning = false;
+            _isRecording = false;
+            _holds = 0;
+            _releases = 0;
+            HotReloadOnSavePorts ports = new HotReloadOnSavePorts(
+                () => _readMode(),
+                isOn => _storedMode = isOn,
+                () => _isCommandRunning,
+                () => false,
+                new[]
+                {
+                    new HotReloadOnSaveSession(Recorder, () => _isRecording),
+                    new HotReloadOnSaveSession(Profiler, () => false)
+                },
+                HoldFullSpeed);
+            _host = new HotReloadOnSaveEditorHost(
+                ports,
+                toolName => toolName == "hot-reload",
+                () => HotReloadCompositionRoot.Services,
+                () => Task.FromResult(new HotReloadSavedSources(Array.Empty<HotReloadSavedSource>(), 0)));
+        }
+
+        /// <summary>
+        /// Verifies that the scripts of a save are applied as files that were chosen because they
+        /// changed, at full speed, and that what became of each of them is read from the run.
+        /// </summary>
+        [Test]
+        public void ReloadAsync_AppliesTheSavedScripts()
+        {
+            List<string> applied = new List<string>();
+            int holdsWhileRunning = 0;
+            HotReloadStubOrchestrator orchestrator = new HotReloadStubOrchestrator((files, ct) =>
+            {
+                applied.AddRange(files);
+                holdsWhileRunning = _holds - _releases;
+                return Task.FromResult(ResultOf(
+                    new HotReloadRunFile(Player, "a", isChanged: true),
+                    new HotReloadRunFile(Enemy, "b", isChanged: false)));
+            });
+
+            using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
+            {
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(new[]
+                {
+                    HotReloadSavedSource.Changed(Player, "a", 1),
+                    HotReloadSavedSource.BackAtCompiled(Enemy, 1)
+                });
+
+                Assert.That(reload.Status, Is.EqualTo(TaskStatus.RanToCompletion), reload.Exception?.ToString());
+                Assert.That(applied, Is.EqualTo(new[] { Player, Enemy }));
+                Assert.That(orchestrator.ReceivedIsDefaultSelection, Is.True);
+                Assert.That(
+                    reload.Result.Outcomes.Select(outcome => outcome.Kind),
+                    Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, HotReloadOnSaveOutcomeKind.Applied }));
+                Assert.That(holdsWhileRunning, Is.EqualTo(1));
+                Assert.That(_releases, Is.EqualTo(1));
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a reload that breaks down fails as a task, for the module to report, and
+        /// does not leave the Editor held at full speed.
+        /// </summary>
+        [Test]
+        public void ReloadAsync_WhenTheRunBreaksDown_FailsAndLetsGo()
+        {
+            HotReloadStubOrchestrator orchestrator = new HotReloadStubOrchestrator(
+                (files, ct) => throw new InvalidOperationException("broken"));
+
+            using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
+            {
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(new[] { HotReloadSavedSource.Changed(Player, "a", 1) });
+
+                Assert.That(reload.IsFaulted, Is.True);
+                Assert.That(reload.Exception.GetBaseException().Message, Is.EqualTo("broken"));
+                Assert.That(_releases, Is.EqualTo(_holds));
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a running command and an open recording both keep the code of the game as
+        /// it is, and that only the tool of the recording has one open.
+        /// </summary>
+        [Test]
+        public void IsInUse_WhileACommandOrARecordingGoesOn_IsTrue()
+        {
+            Assert.That(_host.IsInUse, Is.False);
+
+            _isCommandRunning = true;
+            Assert.That(_host.IsInUse, Is.True);
+
+            _isCommandRunning = false;
+            _isRecording = true;
+            Assert.That(_host.IsInUse, Is.True);
+            Assert.That(_host.HasOpenSession(Recorder), Is.True);
+            Assert.That(_host.HasOpenSession(Profiler), Is.False);
+            Assert.That(_host.HasOpenSession("get-logs"), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies that settings that cannot be read switch the mode off and are reported once:
+        /// the mode is asked for on every Editor update, and an exception there would come back with
+        /// each of them.
+        /// </summary>
+        [Test]
+        public void IsOn_WhenTheSettingsCannotBeRead_IsOffAndSaysSoOnce()
+        {
+            _readMode = () => throw new InvalidOperationException("The settings file is corrupted.");
+            LogAssert.Expect(LogType.Exception, new Regex("The settings file is corrupted"));
+
+            Assert.That(_host.IsOn, Is.False);
+            Assert.That(_host.IsOn, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Verifies that switching the mode is stored, and that a stored mode counts again after the
+        /// settings could not be read before.
+        /// </summary>
+        [Test]
+        public void IsOn_WhenSwitched_IsStored()
+        {
+            Func<bool> readMode = _readMode;
+            _readMode = () => throw new InvalidOperationException("The settings file is corrupted.");
+            LogAssert.Expect(LogType.Exception, new Regex("The settings file is corrupted"));
+            Assert.That(_host.IsOn, Is.False);
+            _readMode = readMode;
+
+            _host.IsOn = true;
+
+            Assert.That(_storedMode, Is.True);
+            Assert.That(_host.IsOn, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies that an Editor in Edit Mode does not count as playing and that the tool switch is
+        /// read by the name of the hot-reload tool.
+        /// </summary>
+        [Test]
+        public void Facts_InEditMode_AreReadFromTheEditor()
+        {
+            Assert.That(_host.IsPlaying, Is.False);
+            Assert.That(_host.IsToolEnabled, Is.True);
+            Assert.That(_host.IsTestRunActive, Is.False);
+        }
+
+        /// <summary>
+        /// Verifies that a warning says whose it is and is written without the stack of this tool,
+        /// which says nothing about the saved script.
+        /// </summary>
+        [Test]
+        public void Warn_WritesTheMessageToTheConsole()
+        {
+            LogAssert.Expect(LogType.Warning, "[UnityCliLoop] Assets/Game/Player.cs {is} saved.");
+
+            _host.Warn("Assets/Game/Player.cs {is} saved.");
+        }
+
+        private static HotReloadOrchestratorResult ResultOf(params HotReloadRunFile[] files)
+        {
+            return new HotReloadOrchestratorResult(
+                Array.Empty<HotReloadMethodOutcome>(),
+                Array.Empty<string>(),
+                patchedTotal: 0,
+                activePatchTotal: 0,
+                files: files);
+        }
+
+        private IDisposable HoldFullSpeed()
+        {
+            _holds++;
+            return new Release(() => _releases++);
+        }
+
+        private sealed class Release : IDisposable
+        {
+            private readonly Action _release;
+
+            internal Release(Action release)
+            {
+                _release = release;
+            }
+
+            public void Dispose()
+            {
+                _release();
+            }
+        }
+    }
+}
