@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
 
+using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
 using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -14,20 +15,40 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int WaitFrames = 2;
 
         /// <summary>
-        /// Lets the components that run in Edit Mode take the Game view's size and the latest edits. Must start on the
-        /// editor main thread; the caller switches back to it afterwards.
+        /// Lets the components that run in Edit Mode take the Game view's size and the latest edits, and gives Editor scripts
+        /// some ticks to react to that. Must start on the editor main thread, outside Play Mode; the caller switches back to
+        /// that thread afterwards.
         /// </summary>
         /// <returns>False when the Editor frames for it did not come in time</returns>
         internal static async Task<bool> SettleAsync(int frameWaitTimeoutMilliseconds, CancellationToken ct)
         {
-            // Why the size first and then a player loop update: outside Play Mode components such as CanvasScaler take a new
-            // screen size or an edit only in an update, which Unity runs on request there.
+            ct.ThrowIfCancellationRequested();
+            SynchronizationContext editorContext =
+                CapturedEditorSynchronizationContext.RequireCurrent("Edit Mode scene settling");
+            // Why the size first and then an update: outside Play Mode components such as CanvasScaler take a new screen size or
+            // an edit only in an update of the scenes.
+            // Why not ask Unity for the update: Unity runs it later, which can be after the capture, and the UI of a camera in a
+            // scene that was not updated since it was opened is not drawn at all.
             OffscreenGameRender.PrepareLayoutSize();
-            EditorApplication.QueuePlayerLoopUpdate();
-            return await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
+            SceneUpdateBridge.UpdateOpenScenes();
+            bool framesReady = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
                 WaitFrames,
                 frameWaitTimeoutMilliseconds,
                 ct).ConfigureAwait(false);
+            if (!framesReady)
+            {
+                return false;
+            }
+
+            await CapturedEditorSynchronizationContext.SwitchTo(editorContext, ct);
+            // Why again: what the scripts did in these ticks reaches the picture only with another update.
+            // Why not once the game runs: the update would be a frame of it, and it keeps its scenes up to date by itself.
+            if (!EditorApplication.isPlaying)
+            {
+                SceneUpdateBridge.UpdateOpenScenes();
+            }
+
+            return true;
         }
     }
 }
