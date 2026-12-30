@@ -137,6 +137,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: an override replaced by a method of the same name that overrides nothing is still called
+        /// through the base class, although the new method of the source is none.
+        /// </summary>
+        [Test]
+        public async Task Run_WhenAnOverrideBecomesAMethodThatHidesIt_SaysThatTheOldOneIsStillCalled()
+        {
+            HotReloadOrchestratorResult result = await RunEditedFixtureAsync(
+                Override,
+                "        public new string Rank()\n        {\n            return \"two\";\n        }\n");
+
+            Assert.That(result.Files.Single().UnappliedEdits, Has.Member(StillCalled + FixtureType + ".Rank()."));
+        }
+
+        /// <summary>
         /// What: a Unity message whose new version is not applied, because compiled code of another file
         /// calls the old one, has the row of that as its only reason: nothing of it was removed.
         /// </summary>

@@ -424,10 +424,12 @@ internal static class OrdinaryMethodQueue
         if (replacesCompiledMethod)
         {
             RemovedMemberCollector.AddRemovedMethodName(removedMembers, methodSymbol.Name);
+            // Why the compiled method and not the new one: whether the game goes on calling the removed
+            // method depends on what that one overrides.
             RemovedMemberCollector.AddRemovedMethodSignature(
                 removedMethodSignatures,
                 typeState.TypeSymbol,
-                methodSymbol,
+                CompiledMemberMatcher.FindCompiledOrdinaryMethod(typeState.CompiledType, methodSymbol),
                 parameterTypeFullNames);
         }
 
