@@ -11,16 +11,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public interface IHotReloadOnSaveHost
     {
         /// <summary>
-        /// Whether a saved script goes live by itself now: the mode is on and the Editor is in a
-        /// Play Mode that no test run started.
+        /// Whether the mode is switched on. Kept with the project, so that it outlives the Editor.
         /// </summary>
-        bool IsActive { get; }
+        bool IsOn { get; set; }
 
         /// <summary>
-        /// Whether the Editor is in Play Mode and not about to leave it, whoever started it and
-        /// whether or not the mode is on.
+        /// Whether the project has the hot-reload tool enabled at all.
+        /// </summary>
+        bool IsToolEnabled { get; }
+
+        /// <summary>
+        /// Whether the Editor is in Play Mode and not about to leave it.
         /// </summary>
         bool IsPlaying { get; }
+
+        /// <summary>
+        /// Whether a run of the Unity Test Framework is going on, whoever started it.
+        /// </summary>
+        bool IsTestRunActive { get; }
 
         /// <summary>
         /// Whether Unity compiles or imports, which is when hot reload refuses to work.

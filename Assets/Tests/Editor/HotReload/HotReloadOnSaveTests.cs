@@ -190,12 +190,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that nothing is looked at while saves do not go live by themselves.
+        /// Verifies that nothing is looked at while the mode is off, outside Play Mode, and while the
+        /// project has the hot-reload tool disabled.
         /// </summary>
-        [Test]
-        public void Tick_WhenInactive_LooksAtNothing()
+        [TestCase(false, true, true)]
+        [TestCase(true, false, true)]
+        [TestCase(true, true, false)]
+        public void Tick_WhenInactive_LooksAtNothing(bool isOn, bool isPlaying, bool isToolEnabled)
         {
-            _host.IsActive = false;
+            _host.IsOn = isOn;
+            _host.IsPlaying = isPlaying;
+            _host.IsToolEnabled = isToolEnabled;
             int looksBefore = _host.LookCount;
             _host.Save(Player, "v1");
 
@@ -203,6 +208,71 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(_host.LookCount, Is.EqualTo(looksBefore));
             Assert.That(_host.Reloads, Is.Empty);
+            Assert.That(_onSave.Describe().IsActive, Is.False);
+        }
+
+        /// <summary>
+        /// Verifies that the Play Mode a test run started keeps its code to its end, even after the
+        /// run itself has ended, and that the next Play Mode reloads on save again.
+        /// </summary>
+        [Test]
+        public void Tick_InThePlayModeOfATestRun_LooksAtNothing()
+        {
+            _host.IsPlaying = false;
+            UpdateFor(0.1);
+            _host.HasTestRun = true;
+            _host.IsPlaying = true;
+            int questionsBefore = _host.TestRunQuestions;
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.HasTestRun = false;
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.Empty);
+            Assert.That(_host.TestRunQuestions, Is.EqualTo(questionsBefore + 1), "asked once per Play Mode");
+
+            _host.IsPlaying = false;
+            UpdateFor(0.1);
+            _host.IsPlaying = true;
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that switching the mode on in Play Mode is kept with the project and brings live
+        /// what was saved before, like a save made then.
+        /// </summary>
+        [Test]
+        public void Switch_WhenTurnedOnInPlayMode_BringsEarlierSavesLive()
+        {
+            _onSave.Switch(isOn: false);
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            Assert.That(_host.Reloads, Is.Empty);
+
+            HotReloadOnSaveState state = _onSave.Switch(isOn: true);
+            UpdateFor(1);
+
+            Assert.That(_host.IsOn, Is.True);
+            Assert.That(state.IsOn, Is.True);
+            Assert.That(state.IsActive, Is.True);
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that the state tells a mode that is on and waits for Play Mode from one that is
+        /// off.
+        /// </summary>
+        [Test]
+        public void Switch_OutsidePlayMode_IsOnButNotActive()
+        {
+            _host.IsPlaying = false;
+
+            HotReloadOnSaveState state = _onSave.Switch(isOn: true);
+
+            Assert.That(state.IsOn, Is.True);
+            Assert.That(state.IsActive, Is.False);
         }
 
         /// <summary>
@@ -440,7 +510,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void BringSavedEditsLive_WhenInactive_CompletesAtOnce()
         {
-            _host.IsActive = false;
+            _host.IsOn = false;
             int looksBefore = _host.LookCount;
 
             Task waiting = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
@@ -472,7 +542,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             _host.HoldsLooks = true;
             Task waiting = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
-            _host.IsActive = false;
+            _host.IsPlaying = false;
             _host.FinishLook();
 
             _onSave.Tick();
@@ -635,13 +705,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _host.Save(Player, "broken");
             UpdateFor(1);
 
-            _host.EndPlayMode();
+            _host.IsPlaying = false;
             UpdateFor(0.1);
 
             Assert.That(_onSave.TakeReport(AnyTool), Is.Null);
 
             _host.IsPlaying = true;
-            _host.IsActive = true;
             UpdateFor(1);
 
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Player }));
@@ -665,6 +734,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_host.Failures, Has.Count.EqualTo(1));
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
             Assert.That(_onSave.TakeReport(AnyTool).Message, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that looks that fail rest in proportion too, so that a cause that lasts does not
+        /// keep the Editor busy with failing.
+        /// </summary>
+        [Test]
+        public void Tick_WhenALookFailsAfterALongTime_RestsInProportion()
+        {
+            _host.HoldsLooks = true;
+            UpdateFor(0.3);
+            int looksBefore = _host.LookCount;
+            UpdateFor(1);
+            _host.FailLook(new UnauthorizedAccessException("no access"));
+
+            UpdateFor(8.9);
+            int looksWhileResting = _host.LookCount - looksBefore;
+            UpdateFor(4);
+
+            Assert.That(looksWhileResting, Is.Zero);
+            Assert.That(_host.LookCount, Is.EqualTo(looksBefore + 1));
         }
 
         /// <summary>
@@ -782,7 +872,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: false), Is.True);
 
-            _host.IsActive = false;
+            _host.IsOn = false;
 
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: false), Is.False);
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: true), Is.True);
@@ -796,7 +886,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void HoldsAutoRefresh_AfterPlayMode_LeavesTheChangesToTheCompile()
         {
-            _host.EndPlayMode();
+            _host.IsPlaying = false;
 
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: true), Is.False);
 

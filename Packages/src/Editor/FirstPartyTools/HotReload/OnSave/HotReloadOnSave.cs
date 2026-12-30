@@ -35,8 +35,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly HotReloadOnSaveWaiters _waiters = new HotReloadOnSaveWaiters();
 
         private bool _isUp;
+        private bool? _isPlayModeOfTestRun;
         private bool _leavesChangesToCompile;
         private double _nextLookAt;
+        private double _lookStartedAt;
         private Task<HotReloadSavedSources> _look;
         private Task<HotReloadOnSaveRun> _reload;
         private IReadOnlyList<HotReloadSavedSource> _reloading;
@@ -76,6 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (isDue || _waiters.HasUnanswered)
             {
                 _waiters.AnswerAll();
+                _lookStartedAt = _host.Now;
                 _look = _host.FindSavedSourcesAsync();
             }
         }
@@ -163,10 +166,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return hasActiveChanges && !_leavesChangesToCompile;
         }
 
+        /// <summary>
+        /// Switches the mode on or off for the project and says where it stands then. Scripts saved
+        /// before it was switched on go live as if they were saved now.
+        /// </summary>
+        public HotReloadOnSaveState Switch(bool isOn)
+        {
+            _host.IsOn = isOn;
+            return Describe();
+        }
+
         public HotReloadOnSaveState Describe()
         {
             bool isActive = FollowHost();
             return new HotReloadOnSaveState(
+                _host.IsOn,
                 isActive,
                 _lastReload?.Describe(_host.Now),
                 _record.DescribeRefused(),
@@ -185,7 +199,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // live by themselves now.
         private bool FollowHost()
         {
-            bool isActive = _host.IsActive;
+            bool isPlaying = _host.IsPlaying;
+            if (!isPlaying)
+            {
+                _isPlayModeOfTestRun = null;
+            }
+
+            bool isActive = isPlaying && _host.IsOn && _host.IsToolEnabled && !IsPlayModeOfTestRun();
             if (isActive == _isUp)
             {
                 return isActive;
@@ -195,7 +215,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why only when Play Mode ends: Unity compiles the scripts then, as it does without
             // reload on save, although the changes of the Play Mode are still active. Switching the
             // mode off in Play Mode keeps them, like the changes of any other hot-reload.
-            _leavesChangesToCompile = !isActive && !_host.IsPlaying;
+            _leavesChangesToCompile = !isPlaying;
             _nextLookAt = _host.Now;
             if (!isActive)
             {
@@ -203,6 +223,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return isActive;
+        }
+
+        // Why asked once per Play Mode: a test run starts the Play Mode it needs, which stays its own
+        // until it ends, and the answer takes the Editor a search.
+        private bool IsPlayModeOfTestRun()
+        {
+            _isPlayModeOfTestRun ??= _host.IsTestRunActive;
+            return _isPlayModeOfTestRun.Value;
         }
 
         private void ForgetEverything()
@@ -236,7 +264,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsAfterFailedLook;
+            // Why from the start of the look and not by its own measure: it has none when it fails.
+            _nextLookAt = _host.Now + Math.Max(
+                HotReloadOnSaveLimits.MinRestAfterFailedLookSeconds,
+                (_host.Now - _lookStartedAt) * HotReloadOnSaveLimits.RestPerLookSecond);
             Exception failure = ReadFailure(look);
             string message = string.Format(
                 CultureInfo.InvariantCulture,

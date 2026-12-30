@@ -19,15 +19,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private TaskCompletionSource<HotReloadOnSaveRun> _openReload;
         private HotReloadOnSaveRun _openReloadRun;
 
-        public bool IsActive { get; set; } = true;
+        public bool IsOn { get; set; } = true;
+
+        public bool IsToolEnabled { get; set; } = true;
 
         public bool IsPlaying { get; set; } = true;
+
+        public bool IsTestRunActive
+        {
+            get
+            {
+                TestRunQuestions++;
+                return HasTestRun;
+            }
+        }
 
         public bool IsCompiling { get; set; }
 
         public bool IsInUse { get; set; }
 
         public double Now { get; private set; } = 100;
+
+        internal bool HasTestRun { get; set; }
+
+        internal int TestRunQuestions { get; private set; }
 
         /// <summary>The tool whose recording or measurement goes on, or null.</summary>
         internal string ToolWithOpenSession { get; set; }
@@ -96,17 +111,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Now += seconds;
         }
 
-        internal void EndPlayMode()
-        {
-            IsPlaying = false;
-            IsActive = false;
-        }
-
         internal void FinishLook()
         {
             TaskCompletionSource<HotReloadSavedSources> look = _openLook;
             _openLook = null;
             look.SetResult(DescribeFiles());
+        }
+
+        internal void FailLook(Exception failure)
+        {
+            TaskCompletionSource<HotReloadSavedSources> look = _openLook;
+            _openLook = null;
+            look.SetException(failure);
         }
 
         internal void FinishReload()

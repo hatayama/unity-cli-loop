@@ -18,6 +18,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal const double SecondsUntilEditorIsReady = 0.5;
 
-        internal const double SecondsAfterFailedLook = 1;
+        internal const double MinRestAfterFailedLookSeconds = 1;
     }
 }

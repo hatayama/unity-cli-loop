@@ -11,18 +11,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public sealed class HotReloadOnSaveState
     {
         internal HotReloadOnSaveState(
+            bool isOn,
             bool isActive,
             HotReloadOnSaveLastReload lastReload,
             IReadOnlyList<SavedEditNotLive> notLive,
             string message)
         {
+            IsOn = isOn;
             IsActive = isActive;
             LastReload = lastReload;
             NotLive = notLive ?? throw new ArgumentNullException(nameof(notLive));
             Message = message ?? throw new ArgumentNullException(nameof(message));
         }
 
-        /// <summary>Whether a saved script goes live by itself now.</summary>
+        /// <summary>Whether the mode is switched on.</summary>
+        public bool IsOn { get; }
+
+        /// <summary>
+        /// Whether a saved script goes live by itself now: the mode is on, and the Editor is in a Play
+        /// Mode that no test run started.
+        /// </summary>
         public bool IsActive { get; }
 
         /// <summary>The latest reload that ran by itself in this Play Mode, or null before the first.</summary>
