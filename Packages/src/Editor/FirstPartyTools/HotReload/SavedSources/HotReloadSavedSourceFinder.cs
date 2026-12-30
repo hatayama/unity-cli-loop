@@ -54,13 +54,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             DateTime now = _utcNow();
+            // Why a set: every script is asked whether it is in there, and searching a list that often
+            // would leave garbage behind with every look.
+            HashSet<string> reloaded = new HashSet<string>(
+                reloadedPaths,
+                HotReloadSourcePathNormalizer.ProjectRelativePathComparer());
             List<HotReloadSavedSource> found = new List<HotReloadSavedSource>();
             foreach (WatchedAssembly assembly in _assemblies)
             {
                 JudgeTouched(assembly);
                 foreach (HotReloadWatchedScript script in assembly.Scripts)
                 {
-                    AddIfNotRunning(script, reloadedPaths, now, found);
+                    AddIfNotRunning(script, reloaded, now, found);
                 }
             }
 
@@ -72,7 +77,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (HotReloadWatchedScript script in _newScripts)
             {
                 JudgeNewIfTouched(script);
-                AddIfNotRunning(script, reloadedPaths, now, found);
+                AddIfNotRunning(script, reloaded, now, found);
             }
 
             return found;
@@ -168,7 +173,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void AddIfNotRunning(
             HotReloadWatchedScript script,
-            IReadOnlyCollection<string> reloadedPaths,
+            HashSet<string> reloaded,
             DateTime now,
             List<HotReloadSavedSource> found)
         {
@@ -185,8 +190,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            if (reloadedPaths.Count > 0
-                && reloadedPaths.Contains(script.Path, HotReloadSourcePathNormalizer.ProjectRelativePathComparer()))
+            if (reloaded.Contains(script.Path))
             {
                 found.Add(HotReloadSavedSource.BackAtCompiled(script.Path, secondsSinceWritten));
             }
