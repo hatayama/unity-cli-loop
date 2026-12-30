@@ -450,18 +450,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> notLive = new List<string>();
             foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
             {
-                bool wasGiven = sourceByPath.TryGetValue(outcome.Path, out HotReloadSavedSource source);
-                bool isHeldBack = outcome.Kind == HotReloadOnSaveOutcomeKind.HeldBack;
-                bool isNotLive = isHeldBack || outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive;
-                if (!isNotLive && !string.IsNullOrEmpty(outcome.ContentHash))
+                if (outcome.IsLive && !string.IsNullOrEmpty(outcome.ContentHash))
                 {
                     _host.TakeAlongFromNowOn(outcome.Path, outcome.ContentHash);
                 }
 
-                // Why nothing is noted of these, which the reload took along by itself: one it held back is
-                // as it was, and one no look has named holds what Unity compiled, so nobody has saved it.
-                bool isKnown = isRequested || _record.Knows(outcome.Path);
-                if (!wasGiven && (isHeldBack || !isKnown))
+                bool wasGiven = sourceByPath.TryGetValue(outcome.Path, out HotReloadSavedSource source);
+                if (!wasGiven && !IsAboutASave(outcome, isRequested))
                 {
                     continue;
                 }
@@ -473,7 +468,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (isNotLive)
+                if (!outcome.IsLive)
                 {
                     notLive.Add(outcome.Path);
                     TakeRefusal(outcome, contentId, warnsInConsole: !isRequested);
@@ -495,6 +490,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
                 _report.AddReload(applied, run.Warnings);
             }
+        }
+
+        // Whether there is anything to note about a script the reload was not given. Why not about one it
+        // took along and held back: that one is as it was. Why not about one no look has named: it holds what
+        // Unity compiled, so nobody has saved it. A requested reload is ahead of the looks.
+        private bool IsAboutASave(HotReloadOnSaveOutcome outcome, bool isRequested)
+        {
+            return outcome.Kind != HotReloadOnSaveOutcomeKind.HeldBack
+                && (isRequested || _record.Knows(outcome.Path));
         }
 
         // Nobody knows which content the outcome is about, so the next look decides afresh. Why a

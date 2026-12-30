@@ -73,6 +73,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public HotReloadOnSaveOutcomeKind Kind { get; }
 
+        /// <summary>Whether the running code matches the whole script after the reload.</summary>
+        public bool IsLive =>
+            Kind == HotReloadOnSaveOutcomeKind.Applied || Kind == HotReloadOnSaveOutcomeKind.NothingToApply;
+
         public string Path { get; }
 
         public string ContentHash { get; }

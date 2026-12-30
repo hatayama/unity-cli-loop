@@ -505,12 +505,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that --revert-all takes back at once that a script went live, and says instead that
-        /// it is not live.
+        /// Verifies that --revert-all takes back at once that a script went live, and what there was to
+        /// warn about it, and says instead that it is not live.
         /// </summary>
         [Test]
         public void RecordRevertAll_WhenNobodyWasToldWhatWentLive_SaysOnlyThatItIsNotLive()
         {
+            _host.NextWarnings = new[] { "The value of the field lasts until the next compile." };
             _host.Save(Player, "v1");
             UpdateFor(1);
 
@@ -518,7 +519,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             SavedEditsReport report = _onSave.TakeReport(AnyTool);
 
             Assert.That(report.Applied, Is.Empty);
+            Assert.That(report.Warnings, Is.Empty);
             Assert.That(report.NotLive.Single().File, Is.EqualTo(Player));
+        }
+
+        /// <summary>
+        /// Verifies that the response of a requested hot-reload does not name a script as live by an earlier
+        /// save when that very reload has refused it.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenARequestedReloadRefusedWhatASaveBroughtLive_DoesNotNameItAsLive()
+        {
+            _host.Save(Player, "v1");
+            _host.Save(Enemy, "v1");
+            UpdateFor(1);
+
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, "broken", Reason) },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+
+            Assert.That(_onSave.TakeReport("hot-reload").Applied, Is.EqualTo(new[] { Enemy }));
         }
 
         /// <summary>
