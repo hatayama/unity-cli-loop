@@ -68,6 +68,7 @@ func runControlPlayModeWithStateWait(
 	action := normalizeControlPlayModeWaitAction(requestedAction)
 	timeout, timeoutSeconds := controlPlayModeTimeout(params)
 	startedAt := time.Now()
+	ctx, savedEdits := withSavedEditsNotes(ctx)
 	spinner := clicore.NewToolSpinner(stderr, controlPlayModeCommandName)
 	outcome, err := sendWithTransientConnectionRetry(
 		ctx,
@@ -91,6 +92,7 @@ func runControlPlayModeWithStateWait(
 			return 1
 		}
 		hasInitialResponse = true
+		savedEdits.add(outcome.Result)
 		if initialResponse.BlockedByCompileErrors {
 			spinner.Stop()
 			writeDebugTiming(stderr, controlPlayModeCommandName, time.Since(startedAt), outcome)
@@ -158,7 +160,7 @@ func runControlPlayModeWithStateWait(
 		})
 		return 1
 	}
-	clicore.WriteJSON(stdout, result)
+	clicore.WriteJSON(stdout, savedEdits.writeTo(result))
 	writeDebugTiming(stderr, controlPlayModeCommandName, time.Since(startedAt), outcome)
 	return 0
 }
@@ -241,6 +243,7 @@ func requestControlPlayModeStatus(
 		return controlPlayModeResponse{}, err
 	}
 
+	noteSavedEdits(ctx, result)
 	return decodeControlPlayModeResponse(result)
 }
 

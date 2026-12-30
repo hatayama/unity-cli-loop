@@ -101,6 +101,7 @@ func runRecordVideoOneShot(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
+	ctx, savedEdits := withSavedEditsNotes(ctx)
 	report := recordVideoOneShotReport{Seconds: options.seconds}
 	// Why before start: resolving reads the tool catalog, which takes long enough to put the mark well
 	// after the trigger returned, and a stop that cannot be resolved must fail before anything records.
@@ -118,6 +119,7 @@ func runRecordVideoOneShot(
 		return startResult.exitCode
 	}
 
+	savedEdits.add(startResult.result)
 	report.SizeNote = recordVideoStartSizeNote(startResult.result)
 	focusNote, giveFrontBack := focusThrottledOneShot(ctx, connection, tooldocs.RecordVideoCommandName, startResult.result,
 		oneShotFocusNotes{focused: recordVideoFocusedNote, failed: recordVideoFocusFailedNote})
@@ -136,6 +138,7 @@ func runRecordVideoOneShot(
 		},
 	})
 	spinner.Stop()
+	stopResult.result = savedEdits.complete(stopResult.result)
 
 	return writeRecordVideoOneShotResult(connection, report, outcome, stopResult, stopErr, stdout, stderr)
 }
@@ -181,6 +184,7 @@ func runRecordVideoOneShotTrigger(
 	accepted := false
 	if markRequest.action != "" {
 		markResult, markErr := sendOneShotRequest(ctx, connection, markRequest)
+		noteSavedEdits(ctx, markResult.result)
 		accepted = markErr == nil && markResult.exitCode == 0
 	}
 	report.MarkAccepted = &accepted

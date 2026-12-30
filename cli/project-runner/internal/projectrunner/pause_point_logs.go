@@ -165,6 +165,7 @@ func fetchMatchingLogsFromUnity(
 		return pausePointMatchingLogsResult{}, err
 	}
 
+	noteSavedEdits(ctx, result)
 	response := pausePointGetLogsResponse{}
 	if err := json.Unmarshal(result, &response); err != nil {
 		return pausePointMatchingLogsResult{}, err

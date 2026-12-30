@@ -151,6 +151,7 @@ func sendControlPlayModeForPausePointFromUnity(
 		return controlPlayModeToolResponse{}, err
 	}
 
+	noteSavedEdits(ctx, result)
 	response := controlPlayModeToolResponse{}
 	if err := json.Unmarshal(result, &response); err != nil {
 		return controlPlayModeToolResponse{}, err

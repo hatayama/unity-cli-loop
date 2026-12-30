@@ -355,6 +355,7 @@ func runEnablePausePointAndAwait(
 			ResolvedMethod:   enableResponse.ResolvedMethod,
 			SnapshotTiming:   enableResponse.SnapshotTiming,
 			LineBasis:        enableResponse.LineBasis,
+			Answer:           enableResult,
 		},
 		stdout,
 		stderr,
@@ -373,6 +374,8 @@ func runPausePointWaitAfterEnable(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
+	ctx, savedEdits := withSavedEditsNotes(ctx)
+	savedEdits.add(enableFields.Answer)
 	spinner := clicore.NewToolSpinner(stderr, pausePointEnableCommandName)
 	response, state, triggerResult, resumeResult, hasNewHitBaseline, err := waitForPausePoint(ctx, connection, options)
 	spinner.Stop()
@@ -419,7 +422,7 @@ func runPausePointWaitAfterEnable(
 			})
 			return 1
 		}
-		clicore.WriteJSON(stdout, result)
+		clicore.WriteJSON(stdout, savedEdits.writeTo(result))
 		return 0
 	}
 
@@ -464,6 +467,7 @@ func runPausePointWaitAfterEnable(
 			}
 		}
 	}
+	savedEdits.writeToDetails(waitErr.Details)
 	clierrors.WriteErrorEnvelope(stderr, waitErr)
 	return 1
 }

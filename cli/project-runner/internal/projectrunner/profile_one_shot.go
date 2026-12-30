@@ -153,6 +153,8 @@ func runProfileOneShot(
 		return writeProfileAnswer(startResult, stdout)
 	}
 
+	savedEdits := &savedEditsNotes{}
+	savedEdits.add(startResult.result)
 	focusNote, giveFrontBack := focusThrottledOneShot(ctx, connection, tooldocs.ProfileCommandName, startResult.result,
 		oneShotFocusNotes{focused: profileFocusedNote, failed: profileFocusFailedNote})
 	defer giveFrontBack()
@@ -178,6 +180,7 @@ func runProfileOneShot(
 		},
 	})
 	spinner.Stop()
+	stopResult.result = savedEdits.complete(stopResult.result)
 	if err == nil {
 		isPartUnmeasured := trigger != nil && !triggerFailed && !hasFlag(rest, profileLinesFlagName) &&
 			runsBetweenFrames(trigger.Command)

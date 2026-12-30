@@ -283,6 +283,7 @@ func runWaitForPausePoint(
 	stderr io.Writer,
 ) int {
 	startedAt := time.Now()
+	ctx, savedEdits := withSavedEditsNotes(ctx)
 	spinner := clicore.NewToolSpinner(stderr, clicore.PausePointAwaitCommandName)
 	response, state, triggerResult, resumeResult, hasNewHitBaseline, err := waitForPausePoint(ctx, connection, options)
 	spinner.Stop()
@@ -324,7 +325,7 @@ func runWaitForPausePoint(
 			})
 			return 1
 		}
-		clicore.WriteJSON(stdout, result)
+		clicore.WriteJSON(stdout, savedEdits.writeTo(result))
 		writeDebugTiming(stderr, clicore.PausePointAwaitCommandName, time.Since(startedAt), unityipc.UnitySendOutcome{})
 		return 0
 	}
@@ -364,6 +365,7 @@ func runWaitForPausePoint(
 			}
 		}
 	}
+	savedEdits.writeToDetails(waitErr.Details)
 	clierrors.WriteErrorEnvelope(stderr, waitErr)
 	return 1
 }

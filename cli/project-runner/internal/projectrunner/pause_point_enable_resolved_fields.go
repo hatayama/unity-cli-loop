@@ -1,5 +1,7 @@
 package projectrunner
 
+import "encoding/json"
+
 // enablePausePointPropagatedFields carries enable-time resolution fields into the --await hit
 // and Expired responses, matching how Warning alone used to be forwarded from
 // runEnablePausePointAndAwait.
@@ -11,6 +13,8 @@ type enablePausePointPropagatedFields struct {
 	ResolvedMethod   string
 	SnapshotTiming   string
 	LineBasis        string
+	// Answer is the whole answer to the enable request, for what it says about saved edits.
+	Answer json.RawMessage
 }
 
 // mergeEnablePausePointResolvedFields copies enable-time resolution onto a wait status for both
