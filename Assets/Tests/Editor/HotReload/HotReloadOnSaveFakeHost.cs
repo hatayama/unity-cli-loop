@@ -46,6 +46,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>What the next reload ends with instead of a result; taken once.</summary>
         internal Exception NextReloadFailure { get; set; }
 
+        /// <summary>What the next reload ends with instead of the usual result; taken once.</summary>
+        internal HotReloadOnSaveRun NextRun { get; set; }
+
         internal bool RefusesAsNotReady { get; set; }
 
         internal IReadOnlyList<string> NextWarnings { get; set; } = Array.Empty<string>();
@@ -147,10 +150,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 return Task.FromException<HotReloadOnSaveRun>(failure);
             }
 
-            HotReloadOnSaveRun run = new HotReloadOnSaveRun(
+            HotReloadOnSaveRun run = NextRun ?? new HotReloadOnSaveRun(
                 sources.Select(Describe).ToList(),
                 NextWarnings,
                 RefusesAsNotReady);
+            NextRun = null;
             NextWarnings = Array.Empty<string>();
             if (!HoldsReloads)
             {

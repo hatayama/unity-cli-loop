@@ -52,6 +52,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal const string NotForwardedWarningFormat =
             "Added Unity messages not invoked until 'uloop compile': {0}";
 
+        /// <summary>
+        /// Whether a row's note is one of the notes on added Unity messages, delivered or not. A
+        /// reader of a run as a whole needs none of them: a delivered message works, and the
+        /// warnings of the run name the others.
+        /// </summary>
+        internal static bool IsUnityMessageNote(string lifecycleNote)
+        {
+            return IsForwarded(lifecycleNote) || lifecycleNote == NotForwarded;
+        }
+
         /// <summary>Whether a row's note says a proxy delivers the message.</summary>
         internal static bool IsForwarded(string lifecycleNote)
         {

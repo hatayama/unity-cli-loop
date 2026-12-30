@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -286,6 +287,53 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a reload that says nothing about a script it was given counts as a refusal
+        /// of it, so that it is reported and not repeated with every look.
+        /// </summary>
+        [Test]
+        public void Tick_WhenAReloadLeavesAScriptOut_ReportsItOnceAndStops()
+        {
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.Applied(Enemy, null) },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.Save(Player, "v1");
+            _host.Save(Enemy, "v1");
+
+            UpdateFor(3);
+
+            Assert.That(_host.Reloads, Has.Count.EqualTo(1));
+            Assert.That(_host.Failures, Has.Count.EqualTo(1));
+            Assert.That(_onSave.Describe().NotLive.Select(entry => entry.File), Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that a script whose earlier change a failed reload took off again is tried once
+        /// more, because the game runs its previous code although nobody saved it.
+        /// </summary>
+        [Test]
+        public void Tick_WhenAReloadTakesAnotherScriptOff_BringsThatOneBack()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.NotLive(Enemy, null, "Does not compile."),
+                    HotReloadOnSaveOutcome.NotLive(Player, null, "Taken off with the other one.")
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.Refuse("broken", "Does not compile.");
+            _host.Save(Enemy, "broken");
+
+            UpdateFor(3);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Enemy, Enemy + " " + Player }));
+            Assert.That(_onSave.Describe().NotLive.Select(entry => entry.File), Is.EqualTo(new[] { Enemy }));
+        }
+
+        /// <summary>
         /// Verifies that a look that was under way when the command came does not answer for it,
         /// because it may have passed the script before the save.
         /// </summary>
@@ -498,6 +546,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a warning every reload repeats, such as one on a field added long ago, is
+        /// said again only after a reload without it.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenTheNextReloadRepeatsAWarning_SaysItOnce()
+        {
+            string[][] warningsOfReloads = { new[] { "kept" }, new[] { "kept", "new" }, new string[0], new[] { "kept" } };
+            List<string> said = new List<string>();
+            for (int index = 0; index < warningsOfReloads.Length; index++)
+            {
+                _host.NextWarnings = warningsOfReloads[index];
+                _host.Save(Player, "v" + index);
+                UpdateFor(1);
+                said.Add(string.Join(" ", _onSave.TakeReport(AnyTool).Warnings));
+            }
+
+            Assert.That(said, Is.EqualTo(new[] { "kept", "new", string.Empty, "kept" }));
+        }
+
+        /// <summary>
         /// Verifies that a script is not named as live and as not live in one response when its last
         /// save was refused.
         /// </summary>
@@ -597,6 +665,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_host.Failures, Has.Count.EqualTo(1));
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
             Assert.That(_onSave.TakeReport(AnyTool).Message, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a mass change is still announced in the Console when the look before it
+        /// failed.
+        /// </summary>
+        [Test]
+        public void Tick_WhenVeryManyScriptsChangeAfterAFailedLook_StillWarns()
+        {
+            for (int index = 0; index < HotReloadOnSave.MaxFilesPerReload + 1; index++)
+            {
+                _host.Save("Assets/File" + index + ".cs", "v1");
+            }
+
+            _host.NextLookFailure = new UnauthorizedAccessException("no access");
+
+            UpdateFor(3);
+
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(1));
         }
 
         /// <summary>

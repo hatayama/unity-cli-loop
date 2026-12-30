@@ -23,5 +23,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Format: message of the exception.
         internal const string ReloadFailedFormat = "The reload broke down: {0}";
+
+        internal const string LeftOutReason =
+            "The reload did not say what became of it. Run 'uloop hot-reload' to try it again.";
     }
 }

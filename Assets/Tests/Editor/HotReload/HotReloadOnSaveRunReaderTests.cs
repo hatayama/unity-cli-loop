@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using NUnit.Framework;
+
+using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// What reload on save learns from the result of one run about each of its files.
+    /// </summary>
+    public sealed class HotReloadOnSaveRunReaderTests
+    {
+        private const string Player = "Assets/Game/Player.cs";
+        private const string Enemy = "Assets/Game/Enemy.cs";
+        private const string Move = "Player.Move(float)";
+        private const string Jump = "Player.Jump()";
+
+        /// <summary>
+        /// Verifies that a file whose code the run changed is applied, with the content it held.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheRunChangedTheCode_SaysApplied()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Patched(Move, Player) },
+                Changed(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.Applied));
+            Assert.That(outcome.Path, Is.EqualTo(Player));
+            Assert.That(outcome.ContentHash, Is.EqualTo("hash of " + Player));
+        }
+
+        /// <summary>
+        /// Verifies that a file whose edit is in no method, such as a comment, has nothing to apply.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheRunChangedNothing_SaysNothingToApply()
+        {
+            HotReloadOnSaveOutcome outcome = Read(Array.Empty<HotReloadMethodOutcome>(), Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NothingToApply));
+        }
+
+        /// <summary>
+        /// Verifies that a file that was put back to its compiled content is applied although the
+        /// run reports no row for it: taking the change off is what the save asked for.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheFileIsBackAtItsCompiledContent_SaysApplied()
+        {
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                Result(Array.Empty<HotReloadMethodOutcome>(), new[] { Untouched(Player), Untouched(Enemy) }),
+                pathsBackAtCompiled: new[] { Player },
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(
+                run.Outcomes.Select(outcome => outcome.Kind),
+                Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, HotReloadOnSaveOutcomeKind.NothingToApply }));
+        }
+
+        /// <summary>
+        /// Verifies that a refused method makes its file not live and is named with its reason.
+        /// </summary>
+        [Test]
+        public void Read_WhenAMethodWasRefused_NamesItWithTheReason()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player) },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(outcome.Reason, Is.EqualTo("Player.Move(float): The signature changed."));
+        }
+
+        /// <summary>
+        /// Verifies that a failure of the whole file is given without a method name, that it comes
+        /// before the rows that follow from it, and that those are counted.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheFileItselfWasRefused_GivesThatReasonFirst()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[]
+                {
+                    HotReloadMethodOutcome.Skipped(Move, "Nothing of the file was applied.", Player),
+                    HotReloadMethodOutcome.Failed(Jump, "CS0103", Player),
+                    HotReloadMethodOutcome.Failed("(file)", "The file does not parse.", Player)
+                },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.EqualTo("The file does not parse. (2 more edits of the file are not live.)"));
+        }
+
+        /// <summary>
+        /// Verifies that a failed method comes before a skipped one, and that the reason says so when
+        /// the rest of the file went live.
+        /// </summary>
+        [Test]
+        public void Read_WhenOnlyAPartOfTheFileIsLive_SaysSo()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[]
+                {
+                    HotReloadMethodOutcome.Patched("Player.Update()", Player),
+                    HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player),
+                    HotReloadMethodOutcome.Failed(Jump, "CS0103", Player)
+                },
+                Changed(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(
+                outcome.Reason,
+                Is.EqualTo("Player.Jump(): CS0103 (1 more edit of the file is not live.) The other edits of the file are live."));
+        }
+
+        /// <summary>
+        /// Verifies that a refused new type makes the file that declares it not live.
+        /// </summary>
+        [Test]
+        public void Read_WhenANewTypeWasRefused_NamesIt()
+        {
+            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+                Array.Empty<HotReloadMethodOutcome>(),
+                Array.Empty<string>(),
+                patchedTotal: 0,
+                activePatchTotal: 0,
+                introducedTypes: new[] { HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", Player, "CS0246") },
+                files: new[] { Untouched(Player) });
+
+            HotReloadOnSaveOutcome outcome = HotReloadOnSaveRunReader.Read(
+                result,
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(outcome.Reason, Is.EqualTo("Game.Boss: CS0246"));
+        }
+
+        /// <summary>
+        /// Verifies that a refusal without a text still says that there was one.
+        /// </summary>
+        [Test]
+        public void Read_WhenARefusalHasNoReason_StillGivesOne()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Failed("(file)", string.Empty, Player) },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.Not.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a file the run brought in to apply its earlier changes again stays live when
+        /// one of its methods is skipped, as its earlier patches keep running, and that it is not
+        /// live after a failure, which takes them off.
+        /// </summary>
+        [TestCase(false, HotReloadOnSaveOutcomeKind.Applied)]
+        [TestCase(true, HotReloadOnSaveOutcomeKind.NotLive)]
+        public void Read_WhenAnotherFileCameAlong_OnlyAFailureTakesItOff(bool fails, HotReloadOnSaveOutcomeKind expected)
+        {
+            HotReloadMethodOutcome enemyRow = fails
+                ? HotReloadMethodOutcome.Failed("Enemy.Attack()", "CS0103", Enemy)
+                : HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Kept.", Enemy);
+            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+                new[] { HotReloadMethodOutcome.Patched(Move, Player), enemyRow },
+                Array.Empty<string>(),
+                patchedTotal: 1,
+                activePatchTotal: 1,
+                reappliedSiblingPaths: new[] { Enemy },
+                activePatchSiblingPaths: new[] { Enemy },
+                files: new[] { Changed(Player), Changed(Enemy) });
+
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                result,
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(run.Outcomes.Single(outcome => outcome.Path == Enemy).Kind, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// Verifies that rows with absolute paths are matched to the project-relative file.
+        /// </summary>
+        [Test]
+        public void Read_WhenARowNamesTheFileByItsAbsolutePath_FindsTheFile()
+        {
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                Result(
+                    new[] { HotReloadMethodOutcome.Skipped(Move, "The signature changed.", "/project/" + Player) },
+                    new[] { Untouched(Player) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path.Replace("/project/", string.Empty));
+
+            Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+        }
+
+        /// <summary>
+        /// Verifies that a file given twice has one outcome, with the content that was read last.
+        /// </summary>
+        [Test]
+        public void Read_WhenAFileWasGivenTwice_HasOneOutcome()
+        {
+            HotReloadOnSaveRun run = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(Player, "first", isChanged: true),
+                new HotReloadRunFile(Player, "second", isChanged: false));
+
+            Assert.That(run.Outcomes.Single().ContentHash, Is.EqualTo("second"));
+            Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.Applied));
+        }
+
+        /// <summary>
+        /// Verifies that a run counts as too early only when nothing but the busy Editor stopped it.
+        /// </summary>
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void Read_WhenUnityWasCompiling_IsNotReadyUnlessSomethingElseFailedToo(bool failsToo, bool expected)
+        {
+            List<HotReloadMethodOutcome> rows = new List<HotReloadMethodOutcome>
+            {
+                HotReloadMethodOutcome.FailedBecause("(file)", HotReloadFailureDescription.EditorNotReady("Compiling."), Player)
+            };
+            if (failsToo)
+            {
+                rows.Add(HotReloadMethodOutcome.Failed("(file)", "The file does not parse.", Enemy));
+            }
+
+            Assert.That(Read(rows, Untouched(Player), Untouched(Enemy)).IsEditorNotReady, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// Verifies that a run with nothing refused is not taken for one that came too early.
+        /// </summary>
+        [Test]
+        public void Read_WhenNothingFailed_IsNotTooEarly()
+        {
+            Assert.That(
+                Read(new[] { HotReloadMethodOutcome.Patched(Move, Player) }, Changed(Player)).IsEditorNotReady,
+                Is.False);
+        }
+
+        /// <summary>
+        /// Verifies that the warnings hold those of the run, those the caller has to act on, and one
+        /// line per note on methods that will not run again by themselves, but not the note that an
+        /// added Unity message works.
+        /// </summary>
+        [Test]
+        public void Read_CollectsWarningsAndNotes()
+        {
+            const string Note = "It takes effect only for newly created objects.";
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    new[]
+                    {
+                        HotReloadMethodOutcome.Patched("Player.Start()", Player, Note),
+                        HotReloadMethodOutcome.Patched("Player.Awake()", Player, Note),
+                        HotReloadMethodOutcome.Added("Player.Update()", Player, HotReloadUnityMessageNotes.Forwarded),
+                        HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded)
+                    },
+                    new[] { "A warning of the run." },
+                    patchedTotal: 2,
+                    activePatchTotal: 2,
+                    files: new[] { Changed(Player) }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: new[] { "Arm the pause point again." },
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(
+                run.Warnings,
+                Is.EqualTo(new[]
+                {
+                    "A warning of the run.",
+                    "Arm the pause point again.",
+                    "Player.Start(), Player.Awake(): " + Note
+                }));
+        }
+
+        private static HotReloadOnSaveRun Read(
+            IReadOnlyList<HotReloadMethodOutcome> rows,
+            params HotReloadRunFile[] files)
+        {
+            return HotReloadOnSaveRunReader.Read(
+                Result(rows, files),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+        }
+
+        private static HotReloadOrchestratorResult Result(
+            IReadOnlyList<HotReloadMethodOutcome> rows,
+            IReadOnlyList<HotReloadRunFile> files)
+        {
+            return new HotReloadOrchestratorResult(rows, Array.Empty<string>(), patchedTotal: 0, activePatchTotal: 0, files: files);
+        }
+
+        private static HotReloadRunFile Changed(string path)
+        {
+            return new HotReloadRunFile(path, "hash of " + path, isChanged: true);
+        }
+
+        private static HotReloadRunFile Untouched(string path)
+        {
+            return new HotReloadRunFile(path, "hash of " + path, isChanged: false);
+        }
+    }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 using UnityEngine;
 
@@ -27,6 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly List<string> _siblingDerivedWarnings = new List<string>();
         private readonly List<string> _reappliedSiblingPaths = new List<string>();
         private readonly List<string> _pathsInRun = new List<string>();
+        private readonly List<HotReloadRunFile> _files = new List<HotReloadRunFile>();
         private readonly HotReloadStaleAddedMemberCallers _staleAddedMemberCallers =
             new HotReloadStaleAddedMemberCallers();
         private readonly HotReloadSiblingBaselineNotices _siblingBaselineNotices =
@@ -134,6 +136,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (!string.IsNullOrEmpty(projectRelativePath))
             {
                 _pathsInRun.Add(projectRelativePath);
+                _files.Add(new HotReloadRunFile(
+                    projectRelativePath,
+                    fileResult.SourceContentSha256,
+                    HasChangedRunningCode(fileResult)));
             }
 
             HotReloadOutcomeAggregation.AppendDistinct(_suppressedPausePointIds, fileResult.SuppressedPausePointIds);
@@ -281,7 +287,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 introducedTypeNoticeCount: _introducedTypeNoticeCount,
                 serializedAddedFieldsReported: _serializedAddedFieldsReported,
                 activePatchSiblingPaths: CollectActivePatchSiblingPaths(),
+                files: _files.ToArray(),
                 timing: timing);
+        }
+
+        // Why the counts beside the rows: a field or constant that was added and a patch that was
+        // taken off again write no row.
+        private static bool HasChangedRunningCode(HotReloadFileProcessResult fileResult)
+        {
+            return fileResult.PatchedCount > 0
+                || fileResult.RevertedUnchangedCount > 0
+                || fileResult.AppliedAddedFieldsOrConsts
+                || fileResult.Outcomes.Any(row => row.Kind == HotReloadMethodOutcomeKind.Added)
+                || fileResult.IntroducedTypes.Any(type => type.Kind == HotReloadIntroducedTypeOutcomeKind.Introduced);
         }
 
         // Why only ActiveChanges: a sibling retried after an earlier Skip or brought in as a

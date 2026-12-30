@@ -78,6 +78,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _attemptByPath[path] = new Attempt(contentId, string.Empty);
         }
 
+        /// <summary>Makes the next look take the script as not tried yet, whatever it holds.</summary>
+        internal void Forget(string path)
+        {
+            _attemptByPath.Remove(path);
+        }
+
         /// <summary>
         /// Remembers a refusal, and returns whether it says anything new: false when the last try of
         /// the script had the same content and the same reason.

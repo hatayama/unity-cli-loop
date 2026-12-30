@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
+{
+    /// <summary>
+    /// Reads from the result of a run what became of each of its files, in the terms of reload on
+    /// save: a run reports methods and types, while a save is about a file.
+    /// </summary>
+    internal static class HotReloadOnSaveRunReader
+    {
+        private const int MaxMethodsPerNote = 5;
+        private const string PartlyLiveSentence = "The other edits of the file are live.";
+        private const string ReasonOfUnexplainedRefusal = "Hot reload refused it without saying why.";
+
+        /// <param name="result">The run, whoever asked for it.</param>
+        /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again.</param>
+        /// <param name="callerWarnings">What the run leaves for the caller to do, beyond its own warnings.</param>
+        /// <param name="toProjectRelativeScriptPath">Turns the path of a row into the path of its file.</param>
+        internal static HotReloadOnSaveRun Read(
+            HotReloadOrchestratorResult result,
+            IReadOnlyCollection<string> pathsBackAtCompiled,
+            IReadOnlyList<string> callerWarnings,
+            Func<string, string> toProjectRelativeScriptPath)
+        {
+            StringComparer pathComparer = HotReloadSourcePathNormalizer.ProjectRelativePathComparer();
+            HashSet<string> backAtCompiled = new HashSet<string>(pathsBackAtCompiled, pathComparer);
+            ILookup<string, Refusal> refusalsByPath = ListRefusals(result, toProjectRelativeScriptPath)
+                .ToLookup(refusal => refusal.Path, pathComparer);
+            HashSet<string> partlyLivePaths = new HashSet<string>(
+                ListLivePaths(result).Select(toProjectRelativeScriptPath),
+                pathComparer);
+            List<HotReloadOnSaveOutcome> outcomes = new List<HotReloadOnSaveOutcome>();
+            foreach (IGrouping<string, HotReloadRunFile> file in result.Files.GroupBy(file => file.ProjectRelativePath, pathComparer))
+            {
+                string hash = file.Last().ContentSha256;
+                Refusal[] refusals = refusalsByPath[file.Key].OrderBy(refusal => refusal.Rank).ToArray();
+                if (refusals.Length > 0)
+                {
+                    string reason = DescribeRefusals(refusals, partlyLivePaths.Contains(file.Key));
+                    outcomes.Add(HotReloadOnSaveOutcome.NotLive(file.Key, hash, reason));
+                    continue;
+                }
+
+                bool isChanged = file.Any(read => read.IsChanged) || backAtCompiled.Contains(file.Key);
+                outcomes.Add(isChanged
+                    ? HotReloadOnSaveOutcome.Applied(file.Key, hash)
+                    : HotReloadOnSaveOutcome.NothingToApply(file.Key, hash));
+            }
+
+            return new HotReloadOnSaveRun(
+                outcomes,
+                result.Warnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
+                HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
+        }
+
+        private static IEnumerable<Refusal> ListRefusals(
+            HotReloadOrchestratorResult result,
+            Func<string, string> toProjectRelativeScriptPath)
+        {
+            HotReloadReappliedSiblingFiles activePatchSiblings =
+                HotReloadReappliedSiblingFiles.ForActivePatches(result, toProjectRelativeScriptPath);
+            foreach (HotReloadMethodOutcome method in result.Methods)
+            {
+                if (HotReloadCompileFallbackDecider.IsUnappliedMethod(method, activePatchSiblings)
+                    && !string.IsNullOrEmpty(method.FilePath))
+                {
+                    yield return new Refusal(
+                        toProjectRelativeScriptPath(method.FilePath),
+                        method.Method,
+                        method.Reason,
+                        RankOf(method));
+                }
+            }
+
+            foreach (HotReloadIntroducedTypeOutcome type in result.IntroducedTypes)
+            {
+                if (HotReloadCompileFallbackDecider.IsUnappliedType(type, activePatchSiblings)
+                    && type.OwnerProjectRelativePath.Length > 0)
+                {
+                    yield return new Refusal(
+                        type.OwnerProjectRelativePath,
+                        type.MetadataName,
+                        type.Reason,
+                        RefusalRank.Failed);
+                }
+            }
+        }
+
+        // Why in this order: a refusal of the whole file is the cause of the rows below it, and a
+        // skipped method often only follows from a failed one.
+        private static RefusalRank RankOf(HotReloadMethodOutcome method)
+        {
+            if (method.Method == HotReloadFileLevelFailureSummary.FileLevelMethodName)
+            {
+                return RefusalRank.WholeFile;
+            }
+
+            return method.Kind == HotReloadMethodOutcomeKind.Failed ? RefusalRank.Failed : RefusalRank.Skipped;
+        }
+
+        private static IEnumerable<string> ListLivePaths(HotReloadOrchestratorResult result)
+        {
+            return result.Methods
+                .Where(method => method.Kind == HotReloadMethodOutcomeKind.Patched
+                    || method.Kind == HotReloadMethodOutcomeKind.Added)
+                .Select(method => method.FilePath)
+                .Concat(result.IntroducedTypes
+                    .Where(type => type.Kind == HotReloadIntroducedTypeOutcomeKind.Introduced)
+                    .Select(type => type.OwnerProjectRelativePath))
+                .Where(path => !string.IsNullOrEmpty(path));
+        }
+
+        // Why the first one in full and a count: the reason goes into every response until the file
+        // is live, and each of the others shows up once this one is dealt with.
+        private static string DescribeRefusals(IReadOnlyList<Refusal> refusals, bool isPartlyLive)
+        {
+            string reason = refusals[0].Describe();
+            int others = refusals.Count - 1;
+            if (others > 0)
+            {
+                reason += string.Format(
+                    CultureInfo.InvariantCulture,
+                    others == 1
+                        ? " ({0} more edit of the file is not live.)"
+                        : " ({0} more edits of the file are not live.)",
+                    others);
+            }
+
+            return isPartlyLive ? reason + " " + PartlyLiveSentence : reason;
+        }
+
+        // Why these notes become warnings: they say that a method that went live will not run again
+        // by itself, and nothing else tells somebody who only saved a file. One line per note, as
+        // the notes on several methods are often the same.
+        private static IEnumerable<string> DescribeNotes(IReadOnlyList<HotReloadMethodOutcome> methods)
+        {
+            return methods
+                .Where(method => !string.IsNullOrEmpty(method.LifecycleNote)
+                    && !HotReloadUnityMessageNotes.IsUnityMessageNote(method.LifecycleNote))
+                .GroupBy(method => method.LifecycleNote, method => method.Method, StringComparer.Ordinal)
+                .Select(note => ListNames(note.Distinct().ToArray()) + ": " + note.Key);
+        }
+
+        private static string ListNames(IReadOnlyList<string> names)
+        {
+            string listed = string.Join(", ", names.Take(MaxMethodsPerNote));
+            return names.Count <= MaxMethodsPerNote
+                ? listed
+                : string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} and {1} more",
+                    listed,
+                    names.Count - MaxMethodsPerNote);
+        }
+
+        private static HotReloadFailureKinds CollectFailureKinds(HotReloadOrchestratorResult result)
+        {
+            HotReloadFailureKinds kinds = HotReloadIntroducedTypeResponseSection.HoldsFailure(result.IntroducedTypes)
+                ? HotReloadFailureKinds.Declaration
+                : HotReloadFailureKinds.None;
+            return result.Methods.Aggregate(kinds, (union, method) => union | method.FailureKinds);
+        }
+
+        private enum RefusalRank
+        {
+            WholeFile = 0,
+            Failed = 1,
+            Skipped = 2
+        }
+
+        private readonly struct Refusal
+        {
+            private readonly string _name;
+            private readonly string _reason;
+
+            internal Refusal(string path, string name, string reason, RefusalRank rank)
+            {
+                Path = path;
+                Rank = rank;
+                _name = name;
+                _reason = string.IsNullOrEmpty(reason) ? ReasonOfUnexplainedRefusal : reason;
+            }
+
+            internal string Path { get; }
+
+            internal RefusalRank Rank { get; }
+
+            internal string Describe()
+            {
+                return Rank == RefusalRank.WholeFile ? _reason : _name + ": " + _reason;
+            }
+        }
+    }
+}

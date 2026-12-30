@@ -42,14 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             foreach (HotReloadMethodOutcome method in result.Methods)
             {
-                if (method.Kind == HotReloadMethodOutcomeKind.Failed)
-                {
-                    return true;
-                }
-
-                if (method.Kind == HotReloadMethodOutcomeKind.Skipped
-                    && !activePatchSiblingFiles.Contains(method.FilePath)
-                    && !method.IsBodylessNotCompared)
+                if (IsUnappliedMethod(method, activePatchSiblingFiles))
                 {
                     return true;
                 }
@@ -57,18 +50,41 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (HotReloadIntroducedTypeOutcome introducedType in result.IntroducedTypes)
             {
-                if (activePatchSiblingFiles.Contains(introducedType.OwnerProjectRelativePath))
-                {
-                    continue;
-                }
-
-                if (introducedType.Kind == HotReloadIntroducedTypeOutcomeKind.Failed)
+                if (IsUnappliedType(introducedType, activePatchSiblingFiles))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// The rule of <see cref="HasUnappliedEdit"/> for one method row.
+        /// </summary>
+        internal static bool IsUnappliedMethod(
+            HotReloadMethodOutcome method,
+            HotReloadReappliedSiblingFiles activePatchSiblingFiles)
+        {
+            if (method.Kind == HotReloadMethodOutcomeKind.Failed)
+            {
+                return true;
+            }
+
+            return method.Kind == HotReloadMethodOutcomeKind.Skipped
+                && !activePatchSiblingFiles.Contains(method.FilePath)
+                && !method.IsBodylessNotCompared;
+        }
+
+        /// <summary>
+        /// The rule of <see cref="HasUnappliedEdit"/> for one type row.
+        /// </summary>
+        internal static bool IsUnappliedType(
+            HotReloadIntroducedTypeOutcome introducedType,
+            HotReloadReappliedSiblingFiles activePatchSiblingFiles)
+        {
+            return introducedType.Kind == HotReloadIntroducedTypeOutcomeKind.Failed
+                && !activePatchSiblingFiles.Contains(introducedType.OwnerProjectRelativePath);
         }
 
         /// <summary>

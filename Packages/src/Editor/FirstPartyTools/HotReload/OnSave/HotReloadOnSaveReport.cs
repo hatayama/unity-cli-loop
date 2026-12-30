@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly object _gate = new object();
         private readonly List<string> _applied = new List<string>();
         private readonly List<string> _warnings = new List<string>();
+        private IReadOnlyList<string> _warningsOfLastReload = Array.Empty<string>();
         private IReadOnlyList<SavedEditNotLive> _notLive = Array.Empty<SavedEditNotLive>();
         private string _message = string.Empty;
 
@@ -36,7 +37,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             lock (_gate)
             {
                 AddAsLatest(_applied, applied);
-                AddAsLatest(_warnings, warnings);
+                // Why without those of the reload before: a file is applied with everything that was
+                // ever changed in it, so a warning on an old change comes back with every save.
+                AddAsLatest(_warnings, warnings.Except(_warningsOfLastReload).ToArray());
+                _warningsOfLastReload = warnings;
                 _warnings.RemoveRange(0, Math.Max(0, _warnings.Count - MaxKeptWarnings));
             }
         }
@@ -60,6 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 _applied.Clear();
                 _warnings.Clear();
+                _warningsOfLastReload = Array.Empty<string>();
                 _notLive = Array.Empty<SavedEditNotLive>();
                 _message = string.Empty;
             }

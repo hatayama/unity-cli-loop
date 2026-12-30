@@ -41,6 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private Task<HotReloadOnSaveRun> _reload;
         private IReadOnlyList<HotReloadSavedSource> _reloading;
         private IReadOnlyList<HotReloadSavedSource> _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
+        private bool _isTooMany;
         private string _message = string.Empty;
         private FinishedReload _lastReload;
 
@@ -210,6 +211,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _report.Clear();
             _waiters.ReleaseAll();
             _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
+            _isTooMany = false;
             _message = string.Empty;
             _lastReload = null;
         }
@@ -259,10 +261,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _record.KeepOnly(found.Sources);
             IReadOnlyList<HotReloadSavedSource> untried = _record.SelectUntried(found.Sources);
             IReadOnlyList<HotReloadSavedSource> notLive = _record.SelectNotLive(found.Sources);
-            bool isTooMany = notLive.Count > MaxFilesPerReload;
-            NoteTooMany(isTooMany, notLive.Count);
+            NoteCount(notLive.Count);
             PublishState();
-            if (untried.Count == 0 || isTooMany)
+            if (untried.Count == 0 || _isTooMany)
             {
                 _untriedAtLastLook = untried;
                 _waiters.ReleaseAnswered();
@@ -301,17 +302,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     (now, before) => now.Path == before.Path && now.ContentId == before.ContentId).All(isSame => isSame);
         }
 
-        private void NoteTooMany(bool isTooMany, int notLiveCount)
+        // Says in the responses, and once in the Console, that so many scripts are left to a compile.
+        private void NoteCount(int notLiveCount)
         {
-            bool wasTooMany = _message.Length > 0;
-            _message = isTooMany
+            bool wasTooMany = _isTooMany;
+            _isTooMany = notLiveCount > MaxFilesPerReload;
+            _message = _isTooMany
                 ? string.Format(
                     CultureInfo.InvariantCulture,
                     HotReloadOnSaveTexts.TooManyFormat,
                     notLiveCount,
                     MaxFilesPerReload)
                 : string.Empty;
-            if (isTooMany && !wasTooMany)
+            if (_isTooMany && !wasTooMany)
             {
                 _host.Warn(_message);
             }
@@ -352,7 +355,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             if (reload.Status == TaskStatus.RanToCompletion)
             {
-                return reload.Result;
+                return RefuseLeftOut(reload.Result, reloaded);
             }
 
             Exception failure = ReadFailure(reload);
@@ -364,6 +367,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new HotReloadOnSaveRun(
                 reloaded.Select(source => HotReloadOnSaveOutcome.NotLive(source.Path, null, reason)).ToList(),
                 Array.Empty<string>(),
+                isEditorNotReady: false);
+        }
+
+        // Why checked: a script the reload says nothing about would count as not tried, and every
+        // look after it would start the same reload again.
+        private HotReloadOnSaveRun RefuseLeftOut(
+            HotReloadOnSaveRun run,
+            IReadOnlyList<HotReloadSavedSource> reloaded)
+        {
+            string[] leftOut = reloaded
+                .Select(source => source.Path)
+                .Except(run.Outcomes.Select(outcome => outcome.Path), StringComparer.Ordinal)
+                .ToArray();
+            if (leftOut.Length == 0 || run.IsEditorNotReady)
+            {
+                return run;
+            }
+
+            _host.ReportFailure(new InvalidOperationException(
+                "A reload must say what became of every script it was given: " + string.Join(", ", leftOut)));
+            return new HotReloadOnSaveRun(
+                run.Outcomes
+                    .Concat(leftOut.Select(path =>
+                        HotReloadOnSaveOutcome.NotLive(path, null, HotReloadOnSaveTexts.LeftOutReason)))
+                    .ToList(),
+                run.Warnings,
                 isEditorNotReady: false);
         }
 
@@ -386,7 +415,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : outcome.ContentHash;
                 if (string.IsNullOrEmpty(contentId))
                 {
-                    // Nobody knows which content this was, so the next look decides afresh.
+                    TakeUnknownContent(outcome);
                     continue;
                 }
 
@@ -408,6 +437,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
                 _report.AddReload(applied, run.Warnings);
+            }
+        }
+
+        // Nobody knows which content the outcome is about, so the next look decides afresh. Why a
+        // refusal is forgotten first: it took off what the script had live, and the look would
+        // otherwise find the same content and take it for live still.
+        private void TakeUnknownContent(HotReloadOnSaveOutcome outcome)
+        {
+            if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+            {
+                _record.Forget(outcome.Path);
             }
         }
 

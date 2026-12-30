@@ -7,7 +7,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class HotReloadFileLevelFailureSummary
     {
-        private const string FileLevelMethodName = "(file)";
+        // What a row holds in place of a method name when it speaks for the whole file.
+        internal const string FileLevelMethodName = "(file)";
 
         /// <summary>
         /// Builds the sentence that names the first file-level failure, or none when the run has
