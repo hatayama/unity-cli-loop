@@ -85,6 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string runGuid = null;
             try
             {
+                PlayModeTestRunSettingsGuard.IsActive = true;
                 return await ExecuteTestWithEventNotification(
                     TestMode.PlayMode,
                     filter,
@@ -124,6 +125,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 pendingScope?.End();
                 scope?.Dispose();
+                PlayModeTestRunSettingsGuard.IsActive = false;
             }
         }
 
