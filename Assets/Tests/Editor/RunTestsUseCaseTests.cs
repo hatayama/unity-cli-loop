@@ -2734,10 +2734,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new StubTestExecutionStateValidationService(ValidationResult.Success()),
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (runGuid, ct) =>
                 {
                     states.Add(RunTestsSettingsFileGuard.IsActive);
-                    return NoCleanupWait(ct);
+                    return NoCleanupWait(runGuid, ct);
                 });
 
             await useCase.ExecuteAsync(new RunTestsSchema { TestMode = testMode }, CancellationToken.None);

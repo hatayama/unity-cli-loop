@@ -281,7 +281,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 _recordStore,
                 new RunTestsLogStackTraceSuppressor(new FakeRunTestsLogStackTraceSettings()),
                 clearActivePausePoints: () => null,
-                waitForTestRunnerCleanupAsync: _ => Task.CompletedTask,
+                waitForTestRunnerCleanupAsync: (_, _) => Task.CompletedTask,
                 appendNoTestsDiagnostics: (message, noTestsFound, _, filterType) =>
                     noTestsFound && filterType == TestFilterType.all ? message + " Advice." : message,
                 getActiveHotReloadChangeCount: () => 0,
