@@ -70,7 +70,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a command does not wait for a compile that starts while it waits for a look.
+        /// Verifies that a command does not wait for a compile that starts while it waits for a look,
+        /// and that its response says why saved edits may not be live.
         /// </summary>
         [Test]
         public void BringSavedEditsLive_WhenUnityStartsToCompileMeanwhile_Completes()
@@ -84,6 +85,62 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             UpdateFor(0.02);
 
             Assert.That(live.IsCompleted, Is.True);
+            Assert.That(_onSave.TakeReport(AnyTool).Message, Does.Contain("until that is done"));
+        }
+
+        /// <summary>
+        /// Verifies that a command goes on at once while Unity compiles, also when a look is still under
+        /// way.
+        /// </summary>
+        [Test]
+        public void BringSavedEditsLive_WhileUnityCompilesAndALookGoesOn_CompletesAtOnce()
+        {
+            _host.HoldsLooks = true;
+            UpdateFor(0.2);
+            _host.IsCompiling = true;
+
+            Task live = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+
+            Assert.That(live.IsCompleted, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies that nothing looks at the scripts while Unity compiles, and that the looks go on
+        /// afterwards.
+        /// </summary>
+        [Test]
+        public void Tick_WhileUnityCompiles_LooksAtNothing()
+        {
+            _host.IsCompiling = true;
+            int looksBefore = _host.LookCount;
+            UpdateFor(1);
+            Assert.That(_host.LookCount, Is.EqualTo(looksBefore));
+
+            _host.IsCompiling = false;
+            UpdateFor(1);
+            Assert.That(_host.LookCount, Is.GreaterThan(looksBefore));
+        }
+
+        /// <summary>
+        /// Verifies that a script that was just saved gets its moment of quiet although a command was
+        /// waiting for it, when that command has been cancelled.
+        /// </summary>
+        [Test]
+        public void Tick_WhenTheWaitingCommandIsCancelled_WaitsForTheMomentOfQuiet()
+        {
+            _host.HoldsLooks = true;
+            _host.Save(Player, "v1");
+            using (CancellationTokenSource cancellation = new CancellationTokenSource())
+            {
+                Task live = _onSave.BringSavedEditsLiveAsync(AnyTool, cancellation.Token);
+
+                cancellation.Cancel();
+                _host.FinishLook();
+                UpdateFor(0.02);
+
+                Assert.That(live.IsCanceled, Is.True);
+                Assert.That(_host.Reloads, Is.Empty);
+            }
         }
 
         /// <summary>
@@ -134,6 +191,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _host.IsInUse = false;
 
             UpdateFor(0.03);
+            Assert.That(_host.Reloads, Is.Empty);
+
+            UpdateFor(1);
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Enemy + " " + Player }));
+        }
+
+        /// <summary>
+        /// Verifies that write times that say nothing, because they lie in the future, do not let one
+        /// script go live while another one still changes.
+        /// </summary>
+        [Test]
+        public void Tick_WhenOneOfTheScriptsWithAFutureWriteTimeStillChanges_WaitsForIt()
+        {
+            _host.SaveInTheFuture(Player, "v1");
+            _host.SaveInTheFuture(Enemy, "v1");
+            UpdateForOneLook();
+            _host.SaveInTheFuture(Enemy, "v2");
+            UpdateForOneLook();
             Assert.That(_host.Reloads, Is.Empty);
 
             UpdateFor(1);
@@ -286,6 +361,44 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a refused script is tried again when a reload somebody asked for refused it for
+        /// another reason, so that the responses give the reason that holds now.
+        /// </summary>
+        [Test]
+        public void RecordRequestedReload_WhenTheReasonOfARefusalChanged_TriesTheScriptAgain()
+        {
+            _host.Refuse("broken", Reason);
+            _host.Save(Player, "broken");
+            UpdateFor(1);
+            _host.Refuse("broken", "It is broken in another way.");
+
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, null, "It is broken in another way.") },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+            UpdateFor(1);
+
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().Reason, Is.EqualTo("It is broken in another way."));
+        }
+
+        /// <summary>
+        /// Verifies that --revert-all takes back at once that a script went live, and says instead that
+        /// it is not live.
+        /// </summary>
+        [Test]
+        public void RecordRevertAll_WhenNobodyWasToldWhatWentLive_SaysOnlyThatItIsNotLive()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _onSave.RecordRevertAll();
+            SavedEditsReport report = _onSave.TakeReport(AnyTool);
+
+            Assert.That(report.Applied, Is.Empty);
+            Assert.That(report.NotLive.Single().File, Is.EqualTo(Player));
+        }
+
+        /// <summary>
         /// Verifies that the changes of a reload somebody asks for right after Play Mode stay, even
         /// when nothing has noticed the end of Play Mode before.
         /// </summary>
@@ -309,6 +422,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 _host.Pass(UpdateSeconds);
                 _onSave.Tick();
             }
+        }
+
+        // Stops with the update that has taken in what the next look found.
+        private void UpdateForOneLook()
+        {
+            const int MaxUpdates = 100;
+            int looksBefore = _host.LookCount;
+            for (int index = 0; index < MaxUpdates && _host.LookCount == looksBefore; index++)
+            {
+                UpdateFor(0.01);
+            }
+
+            Assert.That(_host.LookCount, Is.EqualTo(looksBefore + 1));
+            UpdateFor(0.01);
         }
 
         // Stops with the update that lets the command go, which is when its code runs.
