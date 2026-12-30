@@ -68,6 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (_host.IsCompiling)
             {
+                NoteEditorNotReady();
                 // Why let go: a compile can last longer than a command may take, and the reload
                 // would be refused until it ends.
                 _waiters.ReleaseAll();
@@ -191,8 +192,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private Task BringEverythingLive(CancellationToken ct)
         {
-            if (!FollowHost() || _host.IsCompiling)
+            if (!FollowHost())
             {
+                return WaitForRunningReload(ct);
+            }
+
+            if (_host.IsCompiling)
+            {
+                NoteEditorNotReady();
                 return WaitForRunningReload(ct);
             }
 
@@ -382,6 +389,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        // Says in the responses that saved edits have to wait, whether there are any or not: nobody
+        // can look while Unity is not ready. The next look that works takes it back.
+        private void NoteEditorNotReady()
+        {
+            string message = _host.IsCompiling && _host.IsCompileHeldUntilPlayModeEnds
+                ? HotReloadOnSaveTexts.CompileHeldMessage
+                : HotReloadOnSaveTexts.CompilingMessage;
+            // Why only when it changes: a compile that Unity holds back lasts for the whole Play Mode,
+            // and this runs with every update of the Editor.
+            if (message == _message)
+            {
+                return;
+            }
+
+            _message = message;
+            PublishState();
+        }
+
         private void FinishReload(bool isActive)
         {
             if (_reload == null || !_reload.IsCompleted)
@@ -398,6 +423,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadOnSaveRun run = ReadRun(reload, reloaded);
             if (isActive && run.IsEditorNotReady)
             {
+                NoteEditorNotReady();
                 _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsUntilEditorIsReady;
             }
             else if (isActive)

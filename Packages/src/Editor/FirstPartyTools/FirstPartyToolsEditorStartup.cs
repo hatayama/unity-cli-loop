@@ -18,7 +18,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// answers whether the user enabled a tool in the tool settings, by its settings name.
         /// <paramref name="holdFullSpeed"/> keeps the operating system from slowing the Editor down until the
         /// returned handle is disposed, for work that goes on after its command has answered or that no command
-        /// asked for. <paramref name="isCommandRunning"/> answers whether a uloop command is running.
+        /// asked for. <paramref name="isCommandRunning"/> answers whether a uloop command is running, and
+        /// <paramref name="isCompileHeldUntilPlayModeEnds"/> whether Unity holds a compile back until Play Mode ends.
         /// <paramref name="readHotReloadOnSave"/> and <paramref name="storeHotReloadOnSave"/> reach the
         /// setting of the project that says whether saved scripts go live by themselves.
         /// </summary>
@@ -26,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Func<string, bool> isToolEnabled,
             Func<IDisposable> holdFullSpeed,
             Func<bool> isCommandRunning,
+            Func<bool> isCompileHeldUntilPlayModeEnds,
             Func<bool> readHotReloadOnSave,
             Action<bool> storeHotReloadOnSave)
         {
@@ -43,6 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     readHotReloadOnSave,
                     storeHotReloadOnSave,
                     isCommandRunning,
+                    isCompileHeldUntilPlayModeEnds,
                     () => UnityTestFrameworkExecutionServiceRegistry.Current.IsAnyRunActive(),
                     ListHotReloadOnSaveSessions(),
                     holdFullSpeed));

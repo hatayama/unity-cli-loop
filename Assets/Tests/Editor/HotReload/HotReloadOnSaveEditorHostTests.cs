@@ -45,6 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 isOn => _storedMode = isOn,
                 () => _isCommandRunning,
                 () => false,
+                () => false,
                 new[]
                 {
                     new HotReloadOnSaveSession(Recorder, () => _isRecording),

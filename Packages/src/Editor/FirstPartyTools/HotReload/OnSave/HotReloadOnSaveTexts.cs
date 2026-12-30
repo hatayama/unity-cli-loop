@@ -14,6 +14,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "{0} saved scripts are not live: reload on save takes {1} at once at most. "
             + "Run 'uloop compile' to bring them all in.";
 
+        internal const string CompilingMessage =
+            "Unity is compiling or importing, so saved edits do not go live until that is done.";
+
+        internal const string CompileHeldMessage =
+            "Unity holds a compile back until Play Mode ends, so saved edits do not go live before that.";
+
         internal const string TakenOffReason =
             "Taken off by --revert-all. It comes back with the next save or 'uloop hot-reload'.";
 

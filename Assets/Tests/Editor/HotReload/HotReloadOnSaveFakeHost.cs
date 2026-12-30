@@ -36,6 +36,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public bool IsCompiling { get; set; }
 
+        public bool IsCompileHeldUntilPlayModeEnds { get; set; }
+
         public bool IsInUse { get; set; }
 
         public double Now { get; private set; } = 100;

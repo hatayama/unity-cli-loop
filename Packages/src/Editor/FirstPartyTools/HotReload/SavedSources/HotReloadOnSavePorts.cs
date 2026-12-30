@@ -13,6 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="readMode">Whether the project has reload on save switched on.</param>
         /// <param name="storeMode">Keeps the switch with the project.</param>
         /// <param name="isCommandRunning">Whether a command is running.</param>
+        /// <param name="isCompileHeldUntilPlayModeEnds">Whether Unity holds a compile back until Play Mode ends.</param>
         /// <param name="isTestRunActive">Whether a test run is going on, whoever started it.</param>
         /// <param name="sessions">What can go on between two commands and must not see other code meanwhile.</param>
         /// <param name="holdFullSpeed">Keeps the operating system from slowing the Editor down until the returned handle is disposed.</param>
@@ -20,6 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Func<bool> readMode,
             Action<bool> storeMode,
             Func<bool> isCommandRunning,
+            Func<bool> isCompileHeldUntilPlayModeEnds,
             Func<bool> isTestRunActive,
             IReadOnlyList<HotReloadOnSaveSession> sessions,
             Func<IDisposable> holdFullSpeed)
@@ -27,6 +29,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ReadMode = readMode ?? throw new ArgumentNullException(nameof(readMode));
             StoreMode = storeMode ?? throw new ArgumentNullException(nameof(storeMode));
             IsCommandRunning = isCommandRunning ?? throw new ArgumentNullException(nameof(isCommandRunning));
+            IsCompileHeldUntilPlayModeEnds = isCompileHeldUntilPlayModeEnds
+                ?? throw new ArgumentNullException(nameof(isCompileHeldUntilPlayModeEnds));
             IsTestRunActive = isTestRunActive ?? throw new ArgumentNullException(nameof(isTestRunActive));
             Sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
             HoldFullSpeed = holdFullSpeed ?? throw new ArgumentNullException(nameof(holdFullSpeed));
@@ -37,6 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal Action<bool> StoreMode { get; }
 
         internal Func<bool> IsCommandRunning { get; }
+
+        internal Func<bool> IsCompileHeldUntilPlayModeEnds { get; }
 
         internal Func<bool> IsTestRunActive { get; }
 

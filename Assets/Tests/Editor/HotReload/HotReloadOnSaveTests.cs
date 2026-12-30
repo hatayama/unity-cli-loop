@@ -535,6 +535,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a response says that saved edits have to wait while Unity compiles, and for
+        /// what, although no look can tell whether there are any, and that the next look ends that.
+        /// </summary>
+        [TestCase(false, "until that is done")]
+        [TestCase(true, "until Play Mode ends")]
+        public void TakeReport_WhileUnityCompiles_SaysThatSavedEditsWait(bool isHeld, string expected)
+        {
+            _host.IsCompiling = true;
+            _host.IsCompileHeldUntilPlayModeEnds = isHeld;
+            _host.Save(Player, "v1");
+            _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+
+            SavedEditsReport during = _onSave.TakeReport(AnyTool);
+            UpdateFor(1);
+            string statusDuring = _onSave.Describe().Message;
+            _host.IsCompiling = false;
+            _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+            UpdateFor(0.1);
+            SavedEditsReport afterwards = _onSave.TakeReport(AnyTool);
+
+            Assert.That(during.Message, Does.Contain(expected));
+            Assert.That(statusDuring, Is.EqualTo(during.Message));
+            Assert.That(_host.ConsoleWarnings, Is.Empty);
+            Assert.That(afterwards.Message, Is.Empty);
+            Assert.That(afterwards.Applied, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that the response of a command says that its saved edit is not live when Unity
+        /// began to compile before the reload could take it.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenUnityWasNotReadyForTheReload_SaysThatSavedEditsWait()
+        {
+            _host.RefusesAsNotReady = true;
+            _host.Save(Player, "v1");
+
+            Task waiting = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+            UpdateFor(0.1);
+
+            Assert.That(waiting.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_onSave.TakeReport(AnyTool).Message, Does.Contain("compiling or importing"));
+        }
+
+        /// <summary>
         /// Verifies that leaving Play Mode lets a waiting command go on, because nothing is brought
         /// live any more.
         /// </summary>

@@ -34,6 +34,8 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
                 isToolEnabled,
                 applicationServices.ExecutionActivity.Hold,
                 isCommandRunning: () => applicationServices.ExecutionActivity.IsHeld,
+                isCompileHeldUntilPlayModeEnds: () =>
+                    applicationServices.EditorRuntimeState.IsCompileHeldUntilPlayModeEnds,
                 readHotReloadOnSave: () => applicationServices.EditorSettingsPort.GetSettings().hotReloadOnSave,
                 storeHotReloadOnSave: isOn => applicationServices.EditorSettingsPort.UpdateSettings(
                     settings => settings with { hotReloadOnSave = isOn }));
