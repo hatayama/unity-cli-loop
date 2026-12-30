@@ -26,14 +26,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public bool ModeHasTests { get; }
 
+        public bool OtherModeHasTests { get; }
+
         private RunTestsAffectedSelection(
             IReadOnlyList<RunTestsListedTest> tests,
             RunTestsAffectedTests report,
-            bool modeHasTests)
+            bool modeHasTests,
+            bool otherModeHasTests)
         {
             Tests = tests;
             Report = report;
             ModeHasTests = modeHasTests;
+            OtherModeHasTests = otherModeHasTests;
         }
 
         /// <summary>
@@ -52,9 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     nameof(parameters));
             }
 
-            UnityCliLoopTestMode otherMode = parameters.TestMode == UnityCliLoopTestMode.EditMode
-                ? UnityCliLoopTestMode.PlayMode
-                : UnityCliLoopTestMode.EditMode;
+            UnityCliLoopTestMode otherMode = RunTestsTestModes.GetOther(parameters.TestMode);
             TimeSpan timeout = TimeSpan.FromSeconds(parameters.TimeoutSeconds);
             RunTestsUnfilteredTestListResult requested = await executionService
                 .RetrieveUnfilteredTestListAsync(parameters.TestMode, timeout, ct)
@@ -104,7 +106,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return new RunTestsAffectedSelection(
                 selected,
                 new RunTestsAffectedTests(selected.Length, runnable.Length, selectedInOtherMode.Length, classes),
-                tests.Count > 0);
+                tests.Count > 0,
+                otherModeTests.Count > 0);
         }
 
         /// <summary>

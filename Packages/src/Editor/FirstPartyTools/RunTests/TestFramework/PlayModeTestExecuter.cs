@@ -27,6 +27,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
     internal sealed class UnityTestFrameworkExecutionService : IUnityTestFrameworkExecutionService
     {
+        // Why lazy: every domain creates this service, but only a finished run needs the lookup.
+        private readonly Lazy<Func<string[]>> _readActiveRunGuids =
+            new Lazy<Func<string[]>>(ResolveActiveRunReader);
+
         public Task<SerializableTestResult> ExecutePlayModeTestAsync(
             TestExecutionFilter filter,
             CancellationToken ct,
@@ -48,9 +52,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return RunTestsUnfilteredTestListRetriever.RetrieveAsync(testMode, timeout, ct);
         }
 
+        public bool? IsRunActive(string runGuid)
+        {
+            Func<string[]> readActiveRunGuids = _readActiveRunGuids.Value;
+            if (readActiveRunGuids == null || string.IsNullOrEmpty(runGuid))
+            {
+                return null;
+            }
+
+            return Array.IndexOf(readActiveRunGuids(), runGuid) >= 0;
+        }
+
         public RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
         {
             return RunTestsPredefinedAssemblyTestScanner.Scan();
+        }
+
+        private static Func<string[]> ResolveActiveRunReader()
+        {
+            Func<string[]> readActiveRunGuids = TestRunnerActiveRunLookup.Resolve(
+                typeof(TestRunnerApi).Assembly.GetType(TestRunnerActiveRunLookup.RunHolderTypeName));
+            if (readActiveRunGuids == null)
+            {
+                VibeLogger.LogWarning(
+                    "run_tests_active_run_list_missing",
+                    "This Test Framework version has no usable list of its runs; run-tests waits a fixed time after each run.");
+            }
+
+            return readActiveRunGuids;
         }
     }
 
@@ -186,6 +215,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             using CancellationTokenRegistration cancellationRegistration =
                 ct.Register(() => taskCompletionSource.TrySetCanceled(ct));
             SerializableTestResult result = await taskCompletionSource.Task.ConfigureAwait(false);
+            result.runGuid = runGuid;
             // Why switch back: UnifiedTestCallback.Dispose unregisters TestRunnerApi callbacks
             // and must run on the Unity main thread.
             await MainThreadSwitcher.SwitchToMainThread(ct);

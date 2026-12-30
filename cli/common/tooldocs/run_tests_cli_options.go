@@ -15,8 +15,8 @@ func RunTestsCLIOnlyOptions() []PausePointCLIOnlyOption {
 		{
 			FlagName: RunTestsAffectedFlagName,
 			Type:     "boolean",
-			Description: "Run only the tests that the changed files can affect, uncommitted and new files included. " +
-				"Needs git. Not with --filter-type, --filter-value or --rerun-failed.",
+			Description: "Run only the tests that the changed files can affect, uncommitted and new files included, in both " +
+				"modes unless --test-mode names one. Needs git. Not with --filter-type, --filter-value or --rerun-failed.",
 		},
 		{
 			FlagName: RunTestsSinceFlagName,

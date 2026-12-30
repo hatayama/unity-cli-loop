@@ -25,6 +25,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         [SerializeField] public string xmlPath;
 
         /// <summary>
+        /// The GUID that the Test Framework gave the run. Null when the result was not made from a run.
+        /// </summary>
+        public string runGuid;
+
+        /// <summary>
         /// Failed leaf tests, capped for the JSON response. Null when none failed.
         /// </summary>
         public FailedTestDetail[] failedTests;
@@ -79,6 +84,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
             public int? Line { get; set; }
+        }
+
+        /// <summary>
+        /// The result of a run that selects no test, for a request that is answered without starting one.
+        /// </summary>
+        internal static SerializableTestResult CreateNoTestsFound()
+        {
+            return new SerializableTestResult
+            {
+                success = false,
+                status = RunTestsExecutionStatus.NoTestsFound,
+                noTestsFound = true,
+                noTestsFoundExplanation = RunTestsResponse.NoTestsFoundExplanationText,
+                message = RunTestsResponse.NoTestsFoundMessage,
+                completedAt = DateTime.UtcNow.ToString("o")
+            };
         }
 
         public static SerializableTestResult CreateTestFrameworkUnavailable()

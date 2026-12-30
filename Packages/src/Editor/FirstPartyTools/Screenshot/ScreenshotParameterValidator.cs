@@ -93,6 +93,60 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Validates a request for the picture of one camera; callers route here only when Camera is set.
+        /// </summary>
+        internal static void ValidateCamera(ScreenshotSchema request)
+        {
+            if (string.IsNullOrEmpty(request.Camera))
+            {
+                throw new ArgumentException("ValidateCamera requires Camera", nameof(request));
+            }
+
+            string otherPicture = FindOptionForAnotherPicture(request);
+            if (otherPicture != null)
+            {
+                throw new UnityCliLoopToolParameterValidationException(
+                    $"{otherPicture} cannot be combined with --camera, which captures only what that camera sees. Drop one of them.");
+            }
+
+            ValidateResolutionScale(request);
+            ValidateOutputFileName(request);
+        }
+
+        // The first option that asks for something else than the picture of one camera, spelled as the caller types it, or
+        // null when there is none.
+        private static string FindOptionForAnotherPicture(ScreenshotSchema request)
+        {
+            string gameOnlyOption = ScreenshotGameOnlyOptions.FindFirst(request);
+            if (gameOnlyOption != null)
+            {
+                return gameOnlyOption;
+            }
+
+            if (!string.IsNullOrEmpty(request.RaycastLayerMask))
+            {
+                return "--raycast-layer-mask";
+            }
+
+            if (!string.IsNullOrEmpty(request.PrefabPath))
+            {
+                return "--prefab-path";
+            }
+
+            if (!string.IsNullOrEmpty(request.PrefabBackgroundColor))
+            {
+                return "--prefab-background-color";
+            }
+
+            if (request.CaptureMode == CaptureMode.window)
+            {
+                return "--capture-mode window";
+            }
+
+            return ScreenshotWindowNameResolver.NamesAnotherWindow(request.WindowName) ? "--window-name" : null;
+        }
+
+        /// <summary>
         /// Validates a prefab capture request; callers route here only when PrefabPath is set.
         /// </summary>
         internal static void ValidatePrefab(ScreenshotSchema request)

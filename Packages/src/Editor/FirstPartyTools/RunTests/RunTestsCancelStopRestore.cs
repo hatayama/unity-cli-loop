@@ -4,8 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Debug = UnityEngine.Debug;
 
-using io.github.hatayama.UnityCliLoop.ToolContracts;
-
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -170,21 +168,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     hooks.LogWarning("RequestExitPlayMode failed and was ignored: " + exception);
                 }
 
-                (bool confirmed, bool timedOut) = await WaitUntilAsync(
+                (bool confirmed, bool timedOut) = await RunTestsMainThreadPolling.WaitUntilAsync(
                     () => !hooks.IsPlaying(),
                     hooks.DelayAsync,
                     stopWaitTimeoutMilliseconds,
-                    pollIntervalMilliseconds).ConfigureAwait(false);
+                    pollIntervalMilliseconds,
+                    CancellationToken.None).ConfigureAwait(false);
                 playModeExitConfirmed = confirmed;
                 stopWaitTimedOut = timedOut;
             }
             else if (!isPlayMode && hooks.IsRunActive != null && hooks.IsRunActive())
             {
-                (bool confirmed, bool timedOut) = await WaitUntilAsync(
+                (bool confirmed, bool timedOut) = await RunTestsMainThreadPolling.WaitUntilAsync(
                     () => !hooks.IsRunActive(),
                     hooks.DelayAsync,
                     stopWaitTimeoutMilliseconds,
-                    pollIntervalMilliseconds).ConfigureAwait(false);
+                    pollIntervalMilliseconds,
+                    CancellationToken.None).ConfigureAwait(false);
                 stopWaitTimedOut = timedOut;
                 if (!confirmed)
                 {
@@ -207,29 +207,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 playModeExitConfirmed,
                 stopWaitTimedOut,
                 degradationNote);
-        }
-
-        private static async Task<(bool Confirmed, bool TimedOut)> WaitUntilAsync(
-            Func<bool> isDone,
-            Func<int, CancellationToken, Task> delayAsync,
-            int timeoutMilliseconds,
-            int pollIntervalMilliseconds)
-        {
-            int elapsedMilliseconds = 0;
-            while (elapsedMilliseconds < timeoutMilliseconds)
-            {
-                await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
-                if (isDone())
-                {
-                    return (true, false);
-                }
-
-                await delayAsync(pollIntervalMilliseconds, CancellationToken.None).ConfigureAwait(false);
-                elapsedMilliseconds += pollIntervalMilliseconds;
-            }
-
-            await MainThreadSwitcher.SwitchToMainThread(CancellationToken.None);
-            return (isDone(), true);
         }
 
         private static string BuildDegradationNote(

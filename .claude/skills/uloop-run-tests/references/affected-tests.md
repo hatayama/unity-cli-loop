@@ -8,6 +8,8 @@ uloop run-tests --affected --since origin/main    # what differs since the branc
 uloop run-tests --affected --list-only            # only list the tests
 ```
 
+It runs EditMode and PlayMode tests, one mode after the other, with one answer (`references/both-modes.md`). `--test-mode EditMode` or `--test-mode PlayMode` limits it to one.
+
 The selection is read from the code, so it can miss a test whose link to the change no code shows (see Limits). Run the whole suite before you merge or release.
 
 ## What it compares
@@ -40,14 +42,14 @@ The answer has the fields of every run, and `Affected`, which says what was sele
 
 - `ComparedWith` (string): `HEAD`, or the commit that `--since` led to
 - `ChangedFiles` (number): Files that differ, those outside the project included
-- `Selected` (string, optional): For example `12 of 340 EditMode tests`
-- `AlsoAffected` (string, optional): The tests of the other mode that the change can affect and this run left out, for example `3 PlayMode tests; run again with --test-mode PlayMode`
+- `Selected` (string, optional): For example `12 of 340 EditMode tests and 3 of 25 PlayMode tests`
+- `AlsoAffected` (string, optional): The tests that the change can affect in a mode that did not run, for example `3 PlayMode tests; run again with --test-mode PlayMode`
 - `NoTestReaches` (string[], optional): Up to 10 changed scripts that no test of either mode uses, so nothing tested them. Scripts that the Editor does not compile count as well: those for another platform, and new ones after `--skip-compile`. `NoTestReachesCount` has the number of scripts when there are more.
 - `WholeSuiteReason` (string, optional): Why every test was selected, such as the file that changed
 
-`Selected`, `AlsoAffected`, and `NoTestReaches` are missing with a `WholeSuiteReason` and in a result recovered after a Domain Reload (`--respect-enter-play-mode-settings`). When the compile failed or Unity refused the run, for example in Play Mode, no test ran, and they or the whole `Affected` are missing.
+`Selected`, `AlsoAffected`, and `NoTestReaches` are missing with a `WholeSuiteReason`, and when a run of the PlayMode tests only (`--test-mode PlayMode`) had its result recovered after a Domain Reload (`--respect-enter-play-mode-settings`). When the compile failed or Unity refused the run, for example in Play Mode, no test ran, and they or the whole `Affected` are missing.
 
-`Status` is `NothingAffected`, with `Success: true` and `TestCount: 0`, when the change can affect no test of this mode. When no file differs at all, nothing is compiled either, and `Message` says so.
+`Status` is `NothingAffected`, with `Success: true` and `TestCount: 0`, when the change can affect no test of the modes that the command covers. When no file differs at all, nothing is compiled either, and `Message` says so.
 
 ## Limits
 

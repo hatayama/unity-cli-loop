@@ -119,6 +119,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 0);
         }
 
+        internal static RunTestsListResponse CreateTestsInOtherMode(string otherModeHint)
+        {
+            return new RunTestsListResponse(false, RunTestsExecutionStatus.NoTestsFound, otherModeHint, 0);
+        }
+
         internal static RunTestsListResponse CreateFilterMiss(RunTestsUnfilteredFilterEcho echo)
         {
             return new RunTestsListResponse(false, RunTestsExecutionStatus.NoTestsFound, echo.Notice, 0)

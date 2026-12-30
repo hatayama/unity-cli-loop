@@ -32,8 +32,9 @@ LogTypeや検索対象の文字列で絞り込む事ができます。また、s
 → スタックトレースから原因箇所を特定、該当コードを修正
 ```
 
-### 3. run-tests - TestRunnerの実行 (PlayMode, EditMode対応)
+### 3. run-tests - TestRunnerの実行 (EditMode、PlayMode、または両方)
 Unity Test Runnerを実行し、テスト結果を取得します。FilterTypeとFilterValueで条件を設定できます。
+- TestMode: EditMode（デフォルト）、PlayMode、All（EditMode、PlayMode の順に実行し、両方の結果を1つにまとめて返す）
 - FilterType: all（全テスト）、exact（個別テストメソッド名）、regex（テストのフルネームに対する正規表現）、assembly（アセンブリ名）、class（テストクラス名。名前空間付きでも可）、category（テスト、そのフィクスチャ、またはアセンブリに付いたカテゴリ名）
 - FilterValue: フィルタータイプに応じた値（クラス名、名前空間など）
 - UnsavedChanges: テスト前の未保存 Scene / Prefab Stage 変更の扱い。`save`（デフォルト）は保存、`fail` は残っていれば停止、`discard` はディスク状態へ戻す（Untitled シーンは破棄できず失敗）。
@@ -48,6 +49,7 @@ Unity Test Runnerを実行し、テスト結果を取得します。FilterType�
 → run-tests (FilterType: category, FilterValue: "Smoke")
 → run-tests (--list-only、どんなテストとカテゴリがあるかを実行せずに確認)
 → run-tests (--rerun-failed、直近に完了した実行で失敗したものだけを再実行)
+→ run-tests (--test-mode All、EditMode と PlayMode のテストを1つのコマンドで実行)
 → 失敗したテストを確認、実装を修正してテストをパス
 ```
 > [!WARNING]

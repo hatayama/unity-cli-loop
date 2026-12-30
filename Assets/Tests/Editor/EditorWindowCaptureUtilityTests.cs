@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -148,6 +149,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 {
                     UnityEngine.Object.DestroyImmediate(result);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Verifies that resolution scaling keeps the colors whatever color conversion an earlier draw left switched on or
+        /// off, and leaves that state as it was.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ApplyResolutionScaling_InLinearColorSpace_KeepsTheColorsInAnyRenderState(bool writesSrgb)
+        {
+            IgnoreWhenGpuBlitIsUnavailable();
+            Assert.That(QualitySettings.activeColorSpace, Is.EqualTo(ColorSpace.Linear));
+
+            const int SOURCE_SIZE = 8;
+            Color32 gray = new(128, 128, 128, 255);
+            Texture2D source = new(SOURCE_SIZE, SOURCE_SIZE, TextureFormat.RGB24, false);
+            source.SetPixels32(Enumerable.Repeat(gray, SOURCE_SIZE * SOURCE_SIZE).ToArray());
+            source.Apply();
+            bool previousState = GL.sRGBWrite;
+            Texture2D scaled = null;
+            try
+            {
+                GL.sRGBWrite = writesSrgb;
+
+                scaled = EditorWindowCaptureUtility.ApplyResolutionScaling(source, 0.5f);
+
+                Assert.That(GL.sRGBWrite, Is.EqualTo(writesSrgb));
+                AssertColor32Near(scaled.GetPixel(1, 1), gray, 1);
+            }
+            finally
+            {
+                GL.sRGBWrite = previousState;
+                UnityEngine.Object.DestroyImmediate(scaled);
             }
         }
 

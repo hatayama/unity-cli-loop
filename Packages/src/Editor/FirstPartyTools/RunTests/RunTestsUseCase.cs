@@ -30,12 +30,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly RunTestsLastRunRecordStore _lastRunRecordStore;
         private readonly Func<string, bool, UnityCliLoopTestMode, TestFilterType, string> _appendNoTestsDiagnostics;
         private readonly Func<string[]> _clearActivePausePoints;
-        private readonly Func<CancellationToken, Task> _waitForTestRunnerCleanupAsync;
+        private readonly Func<string, CancellationToken, Task> _waitForTestRunnerCleanupAsync;
         private readonly Func<int> _getActiveHotReloadChangeCount;
         private readonly Func<UnityCliLoopTestMode, RunTestsTestAsmdefProposal> _proposeTestAsmdef;
         private readonly RunTestsLogStackTraceSuppressor _logStackTraceSuppressor;
         private readonly Action _releaseFinishedTestRuns;
-        private const int TestRunnerCleanupFallbackDelayMilliseconds = 3000;
 
         public RunTestsUseCase()
             : this(
@@ -60,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsLastRunRecordStore lastRunRecordStore,
             RunTestsLogStackTraceSuppressor logStackTraceSuppressor,
             Func<string[]> clearActivePausePoints = null,
-            Func<CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
+            Func<string, CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
             Func<string, bool, UnityCliLoopTestMode, TestFilterType, string> appendNoTestsDiagnostics = null,
             Func<int> getActiveHotReloadChangeCount = null,
             Func<UnityCliLoopTestMode, RunTestsTestAsmdefProposal> proposeTestAsmdef = null,
@@ -114,11 +113,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentException("A --list-only request must not reach the run.", nameof(parameters));
             }
 
-            if (!IsSupportedTestMode(parameters.TestMode))
+            string testModeError = RunTestsTestModes.FindRequestError(parameters.TestMode);
+            if (testModeError != null)
             {
-                return CreateFailureResponse(
-                    "Unsupported test mode: " + parameters.TestMode,
-                    NoHotReloadChangesObserved);
+                return CreateFailureResponse(testModeError, NoHotReloadChangesObserved);
             }
 
             ct.ThrowIfCancellationRequested();
@@ -237,6 +235,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SerializableTestResult result;
             try
             {
+                RunTestsSettingsFileGuard.IsActive = parameters.TestMode == UnityCliLoopTestMode.PlayMode;
                 result = await ExecuteWithLogStackTracePolicyAsync(parameters, target.Filter, executionCt)
                     .ConfigureAwait(false);
 
@@ -246,13 +245,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // Why parent ct (not executionCt): CancelAfter only guards the RunFinished wait.
                 // Using the linked token here would mis-report a successful run as timed out when
-                // the fixed cleanup delay straddles the deadline after RunFinished already arrived.
+                // the cleanup wait straddles the deadline after RunFinished already arrived.
                 await MainThreadSwitcher.SwitchToMainThread(ct);
 
                 // Why before the cleanup wait: the Test Framework destroys a finished run's runner before
                 // RunFinished, so it can be released now, and a request cancelled while waiting must not keep it.
                 _releaseFinishedTestRuns();
-                await _waitForTestRunnerCleanupAsync(ct).ConfigureAwait(false);
+
+                // A PlayMode filter without a match is answered without a run, so there is no cleanup either.
+                if (result.runGuid != null)
+                {
+                    await _waitForTestRunnerCleanupAsync(result.runGuid, ct).ConfigureAwait(false);
+                }
             }
             catch (RunTestsExecutionCanceledException canceledException)
                 when (RunTestsExecutionTimeout.IsTimeoutCancellation(ct))
@@ -272,6 +276,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     RunTestsExecutionTimeout.CreateTimeoutMessage(parameters.TimeoutSeconds),
                     activeHotReloadChangeCountAtStart);
             }
+            finally
+            {
+                RunTestsSettingsFileGuard.IsActive = false;
+            }
 
             // 3. Response creation.
             RunTestsResponse response = RunTestsResponseFactory.FromResult(result);
@@ -289,12 +297,39 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 response.FailedSuites);
             if (target.RerunSource != null)
             {
-                return ApplyRerunFields(response, parameters.TestMode, target.RerunSource);
+                return ApplyRerunFields(response, parameters, target.RerunSource);
             }
 
-            // Why switch here: cleanup waits with ConfigureAwait(false), so this resume is
-            // off-thread. No-tests diagnostics call AssetDatabase.FindAssets, and the
-            // predefined-assembly scan calls TypeCache, both Unity Editor APIs.
+            if (response.NoTestsFound)
+            {
+                await ExplainMissingTestsAsync(response, parameters, target.Filter, ct).ConfigureAwait(false);
+            }
+
+            return response;
+        }
+
+        private async Task ExplainMissingTestsAsync(
+            RunTestsResponse response,
+            RunTestsSchema parameters,
+            TestExecutionFilter filter,
+            CancellationToken ct)
+        {
+            string otherModeHint = await RunTestsOtherModeHint
+                .TryCreateAsync(parameters, filter, _executionService, ct)
+                .ConfigureAwait(false);
+            if (otherModeHint != null)
+            {
+                response.Message = otherModeHint;
+            }
+
+            // Why no more for a filter: names of tests to compare it with do not help a caller whose filter was right.
+            if (otherModeHint != null && parameters.FilterType != TestFilterType.all)
+            {
+                return;
+            }
+
+            // Why switch here: the wait above can resume off-thread. No-tests diagnostics call
+            // AssetDatabase.FindAssets, and the predefined-assembly scan calls TypeCache, both Unity Editor APIs.
             await MainThreadSwitcher.SwitchToMainThread(ct);
             response.Message = RunTestsNoTestsDiagnosticService.AppendDiagnosticsOrOriginalMessage(
                 response.Message,
@@ -307,7 +342,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AttachTestAsmdefProposalIfNeeded(response, parameters);
             await ApplyUnfilteredFilterEchoIfNeededAsync(response, parameters, ct)
                 .ConfigureAwait(false);
-            return response;
         }
 
         // Why stack traces are off by default: each one grows the Editor's native memory and Editor.log,
@@ -344,15 +378,34 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             TestExecutionFilter filter,
             CancellationToken executionCt)
         {
-            if (parameters.TestMode == UnityCliLoopTestMode.PlayMode)
+            return parameters.TestMode == UnityCliLoopTestMode.PlayMode
+                ? ExecuteInPlayModeAsync(parameters, filter, executionCt)
+                : _executionService.ExecuteEditModeTestAsync(filter, executionCt);
+        }
+
+        private async Task<SerializableTestResult> ExecuteInPlayModeAsync(
+            RunTestsSchema parameters,
+            TestExecutionFilter filter,
+            CancellationToken executionCt)
+        {
+            // Why look first: the Test Framework enters Play Mode even when no test matches, which takes seconds and
+            // runs the code of the game. A category was looked up when its filter was made.
+            if (filter.FilterType != TestExecutionFilterType.Category)
             {
-                return _executionService.ExecutePlayModeTestAsync(
-                    filter,
-                    executionCt,
-                    CreatePlayModeRunOptions(parameters));
+                int? matchCount = await RunTestsMatchCounter
+                    .TryCountAsync(UnityCliLoopTestMode.PlayMode, filter, _executionService, executionCt)
+                    .ConfigureAwait(false);
+                if (matchCount == 0)
+                {
+                    return SerializableTestResult.CreateNoTestsFound();
+                }
+
+                await MainThreadSwitcher.SwitchToMainThread(executionCt);
             }
 
-            return _executionService.ExecuteEditModeTestAsync(filter, executionCt);
+            return await _executionService
+                .ExecutePlayModeTestAsync(filter, executionCt, CreatePlayModeRunOptions(parameters))
+                .ConfigureAwait(false);
         }
 
         // Why not record a run without a result tree: it has no names to rerun, and recording it as
@@ -369,9 +422,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Why a rerun skips the no-tests diagnostics: they explain an empty project or filter, while a
         // rerun that finds nothing means the recorded tests were renamed or removed since that run.
-        private static RunTestsResponse ApplyRerunFields(
+        private RunTestsResponse ApplyRerunFields(
             RunTestsResponse response,
-            UnityCliLoopTestMode testMode,
+            RunTestsSchema parameters,
             RunTestsRerunSource source)
         {
             response.RerunTargetCount = source.TargetCount;
@@ -382,10 +435,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // would send the caller to create an .asmdef for tests that were only renamed or removed.
                 string rerunTargetsMissingMessage = RunTestsRerunFailedResolver.FormatRerunTargetsMissingMessage(
                     source.TargetCount,
-                    testMode,
+                    parameters.TestMode,
                     source.SourceCompletedAt);
                 response.Message = rerunTargetsMissingMessage;
                 response.NoTestsFoundExplanation = rerunTargetsMissingMessage;
+            }
+
+            if (!parameters.CoversOtherMode)
+            {
+                response.Message = RunTestsOtherModeHint.AppendRecordedFailures(
+                    response.Message,
+                    parameters.TestMode,
+                    _lastRunRecordStore);
             }
 
             return response;
@@ -475,11 +536,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 DateTime.UtcNow.AddSeconds(parameters.TimeoutSeconds + 120));
         }
 
-        internal static bool IsSupportedTestMode(UnityCliLoopTestMode testMode)
-        {
-            return Enum.IsDefined(typeof(UnityCliLoopTestMode), testMode);
-        }
-
         // Why the count is a parameter: only failures raised after the run started can have cost
         // an active patch, so paths that fail before it pass NoHotReloadChangesObserved and stay
         // warning-free instead of blaming a reload that never happened.
@@ -526,11 +582,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return getter.Invoke();
         }
 
-        private static async Task WaitForTestRunnerCleanupAsync(CancellationToken ct)
+        // Why the run is asked about: the public RunFinished callback fires before cleanup tasks such as
+        // RestoreSceneSetupTask, and nothing public tells when they are done.
+        private Task WaitForTestRunnerCleanupAsync(string runGuid, CancellationToken ct)
         {
-            // Why: Unity Test Framework exposes the real active-run signal only through internal API,
-            // while the public RunFinished callback fires before cleanup tasks such as RestoreSceneSetupTask.
-            await TimerDelay.Wait(TestRunnerCleanupFallbackDelayMilliseconds, ct).ConfigureAwait(false);
+            return RunTestsCleanupWait.WaitAsync(
+                () => _executionService.IsRunActive(runGuid),
+                TimerDelay.Wait,
+                ct);
         }
     }
 }
