@@ -344,26 +344,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void SyncToActiveChanges_WithReloadOnSave_HoldsForThePlayMode()
         {
-            FakeEnvironment environment = new FakeEnvironment { IsPlaying = true };
-            HotReloadAutoRefreshHoldService previous = HotReloadAutoRefreshHold.OverrideServiceForTesting;
-            try
+            using (HotReloadOnSaveTestScope onSave = new HotReloadOnSaveTestScope())
             {
-                HotReloadAutoRefreshHold.OverrideServiceForTesting = environment.CreateService();
-                using (HotReloadOnSaveTestScope onSave = new HotReloadOnSaveTestScope())
-                {
-                    HotReloadAutoRefreshHold.SyncToActiveChanges();
-                    bool isHeldWhilePlaying = environment.Held;
-                    onSave.Host.IsPlaying = false;
-                    HotReloadAutoRefreshHold.SyncToActiveChanges();
-
-                    Assert.That(isHeldWhilePlaying, Is.True);
-                    Assert.That(environment.Held, Is.False);
-                }
-            }
-            finally
-            {
-                HotReloadAutoRefreshHold.OverrideServiceForTesting = previous;
                 HotReloadAutoRefreshHold.SyncToActiveChanges();
+                bool isHeldWhilePlaying = onSave.IsAutoRefreshHeld;
+                onSave.Host.IsPlaying = false;
+                HotReloadAutoRefreshHold.SyncToActiveChanges();
+
+                Assert.That(isHeldWhilePlaying, Is.True);
+                Assert.That(onSave.IsAutoRefreshHeld, Is.False);
             }
         }
 
