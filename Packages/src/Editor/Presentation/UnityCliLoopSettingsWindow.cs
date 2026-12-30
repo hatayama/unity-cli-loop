@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     public class UnityCliLoopSettingsWindow : EditorWindow
     {
         private const double DeferredInitialRefreshDelaySeconds = 0.05;
+        private const long HotReloadRefreshIntervalMilliseconds = 500;
 
         private static IUnityCliLoopEditorSettingsPort RegisteredEditorSettingsPort;
         private static ISessionFlagsRepository RegisteredSessionFlagsRepository;
@@ -28,6 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         private UnityCliLoopSettingsWindowEventHandler _eventHandler;
         private UnityCliLoopSettingsCliSetupPresenter _cliSetupPresenter;
         private UnityCliLoopSettingsSkillsPresenter _skillsPresenter;
+        private UnityCliLoopSettingsHotReloadPresenter _hotReloadPresenter;
         private UnityCliLoopSettingsToolSettingsPresenter _toolSettingsPresenter;
         private SkillSetupUseCase _skillSetupUseCase;
         private ToolSettingsUseCase _toolSettingsUseCase;
@@ -96,6 +98,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             _view = null;
             _cliSetupPresenter = null;
             _skillsPresenter = null;
+            _hotReloadPresenter = null;
             _toolSettingsPresenter = null;
         }
 
@@ -143,12 +146,21 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
                 _skillSetupUseCase,
                 _cliSetupApplicationService,
                 _editorSettingsPort);
+            _hotReloadPresenter = new UnityCliLoopSettingsHotReloadPresenter(
+                _view,
+                _editorSettingsPort,
+                () => _toolSettingsUseCase.IsToolEnabled(UnityCliLoopConstants.TOOL_NAME_HOT_RELOAD));
             _toolSettingsPresenter = new UnityCliLoopSettingsToolSettingsPresenter(
                 _view,
                 _toolSettingsUseCase);
             BindPresenterCoordination();
             _toolSettingsPresenter.SetViewReady(true);
             SetupViewCallbacks();
+            // Why again and again: an agent can switch the mode with 'uloop hot-reload --on-save'
+            // while the window is open.
+            rootVisualElement.schedule
+                .Execute(() => _hotReloadPresenter?.Refresh())
+                .Every(HotReloadRefreshIntervalMilliseconds);
         }
 
         private void BindPresenterCoordination()
@@ -176,6 +188,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             _view.OnGroupSkillsChanged += _skillsPresenter.HandleGroupSkillsChanged;
             _view.OnSkillsInstallRootChanged += _skillsPresenter.HandleSkillsInstallRootChanged;
             _view.OnConfigurationFoldoutChanged += UpdateShowConfiguration;
+            _view.OnHotReloadOnSaveChanged += _hotReloadPresenter.HandleHotReloadOnSaveChanged;
             _view.OnToolSettingsFoldoutChanged += UpdateShowToolSettings;
             _view.OnToolToggled += HandleToolToggled;
         }
@@ -230,6 +243,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             _view = null;
             _cliSetupPresenter = null;
             _skillsPresenter = null;
+            _hotReloadPresenter = null;
             _toolSettingsPresenter = null;
         }
 
@@ -323,6 +337,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
                 }
             }
             _cliSetupPresenter.RefreshSection(runExpensiveChecks);
+            _hotReloadPresenter.Refresh();
 
             RefreshToolSettingsHeader();
             if (runExpensiveChecks)

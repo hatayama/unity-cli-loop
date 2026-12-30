@@ -35,6 +35,18 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         }
     }
     
+    public record HotReloadSectionData
+    {
+        public readonly bool IsOnSaveOn;
+        public readonly bool IsToolEnabled;
+
+        public HotReloadSectionData(bool isOnSaveOn, bool isToolEnabled)
+        {
+            IsOnSaveOn = isOnSaveOn;
+            IsToolEnabled = isToolEnabled;
+        }
+    }
+
     public record ToolToggleItem
     {
         public readonly string ToolName;

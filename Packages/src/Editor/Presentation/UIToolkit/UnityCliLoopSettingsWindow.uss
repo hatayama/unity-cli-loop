@@ -337,6 +337,20 @@
 }
 
 /* ===========================================
+   Block: Hot Reload
+   =========================================== */
+#hot-reload-on-save-toggle .unity-toggle__text {
+    margin-left: 4px;
+}
+
+.unity-cli-loop-hot-reload-info {
+    font-size: 11px;
+    white-space: normal;
+    margin-left: 21px;
+    margin-top: 2px;
+}
+
+/* ===========================================
    Block: Tool Settings
    =========================================== */
 .unity-cli-loop-tool-settings-info {

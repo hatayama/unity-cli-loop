@@ -29,6 +29,12 @@
                 </ui:Foldout>
             </ui:VisualElement>
 
+            <!-- Hot Reload Section -->
+            <ui:VisualElement name="hot-reload-section" class="unity-cli-loop-section unity-cli-loop-section--box">
+                <ui:Toggle name="hot-reload-on-save-toggle" text="Hot reload on save" />
+                <ui:Label name="hot-reload-on-save-info" text="" class="unity-cli-loop-hot-reload-info" />
+            </ui:VisualElement>
+
             <!-- Tool Settings Section -->
             <ui:VisualElement name="tool-settings-section" class="unity-cli-loop-section unity-cli-loop-section--box">
                 <ui:Foldout name="tool-settings-foldout" text="Tool Settings" class="unity-cli-loop-foldout">

@@ -25,6 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         private readonly VisualElement _root;
 
         private CliSetupSection _cliSetupSection;
+        private HotReloadSection _hotReloadSection;
         private ToolSettingsSection _toolSettingsSection;
 
         private Foldout _configurationFoldout;
@@ -42,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         public event Action<bool> OnGroupSkillsChanged;
         public event Action<SkillInstallRoot> OnSkillsInstallRootChanged;
         public event Action<bool> OnConfigurationFoldoutChanged;
+        public event Action<bool> OnHotReloadOnSaveChanged;
         public event Action<bool> OnToolSettingsFoldoutChanged;
         public event Action<string, bool> OnToolToggled;
 
@@ -132,6 +134,9 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             _mainScrollView = _root.Q<ScrollView>("main-scroll-view");
             ConfigureScrollView();
 
+            _hotReloadSection = new HotReloadSection(_root);
+            _hotReloadSection.OnHotReloadOnSaveChanged += value => OnHotReloadOnSaveChanged?.Invoke(value);
+
             _toolSettingsSection = new ToolSettingsSection(_root);
             _toolSettingsSection.OnFoldoutChanged += value => OnToolSettingsFoldoutChanged?.Invoke(value);
             _toolSettingsSection.OnToolToggled += (toolName, enabled) => OnToolToggled?.Invoke(toolName, enabled);
@@ -175,6 +180,11 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             ViewDataBinder.ToggleClass(_githubLinkIcon, "unity-cli-loop-github-link__icon--hover", isHovered);
         }
 
+        public void UpdateHotReload(HotReloadSectionData data)
+        {
+            _hotReloadSection?.Update(data);
+        }
+
         public void UpdateToolSettings(ToolSettingsSectionData data)
         {
             _toolSettingsSection?.Update(data);
@@ -213,6 +223,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         public void Dispose()
         {
             _cliSetupSection = null;
+            _hotReloadSection = null;
             _toolSettingsSection = null;
             _configurationFoldout = null;
         }
