@@ -29,9 +29,10 @@ internal sealed class WorkerFileOutput
 
     public string[] DeclarationDriftWarnings { get; set; }
 
-    // Those of DeclarationDriftWarnings about edits of this file that wait for a compile, such as
-    // a field initializer. Kept apart so that nobody has to match warning texts to know whether
-    // the whole file is live. Empty from the prepare run.
+    // Names the edits of this file that wait for a compile, such as a field initializer or the
+    // value of a const. Kept apart from DeclarationDriftWarnings, which hold a warning about each
+    // of them as well, so that nobody has to match texts to know whether the whole file is live.
+    // Empty from the prepare run.
     public string[] UnappliedEditWarnings { get; set; }
 
     public bool BaselineDisabledByDuplicateKeys { get; set; }

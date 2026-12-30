@@ -187,11 +187,13 @@ internal static class IntroducedTypePreparation
                         home);
                     // Why collected here as well: a refused or failed introduced-type batch ends
                     // the run before the transform run, which is what reports these otherwise.
-                    declarationDriftWarnings[index] = ConstDriftCollector.CollectConstDriftWarnings(
-                        unit.Root,
-                        unit.ConstDriftSemanticModel,
-                        home,
-                        new HashSet<string>(StringComparer.Ordinal)).ToArray();
+                    declarationDriftWarnings[index] = ConstDriftCollector.CollectConstDrifts(
+                            unit.Root,
+                            unit.ConstDriftSemanticModel,
+                            home,
+                            new HashSet<string>(StringComparer.Ordinal))
+                        .Select(drift => drift.Warning)
+                        .ToArray();
                 }
                 else
                 {

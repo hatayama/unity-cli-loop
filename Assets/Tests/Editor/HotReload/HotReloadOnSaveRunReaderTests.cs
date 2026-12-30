@@ -158,6 +158,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that everything of a file that waits for a compile is named at once: one compile
+        /// brings all of it in, so nothing of it shows up later by itself.
+        /// </summary>
+        [Test]
+        public void Read_WhenSeveralEditsWaitForACompile_NamesAllOfThem()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied, "A constant is not applied." }))
+                .Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.EqualTo(Unapplied + " A constant is not applied."));
+        }
+
+        /// <summary>
         /// Verifies that a refused method comes before an edit that waits for a compile anyway, which
         /// is counted.
         /// </summary>

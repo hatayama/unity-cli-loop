@@ -110,7 +110,7 @@ internal static class OutsideMethodBodyDriftChecker
         return currentHandled;
     }
 
-    private static void AppendNamedWarningIfNeeded(
+    internal static void AppendNamedWarningIfNeeded(
         string fileName,
         List<string> declarationDriftWarnings,
         List<string> changedLabels)
