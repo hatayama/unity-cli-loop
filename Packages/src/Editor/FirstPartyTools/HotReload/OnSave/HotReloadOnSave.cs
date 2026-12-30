@@ -87,21 +87,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why not before the command that ends a recording or a measurement: it would contain the
             // reload itself and a last moment of other code.
-            bool leavesScriptsAlone = ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName);
-            if (leavesScriptsAlone || !FollowHost() || _host.IsCompiling)
-            {
-                // Why even then: the reload would change the code under the command, and a requested
-                // one or a compile would work beside it on the same records.
-                return _reload == null
-                    ? Task.CompletedTask
-                    : _waiters.Add(isAnsweredByRunningWork: true, ct);
-            }
-
-            Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
-            // Why here: the next update of an Editor in the background can be a tenth of a second
-            // away, which every command would then take longer.
-            Tick();
-            return live;
+            return ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName)
+                ? WaitForRunningReload(ct)
+                : BringEverythingLive(ct);
         }
 
         public SavedEditsReport TakeReport(string toolName)
@@ -138,6 +126,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             TakeOutcomes(run, Array.Empty<HotReloadSavedSource>(), warnsInConsole: false);
             PublishState();
+        }
+
+        /// <summary>
+        /// Completes once what was saved before is live or refused, so that --revert-all takes all of
+        /// it off.
+        /// </summary>
+        public Task PrepareRevertAllAsync(CancellationToken ct)
+        {
+            return BringEverythingLive(ct);
         }
 
         /// <summary>
@@ -190,6 +187,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _lastReload?.Describe(_host.Now),
                 _record.DescribeRefused(),
                 _message);
+        }
+
+        private Task BringEverythingLive(CancellationToken ct)
+        {
+            if (!FollowHost() || _host.IsCompiling)
+            {
+                return WaitForRunningReload(ct);
+            }
+
+            Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
+            // Why here: the next update of an Editor in the background can be a tenth of a second
+            // away, which every command would then take longer.
+            Tick();
+            return live;
+        }
+
+        // Why every command does at least this: the reload would change the code under it, and a
+        // requested reload or a compile would work beside it on the same records.
+        private Task WaitForRunningReload(CancellationToken ct)
+        {
+            return _reload == null
+                ? Task.CompletedTask
+                : _waiters.Add(isAnsweredByRunningWork: true, ct);
         }
 
         // Why these two: hot-reload applies the saved scripts and compile replaces them, so bringing

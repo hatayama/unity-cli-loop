@@ -350,6 +350,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (parameters.RevertAll)
             {
+                // Why first: a script saved right before would otherwise go live after the revert and
+                // take the reverted changes along.
+                await onSave.PrepareRevertAllAsync(ct).ConfigureAwait(false);
+                await MainThreadSwitcher.SwitchToMainThread(ct);
                 HotReloadResponse reverted = services.StatusExecutor.ExecuteRevertAll();
                 onSave.RecordRevertAll();
                 return reverted;

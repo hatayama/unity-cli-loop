@@ -22,6 +22,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     public sealed class HotReloadOnSaveSwitchTests
     {
         private const string Player = "Assets/Game/Player.cs";
+        private const string Enemy = "Assets/Game/Enemy.cs";
 
         private HotReloadOnSaveTestScope _onSave;
 
@@ -197,18 +198,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that what --revert-all takes off does not come back by itself.
+        /// Verifies that what --revert-all takes off does not come back by itself, not even with a
+        /// script that was saved right before it.
         /// </summary>
         [Test]
         public async Task ExecuteAsync_RevertAll_IsNotUndoneByItself()
         {
             _onSave.Host.Save(Player, "v1");
             UpdateUntilSettled();
+            _onSave.Host.IsInUse = true;
+            _onSave.Host.Save(Enemy, "v1");
 
-            await ExecuteAsync(new JObject { ["RevertAll"] = true });
+            Task<JObject> revert = ExecuteAsync(new JObject { ["RevertAll"] = true });
+            UpdateUntilSettled();
+            JObject response = await revert;
+            _onSave.Host.IsInUse = false;
             UpdateUntilSettled();
 
-            Assert.That(_onSave.Host.Reloads, Is.EqualTo(new[] { Player }));
+            Assert.That(response.Value<bool>("Success"), Is.True);
+            Assert.That(_onSave.Host.Reloads, Is.EqualTo(new[] { Player, Enemy }));
         }
 
         // Lets the Editor update long enough for a look, the moment of quiet and a reload.

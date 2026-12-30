@@ -906,6 +906,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that --revert-all also takes off what was saved right before it and no look has seen
+        /// yet: it would otherwise go live after the revert and take the reverted changes along.
+        /// </summary>
+        [Test]
+        public void PrepareRevertAll_WhenAScriptWasJustSaved_BringsThatOneLiveFirst()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.IsInUse = true;
+            _host.Save(Enemy, "v1");
+
+            Task prepared = _onSave.PrepareRevertAllAsync(CancellationToken.None);
+            bool waitedForTheSave = !prepared.IsCompleted;
+            _onSave.Tick();
+            _onSave.Tick();
+            TaskStatus status = prepared.Status;
+            _onSave.RecordRevertAll();
+            _host.IsInUse = false;
+            UpdateFor(2);
+
+            Assert.That(waitedForTheSave, Is.True);
+            Assert.That(status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Enemy }));
+            Assert.That(
+                _onSave.Describe().NotLive.Select(edit => edit.File),
+                Is.EqualTo(new[] { Enemy, Player }));
+        }
+
+        /// <summary>
         /// Verifies that a save right after --revert-all is a new save, although no look has seen the
         /// scripts in between.
         /// </summary>
