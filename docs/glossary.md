@@ -265,8 +265,8 @@ window. While it is on, a command waits until the edits saved before it are live
 ### Saved edit
 
 A change of a script that is on disk but not in the last compile. It is live once hot reload has
-applied it. `SavedEdits` in a tool response says which ones went live since the last response and
-which are not live.
+applied it. `SavedEdits` in a tool response says which scripts went live since the last response
+and which have edits that are not live.
 
 ### Source snapshot
 

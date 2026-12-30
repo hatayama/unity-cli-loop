@@ -37,7 +37,7 @@ without them never selects it.
 
 `uloop hot-reload --on-save on` lets `.cs` files saved in Play Mode go live by themselves, until
 `--on-save off`. Every `uloop` command then waits for the edits saved before it, so no `hot-reload`
-call is needed. Read `SavedEdits.NotLive` in the answers: those files still run their previous code.
+call is needed. Read `SavedEdits.NotLive` in the answers: those files have edits that are not live.
 
 ## Parameters
 

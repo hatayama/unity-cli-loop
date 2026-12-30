@@ -12,9 +12,12 @@ switch belongs to one user of one project.
   or refused shows up again in the next comparison.
 - **A command waits for the saves before it.** Before the code of a tool runs, the Editor looks at the scripts once
   more and finishes the reload that is due. A command sent right after a save therefore never answers for the old code.
-  `hot-reload` and `compile` are left out, because they read the saved scripts themselves.
-- **Every answer says what is not live.** A script that hot reload refuses keeps its previous code, and the game goes
-  on. Until the script is live, each answer names it with the reason, under `SavedEdits`. The Console says it once.
+  `hot-reload` and `compile` read the saved scripts themselves, so they only wait for a reload that is going on.
+  `--revert-all` waits like the others, so that it takes off everything that was saved before it.
+- **Every answer says what is not live.** What hot reload refuses keeps its previous code, and the game goes on. Until
+  the whole script is live, each answer names it with the reason, under `SavedEdits`. The Console says it once. An edit
+  that only a compile can bring in, such as a changed field initializer, counts as not live too, although nothing was
+  refused. While Unity compiles, nobody can look at the scripts, and each answer says that instead.
 - **Nothing changes by itself in the middle of something.** While a command runs, or a recording, a replay, or a
   measurement is going on, a save waits for its end. A command that is sent meanwhile still gets the saves before it.
 - **Too many changes at once are left to a compile.** More changed scripts than one reload can compare come from
@@ -40,8 +43,8 @@ result of the edit.
 ## Consequences
 
 - A command takes longer by one look at the scripts, and by the reload when one is due.
-- While the mode is on, Unity imports no asset during Play Mode, textures and prefabs included. They come in when Play
-  Mode ends.
+- While the mode is on, Unity imports no asset during Play Mode, textures and prefabs included. They come in after Play
+  Mode, together with the compile.
 - A new script is found in a folder that holds scripts, in the folders above it, and in new folders inside those. In an
   older folder without scripts it is not found, and `hot-reload --files` brings it in.
 - A Play Mode that a test run starts is left alone, so that a test does not see code change under it.
