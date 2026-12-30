@@ -18,8 +18,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Forgets the scripts a look does not name any more: they hold their compiled content, so
         /// nothing that was tried with them matters. When a refused one is among them, the other
         /// refused ones count as not tried yet, as that one can have been what was wrong with them.
+        /// Returns whether there was any to forget.
         /// </summary>
-        internal void KeepOnly(IReadOnlyList<HotReloadSavedSource> sources)
+        internal bool KeepOnly(IReadOnlyList<HotReloadSavedSource> sources)
         {
             HashSet<string> named = new HashSet<string>(StringComparer.Ordinal);
             foreach (HotReloadSavedSource source in sources)
@@ -47,6 +48,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 MakeRefusedDue();
             }
+
+            return gone.Count > 0;
         }
 
         /// <summary>The scripts whose content was not tried yet.</summary>

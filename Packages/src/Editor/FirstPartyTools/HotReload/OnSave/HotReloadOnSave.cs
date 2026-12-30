@@ -326,7 +326,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _nextLookAt = _host.Now + Math.Max(
                 HotReloadOnSaveLimits.MinRestSeconds,
                 found.LookSeconds * HotReloadOnSaveLimits.RestPerLookSecond);
-            _record.KeepOnly(found.Sources);
+            if (_record.KeepOnly(found.Sources))
+            {
+                _report.ForgetWarningsOfLastReload();
+            }
+
             IReadOnlyList<HotReloadSavedSource> untried = _record.SelectUntried(found.Sources);
             IReadOnlyList<HotReloadSavedSource> notLive = _record.SelectNotLive(found.Sources);
             NoteCount(notLive.Count);

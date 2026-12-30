@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -51,6 +52,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(report.NotLive.Single().File, Is.EqualTo(Player));
             Assert.That(report.NotLive.Single().Reason, Is.EqualTo(Reason));
+        }
+
+        /// <summary>
+        /// Verifies that a warning is said again when the change it is about was taken back and made
+        /// again, although no reload came in between: nothing of it was live, so there was none to do.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenAChangeWithAWarningWasTakenBackAndMadeAgain_SaysItAgain()
+        {
+            const string Warning = "A field was removed.";
+            List<string> said = new List<string>();
+            foreach (string content in new[] { "v1", "v2" })
+            {
+                _host.NextWarnings = new[] { Warning };
+                _host.Save(Player, content);
+                UpdateFor(1);
+                said.AddRange(_onSave.TakeReport(AnyTool).Warnings);
+                _host.RemoveFromLooks(Player);
+                UpdateFor(1);
+            }
+
+            Assert.That(_host.Reloads, Has.Count.EqualTo(2));
+            Assert.That(said, Is.EqualTo(new[] { Warning, Warning }));
         }
 
         /// <summary>

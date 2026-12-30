@@ -45,6 +45,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        /// <summary>
+        /// Makes the next reload say all its warnings, also those the reload before had. For when a
+        /// change was taken back: made again, it is a new one.
+        /// </summary>
+        internal void ForgetWarningsOfLastReload()
+        {
+            lock (_gate)
+            {
+                _warningsOfLastReload = Array.Empty<string>();
+            }
+        }
+
         /// <summary>Sets what every response says until it changes.</summary>
         internal void SetState(IReadOnlyList<SavedEditNotLive> notLive, string message)
         {
