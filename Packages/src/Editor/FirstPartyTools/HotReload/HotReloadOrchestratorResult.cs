@@ -29,6 +29,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public IReadOnlyList<string> ActivePatchSiblingPaths { get; }
         public IReadOnlyList<HotReloadIntroducedTypeOutcome> IntroducedTypes { get; }
 
+        // The part of Warnings that only says which unchanged files came back beside the requested
+        // ones: it explains rows of the run, and nobody has to do anything about it.
+        public IReadOnlyList<string> SiblingSummaryWarnings { get; }
+
         // How many of Warnings are type notices, each saying its type needs a compile.
         public int IntroducedTypeNoticeCount { get; }
 
@@ -60,7 +64,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IReadOnlyList<string> serializedAddedFieldsReported = null,
             IReadOnlyList<string> activePatchSiblingPaths = null,
             IReadOnlyList<HotReloadRunFile> files = null,
-            HotReloadTimingBreakdown timing = null)
+            HotReloadTimingBreakdown timing = null,
+            IReadOnlyList<string> siblingSummaryWarnings = null)
         {
             Methods = methods;
             Warnings = warnings;
@@ -87,6 +92,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ActivePatchSiblingPaths = activePatchSiblingPaths ?? Array.Empty<string>();
             Files = files ?? Array.Empty<HotReloadRunFile>();
             Timing = timing;
+            SiblingSummaryWarnings = siblingSummaryWarnings ?? Array.Empty<string>();
         }
     }
 }

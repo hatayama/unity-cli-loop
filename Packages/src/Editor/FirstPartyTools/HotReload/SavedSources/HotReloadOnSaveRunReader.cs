@@ -50,9 +50,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     : HotReloadOnSaveOutcome.NothingToApply(file.Key, hash));
             }
 
+            // Why not the word on unchanged files that were taken along: it would follow almost every
+            // save, and it asks for nothing.
+            IEnumerable<string> runWarnings =
+                result.Warnings.Where(warning => !result.SiblingSummaryWarnings.Contains(warning));
             return new HotReloadOnSaveRun(
                 outcomes,
-                result.Warnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
+                runWarnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
                 HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
         }
 

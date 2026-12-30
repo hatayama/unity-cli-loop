@@ -5,9 +5,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class HotReloadOnSaveTexts
     {
-        // Format: script path, reason.
-        internal const string NotLiveFormat =
-            "{0} is saved, but the game goes on with its previous code. {1}";
+        // Format: script path, reason. Why no word on how much of the script is not live: the reason
+        // says so when a part of it is.
+        internal const string NotLiveFormat = "{0} is saved, but not live in the running game. {1}";
 
         // Format: number of scripts that are not live, the most one reload takes.
         internal const string TooManyFormat =

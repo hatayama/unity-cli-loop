@@ -83,6 +83,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Warning sink shared with the per-file stage for sibling-derived notices.</summary>
         public List<string> SiblingDerivedWarnings => _siblingDerivedWarnings;
 
+        /// <summary>The warnings of this run's files that only say which unchanged files came back with them.</summary>
+        public List<string> SiblingSummaryWarnings { get; } = new List<string>();
+
         /// <summary>Where each file stages the removed members it reported, recorded once per run.</summary>
         public HotReloadRunDisplayedRemovedMembers DisplayedRemovedMembers { get; } =
             new HotReloadRunDisplayedRemovedMembers();
@@ -293,7 +296,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 serializedAddedFieldsReported: _serializedAddedFieldsReported,
                 activePatchSiblingPaths: CollectActivePatchSiblingPaths(),
                 files: _files.ToArray(),
-                timing: timing);
+                timing: timing,
+                siblingSummaryWarnings: SiblingSummaryWarnings);
         }
 
         // Why the counts beside the rows: a field or constant that was added and a patch that was

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEngine;
 
@@ -117,9 +118,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             string assemblyName = filesOfGroup[0].AssemblyName;
-            AddSummary(warnings, HotReloadConstants.ActiveSiblingsRebindWarningFormat, assemblyName, reappliedPaths);
-            AddSummary(warnings, HotReloadConstants.RetriedSiblingsWarningFormat, assemblyName, retriedPaths);
-            AddSummary(warnings, HotReloadConstants.CompanionSiblingsWarningFormat, assemblyName, companionPaths);
+            string[] summaries =
+            {
+                FormatSummary(HotReloadConstants.ActiveSiblingsRebindWarningFormat, assemblyName, reappliedPaths),
+                FormatSummary(HotReloadConstants.RetriedSiblingsWarningFormat, assemblyName, retriedPaths),
+                FormatSummary(HotReloadConstants.CompanionSiblingsWarningFormat, assemblyName, companionPaths)
+            };
+            foreach (string summary in summaries.Where(summary => summary != null))
+            {
+                warnings.Add(summary);
+                run.SiblingSummaryWarnings.Add(summary);
+            }
         }
 
         // Why changed groups only: a trailing all-deferred plan is not the shim that carries
@@ -197,18 +206,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private static void AddSummary(
-            List<string> warnings,
-            string format,
-            string assemblyName,
-            List<string> paths)
+        // Returns null when there is nothing to sum up.
+        private static string FormatSummary(string format, string assemblyName, List<string> paths)
         {
-            if (paths.Count == 0)
-            {
-                return;
-            }
-
-            warnings.Add(string.Format(format, paths.Count, assemblyName, string.Join(", ", paths)));
+            return paths.Count == 0
+                ? null
+                : string.Format(format, paths.Count, assemblyName, string.Join(", ", paths));
         }
 
         private void AddChangedSinceApplyWarnings(

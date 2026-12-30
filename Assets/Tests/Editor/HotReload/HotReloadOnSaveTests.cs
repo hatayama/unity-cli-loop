@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         private const string Player = "Assets/Player.cs";
         private const string Enemy = "Assets/Enemy.cs";
+        private const string Weapon = "Assets/Weapon.cs";
         private const string AnyTool = "screenshot";
 
         private HotReloadOnSaveFakeHost _host;
@@ -792,6 +793,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
             Assert.That(_host.Failures, Has.Count.EqualTo(1));
             Assert.That(report.NotLive.Single().Reason, Does.Contain("worker is gone"));
+        }
+
+        /// <summary>
+        /// Verifies that a script the reload took along unchanged is not reported as a save that went
+        /// live, while one that lost its changes that way is reported.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenAReloadTookOtherScriptsAlong_NamesThemOnlyWhenTheyAreNotLive()
+        {
+            _host.Save(Enemy, "e1");
+            _host.Save(Weapon, "w1");
+            UpdateFor(1);
+            _onSave.TakeReport(AnyTool);
+
+            _host.Save(Player, "v1");
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.Applied(Player, "v1"),
+                    HotReloadOnSaveOutcome.Applied(Enemy, "e1"),
+                    HotReloadOnSaveOutcome.NotLive(Weapon, "w1", "It does not fit any more.")
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+
+            UpdateFor(1);
+            SavedEditsReport report = _onSave.TakeReport(AnyTool);
+
+            Assert.That(report.Applied, Is.EqualTo(new[] { Player }));
+            Assert.That(report.NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Weapon }));
+            Assert.That(_onSave.Describe().LastReload.Applied, Is.EqualTo(new[] { Player }));
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,7 +45,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a file that only gained a static readonly array comes back when a later reload
         /// passes only the file that reads the array, so that file is Patched instead of Failed and
-        /// the field-only file is listed as re-applied with no unapplied warning.
+        /// the field-only file is listed as re-applied, in a warning marked as one that only sums up,
+        /// with no unapplied warning.
         /// </summary>
         [Test]
         public async Task Run_ReloadOfTheReaderOnly_ReappliesTheFieldOnlyFile()
@@ -59,7 +61,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a file that only gained a const comes back when a later reload passes only the
         /// file that reads the const, so that file is Patched instead of Failed and the const-only
-        /// file is listed as re-applied with no unapplied warning.
+        /// file is listed as re-applied, in a warning marked as one that only sums up, with no
+        /// unapplied warning.
         /// </summary>
         [Test]
         public async Task Run_ReloadOfTheReaderOnly_ReappliesTheConstOnlyFile()
@@ -139,6 +142,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Has.Some.Matches<string>(
                     warning => warning.StartsWith(expectedSummaryStart)
                         && warning.Contains(ProjectRelativePath(PayloadFileName))),
+                Format(second));
+            Assert.That(
+                second.SiblingSummaryWarnings,
+                Is.EqualTo(second.Warnings.Where(warning => warning.StartsWith(expectedSummaryStart))),
                 Format(second));
             Assert.That(second.Warnings, Has.None.Contains("was pulled in to re-bind"), Format(second));
             Assert.That(RaiseValue(1), Is.EqualTo(15), Format(second));
