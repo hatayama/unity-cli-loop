@@ -553,6 +553,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a command goes on waiting for a running reload when saves stop to go live by
+        /// themselves meanwhile: a requested reload or a compile would otherwise work beside it.
+        /// </summary>
+        [TestCase("hot-reload", true)]
+        [TestCase("hot-reload", false)]
+        [TestCase("compile", false)]
+        [TestCase(AnyTool, true)]
+        public void BringSavedEditsLive_WhenTheModeEndsDuringAReload_WaitsForThatReload(string toolName, bool endsWithPlayMode)
+        {
+            _host.HoldsReloads = true;
+            _host.Save(Player, "v1");
+            UpdateFor(0.3);
+            _host.IsInUse = true;
+            Task waiting = _onSave.BringSavedEditsLiveAsync(toolName, CancellationToken.None);
+            _host.IsPlaying = !endsWithPlayMode;
+            _host.IsOn = endsWithPlayMode;
+
+            UpdateFor(0.1);
+            bool waitedForTheReload = !waiting.IsCompleted;
+            _host.FinishReload();
+            _onSave.Tick();
+
+            Assert.That(waitedForTheReload, Is.True);
+            Assert.That(waiting.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
         /// Verifies that cancelling a command ends its wait but not the reload, whose result the
         /// next response still names.
         /// </summary>

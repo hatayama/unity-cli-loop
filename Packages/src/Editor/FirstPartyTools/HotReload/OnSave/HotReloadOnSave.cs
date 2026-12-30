@@ -87,16 +87,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why not before the command that ends a recording or a measurement: it would contain the
             // reload itself and a last moment of other code.
-            if (ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName))
+            bool leavesScriptsAlone = ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName);
+            if (leavesScriptsAlone || !FollowHost() || _host.IsCompiling)
             {
+                // Why even then: the reload would change the code under the command, and a requested
+                // one or a compile would work beside it on the same records.
                 return _reload == null
                     ? Task.CompletedTask
                     : _waiters.Add(isAnsweredByRunningWork: true, ct);
-            }
-
-            if (!FollowHost() || _host.IsCompiling)
-            {
-                return Task.CompletedTask;
             }
 
             Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
@@ -244,7 +242,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             _record.Clear();
             _report.Clear();
-            _waiters.ReleaseAll();
+            _waiters.AnswerAll();
+            // Why not while a reload runs: no command may run beside it. Its end lets them go.
+            if (_reload == null)
+            {
+                _waiters.ReleaseAnswered();
+            }
+
             _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
             _isTooMany = false;
             _message = string.Empty;
