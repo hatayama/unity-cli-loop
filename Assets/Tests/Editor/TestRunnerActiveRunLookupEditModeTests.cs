@@ -32,5 +32,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(executionService.IsRunActive("ended-run"), Is.False);
             Assert.That(executionService.IsRunActive(null), Is.Null);
         }
+
+        /// <summary>
+        /// Verifies the service knows that a run is going on without being told which one, as a run that somebody
+        /// started in the Test Runner window has no GUID this tool knows.
+        /// </summary>
+        [Test]
+        public void IsAnyRunActive_WhileATestRuns_IsTrue()
+        {
+            UnityTestFrameworkExecutionService executionService = new UnityTestFrameworkExecutionService();
+
+            Assert.That(executionService.IsAnyRunActive(), Is.True);
+        }
+
+        /// <summary>
+        /// Verifies that no run can be going on without the Test Framework.
+        /// </summary>
+        [Test]
+        public void IsAnyRunActive_WithoutTheTestFramework_IsFalse()
+        {
+            TestFrameworkUnavailableExecutionService executionService = new TestFrameworkUnavailableExecutionService();
+
+            Assert.That(executionService.IsAnyRunActive(), Is.False);
+        }
     }
 }

@@ -81,6 +81,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             TimeSpan timeout,
             CancellationToken ct);
         bool? IsRunActive(string runGuid);
+
+        /// <summary>
+        /// Whether any run has not ended yet, whoever started it. False too when the installed Test Framework does
+        /// not tell. Must be called on the Unity main thread.
+        /// </summary>
+        bool IsAnyRunActive();
+
         RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests();
     }
 
@@ -128,6 +135,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         public bool? IsRunActive(string runGuid)
+        {
+            return false;
+        }
+
+        public bool IsAnyRunActive()
         {
             return false;
         }

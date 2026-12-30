@@ -49,6 +49,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 unappliedRows);
         }
 
+        /// <summary>The files a reload has read since the last compile and not taken off again.</summary>
+        internal IReadOnlyList<string> ListAppliedSourcePaths()
+        {
+            return new List<string>(_appliedSourceByPath.Keys);
+        }
+
         /// <summary>The files whose last reload left Skipped or Failed rows.</summary>
         internal IReadOnlyList<string> ListNotFullyAppliedSourcePaths()
         {

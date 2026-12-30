@@ -354,38 +354,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateValidationFailure(services, selection.ValidationFailure);
             }
 
-            HotReloadOrchestratorResult result = await services.Orchestrator
-                .RunAsync(
-                    selection.Files,
-                    contentPathOverride: null,
-                    ct,
-                    isDefaultSelection: selection.IsDefaultSelection)
-                .ConfigureAwait(false);
-            // Why switch back: SessionState for Play-entry drop recovery is a Unity Editor API.
-            await MainThreadSwitcher.SwitchToMainThread(ct);
-            IReadOnlyList<string> rewireFields = HotReloadPlayModeEntryDropRecorder.NotifyApplyRecovered(
-                result.Methods,
-                result.IntroducedTypes,
-                result.AddedFields);
-            HotReloadCompanionSourceSessionStore.Save(services.Domain.CompanionSources);
-            // Refreshed for the same reason --status refreshes, and only after the switch above:
-            // resolving a host reads the loaded scenes, which only the main thread may do.
-            services.WiredValueRestoreRefresh.Run();
-            // Why taken here and handed to Build: taking empties the unreported list, so only the
-            // apply a caller runs may take it, not every path that builds an apply response.
-            IReadOnlyList<HotReloadWiredValueRestoreFailure> unrestoredWiredValues =
-                services.WiredValuePersistence.TakeUnreportedFailures();
+            HotReloadApplyRun run = await HotReloadApplyRunner.RunAsync(
+                services,
+                selection.Files,
+                selection.IsDefaultSelection,
+                ct);
+            HotReloadOrchestratorResult result = run.Result;
 
-            // Play Mode state and the Play Mode compile setting are read here because the switch
-            // above put this path on the main thread. isPlaying is read once so the response and
-            // the compile fallback decide from the same state.
+            // Play Mode state and the Play Mode compile setting are read here because the run ended on
+            // the main thread. isPlaying is read once so the response and the compile fallback decide
+            // from the same state.
             bool isPlaying = EditorApplication.isPlaying;
             HotReloadResponse response = HotReloadApplyResponseBuilder.Build(
                 services,
                 result,
                 selection.ScanLimitWarnings,
-                rewireFields,
-                unrestoredWiredValues,
+                run.RewireFields,
+                run.UnrestoredWiredValues,
                 isPlaying,
                 EditorApplication.isPaused,
                 selection.Files);

@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
     internal sealed class UnityTestFrameworkExecutionService : IUnityTestFrameworkExecutionService
     {
-        // Why lazy: every domain creates this service, but only a finished run needs the lookup.
+        // Why lazy: every domain creates this service, but few of them need the lookup.
         private readonly Lazy<Func<string[]>> _readActiveRunGuids =
             new Lazy<Func<string[]>>(ResolveActiveRunReader);
 
@@ -61,6 +61,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return Array.IndexOf(readActiveRunGuids(), runGuid) >= 0;
+        }
+
+        public bool IsAnyRunActive()
+        {
+            Func<string[]> readActiveRunGuids = _readActiveRunGuids.Value;
+            return readActiveRunGuids != null && readActiveRunGuids().Length > 0;
         }
 
         public RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
