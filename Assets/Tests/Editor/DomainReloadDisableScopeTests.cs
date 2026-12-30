@@ -17,9 +17,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     {
         private static readonly string MarkerFilePath = DomainReloadDisableScopeRecovery.MarkerFilePathForTests;
         private static readonly string TempFilePath = DomainReloadDisableScopeRecovery.TempFilePathForTests;
+        private const string StoredEnabledName = "m_EnterPlayModeOptionsEnabled";
+        private const string StoredOptionsName = "m_EnterPlayModeOptions";
 
-        private bool _originalEnabled;
-        private EnterPlayModeOptions _originalOptions;
+        private bool _originalStoredEnabled;
+        private int _originalStoredOptions;
         private bool _markerFileExisted;
         private string _markerFileContent;
         private bool _tempFileExisted;
@@ -28,8 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [SetUp]
         public void SetUp()
         {
-            _originalEnabled = EditorSettings.enterPlayModeOptionsEnabled;
-            _originalOptions = EditorSettings.enterPlayModeOptions;
+            (_originalStoredEnabled, _originalStoredOptions) = ReadStoredSettings();
             _markerFileExisted = File.Exists(MarkerFilePath);
             _markerFileContent = _markerFileExisted ? File.ReadAllText(MarkerFilePath) : string.Empty;
             _tempFileExisted = File.Exists(TempFilePath);
@@ -42,8 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
-            EditorSettings.enterPlayModeOptionsEnabled = _originalEnabled;
-            EditorSettings.enterPlayModeOptions = _originalOptions;
+            StoreSettings(_originalStoredEnabled, _originalStoredOptions);
             DomainReloadDisableScope.ResetActiveScopeCountForTests();
             DomainReloadDisableScopeRecovery.ClearPendingRestoreForTests();
             RestoreFile(MarkerFilePath, _markerFileExisted, _markerFileContent);
@@ -74,14 +74,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(true, EnterPlayModeOptions.DisableSceneReload)]
         public void Dispose_LeavesTheStoredSettingsAsTheyWere(bool enabled, EnterPlayModeOptions options)
         {
-            // Verifies what goes into the settings file, because newer Unity versions store more than the properties tell.
-            using SerializedObject stored = new SerializedObject(
-                AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/EditorSettings.asset")[0]);
-            SerializedProperty storedEnabled = stored.FindProperty("m_EnterPlayModeOptionsEnabled");
-            SerializedProperty storedOptions = stored.FindProperty("m_EnterPlayModeOptions");
-            storedEnabled.boolValue = enabled;
-            storedOptions.intValue = (int)options;
-            stored.ApplyModifiedPropertiesWithoutUndo();
+            // Verifies that a scope leaves nothing behind that the next save would write into the settings file.
+            StoreSettings(enabled, (int)options);
 
             using (new DomainReloadDisableScope())
             {
@@ -89,9 +83,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.That(EditorSettings.enterPlayModeOptions, Is.EqualTo(EnterPlayModeOptions.DisableDomainReload));
             }
 
-            stored.Update();
-            Assert.That(storedEnabled.boolValue, Is.EqualTo(enabled));
-            Assert.That(storedOptions.intValue, Is.EqualTo((int)options));
+            Assert.That(ReadStoredSettings(), Is.EqualTo((enabled, (int)options)));
         }
 
         [Test]
@@ -295,6 +287,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(exception.Message, Does.Contain("must be restored before saving"));
             Assert.That(File.ReadAllText(MarkerFilePath), Is.EqualTo(existingJson));
             Assert.That(File.Exists(TempFilePath), Is.False);
+        }
+
+        // Why not the properties of EditorSettings: newer Unity versions store more than those tell or set back.
+        private static (bool enabled, int options) ReadStoredSettings()
+        {
+            using SerializedObject stored = LoadStoredSettings();
+            return (stored.FindProperty(StoredEnabledName).boolValue, stored.FindProperty(StoredOptionsName).intValue);
+        }
+
+        private static void StoreSettings(bool enabled, int options)
+        {
+            using SerializedObject stored = LoadStoredSettings();
+            stored.FindProperty(StoredEnabledName).boolValue = enabled;
+            stored.FindProperty(StoredOptionsName).intValue = options;
+            stored.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static SerializedObject LoadStoredSettings()
+        {
+            return new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/EditorSettings.asset")[0]);
         }
 
         private static void SetEnterPlayModeSettings(bool enabled, EnterPlayModeOptions options)
