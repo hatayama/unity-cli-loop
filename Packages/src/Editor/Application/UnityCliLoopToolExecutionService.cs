@@ -99,6 +99,14 @@ namespace io.github.hatayama.UnityCliLoop.Application
                 toolCodeEntry?.MarkEntered();
 
                 executionToken.ThrowIfCancellationRequested();
+                ISavedEditsGate savedEdits = SavedEditsCoordination.Gate;
+                if (savedEdits != null)
+                {
+                    await savedEdits.BringSavedEditsLiveAsync(toolName, executionToken).ConfigureAwait(false);
+                    await MainThreadSwitcher.SwitchToMainThread(executionToken);
+                }
+
+                // Why after the wait: the Editor can have started a compile or left Play Mode meanwhile.
                 UnityCliLoopEditorStateGuard.Validate(toolName, _editorRuntimeStatePort);
 
                 UnityCliLoopToolResponse response = await beginResult.Tool.ExecuteAsync(paramsToken, executionToken).ConfigureAwait(false);
@@ -107,6 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.Application
                     throw new InvalidOperationException($"Tool returned null response: {toolName}");
                 }
 
+                response.SavedEdits = savedEdits?.TakeReport(toolName);
                 return response;
             }
             catch (OperationCanceledException) when (lease.WasCancelledForBlockedMainThread && !ct.IsCancellationRequested)

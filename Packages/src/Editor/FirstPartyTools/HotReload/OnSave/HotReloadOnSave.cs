@@ -1,0 +1,462 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
+namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
+{
+    /// <summary>
+    /// Reload on save: brings saved scripts live in the running game by itself, lets a command run
+    /// only after the save before it is live, and knows which saved edits the game does not run.
+    /// </summary>
+    /// <remarks>
+    /// It compares what the scripts hold with what it tried last, again and again, instead of
+    /// reacting to single saves: whatever was missed or refused shows up in the next comparison, so
+    /// no lost event can leave the game on old code without anybody knowing.
+    /// Call every member except <see cref="TakeReport"/> on the Unity main thread. Its state
+    /// changes only there, and only the look at the files and parts of a reload leave that thread.
+    /// </remarks>
+    public sealed class HotReloadOnSave : ISavedEditsGate
+    {
+        /// <summary>
+        /// The most scripts one reload takes. Above this hot reload itself stops comparing every
+        /// changed script of an assembly, so its results get incomplete; and so many changes at once
+        /// are a branch switch or a merge, which a compile brings in whole.
+        /// </summary>
+        public const int MaxFilesPerReload = HotReloadOnSaveLimits.MaxFilesPerReload;
+
+        private readonly IHotReloadOnSaveHost _host;
+        private readonly HotReloadOnSaveRecord _record = new HotReloadOnSaveRecord();
+        private readonly HotReloadOnSaveReport _report = new HotReloadOnSaveReport();
+        private readonly HotReloadOnSaveWaiters _waiters = new HotReloadOnSaveWaiters();
+
+        private bool _isUp;
+        private bool _leavesChangesToCompile;
+        private double _nextLookAt;
+        private Task<HotReloadSavedSources> _look;
+        private Task<HotReloadOnSaveRun> _reload;
+        private IReadOnlyList<HotReloadSavedSource> _reloading;
+        private IReadOnlyList<HotReloadSavedSource> _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
+        private string _message = string.Empty;
+        private FinishedReload _lastReload;
+
+        public HotReloadOnSave(IHotReloadOnSaveHost host)
+        {
+            _host = host ?? throw new ArgumentNullException(nameof(host));
+        }
+
+        /// <summary>
+        /// Takes the work one step further. Call it on every update of the Editor; while saves do
+        /// not go live by themselves it does nothing.
+        /// </summary>
+        public void Tick()
+        {
+            bool isActive = FollowHost();
+            FinishReload(isActive);
+            FinishLook(isActive);
+            if (!isActive || _reload != null || _look != null)
+            {
+                return;
+            }
+
+            if (_host.IsCompiling)
+            {
+                // Why let go: a compile can last longer than a command may take, and the reload
+                // would be refused until it ends.
+                _waiters.ReleaseAll();
+                return;
+            }
+
+            bool isDue = !_host.IsInUse && _host.Now >= _nextLookAt;
+            if (isDue || _waiters.HasUnanswered)
+            {
+                _waiters.AnswerAll();
+                _look = _host.FindSavedSourcesAsync();
+            }
+        }
+
+        public Task BringSavedEditsLiveAsync(string toolName, CancellationToken ct)
+        {
+            // Why not before the command that ends a recording or a measurement: it would contain the
+            // reload itself and a last moment of other code.
+            if (ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName))
+            {
+                return _reload == null
+                    ? Task.CompletedTask
+                    : _waiters.Add(isAnsweredByRunningWork: true, ct);
+            }
+
+            if (!FollowHost() || _host.IsCompiling)
+            {
+                return Task.CompletedTask;
+            }
+
+            Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
+            // Why here: the next update of an Editor in the background can be a tenth of a second
+            // away, which every command would then take longer.
+            Tick();
+            return live;
+        }
+
+        public SavedEditsReport TakeReport(string toolName)
+        {
+            return _report.Take(includesState: !ReadsSavedScriptsItself(toolName));
+        }
+
+        /// <summary>
+        /// Takes over what a reload that somebody asked for made of the saved scripts, so that the
+        /// same content is not tried a second time.
+        /// </summary>
+        public void RecordRequestedReload(HotReloadOnSaveRun run)
+        {
+            if (run == null)
+            {
+                throw new ArgumentNullException(nameof(run));
+            }
+
+            bool isActive = FollowHost();
+            // Why whether active or not: changes somebody asks for after a Play Mode are meant to
+            // stay, as they do without reload on save.
+            _leavesChangesToCompile = false;
+            if (!isActive || run.IsEditorNotReady)
+            {
+                return;
+            }
+
+            TakeOutcomes(run, Array.Empty<HotReloadSavedSource>(), warnsInConsole: false);
+            PublishState();
+        }
+
+        /// <summary>
+        /// Keeps the changes that --revert-all has just taken off from coming back by themselves.
+        /// They come back with the next save, as they do with the next hot-reload.
+        /// </summary>
+        public void RecordRevertAll()
+        {
+            if (!FollowHost())
+            {
+                return;
+            }
+
+            _record.RefuseAll(HotReloadOnSaveTexts.TakenOffReason);
+            _report.Clear();
+            PublishState();
+        }
+
+        /// <summary>
+        /// Whether Unity has to leave changed scripts alone now, instead of compiling them when its
+        /// window gets the focus.
+        /// </summary>
+        /// <param name="hasActiveChanges">Whether hot reload has changed code that a compile would take off.</param>
+        public bool HoldsAutoRefresh(bool hasActiveChanges)
+        {
+            if (FollowHost())
+            {
+                return true;
+            }
+
+            return hasActiveChanges && !_leavesChangesToCompile;
+        }
+
+        public HotReloadOnSaveState Describe()
+        {
+            bool isActive = FollowHost();
+            return new HotReloadOnSaveState(
+                isActive,
+                _lastReload?.Describe(_host.Now),
+                _record.DescribeRefused(),
+                _message);
+        }
+
+        // Why these two: hot-reload applies the saved scripts and compile replaces them, so bringing
+        // them live first would do the work twice, and their own responses say what is not live.
+        private static bool ReadsSavedScriptsItself(string toolName)
+        {
+            return toolName == UnityCliLoopConstants.TOOL_NAME_HOT_RELOAD
+                || toolName == UnityCliLoopConstants.TOOL_NAME_COMPILE;
+        }
+
+        // Starts and ends with the host, whichever member notices it first. Returns whether saves go
+        // live by themselves now.
+        private bool FollowHost()
+        {
+            bool isActive = _host.IsActive;
+            if (isActive == _isUp)
+            {
+                return isActive;
+            }
+
+            _isUp = isActive;
+            // Why only when Play Mode ends: Unity compiles the scripts then, as it does without
+            // reload on save, although the changes of the Play Mode are still active. Switching the
+            // mode off in Play Mode keeps them, like the changes of any other hot-reload.
+            _leavesChangesToCompile = !isActive && !_host.IsPlaying;
+            _nextLookAt = _host.Now;
+            if (!isActive)
+            {
+                ForgetEverything();
+            }
+
+            return isActive;
+        }
+
+        private void ForgetEverything()
+        {
+            _record.Clear();
+            _report.Clear();
+            _waiters.ReleaseAll();
+            _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
+            _message = string.Empty;
+            _lastReload = null;
+        }
+
+        private void FinishLook(bool isActive)
+        {
+            if (_look == null || !_look.IsCompleted)
+            {
+                return;
+            }
+
+            Task<HotReloadSavedSources> look = _look;
+            _look = null;
+            if (!isActive)
+            {
+                return;
+            }
+
+            if (look.Status == TaskStatus.RanToCompletion)
+            {
+                TakeLook(look.Result);
+                return;
+            }
+
+            _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsAfterFailedLook;
+            Exception failure = ReadFailure(look);
+            string message = string.Format(
+                CultureInfo.InvariantCulture,
+                HotReloadOnSaveTexts.LookFailedFormat,
+                failure.Message);
+            // Why once: the cause usually lasts, and every look after it would write the same.
+            if (message != _message)
+            {
+                _host.ReportFailure(failure);
+            }
+
+            _message = message;
+            PublishState();
+            _waiters.ReleaseAnswered();
+        }
+
+        private void TakeLook(HotReloadSavedSources found)
+        {
+            _nextLookAt = _host.Now + Math.Max(
+                HotReloadOnSaveLimits.MinRestSeconds,
+                found.LookSeconds * HotReloadOnSaveLimits.RestPerLookSecond);
+            _record.KeepOnly(found.Sources);
+            IReadOnlyList<HotReloadSavedSource> untried = _record.SelectUntried(found.Sources);
+            IReadOnlyList<HotReloadSavedSource> notLive = _record.SelectNotLive(found.Sources);
+            bool isTooMany = notLive.Count > MaxFilesPerReload;
+            NoteTooMany(isTooMany, notLive.Count);
+            PublishState();
+            if (untried.Count == 0 || isTooMany)
+            {
+                _untriedAtLastLook = untried;
+                _waiters.ReleaseAnswered();
+                return;
+            }
+
+            // Why a command skips the moment of quiet: whoever sent it is done with saving.
+            bool startsNow = _waiters.HasAnswered || (!_host.IsInUse && HasSettled(untried));
+            _untriedAtLastLook = untried;
+            if (!startsNow)
+            {
+                _nextLookAt = _host.Now + HotReloadOnSaveLimits.SettleSeconds;
+                return;
+            }
+
+            // Why the refused ones too: the script saved now can be what they were missing, such as a
+            // method they call.
+            _reloading = notLive;
+            _reload = _host.ReloadAsync(notLive);
+        }
+
+        // Whether nothing was written for a moment, so that the files of one save go live together
+        // and no half-written file is read.
+        private bool HasSettled(IReadOnlyList<HotReloadSavedSource> untried)
+        {
+            if (untried.All(source => source.SecondsSinceWritten >= HotReloadOnSaveLimits.SettleSeconds))
+            {
+                return true;
+            }
+
+            // Why the comparison as well: a write time from another clock can lie in the future and
+            // would never get old.
+            return untried.Count == _untriedAtLastLook.Count
+                && untried.Zip(
+                    _untriedAtLastLook,
+                    (now, before) => now.Path == before.Path && now.ContentId == before.ContentId).All(isSame => isSame);
+        }
+
+        private void NoteTooMany(bool isTooMany, int notLiveCount)
+        {
+            bool wasTooMany = _message.Length > 0;
+            _message = isTooMany
+                ? string.Format(
+                    CultureInfo.InvariantCulture,
+                    HotReloadOnSaveTexts.TooManyFormat,
+                    notLiveCount,
+                    MaxFilesPerReload)
+                : string.Empty;
+            if (isTooMany && !wasTooMany)
+            {
+                _host.Warn(_message);
+            }
+        }
+
+        private void FinishReload(bool isActive)
+        {
+            if (_reload == null || !_reload.IsCompleted)
+            {
+                return;
+            }
+
+            Task<HotReloadOnSaveRun> reload = _reload;
+            IReadOnlyList<HotReloadSavedSource> reloaded = _reloading;
+            _reload = null;
+            _reloading = null;
+            // Why at once: a script can have been saved while the reload ran.
+            _nextLookAt = _host.Now;
+            HotReloadOnSaveRun run = ReadRun(reload, reloaded);
+            if (isActive && run.IsEditorNotReady)
+            {
+                _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsUntilEditorIsReady;
+            }
+            else if (isActive)
+            {
+                TakeOutcomes(run, reloaded, warnsInConsole: true);
+                PublishState();
+            }
+
+            _waiters.ReleaseAnswered();
+        }
+
+        // A reload that broke down is a refusal of everything it was given: it has to be said, and
+        // it must not be repeated with every look.
+        private HotReloadOnSaveRun ReadRun(
+            Task<HotReloadOnSaveRun> reload,
+            IReadOnlyList<HotReloadSavedSource> reloaded)
+        {
+            if (reload.Status == TaskStatus.RanToCompletion)
+            {
+                return reload.Result;
+            }
+
+            Exception failure = ReadFailure(reload);
+            _host.ReportFailure(failure);
+            string reason = string.Format(
+                CultureInfo.InvariantCulture,
+                HotReloadOnSaveTexts.ReloadFailedFormat,
+                failure.Message);
+            return new HotReloadOnSaveRun(
+                reloaded.Select(source => HotReloadOnSaveOutcome.NotLive(source.Path, null, reason)).ToList(),
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+        }
+
+        private void TakeOutcomes(
+            HotReloadOnSaveRun run,
+            IReadOnlyList<HotReloadSavedSource> reloaded,
+            bool warnsInConsole)
+        {
+            // Why the content of the look and not that of the reload: when a script changed between
+            // the two, the next look then finds it new and tries it again, which costs little, while
+            // the other way round a look could take the same content for new for ever.
+            Dictionary<string, string> contentIdByPath =
+                reloaded.ToDictionary(source => source.Path, source => source.ContentId, StringComparer.Ordinal);
+            List<string> applied = new List<string>();
+            List<string> notLive = new List<string>();
+            foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
+            {
+                string contentId = contentIdByPath.TryGetValue(outcome.Path, out string looked)
+                    ? looked
+                    : outcome.ContentHash;
+                if (string.IsNullOrEmpty(contentId))
+                {
+                    // Nobody knows which content this was, so the next look decides afresh.
+                    continue;
+                }
+
+                if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+                {
+                    notLive.Add(outcome.Path);
+                    TakeRefusal(outcome, contentId, warnsInConsole);
+                    continue;
+                }
+
+                _record.TakeAsLive(outcome.Path, contentId);
+                if (outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)
+                {
+                    applied.Add(outcome.Path);
+                }
+            }
+
+            if (reloaded.Count > 0)
+            {
+                _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
+                _report.AddReload(applied, run.Warnings);
+            }
+        }
+
+        private void TakeRefusal(HotReloadOnSaveOutcome outcome, string contentId, bool warnsInConsole)
+        {
+            bool isNews = _record.TakeAsRefused(outcome.Path, contentId, outcome.Reason);
+            if (isNews && warnsInConsole)
+            {
+                _host.Warn(string.Format(
+                    CultureInfo.InvariantCulture,
+                    HotReloadOnSaveTexts.NotLiveFormat,
+                    outcome.Path,
+                    outcome.Reason));
+            }
+        }
+
+        private void PublishState()
+        {
+            _report.SetState(_record.DescribeRefused(), _message);
+        }
+
+        private static Exception ReadFailure(Task task)
+        {
+            return task.Exception?.GetBaseException() ?? new OperationCanceledException();
+        }
+
+        private sealed class FinishedReload
+        {
+            private readonly double _finishedAt;
+            private readonly IReadOnlyList<string> _applied;
+            private readonly IReadOnlyList<string> _notLive;
+            private readonly IReadOnlyList<string> _warnings;
+
+            internal FinishedReload(
+                double finishedAt,
+                IReadOnlyList<string> applied,
+                IReadOnlyList<string> notLive,
+                IReadOnlyList<string> warnings)
+            {
+                _finishedAt = finishedAt;
+                _applied = applied;
+                _notLive = notLive;
+                _warnings = warnings;
+            }
+
+            internal HotReloadOnSaveLastReload Describe(double now)
+            {
+                return new HotReloadOnSaveLastReload(now - _finishedAt, _applied, _notLive, _warnings);
+            }
+        }
+    }
+}
