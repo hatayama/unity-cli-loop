@@ -47,100 +47,88 @@ func runTestsWithImplicitCompile(
 	stderr io.Writer,
 ) int {
 	remainingArgs, skipCompile := extractRunTestsSkipCompileFlag(commandArgs)
+	run := &testsRun{
+		connection:  connection,
+		skipCompile: skipCompile,
+		startPath:   startPath,
+		stdout:      stdout,
+		stderr:      stderr,
+	}
 	remainingArgs, isAffected, since, err := extractRunTestsAffectedFlags(remainingArgs)
 	if err != nil {
-		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
-			ProjectRoot: connection.ProjectRoot,
-			Command:     clicore.RunTestsCommandName,
-		})
-		return 1
+		return run.fail(err)
+	}
+	run.argsPerMode, err = argsForEachTestMode(remainingArgs, isAffected)
+	if err != nil {
+		return run.fail(err)
 	}
 	if isAffected {
-		return affectedTestsRun{
-			connection:  connection,
-			since:       since,
-			args:        remainingArgs,
-			skipCompile: skipCompile,
-			startPath:   startPath,
-			stdout:      stdout,
-			stderr:      stderr,
-		}.execute(ctx)
+		return affectedTestsRun{testsRun: run, since: since}.execute(ctx)
 	}
-	if skipCompile {
-		return runDynamicProjectToolWithCompileNote(ctx, connection, clicore.RunTestsCommandName, remainingArgs, startPath, stdout, stderr, "")
-	}
-
-	compileNote, exitCode, isDone := compileBeforeTests(ctx, connection, remainingArgs, startPath, stdout, stderr)
-	if isDone {
-		return exitCode
-	}
-	return runDynamicProjectToolWithCompileNote(
-		withEarlierWork(ctx, runTestsAfterCompileWork),
-		connection,
-		clicore.RunTestsCommandName,
-		remainingArgs,
-		startPath,
-		stdout,
-		stderr,
-		compileNote)
+	return run.execute(ctx)
 }
 
-// compileBeforeTests asks Unity whether it would refuse the run, and compiles. It returns the note that the answer of
-// the run carries about the compile, or writes the answer itself and reports the command as done when no test may run.
-func compileBeforeTests(
-	ctx context.Context,
-	connection unityipc.Connection,
-	commandArgs []string,
-	startPath string,
-	stdout io.Writer,
-	stderr io.Writer,
-) (compileNote string, exitCode int, isDone bool) {
-	if exitCode, stopped := stopRunTestsRefusedBeforeCompile(ctx, connection, commandArgs, startPath, stdout, stderr); stopped {
-		return "", exitCode, true
+// prepare asks Unity whether it would refuse the run, and compiles. It writes the answer itself and reports the command
+// as done when no test may run. The context it returns is for the requests that follow.
+func (run *testsRun) prepare(ctx context.Context) (prepared context.Context, exitCode int, isDone bool) {
+	// Why no check for a single request without a compile: Unity refuses it before it changes anything.
+	if run.skipCompile && len(run.argsPerMode) == 1 {
+		return ctx, 0, false
 	}
-	compileResult := runTestsImplicitCompile(ctx, connection, stderr)
+	if exitCode, isDone := run.check(ctx); isDone || run.skipCompile {
+		return ctx, exitCode, isDone
+	}
+	compileResult := runTestsImplicitCompile(ctx, run.connection, run.stderr)
 	if compileResult.exitCode != 0 {
-		return "", writeCompileExecutionResult(stdout, compileResult), true
+		return ctx, writeCompileExecutionResult(run.stdout, compileResult), true
 	}
-	return createRunTestsCompileNote(compileResult.result), 0, false
+	run.compileNote = createRunTestsCompileNote(compileResult.result)
+	return withEarlierWork(ctx, runTestsAfterCompileWork), 0, false
 }
 
-// stopRunTestsRefusedBeforeCompile has Unity check the request without running anything, and writes the
-// answer when the run would be refused.
+// check has Unity check the request for each mode without running anything. It writes the answer and reports the command
+// as done when Unity would refuse one of them, or when none has a test to rerun.
 // Why before the compile: a compile can end Play Mode and reloads the domain, which drops pause points and
 // hot-reload changes, and a refused request must change nothing.
-func stopRunTestsRefusedBeforeCompile(
-	ctx context.Context,
-	connection unityipc.Connection,
-	commandArgs []string,
-	startPath string,
-	stdout io.Writer,
-	stderr io.Writer,
-) (int, bool) {
+func (run *testsRun) check(ctx context.Context) (exitCode int, isDone bool) {
+	nothingToRerun := []testModeResult{}
+	for _, args := range run.argsPerMode {
+		result, isAnswered := run.checkMode(ctx, args)
+		if !isAnswered {
+			continue
+		}
+		if result.status() != runTestsNothingToRerunStatus {
+			return run.printOneMode(result, nil), true
+		}
+		nothingToRerun = append(nothingToRerun, result)
+	}
+	if len(nothingToRerun) < len(run.argsPerMode) {
+		return 0, false
+	}
+	return run.print(nothingToRerun, nil), true
+}
+
+// checkMode returns what keeps the tests of one mode from running: Unity's answer, or a failure that is on stderr
+// already. Nothing is answered when they can run, or when only the compile can tell.
+func (run *testsRun) checkMode(ctx context.Context, args []string) (result testModeResult, isAnswered bool) {
 	// Why arguments that do not resolve go on: the cached catalog can be older than the scripts on disk, so
 	// only the resolution after the compile may report them.
-	params, ok := resolveDynamicToolParams(connection, clicore.RunTestsCommandName, commandArgs, startPath, io.Discard)
+	params, ok := resolveDynamicToolParams(run.connection, clicore.RunTestsCommandName, args, run.startPath, io.Discard)
 	if !ok {
-		return 0, false
+		return testModeResult{}, false
 	}
 	params[runTestsCheckOnlyParam] = true
 
-	result, outcome, err := sendPlainTool(ctx, connection, clicore.RunTestsCommandName, params, stderr, defaultConnectionRetryDeps())
+	execution, outcome, err := sendPlainTool(ctx, run.connection, clicore.RunTestsCommandName, params, run.stderr, defaultConnectionRetryDeps())
 	if err != nil {
 		if isRunTestsCheckLeftToCompile(err, outcome) {
-			return 0, false
+			return testModeResult{}, false
 		}
-		clierrors.WriteToolFailure(stderr, err, outcome, clierrors.ErrorContext{
-			ProjectRoot: connection.ProjectRoot,
-			Command:     clicore.RunTestsCommandName,
-		})
-		return 1, true
+		clierrors.WriteToolFailure(run.stderr, err, outcome, run.errorContext())
+		return testModeResult{exitCode: 1}, true
 	}
-	if isRunTestsReadyToRun(result.result) {
-		return 0, false
-	}
-	clicore.WriteJSON(stdout, result.result)
-	return result.exitCode, true
+	result = testModeResult{mode: testModeOf(params), answer: execution.result, exitCode: execution.exitCode}
+	return result, result.status() != runTestsReadyToRunStatus
 }
 
 // isRunTestsCheckLeftToCompile reports whether a failed check says nothing about the run: a domain reload cut
@@ -152,13 +140,6 @@ func isRunTestsCheckLeftToCompile(err error, outcome unityipc.UnitySendOutcome) 
 	}
 	var rpcErr *unityipc.RPCError
 	return errors.As(err, &rpcErr) && !isUnityServerBusyRPCError(err)
-}
-
-func isRunTestsReadyToRun(result json.RawMessage) bool {
-	answer := struct {
-		Status string `json:"Status"`
-	}{}
-	return json.Unmarshal(result, &answer) == nil && answer.Status == runTestsReadyToRunStatus
 }
 
 func runTestsImplicitCompileDefault(
@@ -216,25 +197,4 @@ func createRunTestsCompileNote(compileAnswer json.RawMessage) string {
 		return runTestsCompileNote + " " + details
 	}
 	return runTestsCompileNote
-}
-
-func injectRunTestsCompileNote(raw []byte, note string) ([]byte, error) {
-	fields := map[string]json.RawMessage{}
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return nil, err
-	}
-	if fields == nil {
-		return nil, errors.New("run-tests response must be a JSON object")
-	}
-	if err := setField(fields, runTestsCompileNoteField, note); err != nil {
-		return nil, err
-	}
-	return json.Marshal(fields)
-}
-
-func writeRunTestsCompileNoteError(stderr io.Writer, connection unityipc.Connection, err error) {
-	clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{
-		ProjectRoot: connection.ProjectRoot,
-		Command:     clicore.RunTestsCommandName,
-	})
 }

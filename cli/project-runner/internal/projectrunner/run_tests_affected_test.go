@@ -39,8 +39,13 @@ type affectedProject struct {
 	check      string
 	assemblies string
 	answer     string
-	// failingStep is the request that Unity answers with failure; empty for none.
+	// checks and answers are the results for one test mode, where they differ from the ones above.
+	checks  map[string]string
+	answers map[string]string
+	// failingStep is the request that Unity answers with failure; empty for none. With a failingMode only the request
+	// for that test mode fails.
 	failingStep   string
+	failingMode   string
 	failure       string
 	compileResult compileExecutionResult
 	onCompile     func()
@@ -53,6 +58,8 @@ type affectedProject struct {
 	// asked and sent are the parameters of the last look-up and of the last run.
 	asked map[string]any
 	sent  map[string]any
+	// ranModes are the test modes of the runs, in order.
+	ranModes []string
 }
 
 func newAffectedProject(t *testing.T) *affectedProject {
@@ -128,6 +135,7 @@ func (project *affectedProject) record(step string, params map[string]any) {
 		project.asked = params
 	case "run":
 		project.sent = params
+		project.ranModes = append(project.ranModes, testModeOf(params))
 	}
 }
 
@@ -155,7 +163,8 @@ func (project *affectedProject) answerRequest(conn net.Conn) {
 		project.t.Errorf("request: %v", err)
 		return
 	}
-	step, result := "run", project.answer
+	mode := testModeOf(request.Params)
+	step, result := "run", project.resultFor(mode, project.answers, project.answer)
 	switch {
 	case request.Method == "get-script-assemblies":
 		step, result = "assemblies", project.assemblies
@@ -165,16 +174,23 @@ func (project *affectedProject) answerRequest(conn net.Conn) {
 	case request.Method != clicore.RunTestsCommandName:
 		project.t.Errorf("unexpected request: %s", request.Method)
 	case request.Params["CheckOnly"] == true:
-		step, result = "check", project.check
+		step, result = "check", project.resultFor(mode, project.checks, project.check)
 	}
 	project.record(step, request.Params)
 	outcome := `"result":` + result
-	if step == project.failingStep {
+	if step == project.failingStep && (project.failingMode == "" || project.failingMode == mode) {
 		outcome = `"error":` + project.failure
 	}
 	if err := unityipc.Write(conn, fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,%s}`, outcome)); err != nil {
 		project.t.Errorf("response: %v", err)
 	}
+}
+
+func (project *affectedProject) resultFor(mode string, results map[string]string, common string) string {
+	if result, isSet := results[mode]; isSet {
+		return result
+	}
+	return common
 }
 
 // affectedOutcome is what a caller of the command sees.
@@ -230,6 +246,16 @@ func (project *affectedProject) requireSentClasses(want []any) {
 	got, isSent := project.sent["AffectedClasses"].([]any)
 	if isSent != (want != nil) || !slices.Equal(got, want) {
 		project.t.Fatalf("AffectedClasses = %#v, want %#v", project.sent["AffectedClasses"], want)
+	}
+}
+
+// requireRanModes checks for which test modes Unity ran tests, in order.
+func (project *affectedProject) requireRanModes(want ...string) {
+	project.t.Helper()
+	project.mu.Lock()
+	defer project.mu.Unlock()
+	if !slices.Equal(project.ranModes, want) {
+		project.t.Fatalf("modes = %v, want %v", project.ranModes, want)
 	}
 }
 
@@ -322,7 +348,7 @@ func TestRunTestsAffectedStopsAtAFailedStep(t *testing.T) {
 			project.write("Assets/Game/Door.cs", "public class Door { int width; }")
 			testCase.fail(project)
 
-			outcome := project.run("--affected")
+			outcome := project.run("--affected", "--test-mode", "EditMode")
 
 			project.requireSteps(testCase.steps...)
 			if printed := outcome.stdout + outcome.stderr; outcome.code != 1 || !strings.Contains(printed, testCase.want) {
@@ -362,7 +388,7 @@ func TestRunTestsAffectedInterruptedAfterTheCompileSaysThatItRan(t *testing.T) {
 	defer cancel()
 	project.onWait = cancel
 
-	outcome := project.runUnder(ctx, "--affected")
+	outcome := project.runUnder(ctx, "--affected", "--test-mode", "EditMode")
 
 	project.requireSteps("check", "compile", "assemblies", "status")
 	assertReportsEarlierWork(t, hotReloadErrorEnvelope(t, outcome.stderr).Error, "compile before the tests ran; no test ran", "--skip-compile")
@@ -390,7 +416,7 @@ func TestRunTestsAffectedWithoutAChangeOnlyAsksForTheAnswer(t *testing.T) {
 	project.answer = `{"Success":true,"Status":"NothingAffected","Message":"The change can affect no EditMode test.",` +
 		`"AffectedTests":{"SelectedCount":0,"TotalCount":2,"OtherModeCount":0,"Classes":[]}}`
 
-	outcome := project.run("--affected")
+	outcome := project.run("--affected", "--test-mode", "EditMode")
 
 	project.requireSteps("run")
 	project.requireSentClasses([]any{})
@@ -411,7 +437,7 @@ func TestRunTestsAffectedWithoutAChangeKeepsTheAdviceForAProjectWithoutTests(t *
 	project.answer = `{"Success":false,"Status":"NoTestsFound","Message":"No tests were found.",` +
 		`"AffectedTests":{"SelectedCount":0,"TotalCount":0,"OtherModeCount":0,"Classes":[]}}`
 
-	outcome := project.run("--affected")
+	outcome := project.run("--affected", "--test-mode", "EditMode")
 
 	if outcome.code != 1 || outcome.answer.Message != "No tests were found." {
 		t.Fatalf("outcome = %+v", outcome)
@@ -466,7 +492,7 @@ func TestRunTestsAffectedSkipsTheCompileOnRequest(t *testing.T) {
 	project := newAffectedProject(t)
 	project.write("Assets/Game/Door.cs", "public class Door { int width; }")
 
-	outcome := project.run("--affected", "--skip-compile")
+	outcome := project.run("--affected", "--skip-compile", "--test-mode", "EditMode")
 
 	project.requireSteps("assemblies", "run")
 	project.requireSentClasses([]any{"DoorTests, Game.Tests"})
@@ -546,7 +572,7 @@ func (project *affectedProject) requireRefusal(outcome affectedOutcome, option s
 func TestAffectedReportCountsASingleTestOfTheOtherMode(t *testing.T) {
 	report := affectedReport{}
 
-	report.setCounts(affectedTestCounts{TotalCount: 2, OtherModeCount: 1}, runTestsEditMode)
+	report.setCounts(map[string]*affectedTestCounts{runTestsEditMode: {TotalCount: 2, OtherModeCount: 1}})
 
 	if want := "1 PlayMode test; run again with --test-mode PlayMode"; report.AlsoAffected != want {
 		t.Fatalf("AlsoAffected = %q, want %q", report.AlsoAffected, want)
