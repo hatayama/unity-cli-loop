@@ -40,6 +40,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Number of samples per pixel the camera is drawn with when the game shows it, or null while another pipeline draws.
+        /// Why not the quality settings: URP writes its number there only when it starts, so they hold another one after a
+        /// game changed the setting of URP.
+        /// </summary>
+        internal static int? FindSampleCount(Camera camera)
+        {
+#if ULOOP_HAS_URP
+            UniversalRenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (pipeline == null)
+            {
+                return null;
+            }
+
+            ScriptableRenderer renderer = FindRenderer(camera, pipeline);
+            bool isSmoothed = camera.allowMSAA && renderer != null && renderer.supportedRenderingFeatures.msaa;
+            return isSmoothed ? pipeline.msaaSampleCount : 1;
+#else
+            return null;
+#endif
+        }
+
+        /// <summary>
         /// True for a camera that is drawn only on top of the Base cameras that list it, never by itself.
         /// </summary>
         internal static bool IsOverlay(Camera camera)
@@ -70,5 +92,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return Array.Empty<Camera>();
 #endif
         }
+
+#if ULOOP_HAS_URP
+        private static ScriptableRenderer FindRenderer(Camera camera, UniversalRenderPipelineAsset pipeline)
+        {
+            if (camera.TryGetComponent(out UniversalAdditionalCameraData data))
+            {
+                return data.scriptableRenderer;
+            }
+
+#if UNITY_6000_0_OR_NEWER
+            return pipeline.scriptableRenderer;
+#else
+            // Before Unity 6, URP looks for the abilities of the renderer only on the camera's own component.
+            return null;
+#endif
+        }
+#endif
     }
 }

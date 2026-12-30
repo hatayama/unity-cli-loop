@@ -102,9 +102,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : SystemInfo.GetGraphicsFormat(DefaultFormat.LDR);
         }
 
-        // URP keeps the quality setting in step with its own.
         private static int FindGameSampleCount(Camera camera)
         {
+            int? urpSamples = UrpCameraRules.FindSampleCount(camera);
+            if (urpSamples.HasValue)
+            {
+                return urpSamples.Value;
+            }
+
             return camera.allowMSAA ? Mathf.Max(1, QualitySettings.antiAliasing) : 1;
         }
 

@@ -253,16 +253,93 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void Render_WithAnOverlayCamera_GivesNothing()
         {
-            IgnoreWithoutARealGpu();
-            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset)
-            {
-                Assert.Ignore("Only URP has Overlay cameras.");
-            }
-
+            FindUrpOrIgnore();
             Camera camera = CreateSolidColorCamera(Color.green);
             camera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
 
             Assert.That(new SceneCameraRenderer().Render(camera, GameViewSize), Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies edges are as smooth as in the game when the quality settings hold another sample count than URP, which
+        /// happens when a game changes the setting of URP while it runs.
+        /// </summary>
+        [TestCase(4, 0)]
+        [TestCase(1, 4)]
+        public void Render_InUrp_SmoothsTheEdgesLikeTheGame(int urpSamples, int qualitySamples)
+        {
+            UniversalRenderPipelineAsset pipeline = FindUrpOrIgnore();
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.GetUniversalAdditionalCameraData();
+
+            AssertHasTheEdgesOfTheGame(camera, pipeline, urpSamples, qualitySamples);
+        }
+
+        /// <summary>
+        /// Verifies edges stay as hard as in the game where URP does not smooth them: for a camera that forbids it, with a
+        /// renderer that cannot do it, and, before Unity 6, for a camera without URP's own component.
+        /// </summary>
+        [TestCase(false, true, true)]
+        [TestCase(true, false, true)]
+        [TestCase(true, true, false)]
+        public void Render_InUrpWithoutMsaa_KeepsTheEdgesHard(bool hasUrpData, bool cameraAllowsMsaa, bool rendererHasMsaa)
+        {
+            UniversalRenderPipelineAsset pipeline = FindUrpOrIgnore();
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.allowMSAA = cameraAllowsMsaa;
+            if (hasUrpData)
+            {
+                camera.GetUniversalAdditionalCameraData();
+            }
+
+            ScriptableRenderer.RenderingFeatures features = pipeline.scriptableRenderer.supportedRenderingFeatures;
+            bool hadMsaa = features.msaa;
+            features.msaa = rendererHasMsaa;
+            try
+            {
+                AssertHasTheEdgesOfTheGame(camera, pipeline, 4, 4);
+            }
+            finally
+            {
+                features.msaa = hadMsaa;
+            }
+        }
+
+        private static UniversalRenderPipelineAsset FindUrpOrIgnore()
+        {
+            IgnoreWithoutARealGpu();
+            UniversalRenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (pipeline == null)
+            {
+                Assert.Ignore("This is about a rule of URP.");
+            }
+
+            return pipeline;
+        }
+
+        private void AssertHasTheEdgesOfTheGame(
+            Camera camera, UniversalRenderPipelineAsset pipeline, int urpSamples, int qualitySamples)
+        {
+            CreateQuad(camera, 3f, Color.white, false).transform.Rotate(0f, 0f, 20f);
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
+            int previousUrpSamples = pipeline.msaaSampleCount;
+            int previousQualitySamples = QualitySettings.antiAliasing;
+            try
+            {
+                pipeline.msaaSampleCount = urpSamples;
+                QualitySettings.antiAliasing = qualitySamples;
+
+                Color32[] shown = ReadGame(size);
+                Color32[] captured = Keep(new SceneCameraRenderer().Render(camera, size)).GetPixels32();
+
+                Assert.That(shown.Distinct().Count(), Is.GreaterThan(1), "the square is in the picture");
+                Assert.That(FindLargestDifference(shown, captured), Is.LessThanOrEqualTo(3));
+            }
+            finally
+            {
+                pipeline.msaaSampleCount = previousUrpSamples;
+                QualitySettings.antiAliasing = previousQualitySamples;
+            }
         }
 #endif
 
@@ -337,7 +414,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         // Puts a square in front of the camera that leaves a border of the background.
-        private void CreateQuad(Camera camera, float distance, Color color, bool transparent)
+        private GameObject CreateQuad(Camera camera, float distance, Color color, bool transparent)
         {
             GameObject quad = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad));
             quad.transform.position = camera.transform.position + Vector3.forward * distance;
@@ -345,6 +422,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             material.SetInt("_SrcBlend", (int)(transparent ? BlendMode.SrcAlpha : BlendMode.One));
             material.color = color;
             quad.GetComponent<Renderer>().sharedMaterial = material;
+            return quad;
         }
 
         private static int FindLargestDifference(Color32[] first, Color32[] second)
