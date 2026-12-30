@@ -9,9 +9,11 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     /// </summary>
     public class HotReloadSection
     {
+        // Why the other assets too: Unity cannot be told to leave only the scripts alone, so a changed
+        // texture would otherwise seem to be ignored.
         private const string InfoText =
             "In Play Mode, saved C# edits go live in the running game without a compile. "
-            + "Unity compiles them when Play Mode ends.";
+            + "Unity compiles them when Play Mode ends, and imports other changed assets then too.";
 
         // Why said: the switch would otherwise look on while nothing goes live.
         private const string ToolDisabledText = "Needs the hot-reload tool, which is disabled in Tool Settings.";
