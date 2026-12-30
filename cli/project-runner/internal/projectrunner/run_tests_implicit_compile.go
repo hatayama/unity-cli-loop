@@ -113,8 +113,8 @@ func (run *testsRun) check(ctx context.Context) (exitCode int, isDone bool) {
 func (run *testsRun) checkMode(ctx context.Context, args []string) (result testModeResult, isAnswered bool) {
 	// Why arguments that do not resolve go on: the cached catalog can be older than the scripts on disk, so
 	// only the resolution after the compile may report them.
-	params, ok := resolveDynamicToolParams(run.connection, clicore.RunTestsCommandName, args, run.startPath, io.Discard)
-	if !ok {
+	params, isResolved := run.requestFor(args, io.Discard)
+	if !isResolved {
 		return testModeResult{}, false
 	}
 	params[runTestsCheckOnlyParam] = true

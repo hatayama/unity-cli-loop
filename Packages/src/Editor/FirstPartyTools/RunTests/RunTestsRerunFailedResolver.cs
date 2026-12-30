@@ -52,7 +52,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsLastRunRecordReadResult read = store.Read(parameters.TestMode);
             if (read.Status == RunTestsLastRunRecordReadStatus.Missing)
             {
-                return StopWithFailure(Format(NoRecordMessageFormat, parameters.TestMode));
+                // Why also when the command covers the other mode: this failure stops both, and only one lacks a record.
+                return StopWithFailure(RunTestsOtherModeHint.AppendRecordedFailures(
+                    Format(NoRecordMessageFormat, parameters.TestMode),
+                    parameters.TestMode,
+                    store));
             }
 
             if (read.Status == RunTestsLastRunRecordReadStatus.Unreadable)
@@ -64,8 +68,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string[] rerunTargets = read.Record.RerunTargets;
             if (rerunTargets.Length == 0)
             {
-                return RunTestsExecutionTarget.Stop(
-                    RunTestsResponse.CreateNothingToRerun(parameters.TestMode, read.Record.CompletedAt));
+                RunTestsResponse response =
+                    RunTestsResponse.CreateNothingToRerun(parameters.TestMode, read.Record.CompletedAt);
+                if (!parameters.CoversOtherMode)
+                {
+                    response.Message = RunTestsOtherModeHint.AppendRecordedFailures(
+                        response.Message,
+                        parameters.TestMode,
+                        store);
+                }
+
+                return RunTestsExecutionTarget.Stop(response);
             }
 
             return RunTestsExecutionTarget.Run(

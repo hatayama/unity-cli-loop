@@ -60,6 +60,8 @@ type affectedProject struct {
 	sent  map[string]any
 	// ranModes are the test modes of the runs, in order.
 	ranModes []string
+	// coversOtherMode has what each check and each run was told about the other test mode, in order.
+	coversOtherMode []any
 }
 
 func newAffectedProject(t *testing.T) *affectedProject {
@@ -130,6 +132,9 @@ func (project *affectedProject) record(step string, params map[string]any) {
 	project.mu.Lock()
 	defer project.mu.Unlock()
 	project.steps = append(project.steps, step)
+	if step == "check" || step == "run" {
+		project.coversOtherMode = append(project.coversOtherMode, params["CoversOtherMode"])
+	}
 	switch step {
 	case "assemblies":
 		project.asked = params

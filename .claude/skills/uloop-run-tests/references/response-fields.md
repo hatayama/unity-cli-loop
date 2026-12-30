@@ -1,13 +1,13 @@
 # run-tests response fields
 
-The answer of `--list-only` has its own fields: `references/test-list.md`.
+The answer of `--list-only` has its own fields: `references/test-list.md`. How a run in both modes joins the fields: `references/both-modes.md`.
 
 Returns JSON with:
 
 - `Success` (boolean): Whether every test passed or was skipped; `false` when a test or suite failed or a test was inconclusive
 - `Status` (string): Machine-readable execution status such as `Passed`, `Failed`, `Inconclusive`, `NoTestsFound`, `ExecutionFailed`, `NothingToRerun` (`--rerun-failed` found nothing to rerun; `Success` is `true`), or `NothingAffected` (`--affected` found no test to run; `Success` is `true`)
 - `HasFailures` (boolean): Whether any discovered test or suite failed
-- `Message` (string): Summary message. When a failure has no `File` or `Line`, or the failure list was cut off and may hide one, and the run did not use `--log-stack-traces`, it also names the rerun command that keeps the project's stack trace settings. That adds them unless the project has stack traces off for that log type. A result recovered after a Domain Reload does not carry this, because that run keeps its stack traces.
+- `Message` (string): Summary message. When a failure has no `File` or `Line`, or the failure list was cut off and may hide one, and the run did not use `--log-stack-traces`, it also names the rerun command that keeps the project's stack trace settings. That adds them unless the project has stack traces off for that log type. A result recovered after a Domain Reload does not carry this, because that run keeps its stack traces. When only tests of the other mode match the filter, `Message` has their number and the `--test-mode` that runs them; after `--rerun-failed` it also names failures recorded for the other mode.
 - `NoTestsFound` (boolean): Whether Unity Test Runner discovered zero matching tests
 - `NoTestsFoundExplanation` (string): Agent-facing explanation when `NoTestsFound` is true; empty otherwise. When `--rerun-failed` finds that every recorded test was renamed or removed, it says that instead of the test-assembly advice.
 - `CompletedAt` (string): ISO timestamp when the run finished
@@ -23,7 +23,7 @@ Returns JSON with:
 - `InconclusiveTests` (array, optional): Up to 10 inconclusive leaf tests with `FullName` and `Message`. Omitted when no test was inconclusive. When `InconclusiveCount` is greater than 10, only the first 10 are listed; the XML at `XmlPath` has every message.
 - `FailedSuites` (array, optional): Up to 10 suites that failed outside their tests (e.g. a `OneTimeSetUp` or `OneTimeTearDown` threw), with the `FailedTests` fields. The run is `Failed` even when `FailedCount` is 0. Omitted when none.
 - `ProposedTestAsmdef` (object, optional): `AssetPath` and `Content` of a ready-to-write test `.asmdef` (test-assembly wiring plus references to the project's assemblies under test). Present only when an unfiltered run found no tests and no test assembly exists for the TestMode.
-- `FilterType`, `FilterValue`, `UnfilteredTestCount` (optional): The filter that matched nothing, and how many tests exist without it. Present only with `NoTestsFound` and a filter.
+- `FilterType`, `FilterValue`, `UnfilteredTestCount` (optional): The filter that matched nothing, and how many tests exist without it. Present only with `NoTestsFound` and a filter that matches no test of the other mode either.
 - `UnfilteredTestNames` (string[], optional): The first 20 tests that exist without that filter
 - `UnfilteredCategories` (array, optional): Instead of the names for a category filter, `Name` and `TestCount` of up to 50 categories that exist, those with the most tests first
 - `CompileNote` (string, optional): States that the automatic compile ran and succeeded first and names `--skip-compile` as the opt-out. When the compile response carried a Warning (for example active hot-reload changes dropped by the domain reload) or loaded edited packages, the note repeats that. Omitted when `--skip-compile` was passed; a failed compile returns the compile error response instead.

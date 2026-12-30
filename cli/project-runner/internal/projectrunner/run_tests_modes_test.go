@@ -149,6 +149,20 @@ func TestRunTestsInBothModesGivesOneAnswer(t *testing.T) {
 	}
 }
 
+// Verifies that Unity is told in every request of a command for both modes that the other mode is covered, and never in one
+// for a single mode, where its advice to try the other mode is right.
+func TestRunTestsTellsUnityWhetherTheOtherModeIsCovered(t *testing.T) {
+	for mode, want := range map[string]string{"All": "[true,true,true,true]", "PlayMode": "[null,null]"} {
+		project := newAffectedProject(t)
+
+		project.run("--test-mode", mode)
+
+		if got := mustMarshal(t, project.coversOtherMode); got != want {
+			t.Errorf("--test-mode %s: %s, want %s", mode, got, want)
+		}
+	}
+}
+
 // Verifies that the PlayMode tests run although an EditMode test failed, and that the answer lists the failures of both
 // modes together, each with its mode.
 func TestRunTestsInBothModesReportsTheFailuresOfBoth(t *testing.T) {

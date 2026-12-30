@@ -19,7 +19,9 @@ uloop run-tests --list-only --filter-type category --filter-value Smoke
 - `CompileNote` (string, optional): As for a run
 - `Affected` (object, optional): As for a run with `--affected`: `references/affected-tests.md`
 
-When a filter matches nothing, the answer carries the fields a run reports for it instead of `Categories`, `TestNames`, and `ListPath`: `FilterType`, `FilterValue`, `UnfilteredTestCount`, and `UnfilteredTestNames`, or `UnfilteredCategories` for a category filter.
+With `--test-mode All`, and with `--affected` without a mode, `TestCount` is the sum of both modes, and `Modes` has `TestCount`, `Categories`, `TestNames`, and `ListPath` for each: `references/both-modes.md`.
+
+When a filter matches nothing, `Message` says how many tests it matches in the other mode. When it matches none there either, the answer carries the fields a run reports for it instead of `Categories`, `TestNames`, and `ListPath`: `FilterType`, `FilterValue`, `UnfilteredTestCount`, and `UnfilteredTestNames`, or `UnfilteredCategories` for a category filter.
 
 ## List file
 

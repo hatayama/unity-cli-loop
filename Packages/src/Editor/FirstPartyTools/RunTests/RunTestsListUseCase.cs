@@ -90,12 +90,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             IReadOnlyList<RunTestsListedTest> tests = RunTestsListSelector.Select(unfiltered.Tests, filter);
-            if (tests.Count == 0)
+            if (tests.Count > 0)
             {
-                return CreateEmptyListResponse(parameters, unfiltered.Tests);
+                return WriteList(parameters.TestMode, tests);
             }
 
-            return WriteList(parameters.TestMode, tests);
+            string otherModeHint = await RunTestsOtherModeHint
+                .TryCreateAsync(parameters, filter, _executionService, ct)
+                .ConfigureAwait(false);
+            return otherModeHint != null
+                ? RunTestsListResponse.CreateTestsInOtherMode(otherModeHint)
+                : CreateEmptyListResponse(parameters, unfiltered.Tests);
         }
 
         private async Task<RunTestsListResponse> ListAffectedAsync(RunTestsSchema parameters, CancellationToken ct)
@@ -129,9 +134,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private string FindRequestError(RunTestsSchema parameters)
         {
-            if (!RunTestsUseCase.IsSupportedTestMode(parameters.TestMode))
+            string testModeError = RunTestsTestModes.FindRequestError(parameters.TestMode);
+            if (testModeError != null)
             {
-                return "Unsupported test mode: " + parameters.TestMode;
+                return testModeError;
             }
 
             if (!_executionService.IsTestFrameworkAvailable)

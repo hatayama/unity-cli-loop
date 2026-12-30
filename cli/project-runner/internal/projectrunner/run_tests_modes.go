@@ -20,6 +20,10 @@ const (
 	runTestsAllModes = "All"
 
 	runTestsTestModeFlagName = "test-mode"
+
+	// runTestsCoversOtherModeParam tells Unity that this command also asks for the other mode, so that an answer does not
+	// advise the caller to try that mode.
+	runTestsCoversOtherModeParam = "CoversOtherMode"
 )
 
 // runTestsAfterEditModeWork is what run-tests did before its request for the PlayMode tests.
@@ -84,13 +88,22 @@ func (run *testsRun) execute(ctx context.Context) int {
 func (run *testsRun) resolve() ([]map[string]any, bool) {
 	requests := make([]map[string]any, 0, len(run.argsPerMode))
 	for _, args := range run.argsPerMode {
-		params, isResolved := resolveDynamicToolParams(run.connection, clicore.RunTestsCommandName, args, run.startPath, run.stderr)
+		params, isResolved := run.requestFor(args, run.stderr)
 		if !isResolved {
 			return nil, false
 		}
 		requests = append(requests, params)
 	}
 	return requests, true
+}
+
+// requestFor turns the options for one mode into a request to Unity.
+func (run *testsRun) requestFor(args []string, stderr io.Writer) (params map[string]any, isResolved bool) {
+	params, isResolved = resolveDynamicToolParams(run.connection, clicore.RunTestsCommandName, args, run.startPath, stderr)
+	if isResolved && len(run.argsPerMode) > 1 {
+		params[runTestsCoversOtherModeParam] = true
+	}
+	return params, isResolved
 }
 
 // send has Unity run the tests of one mode after the other. When a mode did not run to its end the next one stays out,

@@ -1200,7 +1200,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// What: filter-all NoTestsFound keeps the original message and omits unfiltered echo fields.
+        /// What: filter-all NoTestsFound omits unfiltered echo fields.
         /// </summary>
         [Test]
         public async Task ExecuteAsync_WhenFilterAllNoTestsFound_OmitsUnfilteredEchoFields()
@@ -1226,7 +1226,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             RunTestsResponse response = await useCase.ExecuteAsync(parameters, CancellationToken.None);
 
-            Assert.That(response.Message, Is.EqualTo(RunTestsResponse.NoTestsFoundMessage));
+            Assert.That(response.NoTestsFound, Is.EqualTo(true));
             Assert.That(response.ShouldSerializeFilterType(), Is.EqualTo(false));
             Assert.That(response.ShouldSerializeFilterValue(), Is.EqualTo(false));
             Assert.That(response.ShouldSerializeUnfilteredTestNames(), Is.EqualTo(false));
@@ -1914,7 +1914,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(response.Success, Is.False);
             Assert.That(
                 response.Message,
-                Is.EqualTo(
+                Does.StartWith(
                     "No completed PlayMode run is recorded for this project. Run uloop run-tests without --rerun-failed first."));
             Assert.That(executionService.WasCalled, Is.False);
         }
