@@ -75,6 +75,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             if (resolution.UnchangedDecision == HotReloadUnchangedSourceDecision.ShortCircuited)
             {
                 slot.DeferredAlreadyActive = alreadyActiveOutcomes;
+                sinks.UnappliedEdits =
+                    _domain.AppliedSources.ListUnappliedEdits(resolution.ProjectRelativePath);
             }
 
             slot.GroupFile = new HotReloadGroupFile(

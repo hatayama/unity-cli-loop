@@ -50,6 +50,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         public HotReloadNewSourceMembershipEvidence NewSourceMembershipEvidence { get; }
 
+        /// <summary>
+        /// Those of Warnings about edits of the file that wait for a compile, such as a field
+        /// initializer. An unchanged file repeats those of the reload that read it.
+        /// </summary>
+        public IReadOnlyList<string> UnappliedEdits { get; }
+
         /// <summary>How many of Warnings are type notices that say their type needs a compile.</summary>
         public int IntroducedTypeNoticeCount { get; }
 
@@ -69,7 +75,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadNewSourceMembershipEvidence newSourceMembershipEvidence = null,
             int introducedTypeNoticeCount = 0,
             string[] addedEnumMemberNames = null,
-            string workerSourcePath = null)
+            string workerSourcePath = null,
+            IReadOnlyList<string> unappliedEdits = null)
         {
             Outcomes = outcomes;
             Warnings = warnings;
@@ -88,6 +95,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IntroducedTypeNoticeCount = introducedTypeNoticeCount;
             AddedEnumMemberNames = addedEnumMemberNames ?? Array.Empty<string>();
             WorkerSourcePath = workerSourcePath;
+            UnappliedEdits = unappliedEdits ?? Array.Empty<string>();
         }
     }
 }

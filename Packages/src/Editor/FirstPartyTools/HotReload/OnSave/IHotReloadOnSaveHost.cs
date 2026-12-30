@@ -36,6 +36,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         bool IsCompiling { get; }
 
         /// <summary>
+        /// Whether that compile starts only when Play Mode ends, as Unity's preferences allow. Asked
+        /// only while <see cref="IsCompiling"/> is true.
+        /// </summary>
+        bool IsCompileHeldUntilPlayModeEnds { get; }
+
+        /// <summary>
         /// Whether a command, a recording or a measurement is going on, under which the code of the
         /// game must not change by itself.
         /// </summary>

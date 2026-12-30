@@ -67,6 +67,8 @@ internal sealed class WorkerSourceUnit
 
     public List<string> DeclarationDriftWarnings { get; } = new List<string>();
 
+    public List<string> UnappliedEditWarnings { get; } = new List<string>();
+
     public List<WorkerRemovedMember> RemovedMembers { get; } = new List<WorkerRemovedMember>();
 
     public List<WorkerRemovedMethodSignature> RemovedMethodSignatures { get; } =

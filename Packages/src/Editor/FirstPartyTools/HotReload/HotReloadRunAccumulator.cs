@@ -144,7 +144,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _files.Add(new HotReloadRunFile(
                     projectRelativePath,
                     fileResult.SourceContentSha256,
-                    HasChangedRunningCode(fileResult)));
+                    HasChangedRunningCode(fileResult),
+                    fileResult.UnappliedEdits));
             }
 
             HotReloadOutcomeAggregation.AppendDistinct(_suppressedPausePointIds, fileResult.SuppressedPausePointIds);
@@ -171,7 +172,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     fileResult.AppliedAddedFieldsOrConsts),
                 fileResult.NewSourceMembershipEvidence,
                 fileResult.WorkerSourcePath,
-                CollectUnappliedRows(fileResult.Outcomes));
+                CollectUnappliedRows(fileResult.Outcomes),
+                fileResult.UnappliedEdits);
             _siblingLedgerUpdates.Observe(projectRelativePath, fileResult);
         }
 
@@ -211,7 +213,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     decision.Hash,
                     decision.Kind == HotReloadAppliedSourceRecordKind.FullyApplied,
                     pair.Value.WorkerSourcePath,
-                    pair.Value.UnappliedRows);
+                    pair.Value.UnappliedRows,
+                    pair.Value.UnappliedEdits);
 
                 // Why a null evidence leaves the recorded one alone: a result that carries none is
                 // a file the compiler lists, or one that ended before its target was resolved.
@@ -460,12 +463,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadAppliedSourceRecordDecision decision,
                 HotReloadNewSourceMembershipEvidence evidence,
                 string workerSourcePath,
-                IReadOnlyList<HotReloadUnappliedRow> unappliedRows)
+                IReadOnlyList<HotReloadUnappliedRow> unappliedRows,
+                IReadOnlyList<string> unappliedEdits)
             {
                 Decision = decision;
                 Evidence = evidence;
                 WorkerSourcePath = workerSourcePath;
                 UnappliedRows = unappliedRows;
+                UnappliedEdits = unappliedEdits;
             }
 
             internal HotReloadAppliedSourceRecordDecision Decision { get; }
@@ -475,6 +480,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             internal string WorkerSourcePath { get; }
 
             internal IReadOnlyList<HotReloadUnappliedRow> UnappliedRows { get; }
+
+            internal IReadOnlyList<string> UnappliedEdits { get; }
         }
     }
 }

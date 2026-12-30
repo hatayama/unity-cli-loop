@@ -52,8 +52,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why not the word on unchanged files that were taken along: it would follow almost every
             // save, and it asks for nothing.
-            IEnumerable<string> runWarnings =
-                result.Warnings.Where(warning => !result.SiblingSummaryWarnings.Contains(warning));
+            // Why not an edit that waits for a compile either: it is the reason its file is not live.
+            HashSet<string> saidElsewhere = new HashSet<string>(
+                result.Files.SelectMany(file => file.UnappliedEdits).Concat(result.SiblingSummaryWarnings),
+                StringComparer.Ordinal);
+            IEnumerable<string> runWarnings = result.Warnings.Where(warning => !saidElsewhere.Contains(warning));
             return new HotReloadOnSaveRun(
                 outcomes,
                 runWarnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
@@ -91,10 +94,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         RefusalRank.Failed);
                 }
             }
+
+            foreach (HotReloadRunFile file in result.Files)
+            {
+                foreach (string edit in file.UnappliedEdits.Distinct())
+                {
+                    yield return new Refusal(file.ProjectRelativePath, string.Empty, edit, RefusalRank.WaitsForCompile);
+                }
+            }
         }
 
-        // Why in this order: a refusal of the whole file is the cause of the rows below it, and a
-        // skipped method often only follows from a failed one.
+        // Why in this order: a refusal of the whole file is the cause of the rows below it, a skipped
+        // method often only follows from a failed one, and nobody can do more than compile about an
+        // edit that waits for it.
         private static RefusalRank RankOf(HotReloadMethodOutcome method)
         {
             if (method.Method == HotReloadFileLevelFailureSummary.FileLevelMethodName)
@@ -109,10 +121,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             return result.Methods
                 .Where(method => method.Kind == HotReloadMethodOutcomeKind.Patched
-                    || method.Kind == HotReloadMethodOutcomeKind.Added)
+                    || method.Kind == HotReloadMethodOutcomeKind.Added
+                    || method.Kind == HotReloadMethodOutcomeKind.AlreadyActive)
                 .Select(method => method.FilePath)
                 .Concat(result.IntroducedTypes
-                    .Where(type => type.Kind == HotReloadIntroducedTypeOutcomeKind.Introduced)
+                    .Where(type => type.Kind == HotReloadIntroducedTypeOutcomeKind.Introduced
+                        || type.Kind == HotReloadIntroducedTypeOutcomeKind.AlreadyActive)
                     .Select(type => type.OwnerProjectRelativePath))
                 .Where(path => !string.IsNullOrEmpty(path));
         }
@@ -172,7 +186,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             WholeFile = 0,
             Failed = 1,
-            Skipped = 2
+            Skipped = 2,
+            WaitsForCompile = 3
         }
 
         private readonly struct Refusal
@@ -194,7 +209,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             internal string Describe()
             {
-                return Rank == RefusalRank.WholeFile ? _reason : _name + ": " + _reason;
+                return Rank == RefusalRank.WholeFile || Rank == RefusalRank.WaitsForCompile
+                    ? _reason
+                    : _name + ": " + _reason;
             }
         }
     }

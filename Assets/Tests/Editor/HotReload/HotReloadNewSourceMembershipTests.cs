@@ -124,7 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // whole replacement domain, and the applied source ledger is part of that domain.
             using (HotReloadCompositionRoot.BeginReplacement(HotReloadCompositionRoot.CreateProductionServices()))
             {
-                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, "stale-hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, "stale-hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
                 ActivateIntroducedTypeFor(existingScriptPath, "artifact.dll");
 
                 ResolveExistingScript("introduced-type-active");
@@ -149,7 +149,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             using (HotReloadCompositionRoot.BeginReplacement(HotReloadCompositionRoot.CreateProductionServices()))
             {
-                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, currentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, currentHash, false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
 
                 HotReloadPatchTargetResolution resolution = ResolveExistingScript("introduced-type-absent");
 
@@ -173,7 +173,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             using (HotReloadCompositionRoot.BeginReplacement(HotReloadCompositionRoot.CreateProductionServices()))
             {
-                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, "stale-hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+                HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(existingScriptPath, "stale-hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
 
                 HotReloadPatchTargetResolution resolution = ResolveExistingScript("ledger-entry-stale");
 

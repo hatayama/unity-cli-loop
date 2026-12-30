@@ -492,8 +492,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void AppliedSource_IsRecordedAndClearedPerFile()
         {
-            _access.Domain.AppliedSources.RecordAppliedSource(FileOne, "hash-one", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
-            _access.Domain.AppliedSources.RecordAppliedSource(FileTwo, "hash-two", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+            _access.Domain.AppliedSources.RecordAppliedSource(FileOne, "hash-one", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
+            _access.Domain.AppliedSources.RecordAppliedSource(FileTwo, "hash-two", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
 
             (string Hash, bool IsFullyApplied)? recorded = _access.Domain.AppliedSources.TryGetAppliedSource(FileOne);
             Assert.That(recorded, Is.Not.Null);
@@ -583,8 +583,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _access.ReplaceAddedFields(FileOne, new[] { "DomainHost.count" });
             _access.ReplaceAddedFields(FileTwo, new[] { "DomainHost.label" });
             HotReloadInvocationRegistry.Increment(AddedMethodKey);
-            _access.Domain.AppliedSources.RecordAppliedSource(FileOne, "hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
-            _access.Domain.AppliedSources.RecordAppliedSource(FileTwo, "other-hash", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>());
+            _access.Domain.AppliedSources.RecordAppliedSource(FileOne, "hash", true, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
+            _access.Domain.AppliedSources.RecordAppliedSource(FileTwo, "other-hash", false, "/worker-copy/Recorded.cs", Array.Empty<HotReloadUnappliedRow>(), Array.Empty<string>());
             _access.Domain.AppliedSources.RecordNewSourceMembershipEvidence(FileOne, CreateMembershipEvidence(FileOne));
             _access.Domain.AppliedSources.RecordNewSourceMembershipEvidence(FileTwo, CreateMembershipEvidence(FileTwo));
             _access.RecordSupersededSignature(FileOne, SupersededMethodKey, "Superseded(int)");
@@ -722,7 +722,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     RecordedSourceHash,
                     false,
                     string.Empty,
-                    Array.Empty<HotReloadUnappliedRow>()));
+                    Array.Empty<HotReloadUnappliedRow>(),
+                    Array.Empty<string>()));
 
             Assert.That(_access.Domain.AppliedSources.TryGetAppliedSource(FileOne), Is.Null);
         }
@@ -740,7 +741,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     RecordedSourceHash,
                     false,
                     RecordedWorkerSourcePath,
-                    null));
+                    null,
+                    Array.Empty<string>()));
 
             Assert.That(_access.Domain.AppliedSources.TryGetAppliedSource(FileOne), Is.Null);
         }
@@ -1158,7 +1160,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 RecordedSourceHash,
                 rows.Length == 0,
                 RecordedWorkerSourcePath,
-                rows);
+                rows,
+                Array.Empty<string>());
         }
 
         // Records PlainRecordedPath with no rows and NestedRecordedPath, which ends with it, with
@@ -1170,13 +1173,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 RecordedSourceHash,
                 true,
                 RecordedWorkerSourcePath,
-                Array.Empty<HotReloadUnappliedRow>());
+                Array.Empty<HotReloadUnappliedRow>(),
+                Array.Empty<string>());
             _access.Domain.AppliedSources.RecordAppliedSource(
                 NestedRecordedPath,
                 RecordedSourceHash,
                 false,
                 RecordedWorkerSourcePath,
-                new[] { new HotReloadUnappliedRow(SkippableLabel(), HotReloadUnappliedRowKind.Skipped) });
+                new[] { new HotReloadUnappliedRow(SkippableLabel(), HotReloadUnappliedRowKind.Skipped) },
+                Array.Empty<string>());
         }
 
         private static string SkippableLabel()

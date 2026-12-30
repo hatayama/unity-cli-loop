@@ -535,6 +535,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a response says that saved edits have to wait while Unity compiles, and for
+        /// what, although no look can tell whether there are any, and that the next look ends that.
+        /// </summary>
+        [TestCase(false, "until that is done")]
+        [TestCase(true, "until Play Mode ends")]
+        public void TakeReport_WhileUnityCompiles_SaysThatSavedEditsWait(bool isHeld, string expected)
+        {
+            _host.IsCompiling = true;
+            _host.IsCompileHeldUntilPlayModeEnds = isHeld;
+            _host.Save(Player, "v1");
+            _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+
+            SavedEditsReport during = _onSave.TakeReport(AnyTool);
+            UpdateFor(1);
+            string statusDuring = _onSave.Describe().Message;
+            _host.IsCompiling = false;
+            _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+            UpdateFor(0.1);
+            SavedEditsReport afterwards = _onSave.TakeReport(AnyTool);
+
+            Assert.That(during.Message, Does.Contain(expected));
+            Assert.That(statusDuring, Is.EqualTo(during.Message));
+            Assert.That(_host.ConsoleWarnings, Is.Empty);
+            Assert.That(afterwards.Message, Is.Empty);
+            Assert.That(afterwards.Applied, Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that the response of a command says that its saved edit is not live when Unity
+        /// began to compile before the reload could take it.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenUnityWasNotReadyForTheReload_SaysThatSavedEditsWait()
+        {
+            _host.RefusesAsNotReady = true;
+            _host.Save(Player, "v1");
+
+            Task waiting = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
+            UpdateFor(0.1);
+
+            Assert.That(waiting.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_onSave.TakeReport(AnyTool).Message, Does.Contain("compiling or importing"));
+        }
+
+        /// <summary>
         /// Verifies that leaving Play Mode lets a waiting command go on, because nothing is brought
         /// live any more.
         /// </summary>
@@ -550,6 +595,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(waiting.Status, Is.EqualTo(TaskStatus.RanToCompletion));
             Assert.That(_host.Reloads, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a command goes on waiting for a running reload when saves stop to go live by
+        /// themselves meanwhile: a requested reload or a compile would otherwise work beside it.
+        /// </summary>
+        [TestCase("hot-reload", true)]
+        [TestCase("hot-reload", false)]
+        [TestCase("compile", false)]
+        [TestCase(AnyTool, true)]
+        public void BringSavedEditsLive_WhenTheModeEndsDuringAReload_WaitsForThatReload(string toolName, bool endsWithPlayMode)
+        {
+            _host.HoldsReloads = true;
+            _host.Save(Player, "v1");
+            UpdateFor(0.3);
+            _host.IsInUse = true;
+            Task waiting = _onSave.BringSavedEditsLiveAsync(toolName, CancellationToken.None);
+            _host.IsPlaying = !endsWithPlayMode;
+            _host.IsOn = endsWithPlayMode;
+
+            UpdateFor(0.1);
+            bool waitedForTheReload = !waiting.IsCompleted;
+            _host.FinishReload();
+            _onSave.Tick();
+
+            Assert.That(waitedForTheReload, Is.True);
+            Assert.That(waiting.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
         }
 
         /// <summary>
@@ -856,6 +929,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a requested reload that finds a refused script as it was, and therefore does
+        /// not say which content it read, neither starts another reload nor repeats the warning.
+        /// </summary>
+        [Test]
+        public void RecordRequestedReload_WhenARefusalIsUnchanged_LeavesItAtThat()
+        {
+            _host.Refuse("v1", "An initializer needs a compile.");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, null, "An initializer needs a compile.") },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(1));
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().File, Is.EqualTo(Player));
+        }
+
+        /// <summary>
         /// Verifies that changes --revert-all has taken off stay off until the next save, instead of
         /// coming back a moment later.
         /// </summary>
@@ -875,6 +970,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             UpdateFor(1);
 
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Enemy + " " + Player }));
+        }
+
+        /// <summary>
+        /// Verifies that --revert-all also takes off what was saved right before it and no look has seen
+        /// yet: it would otherwise go live after the revert and take the reverted changes along.
+        /// </summary>
+        [Test]
+        public void PrepareRevertAll_WhenAScriptWasJustSaved_BringsThatOneLiveFirst()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.IsInUse = true;
+            _host.Save(Enemy, "v1");
+
+            Task prepared = _onSave.PrepareRevertAllAsync(CancellationToken.None);
+            bool waitedForTheSave = !prepared.IsCompleted;
+            _onSave.Tick();
+            _onSave.Tick();
+            TaskStatus status = prepared.Status;
+            _onSave.RecordRevertAll();
+            _host.IsInUse = false;
+            UpdateFor(2);
+
+            Assert.That(waitedForTheSave, Is.True);
+            Assert.That(status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Enemy }));
+            Assert.That(
+                _onSave.Describe().NotLive.Select(edit => edit.File),
+                Is.EqualTo(new[] { Enemy, Player }));
         }
 
         /// <summary>

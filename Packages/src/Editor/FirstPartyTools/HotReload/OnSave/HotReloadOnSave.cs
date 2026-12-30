@@ -68,6 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (_host.IsCompiling)
             {
+                NoteEditorNotReady();
                 // Why let go: a compile can last longer than a command may take, and the reload
                 // would be refused until it ends.
                 _waiters.ReleaseAll();
@@ -87,23 +88,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why not before the command that ends a recording or a measurement: it would contain the
             // reload itself and a last moment of other code.
-            if (ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName))
-            {
-                return _reload == null
-                    ? Task.CompletedTask
-                    : _waiters.Add(isAnsweredByRunningWork: true, ct);
-            }
-
-            if (!FollowHost() || _host.IsCompiling)
-            {
-                return Task.CompletedTask;
-            }
-
-            Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
-            // Why here: the next update of an Editor in the background can be a tenth of a second
-            // away, which every command would then take longer.
-            Tick();
-            return live;
+            return ReadsSavedScriptsItself(toolName) || _host.HasOpenSession(toolName)
+                ? WaitForRunningReload(ct)
+                : BringEverythingLive(ct);
         }
 
         public SavedEditsReport TakeReport(string toolName)
@@ -140,6 +127,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             TakeOutcomes(run, Array.Empty<HotReloadSavedSource>(), warnsInConsole: false);
             PublishState();
+        }
+
+        /// <summary>
+        /// Completes once what was saved before is live or refused, so that --revert-all takes all of
+        /// it off.
+        /// </summary>
+        public Task PrepareRevertAllAsync(CancellationToken ct)
+        {
+            return BringEverythingLive(ct);
         }
 
         /// <summary>
@@ -194,6 +190,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _message);
         }
 
+        private Task BringEverythingLive(CancellationToken ct)
+        {
+            if (!FollowHost())
+            {
+                return WaitForRunningReload(ct);
+            }
+
+            if (_host.IsCompiling)
+            {
+                NoteEditorNotReady();
+                return WaitForRunningReload(ct);
+            }
+
+            Task live = _waiters.Add(isAnsweredByRunningWork: false, ct);
+            // Why here: the next update of an Editor in the background can be a tenth of a second
+            // away, which every command would then take longer.
+            Tick();
+            return live;
+        }
+
+        // Why every command does at least this: the reload would change the code under it, and a
+        // requested reload or a compile would work beside it on the same records.
+        private Task WaitForRunningReload(CancellationToken ct)
+        {
+            return _reload == null
+                ? Task.CompletedTask
+                : _waiters.Add(isAnsweredByRunningWork: true, ct);
+        }
+
         // Why these two: hot-reload applies the saved scripts and compile replaces them, so bringing
         // them live first would do the work twice, and their own responses say what is not live.
         private static bool ReadsSavedScriptsItself(string toolName)
@@ -244,7 +269,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             _record.Clear();
             _report.Clear();
-            _waiters.ReleaseAll();
+            _waiters.AnswerAll();
+            // Why not while a reload runs: no command may run beside it. Its end lets them go.
+            if (_reload == null)
+            {
+                _waiters.ReleaseAnswered();
+            }
+
             _untriedAtLastLook = Array.Empty<HotReloadSavedSource>();
             _isTooMany = false;
             _message = string.Empty;
@@ -358,6 +389,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        // Says in the responses that saved edits have to wait, whether there are any or not: nobody
+        // can look while Unity is not ready. The next look that works takes it back.
+        private void NoteEditorNotReady()
+        {
+            string message = _host.IsCompiling && _host.IsCompileHeldUntilPlayModeEnds
+                ? HotReloadOnSaveTexts.CompileHeldMessage
+                : HotReloadOnSaveTexts.CompilingMessage;
+            // Why only when it changes: a compile that Unity holds back lasts for the whole Play Mode,
+            // and this runs with every update of the Editor.
+            if (message == _message)
+            {
+                return;
+            }
+
+            _message = message;
+            PublishState();
+        }
+
         private void FinishReload(bool isActive)
         {
             if (_reload == null || !_reload.IsCompleted)
@@ -374,6 +423,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadOnSaveRun run = ReadRun(reload, reloaded);
             if (isActive && run.IsEditorNotReady)
             {
+                NoteEditorNotReady();
                 _nextLookAt = _host.Now + HotReloadOnSaveLimits.SecondsUntilEditorIsReady;
             }
             else if (isActive)
@@ -481,10 +531,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Nobody knows which content the outcome is about, so the next look decides afresh. Why a
         // refusal is forgotten first: it took off what the script had live, and the look would
-        // otherwise find the same content and take it for live still.
+        // otherwise find the same content and take it for live still. Why not one that is known
+        // already: the script is as it was, and forgetting it would only start another reload.
         private void TakeUnknownContent(HotReloadOnSaveOutcome outcome)
         {
-            if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+            if (outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive
+                && !_record.IsRefusedFor(outcome.Path, outcome.Reason))
             {
                 _record.Forget(outcome.Path);
             }

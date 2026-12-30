@@ -143,7 +143,8 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
                 toolSettingsUseCase,
                 skillSetupUseCase,
                 thirdPartyToolMigrationUseCase,
-                executionActivity);
+                executionActivity,
+                editorRuntimeStateService);
         }
     }
 
@@ -160,7 +161,8 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
             ToolSettingsUseCase toolSettingsUseCase,
             SkillSetupUseCase skillSetupUseCase,
             ThirdPartyToolMigrationUseCase thirdPartyToolMigrationUseCase,
-            EditorExecutionActivity executionActivity)
+            EditorExecutionActivity executionActivity,
+            IEditorRuntimeStatePort editorRuntimeState)
         {
             DomainReloadDetectionService = domainReloadDetectionService;
             EditorSettingsPort = editorSettingsPort;
@@ -173,6 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
             SkillSetupUseCase = skillSetupUseCase;
             ThirdPartyToolMigrationUseCase = thirdPartyToolMigrationUseCase;
             ExecutionActivity = executionActivity;
+            EditorRuntimeState = editorRuntimeState;
         }
 
         internal IDomainReloadDetectionService DomainReloadDetectionService { get; }
@@ -186,5 +189,6 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
         internal SkillSetupUseCase SkillSetupUseCase { get; }
         internal ThirdPartyToolMigrationUseCase ThirdPartyToolMigrationUseCase { get; }
         internal EditorExecutionActivity ExecutionActivity { get; }
+        internal IEditorRuntimeStatePort EditorRuntimeState { get; }
     }
 }

@@ -53,6 +53,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool IsCompiling => EditorApplication.isCompiling || EditorApplication.isUpdating;
 
+        public bool IsCompileHeldUntilPlayModeEnds => _ports.IsCompileHeldUntilPlayModeEnds();
+
         public bool IsInUse => _ports.IsCommandRunning() || IsAnySessionOpen();
 
         public double Now => EditorApplication.timeSinceStartup;

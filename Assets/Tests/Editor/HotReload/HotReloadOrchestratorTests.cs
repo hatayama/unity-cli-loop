@@ -2594,6 +2594,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: an edit that waits for a compile is named with its file by the reload that applies
+        /// the other edits, and again by a second reload of the same source, which does not read the
+        /// file anew.
+        /// </summary>
+        [Test]
+        public async Task Run_WithAnEditThatWaitsForACompile_NamesItOnEveryReload()
+        {
+            string fixturePath = ResolveE2EFixturePath();
+            string editedPath = WriteEditedSource(
+                "UnappliedEditOnEveryReload.cs",
+                File.ReadAllText(fixturePath)
+                    .Replace("private int _secret = 10;", "private int _secret = 12;", StringComparison.Ordinal)
+                    .Replace("return _secret + delta;", "return _secret + delta + 100;", StringComparison.Ordinal));
+
+            HotReloadOrchestratorResult first = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { fixturePath },
+                editedPath,
+                CancellationToken.None);
+            HotReloadOrchestratorResult second = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { fixturePath },
+                editedPath,
+                CancellationToken.None);
+
+            AssertHasPatched(first, nameof(HotReloadE2EFixture.ComputeWithPrivate));
+            AssertHasAlreadyActive(second, nameof(HotReloadE2EFixture.ComputeWithPrivate));
+            IReadOnlyList<string> unapplied = first.Files[0].UnappliedEdits;
+            Assert.That(unapplied.Count, Is.EqualTo(1));
+            Assert.That(unapplied[0], Does.Contain("field initializer: _secret"));
+            Assert.That(second.Files[0].UnappliedEdits, Is.EqualTo(unapplied));
+        }
+
+        /// <summary>
         /// What: after a patch, reloading the compiled on-disk baseline still peels that patch
         /// (the revert-to-compiled path is not swallowed by the identical-source short-circuit).
         /// </summary>

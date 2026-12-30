@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -11,7 +12,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="projectRelativePath">The path of the script with forward slashes.</param>
         /// <param name="contentSha256">The hash of the bytes the run read, or null when it ended before reading them.</param>
         /// <param name="isChanged">Whether the run changed the running code to match the file, by applying edits or by taking earlier ones off.</param>
-        internal HotReloadRunFile(string projectRelativePath, string contentSha256, bool isChanged)
+        /// <param name="unappliedEdits">Says for each edit of the file that waits for a compile what it is, whether the other edits are live or not.</param>
+        internal HotReloadRunFile(
+            string projectRelativePath,
+            string contentSha256,
+            bool isChanged,
+            IReadOnlyList<string> unappliedEdits = null)
         {
             if (string.IsNullOrEmpty(projectRelativePath))
             {
@@ -21,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ProjectRelativePath = projectRelativePath;
             ContentSha256 = contentSha256;
             IsChanged = isChanged;
+            UnappliedEdits = unappliedEdits ?? Array.Empty<string>();
         }
 
         internal string ProjectRelativePath { get; }
@@ -28,5 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal string ContentSha256 { get; }
 
         internal bool IsChanged { get; }
+
+        internal IReadOnlyList<string> UnappliedEdits { get; }
     }
 }
