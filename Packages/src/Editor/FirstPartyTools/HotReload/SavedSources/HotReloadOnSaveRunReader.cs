@@ -206,7 +206,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Path = path;
                 Rank = rank;
                 _name = name;
-                _reason = string.IsNullOrEmpty(reason) ? ReasonOfUnexplainedRefusal : reason;
+                // Why the path is shortened: the compiler names a file that does not parse by its full
+                // path, and the reason goes into every response until the edit is live.
+                _reason = string.IsNullOrEmpty(reason)
+                    ? ReasonOfUnexplainedRefusal
+                    : reason.Replace(System.IO.Path.GetFullPath(path), path);
             }
 
             internal string Path { get; }

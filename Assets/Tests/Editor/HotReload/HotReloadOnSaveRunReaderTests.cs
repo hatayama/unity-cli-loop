@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using NUnit.Framework;
@@ -210,6 +211,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
             Assert.That(outcome.Reason, Is.EqualTo("Game.Boss: CS0246"));
+        }
+
+        /// <summary>
+        /// Verifies that a reason names the script the way the outcome does, without the folders the
+        /// project lies in: it goes into every response until the edit is live.
+        /// </summary>
+        [Test]
+        public void Read_WhenTheReasonHoldsTheFullPath_ShortensIt()
+        {
+            const string Error = "(12,29): error CS1525: Invalid expression term ';'";
+            HotReloadOnSaveOutcome outcome = Read(
+                new[] { HotReloadMethodOutcome.Failed("(file)", Path.GetFullPath(Player) + Error, Player) },
+                Untouched(Player)).Outcomes.Single();
+
+            Assert.That(outcome.Reason, Is.EqualTo(Player + Error));
         }
 
         /// <summary>
