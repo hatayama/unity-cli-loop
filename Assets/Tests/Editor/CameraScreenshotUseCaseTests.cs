@@ -226,20 +226,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies the answer says that other cameras are left out, for a camera that the Built-in pipeline draws over them.
+        /// Verifies a camera counts as drawn over others only when it does not clear their picture, which only the Built-in
+        /// pipeline lets it do.
         /// </summary>
-        [TestCase(CameraClearFlags.Depth, true)]
-        [TestCase(CameraClearFlags.Nothing, true)]
-        [TestCase(CameraClearFlags.Skybox, false)]
-        [TestCase(CameraClearFlags.SolidColor, false)]
-        public void CaptureAsync_WithACameraDrawnOverOthers_SaysThatTheyAreLeftOut(CameraClearFlags clearFlags, bool drawsOverOthers)
+        [TestCase(CameraClearFlags.Depth, true, true)]
+        [TestCase(CameraClearFlags.Nothing, true, true)]
+        [TestCase(CameraClearFlags.Skybox, true, false)]
+        [TestCase(CameraClearFlags.SolidColor, true, false)]
+        [TestCase(CameraClearFlags.Depth, false, false)]
+        [TestCase(CameraClearFlags.Nothing, false, false)]
+        public void DrawsOverOthers_OnlyInTheBuiltInPipelineWithoutClearing(
+            CameraClearFlags clearFlags, bool isBuiltInPipeline, bool expected)
         {
-            CreateCamera("UICamera", null).clearFlags = clearFlags;
-
-            ScreenshotResponse response = Capture(new RecordingRenderer(), CreateRequest("UICamera"));
-
-            bool isBuiltIn = GraphicsSettings.currentRenderPipeline == null;
-            Assert.That(response.Message.Contains("over other cameras"), Is.EqualTo(drawsOverOthers && isBuiltIn));
+            Assert.That(CameraScreenshotUseCase.DrawsOverOthers(clearFlags, isBuiltInPipeline), Is.EqualTo(expected));
         }
 
 #if ULOOP_HAS_URP

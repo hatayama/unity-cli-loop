@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -23,11 +24,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public sealed class SceneCameraRendererTests
     {
-        // Far from everything the open scene may contain, so a camera here sees only what a test puts in front of it.
-        private static readonly Vector3 Stage = new(5000f, 5000f, 5000f);
         private static readonly Vector2Int GameViewSize = new(64, 48);
 
         private readonly List<Object> _created = new();
+
+        [SetUp]
+        public void SetUp()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
 
         [TearDown]
         public void TearDown()
@@ -38,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
 
             _created.Clear();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
 
         /// <summary>
@@ -92,6 +98,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies a camera whose texture holds only depth is drawn in colors all the same.
+        /// </summary>
+        [TestCase(RenderTextureFormat.Depth)]
+        [TestCase(RenderTextureFormat.Shadowmap)]
+        public void Render_WithADepthOnlyTargetTexture_GivesColors(RenderTextureFormat format)
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.targetTexture = Keep(new RenderTexture(40, 20, 24, format));
+
+            Texture2D image = Render(camera);
+
+            Assert.That(new Vector2Int(image.width, image.height), Is.EqualTo(new Vector2Int(40, 20)));
+            Assert.That(image.GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(0, 255, 0, 255) }));
+        }
+
+        /// <summary>
+        /// Verifies something translucent is drawn over black exactly once for a camera that does not clear the picture: as
+        /// for one that clears it to black.
+        /// </summary>
+        [TestCase(CameraClearFlags.Depth)]
+        [TestCase(CameraClearFlags.Nothing)]
+        public void Render_WithACameraThatDoesNotClear_DrawsTranslucentThingsOnce(CameraClearFlags clearFlags)
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.black);
+            CreateQuad(camera, 2f, new Color(1f, 1f, 1f, 0.5f), true);
+            Color32[] overBlack = Render(camera).GetPixels32();
+
+            camera.clearFlags = clearFlags;
+            Color32[] captured = Render(camera).GetPixels32();
+
+            Assert.That(overBlack.Distinct().Count(), Is.GreaterThan(1), "the square is in the picture");
+            Assert.That(FindLargestDifference(overBlack, captured), Is.LessThanOrEqualTo(1));
+        }
+
+        /// <summary>
         /// Verifies the picture is the one the game shows, also where colors brighter than white are drawn over: they are
         /// lost when the camera draws into an ordinary texture.
         /// </summary>
@@ -100,8 +143,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             IgnoreWithoutARealGpu();
             Camera camera = CreateSolidColorCamera(Color.black);
-            // Why the highest depth: whatever the open scene draws, this camera draws over it.
-            camera.depth = 1000f;
             CreateQuad(camera, 3f, new Color(4f, 2f, 1f, 1f), false);
             CreateQuad(camera, 2f, new Color(0f, 0f, 0f, 0.5f), true);
             Vector2Int size = OffscreenGameRender.GetRenderSize();
@@ -114,10 +155,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies the camera, the active RenderTexture, the shader compilation state and the scene are left as they were.
+        /// Verifies the camera, the render state and the scene are left as they were, also when the drawing fails halfway.
         /// </summary>
-        [Test]
-        public void Render_LeavesEverythingAsItWas()
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void Render_LeavesEverythingAsItWas(bool writesSrgb, bool fails)
         {
             IgnoreWithoutARealGpu();
             Camera camera = CreateSolidColorCamera(Color.green);
@@ -126,37 +170,78 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Rect viewport = new(0.5f, 0f, 0.5f, 1f);
             camera.targetTexture = ownTarget;
             camera.rect = viewport;
-            bool sceneWasDirty = camera.gameObject.scene.isDirty;
             bool allowedAsync = ShaderUtil.allowAsyncCompilation;
+            bool wroteSrgb = GL.sRGBWrite;
             RenderTexture previousActive = RenderTexture.active;
+            Camera.CameraCallback previousListeners = Camera.onPostRender;
             try
             {
                 RenderTexture.active = callerTarget;
                 ShaderUtil.allowAsyncCompilation = true;
+                GL.sRGBWrite = writesSrgb;
 
-                Render(camera);
+                if (fails)
+                {
+                    RenderWithAFailingCanvas(camera);
+                }
+                else
+                {
+                    Render(camera);
+                }
 
                 Assert.That(RenderTexture.active, Is.SameAs(callerTarget));
                 Assert.That(ShaderUtil.allowAsyncCompilation, Is.True);
+                Assert.That(GL.sRGBWrite, Is.EqualTo(writesSrgb));
+                Assert.That(Camera.onPostRender, Is.EqualTo(previousListeners));
                 Assert.That(camera.targetTexture, Is.SameAs(ownTarget));
                 Assert.That(camera.rect, Is.EqualTo(viewport));
-                Assert.That(camera.gameObject.scene.isDirty, Is.EqualTo(sceneWasDirty));
+                Assert.That(camera.gameObject.scene.isDirty, Is.False);
             }
             finally
             {
                 RenderTexture.active = previousActive;
                 ShaderUtil.allowAsyncCompilation = allowedAsync;
+                GL.sRGBWrite = wroteSrgb;
             }
         }
 
         /// <summary>
-        /// Verifies a camera whose part of the screen lies outside the screen gives no picture instead of an empty one.
+        /// Verifies the camera keeps its background color when the pipeline writes another one while it draws, as URP does
+        /// for a camera with MSAA.
         /// </summary>
         [Test]
-        public void Render_WithAViewportOutsideTheScreen_GivesNothing()
+        public void Render_WhenThePipelineWritesToTheCamera_PutsTheColorBack()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            void WriteBuiltIn(Camera drawn) => drawn.backgroundColor = Color.black;
+            void WritePipeline(ScriptableRenderContext context, Camera drawn) => drawn.backgroundColor = Color.black;
+            Camera.onPreRender += WriteBuiltIn;
+            RenderPipelineManager.beginCameraRendering += WritePipeline;
+            try
+            {
+                Render(camera);
+            }
+            finally
+            {
+                Camera.onPreRender -= WriteBuiltIn;
+                RenderPipelineManager.beginCameraRendering -= WritePipeline;
+            }
+
+            Assert.That(camera.backgroundColor, Is.EqualTo(Color.green));
+        }
+
+        /// <summary>
+        /// Verifies a camera whose part of the screen lies outside the screen, or has no size, gives no picture instead of an
+        /// empty one.
+        /// </summary>
+        [TestCase(1f, 0f, 1f, 1f)]
+        [TestCase(0.5f, 0f, -0.5f, 1f)]
+        [TestCase(0f, 0.5f, 1f, -0.5f)]
+        public void Render_WithAnEmptyViewport_GivesNothing(float x, float y, float width, float height)
         {
             Camera camera = CreateSolidColorCamera(Color.green);
-            camera.rect = new Rect(1f, 0f, 1f, 1f);
+            camera.rect = new Rect(x, y, width, height);
 
             Assert.That(new SceneCameraRenderer().Render(camera, GameViewSize), Is.Null);
         }
@@ -169,6 +254,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         public void Render_WithAnOverlayCamera_GivesNothing()
         {
             IgnoreWithoutARealGpu();
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset)
+            {
+                Assert.Ignore("Only URP has Overlay cameras.");
+            }
+
             Camera camera = CreateSolidColorCamera(Color.green);
             camera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
 
@@ -183,6 +273,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(0.5f, 0.25f, 0.5f, 0.5f)]
         [TestCase(0.333f, 0.1f, 0.333f, 0.77f)]
         [TestCase(-0.25f, 0.5f, 0.75f, 0.75f)]
+        [TestCase(0.5f, 0f, -0.5f, 1f)]
         public void CalculateImageSize_MatchesTheSizeUnityGivesTheCamera(float x, float y, float width, float height)
         {
             Camera camera = CreateSolidColorCamera(Color.green);
@@ -198,6 +289,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private Texture2D Render(Camera camera)
         {
             return Keep(new SceneCameraRenderer().Render(camera, GameViewSize));
+        }
+
+        // A script that lays out a canvas fails after the camera has got its new target, just before it is drawn.
+        private void RenderWithAFailingCanvas(Camera camera)
+        {
+            Canvas.WillRenderCanvases fail = () => throw new InvalidOperationException("layout failed");
+            Canvas.willRenderCanvases += fail;
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() => Render(camera));
+            }
+            finally
+            {
+                Canvas.willRenderCanvases -= fail;
+            }
         }
 
         private Color32[] ReadGame(Vector2Int size)
@@ -223,9 +329,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private Camera CreateSolidColorCamera(Color background)
         {
             GameObject cameraObject = Keep(new GameObject("SceneCameraRendererTestsCamera"));
-            // Why: the tests must not mark the open scene as changed.
-            cameraObject.hideFlags = HideFlags.DontSave;
-            cameraObject.transform.position = Stage;
             Camera camera = cameraObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = background;
@@ -237,7 +340,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private void CreateQuad(Camera camera, float distance, Color color, bool transparent)
         {
             GameObject quad = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad));
-            quad.hideFlags = HideFlags.DontSave;
             quad.transform.position = camera.transform.position + Vector3.forward * distance;
             Material material = Keep(new Material(Shader.Find("Sprites/Default")));
             material.SetInt("_SrcBlend", (int)(transparent ? BlendMode.SrcAlpha : BlendMode.One));

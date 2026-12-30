@@ -37,12 +37,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             RenderTexture previousActive = RenderTexture.active;
+            bool wroteSrgb = GL.sRGBWrite;
             RenderTexture target = RenderTexture.GetTemporary(DescribeTarget(camera, size));
             try
             {
-                // A pooled texture still holds what was drawn into it before, which a camera that does not clear would keep.
-                RenderTexture.active = target;
-                GL.Clear(true, true, Color.black);
                 bool wasReported = Draw(camera, target);
                 Texture2D image = ReadImage(target);
                 // Why look at the image too: a project's own pipeline may draw a camera without reporting it.
@@ -56,19 +54,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             finally
             {
+                GL.sRGBWrite = wroteSrgb;
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
             }
         }
 
         /// <summary>
-        /// Size in pixels of the part of a frame that a camera's viewport covers, rounded as Unity rounds it.
+        /// Size in pixels of the part of a frame that a camera's viewport covers, rounded as Unity rounds it. A viewport with
+        /// a negative width or height covers nothing.
         /// </summary>
         internal static Vector2Int CalculateImageSize(Rect viewport, Vector2Int frame)
         {
             return new Vector2Int(
-                FindPixelEdge(viewport.xMax, frame.x) - FindPixelEdge(viewport.xMin, frame.x),
-                FindPixelEdge(viewport.yMax, frame.y) - FindPixelEdge(viewport.yMin, frame.y));
+                Mathf.Max(0, FindPixelEdge(viewport.xMax, frame.x) - FindPixelEdge(viewport.xMin, frame.x)),
+                Mathf.Max(0, FindPixelEdge(viewport.yMax, frame.y) - FindPixelEdge(viewport.yMin, frame.y)));
         }
 
         // Why not Mathf.RoundToInt: it rounds a half to the even number, and Unity rounds a camera's edge up.
@@ -82,7 +82,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static RenderTextureDescriptor DescribeTarget(Camera camera, Vector2Int size)
         {
             RenderTexture ownTarget = camera.targetTexture;
-            bool drawsColorsIntoTexture = ownTarget != null && !GraphicsFormatUtility.IsDepthFormat(ownTarget.graphicsFormat);
+            bool drawsColorsIntoTexture = ownTarget != null
+                && ownTarget.format is not (RenderTextureFormat.Depth or RenderTextureFormat.Shadowmap);
             RenderTextureDescriptor descriptor = drawsColorsIntoTexture
                 ? new RenderTextureDescriptor(size.x, size.y, ownTarget.graphicsFormat, 0)
                 : new RenderTextureDescriptor(size.x, size.y, FindGameFormat(camera), 0);
@@ -116,6 +117,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             RenderTexture ownTarget = camera.targetTexture;
             Rect viewport = camera.rect;
+            Color background = camera.backgroundColor;
             bool allowedAsync = ShaderUtil.allowAsyncCompilation;
             Camera.onPostRender += OnBuiltInCameraDrawn;
             RenderPipelineManager.endCameraRendering += OnPipelineCameraDrawn;
@@ -131,8 +133,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Canvas.ForceUpdateCanvases();
                 // Why twice: HDRP takes the exposure from the picture before, so the first one of a camera that the game
                 // does not draw comes out too dark.
-                camera.Render();
-                camera.Render();
+                DrawOverBlack(camera, target);
+                DrawOverBlack(camera, target);
             }
             finally
             {
@@ -141,9 +143,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 ShaderUtil.allowAsyncCompilation = allowedAsync;
                 camera.rect = viewport;
                 camera.targetTexture = ownTarget;
+                // URP makes the background of a camera with MSAA black while it draws the skybox.
+                camera.backgroundColor = background;
             }
 
             return wasReported;
+        }
+
+        // Why black before every drawing: a camera that does not clear the picture keeps what the texture holds. That is an
+        // old picture from the pool the first time and its own the second time, which would show translucent things twice.
+        private static void DrawOverBlack(Camera camera, RenderTexture target)
+        {
+            RenderTexture.active = target;
+            GL.Clear(true, true, Color.black);
+            camera.Render();
         }
 
         // Reads the picture in the colors a screen shows, without transparency.
@@ -151,12 +164,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             RenderTextureDescriptor descriptor = new(target.width, target.height, SystemInfo.GetGraphicsFormat(DefaultFormat.LDR), 0);
             RenderTexture readable = RenderTexture.GetTemporary(descriptor);
-            bool wroteSrgb = GL.sRGBWrite;
             try
             {
-                // Whatever was drawn last leaves this state behind, and the copy would be too dark without it.
-                GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
-                Graphics.Blit(target, readable);
+                DisplayColorBlit.Copy(target, readable);
                 RenderTexture.active = readable;
                 Texture2D image = new(target.width, target.height, TextureFormat.RGB24, false);
                 image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
@@ -165,7 +175,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             finally
             {
-                GL.sRGBWrite = wroteSrgb;
                 RenderTexture.active = target;
                 RenderTexture.ReleaseTemporary(readable);
             }

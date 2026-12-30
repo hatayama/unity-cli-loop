@@ -122,6 +122,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies the command for a cut list of matches asks for every camera there is, because it finds those that do not
+        /// match too.
+        /// </summary>
+        [Test]
+        public void CreateNotChosen_WithManyMatches_AsksForAllCameras()
+        {
+            SceneCameraEntry[] cameras = Enumerable.Range(1, 26)
+                .Select(number => new SceneCameraEntry(number <= 21 ? "Eye" : "Other", $"Rig{number}/Eye", "Battle", false))
+                .ToArray();
+
+            ScreenshotResponse response = CreateAnswers(cameras).CreateNotChosen("Eye", Enumerable.Range(0, 21).ToArray(), true);
+
+            Assert.That(response.Message, Does.Contain("and 1 more"));
+            Assert.That(response.NextActions.Any(action => action.Contains("--max-count 26")), Is.True);
+        }
+
+        /// <summary>
         /// Verifies an Overlay camera points to the Base cameras that show it, or says that none does.
         /// </summary>
         [Test]

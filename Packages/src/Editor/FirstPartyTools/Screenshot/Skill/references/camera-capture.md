@@ -21,7 +21,7 @@ A camera that is off (disabled, or on an inactive GameObject) is captured as wel
 
 - **Size**: the Game view's size (change it with `uloop set-game-view-size`). A camera with a Viewport Rect gives only its part of the screen, and one that draws into a RenderTexture gives an image of that texture's size.
 - **UI**: a World Space Canvas and a Screen Space - Camera Canvas of this camera are included. A Screen Space - Overlay Canvas and UI Toolkit screen panels are not, because no camera draws them; use `--capture-mode rendering` for the picture with them.
-- **Other cameras**: only this one is drawn. In the Built-in pipeline, a camera with Clear Flags "Depth only" or "Don't Clear" is drawn over black instead of over the others, and `Message` says so. In HDRP, one with Background Type "None" can show leftovers of what was drawn before it.
+- **Other cameras**: only this one is drawn. In the Built-in pipeline, a camera with Clear Flags "Depth only" or "Don't Clear" is drawn over black instead of over the others, and `Message` says so. With Background Type "Uninitialized" in URP or "None" in HDRP, the image can differ from the game where the camera draws nothing: the pipeline defines no color there.
 - **URP camera stacks**: a Base camera includes its Overlay cameras. An Overlay camera has no picture of its own, so asking for it fails and `Message` names the Base camera that shows it.
 - **Scripts**: nothing is switched on for the capture. What a script would do once the camera is enabled is not in the image.
 

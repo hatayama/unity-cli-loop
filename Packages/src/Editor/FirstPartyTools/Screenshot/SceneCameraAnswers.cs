@@ -59,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 return CreateFailure(
                     $"{matches.Count} cameras match '{value}', so none was captured: {List(matches)}.",
-                    AddListAction(new[] { RetryAction }, matches.Count));
+                    AddListAction(new[] { RetryAction }, matches));
             }
 
             // Those that contain the value in other letter case come first, because they are the likely ones.
@@ -68,7 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .ToArray();
             return CreateFailure(
                 $"No loaded camera has the name or path '{value}'. The cameras are {List(likelyFirst)}.",
-                AddListAction(AddPlayModeAction(new[] { RetryAction }, isPlaying), likelyFirst.Length));
+                AddListAction(AddPlayModeAction(new[] { RetryAction }, isPlaying), likelyFirst));
         }
 
         /// <summary>
@@ -131,12 +131,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .ToArray();
         }
 
-        private static string[] AddListAction(string[] actions, int cameraCount)
+        // Why the number of all cameras instead of the listed ones: the command finds every camera, so a lower limit could
+        // leave out some of the listed.
+        private string[] AddListAction(string[] actions, IReadOnlyList<int> listed)
         {
-            return cameraCount <= MaxListedCameras
+            return listed.Count <= MaxListedCameras
                 ? actions
                 : actions
-                    .Append($"To see every camera, run `uloop find-game-objects --required-components Camera --include-inactive --max-count {cameraCount}`.")
+                    .Append($"To see every camera, run `uloop find-game-objects --required-components Camera --include-inactive --max-count {_cameras.Count}`.")
                     .ToArray();
         }
 

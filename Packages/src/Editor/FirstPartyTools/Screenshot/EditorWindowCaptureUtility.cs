@@ -436,7 +436,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RenderTexture rt = RenderTexture.GetTemporary(newWidth, newHeight);
             try
             {
-                Graphics.Blit(originalTexture, rt);
+                DisplayColorBlit.Copy(originalTexture, rt);
 
                 RenderTexture.active = rt;
                 scaledTexture.ReadPixels(new Rect(0, 0, newWidth, newHeight), 0, 0);
