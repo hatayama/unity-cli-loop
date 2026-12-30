@@ -81,6 +81,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a look at which Unity names no assemblies, as it does while it compiles, still
+        /// compares with the last compile: the game goes on running that one, and a look that finds
+        /// nothing would take every edit that is not live for gone.
+        /// </summary>
+        [Test]
+        public void FindAsync_WhileUnityNamesNoAssemblies_ComparesWithTheLastCompile()
+        {
+            HotReloadSavedSourceLook look = CreateLook(Task.CompletedTask);
+            look.FindAsync();
+            IReadOnlyList<UnityCompilationAssembly> lastCompile = _assemblies;
+            _assemblies = Array.Empty<UnityCompilationAssembly>();
+
+            string[] whileCompiling = PathsOf(look.FindAsync());
+            _assemblies = lastCompile;
+            string[] afterwards = PathsOf(look.FindAsync());
+
+            Assert.That(whileCompiling, Is.EqualTo(new[] { Added }));
+            Assert.That(afterwards, Is.EqualTo(new[] { Added }));
+            Assert.That(_compileReads, Is.EqualTo(1));
+        }
+
+        /// <summary>
         /// Verifies that nothing is compared before the list of the assemblies is rebuilt after a
         /// domain reload: asking Unity for it instead can stop the main thread for long.
         /// </summary>

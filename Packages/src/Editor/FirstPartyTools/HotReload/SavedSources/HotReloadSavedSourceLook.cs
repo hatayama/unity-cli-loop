@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="projectRoot">The absolute root of the project.</param>
         /// <param name="assemblyListReady">Ends when the domain's attempt to rebuild the assembly list has ended, and never fails.</param>
         /// <param name="getServices">The hot-reload services installed now.</param>
-        /// <param name="readAssemblies">The assemblies of the last compile; the same list as long as there was no other one.</param>
+        /// <param name="readAssemblies">The assemblies of the last compile, the same list as long as there was no other one; empty while Unity compiles.</param>
         /// <param name="readCompileStart">When that compile started.</param>
         /// <param name="runInBackground">Runs the comparison on another thread.</param>
         internal HotReloadSavedSourceLook(
@@ -78,7 +78,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private HotReloadCompiledScripts ReadCompiledScripts()
         {
             IReadOnlyList<UnityCompilationAssembly> assemblies = _readAssemblies();
-            if (!ReferenceEquals(assemblies, _assemblies))
+            // Why the last compile stays: Unity names no assemblies while it compiles, and compared with
+            // none every edit that is not live would look taken back.
+            bool isCompiling = assemblies.Count == 0 && _compiled != null;
+            if (!isCompiling && !ReferenceEquals(assemblies, _assemblies))
             {
                 _compiled = HotReloadCompiledScripts.Read(_projectRoot, assemblies, _readCompileStart());
                 _assemblies = assemblies;
