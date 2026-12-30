@@ -206,20 +206,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (decision.Kind == HotReloadAppliedSourceRecordKind.Forget)
                 {
                     _domain.AppliedSources.ClearAppliedSource(pair.Key);
-                    continue;
                 }
-
-                _domain.AppliedSources.RecordAppliedSource(
-                    pair.Key,
-                    decision.Hash,
-                    decision.Kind == HotReloadAppliedSourceRecordKind.FullyApplied,
-                    pair.Value.WorkerSourcePath,
-                    pair.Value.UnappliedRows,
-                    pair.Value.UnappliedEdits);
+                else
+                {
+                    _domain.AppliedSources.RecordAppliedSource(
+                        pair.Key,
+                        decision.Hash,
+                        decision.Kind == HotReloadAppliedSourceRecordKind.FullyApplied,
+                        pair.Value.WorkerSourcePath,
+                        pair.Value.UnappliedRows,
+                        pair.Value.UnappliedEdits);
+                }
 
                 // Why a null evidence leaves the recorded one alone: a result that carries none is
                 // a file the compiler lists, or one that ended before its target was resolved.
                 // Overwriting with null would strand a new file that was applied in an earlier run.
+                // Why also for a forgotten file: it can come back as a companion.
                 if (pair.Value.Evidence != null)
                 {
                     _domain.AppliedSources.RecordNewSourceMembershipEvidence(pair.Key, pair.Value.Evidence);

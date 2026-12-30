@@ -7,9 +7,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Collects, over one run, why each sibling came back and what the run changes in the domain's
-    /// sibling records: the companion files it was given, the files that left the companion ledger
-    /// by applying a change, the retried files that lose their applied-source record, and the files
-    /// back at their compiled source that lose both records.
+    /// sibling records: the companion files it was given, the files a refusal of their assembly held
+    /// back, the files that left the companion ledger by applying a change, the retried files that lose
+    /// their applied-source record, and the files back at their compiled source that lose both records.
     /// </summary>
     internal sealed class HotReloadRunSiblingLedgerUpdates
     {
@@ -20,6 +20,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly HashSet<string> _pathsActiveAtStart;
         private readonly Dictionary<string, HotReloadSiblingInclusionReason> _reasonByPath;
         private readonly List<(string Path, string Hash)> _companionCandidates = new List<(string Path, string Hash)>();
+        private readonly List<(string Path, string Hash)> _heldBackFiles = new List<(string Path, string Hash)>();
         private readonly List<string> _appliedPaths = new List<string>();
         private readonly List<string> _unappliedRetryPaths = new List<string>();
         private readonly List<string> _changedCompanionPaths = new List<string>();
@@ -79,6 +80,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            // Why before the retry: the refusal was not about this file, so the one more try it gets is
+            // not used up.
+            if (IsHeldBack(fileResult))
+            {
+                _heldBackFiles.Add((projectRelativePath, fileResult.SourceContentSha256));
+                return;
+            }
+
             if (ReasonOf(projectRelativePath) == HotReloadSiblingInclusionReason.RetryAfterSkip)
             {
                 _unappliedRetryPaths.Add(projectRelativePath);
@@ -130,6 +139,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 domain.AppliedSources.ClearAppliedSource(_revertedRetryPaths[index]);
                 domain.CompanionSources.Remove(_revertedRetryPaths[index]);
+            }
+
+            // Why although the run applied nothing: the file that caused the refusal is passed again once
+            // it is repaired, and can need what these declare. Their applied-source records are gone by
+            // now, as nothing says anymore that what is live is what they hold.
+            for (int index = 0; index < _heldBackFiles.Count; index++)
+            {
+                domain.CompanionSources.Record(_heldBackFiles[index].Path, _heldBackFiles[index].Hash);
             }
 
             RecordCompanions(domain);
@@ -217,6 +234,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return false;
+        }
+
+        // Whether hot reload refused the assembly of the file because of another one.
+        // Why not a file with an added enum member: brought back, it can keep added methods of the other
+        // files from binding.
+        private static bool IsHeldBack(HotReloadFileProcessResult fileResult)
+        {
+            return fileResult.RefusedAssemblyName != null
+                && fileResult.Outcomes.Count == 0
+                && !HotReloadIntroducedTypeResponseSection.HoldsFailure(fileResult.IntroducedTypes)
+                && fileResult.AddedEnumMemberNames.Length == 0
+                && !string.IsNullOrEmpty(fileResult.SourceContentSha256);
         }
 
         // Why rows of any kind disqualify a file: a row means it had something of its own to apply

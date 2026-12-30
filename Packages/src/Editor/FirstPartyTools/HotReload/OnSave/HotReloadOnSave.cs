@@ -444,13 +444,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why the content of the look and not that of the reload: when a script changed between
             // the two, the next look then finds it new and tries it again, which costs little, while
             // the other way round a look could take the same content for new for ever.
-            Dictionary<string, string> contentIdByPath =
-                reloaded.ToDictionary(source => source.Path, source => source.ContentId, StringComparer.Ordinal);
+            Dictionary<string, HotReloadSavedSource> sourceByPath =
+                reloaded.ToDictionary(source => source.Path, StringComparer.Ordinal);
             List<string> applied = new List<string>();
             List<string> notLive = new List<string>();
             foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
             {
-                bool wasGiven = contentIdByPath.TryGetValue(outcome.Path, out string looked);
+                bool wasGiven = sourceByPath.TryGetValue(outcome.Path, out HotReloadSavedSource source);
                 bool isHeldBack = outcome.Kind == HotReloadOnSaveOutcomeKind.HeldBack;
                 // Why nothing is noted: the reload took the script along and left it as it was.
                 if (isHeldBack && !wasGiven)
@@ -458,7 +458,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                string contentId = wasGiven ? looked : outcome.ContentHash;
+                string contentId = wasGiven ? source.ContentId : outcome.ContentHash;
                 if (string.IsNullOrEmpty(contentId))
                 {
                     TakeUnknownContent(outcome);
@@ -473,8 +473,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 _record.TakeAsLive(outcome.Path, contentId);
-                if (outcome.Kind == HotReloadOnSaveOutcomeKind.NothingToApply
-                    && !string.IsNullOrEmpty(outcome.ContentHash))
+                bool isBackAtCompiled = wasGiven && source.IsBackAtCompiled;
+                if (!isBackAtCompiled && !string.IsNullOrEmpty(outcome.ContentHash))
                 {
                     _host.TakeAlongFromNowOn(outcome.Path, outcome.ContentHash);
                 }

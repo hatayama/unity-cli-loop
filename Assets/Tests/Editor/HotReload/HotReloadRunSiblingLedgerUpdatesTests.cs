@@ -150,6 +150,58 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a file of an assembly that was refused because of another file is recorded as a companion
+        /// although the run applied nothing, and also when it came back for one more try after a skip: a
+        /// reload of only the repaired file can need what it declares.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ApplyTo_FileHeldBackByARefusal_IsRecordedAsCompanion(bool isRetried)
+        {
+            using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
+            {
+                HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
+                if (isRetried)
+                {
+                    updates.NoteInclusion(EnumPath, HotReloadSiblingInclusionReason.RetryAfterSkip);
+                }
+
+                updates.Observe(EnumPath, RefusedAssemblyResult());
+                updates.ApplyTo(domain);
+
+                Assert.That(domain.CompanionSources.TryGetHash(EnumPath), Is.EqualTo(CurrentHash));
+            }
+        }
+
+        /// <summary>
+        /// What: a file of a refused assembly that has a refused method or type of its own is not recorded
+        /// so, nor one that adds members to a compiled enum or one the run did not read.
+        /// </summary>
+        [Test]
+        public void ApplyTo_FileOfARefusedAssemblyWithAReasonOfItsOwn_IsNotRecordedAsCompanion()
+        {
+            HotReloadFileProcessResult[] results =
+            {
+                RefusedAssemblyResult(row: HotReloadMethodOutcome.Failed("World.Step()", "CS1002", EnumPath)),
+                RefusedAssemblyResult(type: HotReloadIntroducedTypeOutcome.Failed("Game.Boss", "Game", EnumPath, "CS0246")),
+                RefusedAssemblyResult(enumMember: "Kinds.Third"),
+                RefusedAssemblyResult(hash: null)
+            };
+
+            foreach (HotReloadFileProcessResult result in results)
+            {
+                using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
+                {
+                    HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
+                    updates.Observe(EnumPath, result);
+                    updates.ApplyTo(domain);
+
+                    Assert.That(domain.CompanionSources.TryGetHash(EnumPath), Is.Null);
+                }
+            }
+        }
+
+        /// <summary>
         /// What: a passed file whose only edit adds members to a compiled enum is not recorded as a
         /// companion even beside an applied file, so it reads as not recorded.
         /// </summary>
@@ -255,6 +307,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new List<string>(),
                 0,
                 sourceContentSha256: CurrentHash);
+        }
+
+        private static HotReloadFileProcessResult RefusedAssemblyResult(
+            HotReloadMethodOutcome row = null,
+            HotReloadIntroducedTypeOutcome type = null,
+            string enumMember = null,
+            string hash = CurrentHash)
+        {
+            List<HotReloadMethodOutcome> rows = new List<HotReloadMethodOutcome>();
+            if (row != null)
+            {
+                rows.Add(row);
+            }
+
+            return new HotReloadFileProcessResult(
+                rows,
+                new List<string>(),
+                0,
+                sourceContentSha256: hash,
+                introducedTypes: type == null ? null : new[] { type },
+                addedEnumMemberNames: enumMember == null ? null : new[] { enumMember },
+                refusedAssemblyName: "Game");
         }
 
         private static HotReloadFileProcessResult AddedEnumMemberResult()

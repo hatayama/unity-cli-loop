@@ -24,7 +24,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// errors could be attributed to them, so the other files of the group can still patch.
         /// Returns null when isolation is not possible (unattributable errors, every entry failing,
         /// the retry worker run failing, or the retry compile failing) — the caller then falls back to one group-level
-        /// Failed outcome per file (method-attributed when the group holds a single entry).
+        /// Failed outcome per file with an edited method (method-attributed when the group holds a single entry).
         /// </summary>
         internal static async Task<HotReloadShimIsolationResult> TryIsolateShimCompileFailureAsync(
             TransformWorkerClient transformWorkerClient,

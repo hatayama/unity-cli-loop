@@ -106,9 +106,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public void TakeAlongFromNowOn(string path, string contentHash)
         {
             HotReloadDomain domain = _getServices().Domain;
-            // Why not a script with active changes: hot reload takes it along for these, and once they
-            // are taken off it must not come back by itself.
-            if (!new HotReloadDomainCarriedInLookup(domain).IsActive(path))
+            // Why not a script hot reload has a record of with this content: it takes the script along for
+            // the changes the record stands for, and once they are taken off it must not come back by
+            // itself. Why that is not asked of the changes: it has no record of a script of which only a
+            // new type is live, and does not take that one along.
+            if (domain.AppliedSources.TryGetAppliedSource(path)?.Hash != contentHash)
             {
                 domain.CompanionSources.Record(path, contentHash);
             }

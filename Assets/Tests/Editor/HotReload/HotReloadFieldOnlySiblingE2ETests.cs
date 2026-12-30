@@ -75,6 +75,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a file that only gained a member comes back too when the reload it was passed to applied
+        /// nothing, because the file that reads the member did not compile, and only that one is passed
+        /// again once it is repaired. The refused reload writes no row for the innocent file.
+        /// </summary>
+        [TestCase("public static readonly int[] AddedOffsets = { 5 };", "AddedOffsets[0]")]
+        [TestCase("public const int AddedOffset = 5;", "AddedOffset")]
+        public async Task Run_ReloadOfTheRepairedReaderOnly_BringsTheOtherFileBack(string addedMember, string memberRead)
+        {
+            string payloadPath = FixturePath(PayloadFileName);
+            string registryPath = FixturePath(RegistryFileName);
+            string expression = "value + HotReloadBindingSplitPayload." + memberRead;
+            Dictionary<string, string> overrides = new Dictionary<string, string>
+            {
+                [payloadPath] = HotReloadTestSourceWriter.WriteEditedSource(
+                    "FieldOnlySiblingE2EPayload.cs",
+                    ReplaceOnce(File.ReadAllText(payloadPath), PayloadAnchor, PayloadAnchor + "\n        " + addedMember)),
+                [registryPath] = RegistryReading(registryPath, expression + " + \"no\"", "1")
+            };
+            HotReloadOrchestratorResult refused = await RunAsync(new[] { payloadPath, registryPath }, overrides);
+            Assert.That(CountKind(refused, HotReloadMethodOutcomeKind.Failed), Is.EqualTo(1), "Precondition: only the reader failed.\n" + Format(refused));
+            Assert.That(OutcomesFor(refused, PayloadFileName), Is.Zero, Format(refused));
+
+            overrides[registryPath] = RegistryReading(registryPath, expression, "2");
+            HotReloadOrchestratorResult repaired = await RunAsync(new[] { registryPath }, overrides);
+
+            Assert.That(CountKind(repaired, HotReloadMethodOutcomeKind.Failed), Is.Zero, Format(repaired));
+            Assert.That(CountKind(repaired, HotReloadMethodOutcomeKind.Patched), Is.EqualTo(1), Format(repaired));
+            Assert.That(repaired.ReappliedSiblingPaths, Does.Contain(ProjectRelativePath(PayloadFileName)), Format(repaired));
+            Assert.That(RaiseValue(1), Is.EqualTo(6), Format(repaired));
+        }
+
+        /// <summary>
         /// What: passing the unchanged field-only file again still processes it rather than
         /// reporting it already active, because the hash its first reload recorded holds no
         /// active method to short-circuit on.

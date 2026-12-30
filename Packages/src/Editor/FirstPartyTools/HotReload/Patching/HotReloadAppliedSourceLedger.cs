@@ -173,8 +173,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return evidence;
         }
 
-        // Why the evidence is dropped here rather than through its own method: it only means
-        // anything alongside the applied record, so the two share one lifetime.
+        // Why the evidence is dropped too: it says where the contents belonged that the record stands
+        // for. A run that forgets the record but has just verified the file records the evidence anew.
         internal void ClearAppliedSource(string projectRelativePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(projectRelativePath), "projectRelativePath must not be empty.");

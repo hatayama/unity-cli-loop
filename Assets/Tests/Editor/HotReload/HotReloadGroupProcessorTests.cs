@@ -1534,6 +1534,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a file the run decides to forget keeps the evidence the run itself carries for it: a new
+        /// source of which only a type is live can still come back as a companion of its assembly.
+        /// </summary>
+        [Test]
+        public void RecordAppliedSourceHashes_ForgottenFileWithEvidence_KeepsTheEvidence()
+        {
+            HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
+            HotReloadNewSourceMembershipEvidence evidence = CreateChangedMembershipEvidence();
+            HotReloadRunAccumulator run = CreateRunAccumulator(domain);
+            run.Add(
+                CoverageCallerPath,
+                new HotReloadFileProcessResult(
+                    new List<HotReloadMethodOutcome>(),
+                    new List<string>(),
+                    patchedCount: 0,
+                    sourceContentSha256: "only-a-type",
+                    newSourceMembershipEvidence: evidence));
+            run.RecordAppliedSourceHashes();
+
+            Assert.That(domain.AppliedSources.TryGetAppliedSource(CoverageCallerPath), Is.Null);
+            Assert.That(domain.AppliedSources.TryGetNewSourceMembershipEvidence(CoverageCallerPath), Is.SameAs(evidence));
+        }
+
+        /// <summary>
         /// What: a file whose result has Skipped and Failed rows is recorded with those rows, in the
         /// order the result reports them, and with the path the worker read the file from.
         /// </summary>

@@ -244,11 +244,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a script the second reload takes along, and in which there is nothing to apply any
-        /// more, is taken along from now on, as one of the scripts the first reload was given would be.
+        /// Verifies that what the second reload finds live is taken along from now on, as after a first one:
+        /// a script it was given and one it took along, in which there is nothing to apply any more.
         /// </summary>
         [Test]
-        public void Tick_WhenTheSecondReloadFindsNothingToApplyInAScript_TakesItAlongFromNowOn()
+        public void Tick_WhenTheSecondReloadBringsScriptsLive_TakesThemAlongFromNowOn()
         {
             const string Fields = "Assets/Fields.cs";
             _host.HoldsReloads = true;
@@ -270,7 +270,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _host.FinishReload();
             UpdateFor(1);
 
-            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Fields + " fields" }));
+            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Player + " v1", Fields + " fields" }));
         }
 
         /// <summary>

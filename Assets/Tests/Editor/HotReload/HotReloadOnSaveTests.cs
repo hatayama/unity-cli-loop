@@ -962,12 +962,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a script in which there was nothing to apply is taken along from now on, whoever
-        /// asked for the reload, and that no other one is, nor one whose content the reload did not read.
+        /// Verifies that a script that is live is taken along from now on, whoever asked for the reload and
+        /// also when there was nothing to apply in it, but neither a refused one nor one whose content the
+        /// reload did not read.
         /// </summary>
         [TestCase(false)]
         [TestCase(true)]
-        public void Reload_WhenThereWasNothingToApplyInAScript_TakesItAlongFromNowOn(bool isRequested)
+        public void Reload_WhenAScriptIsLive_TakesItAlongFromNowOn(bool isRequested)
         {
             HotReloadOnSaveRun run = new HotReloadOnSaveRun(
                 new[]
@@ -995,7 +996,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             UpdateFor(1);
 
             Assert.That(_host.Reloads, Has.Count.EqualTo(isRequested ? 0 : 1));
-            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Enemy + " fields" }));
+            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Player + " v1", Enemy + " fields" }));
+        }
+
+        /// <summary>
+        /// Verifies that a script that is back at what Unity compiled is not taken along: every other script
+        /// finds what it declares in the compiled assembly.
+        /// </summary>
+        [Test]
+        public void Reload_WhenAScriptIsBackAtItsCompiledContent_DoesNotTakeItAlong()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.TakenAlong.Clear();
+
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.Applied(Player, "compiled bytes") },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.UndoReloadedEdit(Player);
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Player }));
+            Assert.That(_host.TakenAlong, Is.Empty);
         }
 
         /// <summary>

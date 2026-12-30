@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -125,22 +126,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// Verifies that hot reload remembers a script it is to take along with the content it was read
-        /// with, but not one with active changes, which it takes along for these and only as long as they
-        /// are there.
+        /// with, but not one it has a record of with that content, which it takes along for what the
+        /// record stands for and only as long as that is there.
         /// </summary>
         [Test]
-        public void TakeAlongFromNowOn_RemembersTheScriptUnlessItHasActiveChanges()
+        public void TakeAlongFromNowOn_RemembersTheScriptUnlessThereIsARecordOfTheContent()
         {
             using (new HotReloadDomainTestScope())
             {
                 HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
-                new HotReloadDomainTestAccess().ReplaceAddedFields(Enemy, new[] { "Enemy.Armor" });
+                RecordReloadOf(domain, Enemy, "b");
 
                 _host.TakeAlongFromNowOn(Player, "a");
                 _host.TakeAlongFromNowOn(Enemy, "b");
-
                 Assert.That(domain.CompanionSources.TryGetHash(Player), Is.EqualTo("a"));
                 Assert.That(domain.CompanionSources.TryGetHash(Enemy), Is.Null);
+
+                _host.TakeAlongFromNowOn(Enemy, "c");
+                Assert.That(domain.CompanionSources.TryGetHash(Enemy), Is.EqualTo("c"));
             }
         }
 
@@ -221,6 +224,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             LogAssert.Expect(LogType.Warning, "[UnityCliLoop] Assets/Game/Player.cs {is} saved.");
 
             _host.Warn("Assets/Game/Player.cs {is} saved.");
+        }
+
+        private static void RecordReloadOf(HotReloadDomain domain, string path, string contentHash)
+        {
+            domain.AppliedSources.RecordAppliedSource(
+                path,
+                contentHash,
+                isFullyApplied: true,
+                "/worker-copy/" + path,
+                Array.Empty<HotReloadUnappliedRow>(),
+                Array.Empty<string>());
         }
 
         private static HotReloadOrchestratorResult ResultOf(params HotReloadRunFile[] files)
