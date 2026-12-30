@@ -517,6 +517,12 @@ Wire details:
   differs from the loaded module's `ModuleVersionId`, the assembly has already been rebuilt
   and reloaded — hot reload is refused with a pointer to `uloop compile`.
 - Re-reloading the same method unpatches the previous transpiler before applying the new one.
+- Reload on save (`--on-save on`) runs the same reload without a command: the module in
+  `Packages/src/Editor/FirstPartyTools/HotReload/OnSave/` compares the saved scripts with what it
+  tried last and decides when to apply them. The code that executes the tools reaches it through
+  `SavedEditsCoordination` in `ToolContracts`: it waits for the saves before a command, and adds what
+  is not live to the answer. The decision is
+  `docs/adr/0030-saved-edits-go-live-by-comparison-and-commands-wait-for-them.md`.
 
 ## Known Limits (documented, not worked around)
 

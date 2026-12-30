@@ -193,7 +193,8 @@ diagnostic's `Hint` names the type and how to spell it.
 When `--files` is omitted or empty, a source is selected only when its compilation assembly has
 a snapshot directory and that source has its own snapshot file. A missing per-file snapshot is
 left out rather than guessed as changed. A file that has never been compiled therefore has no
-snapshot and is never selected automatically — pass it with `--files`, or run `uloop compile` to
+snapshot and is never selected automatically — pass it with `--files` (reload on save finds it by itself, see
+[reload-on-save.md](reload-on-save.md)), or run `uloop compile` to
 establish a complete baseline. A script under a brand-new `.asmdef` still needs `uloop compile`
 first, because Unity has to create the assembly before a reload can target it.
 

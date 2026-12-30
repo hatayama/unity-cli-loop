@@ -8,9 +8,8 @@ description: "Apply C# edits to the running Editor without a compile or domain r
 
 Replaces method bodies in the running Editor (EditMode or PlayMode) directly from edited
 project source files — no domain reload, no attributes, no source markers. Private/internal
-member access, static methods, return values, async methods, and iterators all work within
-the limits below, including private access inside async, iterator, lambda, local-function,
-and LINQ-query bodies of public types. Methods that cannot be patched are reported as `Skipped` or `Failed`;
+members work too, also inside async, iterator, lambda, local-function, and LINQ-query bodies of
+public types. Methods that cannot be patched are reported as `Skipped` or `Failed`;
 one unpatchable method never aborts the rest of the run.
 `Outcome` says whether the edit is live (`ReplacedByCompile`: a fallback compile succeeded, so
 it is compiled in and no patch is active).
@@ -23,6 +22,7 @@ uloop hot-reload --files Assets/Scripts/Enemy.cs,Assets/Scripts/Boss.cs
 uloop hot-reload
 uloop hot-reload --files Assets/Scripts/Enemy.cs --compile-on-skip off
 uloop hot-reload --revert-all
+uloop hot-reload --on-save on
 ```
 
 Multiple files are one comma-separated value (or a JSON array); array options
@@ -30,8 +30,14 @@ consume exactly one value token.
 
 A script under a brand-new `.asmdef` cannot be hot-reloaded before its first import: Unity
 has not created that assembly yet. Run `uloop compile` once, then iterate with hot reload.
-A new file under an existing `.asmdef` can be hot-reloaded, but it is never selected
-automatically — pass it with `--files`.
+A new file under an existing `.asmdef` can be hot-reloaded: pass it with `--files`, since a run
+without them never selects it.
+
+## Reload on Save
+
+`uloop hot-reload --on-save on` lets `.cs` files saved in Play Mode go live by themselves, until
+`--on-save off`. Every `uloop` command then waits for the edits saved before it, so no `hot-reload`
+call is needed. Read `SavedEdits.NotLive` in the answers: those files still run their previous code.
 
 ## Parameters
 
@@ -45,23 +51,17 @@ automatically — pass it with `--files`.
 
 ## Status
 
-`uloop hot-reload --status` lists the currently active changes; it cannot be combined with
-`--files` or `--revert-all`. Every change is static Editor state, so after a domain reload
-it reports zero. Each `Active`/`Added` row's `InvocationCount` counts calls
-into its body since it was applied — a reachability signal only while the code is
+`uloop hot-reload --status` lists the currently active changes. Every change is static Editor
+state, so after a domain reload it reports zero. Each `Active`/`Added` row's `InvocationCount`
+counts calls into its body since it was applied — a reachability signal only while the code is
 being driven.
 
 ## How It Works
 
-The edited files are grouped by the compiled assembly they belong to. Per group an
-out-of-process Roslyn worker rewrites every editable body into a static shim, the shims
-compile into one shim assembly and load into the Editor domain, and each original method is
-patched with a Harmony transpiler. Because a group shares one shim assembly, a body edited in
-one file can call a member added in another edited file of the same assembly. Re-running after
-a real edit replaces the patch; an unchanged file reports `AlreadyActive` and changes nothing
-unless a sibling of the same assembly is in the reload, in which case it is re-applied so every
-active patch binds to the newest shim. With a compile-time baseline only bodies that actually
-changed are patched (`UnchangedTotal` counts the rest).
+Each edited body is compiled into a shim assembly that loads into the Editor, and the original
+method is patched to run it (`references/mechanism-and-lifecycle.md`). Re-running after a real
+edit replaces the patch; an unchanged file reports `AlreadyActive`. Only bodies that differ from
+the last compile are patched (`UnchangedTotal` counts the rest).
 
 ## Scope in Brief
 
@@ -105,6 +105,7 @@ All files live in `references/` beside this skill; read the one whose trigger ma
 
 - `references/scope-and-limits.md` — full scope rules: added members, signature changes, `Skipped`/`Failed` tables, source baselines, one-shot code, tunable getters.
 - `references/mechanism-and-lifecycle.md` — patch mechanism, convergence, what survives which reload, Editor-code iteration without PlayMode.
+- `references/reload-on-save.md` — `--on-save`: `SavedEdits` in the answers, when nothing goes live by itself.
 - `references/troubleshooting.md` — `Patched` but no behavior change, JIT inlining, `--status`, stack frames without lines.
 - `references/pause-point-interaction.md` — how patches re-target or suppress armed pause points; one-way reachability checks.
 - `references/introduced-types.md` — types a reload can introduce: supported shapes, internal access, refusal wording, identity and lifetime, why a new file is never selected automatically.

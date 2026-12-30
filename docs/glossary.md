@@ -255,6 +255,19 @@ source behavior. Hot reload targets Play entry without a domain reload; with Dom
 enabled on Play entry it only announces the loss and brings changes back on a re-apply. See
 `docs/adr/0009-hot-reload-targets-play-mode-without-domain-reload.md`.
 
+### Reload on save
+
+The mode of hot reload in which scripts saved in Play Mode go live without a command. Off by
+default, switched for one user of one project with `uloop hot-reload --on-save` or in the settings
+window. While it is on, a command waits until the edits saved before it are live. See
+`docs/adr/0030-saved-edits-go-live-by-comparison-and-commands-wait-for-them.md`.
+
+### Saved edit
+
+A change of a script that is on disk but not in the last compile. It is live once hot reload has
+applied it. `SavedEdits` in a tool response says which ones went live since the last response and
+which are not live.
+
 ### Source snapshot
 
 A per-assembly byte-exact copy of project source files under

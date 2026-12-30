@@ -27,7 +27,8 @@ patch binds to the newest shim. Edit the file and reload again to apply new chan
   domain reload — that includes entering Play Mode with Domain Reload enabled (the
   default for projects created before Unity 6.6), `uloop compile`, and the compile `uloop run-tests` runs first unless given `--skip-compile`. `uloop control-play-mode --action Play` warns with
   the counts when it is about to drop patches or pause points. There is no persistence
-  and no automatic re-apply.
+  and no automatic re-apply, except that reload on save brings edits that are saved but not
+  compiled live again in the next Play Mode ([reload-on-save.md](reload-on-save.md)).
   A compile Unity starts on its own ends them too: the hold that keeps a returning focus from
   recompiling (`AutoRefreshHeld`) stops only Unity's Auto Refresh, so an editor script or
   package that calls `AssetDatabase.Refresh()` itself — some do after every domain reload —

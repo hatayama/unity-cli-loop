@@ -59,6 +59,7 @@ The official Unity CLI has hot reload too, but only `hot-reload` in uloop can do
 - **Get the methods that could not be reloaded compiled**: in Edit Mode, the same command goes on to compile.
 - **See how often the edited code ran**: when an edit seems to change nothing, this shows whether the code is called at all.
 - **Stop at a line you just edited**: inside a method you edited, `enable-pause-point` stops there and reads the variables without a compile.
+- **Run the edited code in the command right after a save**: with `hot-reload --on-save on`, `.cs` files saved in Play Mode go live by themselves, and every command waits until the saves before it are live. When a file cannot go live, the command's answer names it and says why. The official Unity CLI can reload on every save too, but its commands do not wait for that, and only the Console says when an edit could not be applied.
 
 # Official Unity CLI and uloop
 
@@ -84,7 +85,7 @@ Bold marks where a tool does better than the other.
 | Work inside the Editor on your Unity version | Unity 6.0+ | **Unity 2022.3+** |
 | Work on several projects that use different package versions on one machine | One CLI per machine. It keeps working with older Pipeline packages (`com.unity.pipeline`), but when a package is too old to run a command, it names the version you need and asks you to upgrade with `unity pipeline upgrade` (official CLI release notes) | **Each project gets the project runner version that matches its installed package, downloaded automatically**. Projects keep working without a package upgrade, and projects on different versions need no switching, even when open at the same time |
 | Run tests | `test run`: picks tests by part of the name, by assembly, or by category. `--mode all` runs EditMode and PlayMode tests together, but only starts them and returns at once, so you ask `test status` until the results are there. **Other commands, such as a screenshot or C# code, work while the tests run** (a recompile does not). It does not compile first, so unless you run `unity recompile`, a test can pass on the code from before your edit | `run-tests`: compiles first, so it **always runs the code you just edited**. **`--test-mode All` runs the EditMode tests and then the PlayMode tests, and returns both results in one answer when they are done**. **While the Editor stays open, runs only the tests a change can affect, picked class by class, or only the tests that failed last time** (with the official Unity CLI, close the Editor and use `unity test` with `--affected`, which picks whole test assemblies, or with `--rerun-failed`). Also picks tests by class or by a regex on the name |
-| Hot reload | Only methods marked `[MethodReload]` beforehand can be edited, and only methods can be added. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP** (with limits on the C# syntax and APIs you can use there, per the official docs). It **can also reload whenever you save a file**, and **call a method right after a reload** (`[OnMethodReloaded]`) | `hot-reload`: **no attributes needed**, and **fields and classes can be added too** (more in [what only uloop can do in hot reload](#what-only-uloop-can-do-in-hot-reload)). Some members, such as constructors, and new classes that derive from `MonoBehaviour` need a compile. It works only in the Editor |
+| Hot reload | Only methods marked `[MethodReload]` beforehand can be edited, and only methods can be added. **It can also push changes to a development build running on a device connected to the Editor, including IL2CPP** (with limits on the C# syntax and APIs you can use there, per the official docs). It **can also call a method right after a reload** (`[OnMethodReloaded]`). It can reload whenever you save a file too, but commands do not wait for that reload | `hot-reload`: **no attributes needed**, and **fields and classes can be added too** (more in [what only uloop can do in hot reload](#what-only-uloop-can-do-in-hot-reload)). With `--on-save on` it reloads whenever you save, and **a command waits until the saves before it are live**. Some members, such as constructors, and new classes that derive from `MonoBehaviour` need a compile. It works only in the Editor |
 | See and answer a modal dialog that blocks the Editor | Only Unity 7.0 and later Editors (official CLI 1.3.0 release notes). `unity command editor dialog` to see it and `unity command editor dialog answer <id> <button>` to answer it. On Unity 6000.5, while a dialog is open, a command that runs on the main thread waits 60 seconds and then only says that a dialog is open, so you cannot tell which dialog it is | **Unity 2022.3+** on macOS and Windows (from Unity 6000.7, `status` reports dialogs on every OS). `get-dialogs` lists dialogs and `press-dialog-button` presses a button. **`status` returns the dialog's title, message, and buttons in about a second**, and other commands stop with `BLOCKED_BY_DIALOG` in about a second, so you can see what is blocking the Editor |
 | Press keys in Play Mode | `runtime simulate_key`: down, up, or press. No option sets how long a key stays down, so a hold is a `down` and an `up` sent separately | `simulate-keyboard`: **holds a key for a set time in one command**, and releases every held key at once. When the moment of a press did not reach the game, the result says so in `Warning` |
 | Use the mouse in Play Mode | `runtime simulate_pointer`: move, down, up, or click at a point. It returns what the event reached in `Hits`, and warns when a click reaches nothing. A drag is `down`, `move`, and `up` sent one at a time. No option sets how long a press lasts | `simulate-mouse-input`: click, long-press, **scroll**, move by a delta, and **check which 3D object a point hits without clicking**. `simulate-mouse-ui`: click, **long-press for a set time**, and **drag in one command** on uGUI and UI Toolkit elements. It returns the name of the element it hit, which by default is the one a real click would hit; **with `--bypass-raycast`, it also reaches a uGUI element behind an overlay that blocks raycasts**, picked by its hierarchy path |
@@ -136,7 +137,7 @@ https://github.com/user-attachments/assets/98bba49f-1846-4b8e-9702-733207e8318f
 
 ## Change code during Play Mode: `hot-reload`
 
-Claude adds a double jump and applies it with `hot-reload` without leaving Play Mode, then presses Space with `simulate-keyboard` to measure the jump heights.
+Claude adds a double jump and applies it with `hot-reload` without leaving Play Mode, then presses Space with `simulate-keyboard` to measure the jump heights. With `uloop hot-reload --on-save on`, or "Hot reload on save" ticked in the uloop settings window, saving a `.cs` file is enough.
 
 https://github.com/user-attachments/assets/fdba761a-b65a-4297-92f1-5cb274f4c4cf
 
@@ -396,6 +397,9 @@ uloop compile --no-wait-for-domain-reload
 
 # Apply the method bodies of changed .cs files to running code without recompiling
 uloop hot-reload
+
+# Have .cs files saved in Play Mode applied by themselves (off to stop)
+uloop hot-reload --on-save on
 
 # Get logs
 uloop get-logs --max-count 10
