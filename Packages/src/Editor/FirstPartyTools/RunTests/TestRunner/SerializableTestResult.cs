@@ -25,6 +25,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         [SerializeField] public string xmlPath;
 
         /// <summary>
+        /// The GUID that the Test Framework gave the run. Null when the result was not made from a run.
+        /// </summary>
+        public string runGuid;
+
+        /// <summary>
         /// Failed leaf tests, capped for the JSON response. Null when none failed.
         /// </summary>
         public FailedTestDetail[] failedTests;

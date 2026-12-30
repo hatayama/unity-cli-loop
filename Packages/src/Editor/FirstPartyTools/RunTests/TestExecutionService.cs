@@ -52,6 +52,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Whether the run has not ended yet, its cleanup included. Null when the installed Test Framework does not
+        /// tell. Must be called on the Unity main thread.
+        /// </summary>
+        internal virtual bool? IsRunActive(string runGuid)
+        {
+            return UnityTestFrameworkExecutionServiceRegistry.Current.IsRunActive(runGuid);
+        }
+
+        /// <summary>
         /// Names NUnit test methods compiled into Unity predefined assemblies.
         /// </summary>
         internal virtual RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
@@ -71,6 +80,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             UnityCliLoopTestMode testMode,
             TimeSpan timeout,
             CancellationToken ct);
+        bool? IsRunActive(string runGuid);
         RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests();
     }
 
@@ -115,6 +125,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ct.ThrowIfCancellationRequested();
             return Task.FromResult(RunTestsUnfilteredTestListResult.NotRetrieved());
+        }
+
+        public bool? IsRunActive(string runGuid)
+        {
+            return false;
         }
 
         public RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()

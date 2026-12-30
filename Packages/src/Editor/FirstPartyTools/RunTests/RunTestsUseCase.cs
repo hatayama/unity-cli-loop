@@ -30,12 +30,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly RunTestsLastRunRecordStore _lastRunRecordStore;
         private readonly Func<string, bool, UnityCliLoopTestMode, TestFilterType, string> _appendNoTestsDiagnostics;
         private readonly Func<string[]> _clearActivePausePoints;
-        private readonly Func<CancellationToken, Task> _waitForTestRunnerCleanupAsync;
+        private readonly Func<string, CancellationToken, Task> _waitForTestRunnerCleanupAsync;
         private readonly Func<int> _getActiveHotReloadChangeCount;
         private readonly Func<UnityCliLoopTestMode, RunTestsTestAsmdefProposal> _proposeTestAsmdef;
         private readonly RunTestsLogStackTraceSuppressor _logStackTraceSuppressor;
         private readonly Action _releaseFinishedTestRuns;
-        private const int TestRunnerCleanupFallbackDelayMilliseconds = 3000;
 
         public RunTestsUseCase()
             : this(
@@ -60,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RunTestsLastRunRecordStore lastRunRecordStore,
             RunTestsLogStackTraceSuppressor logStackTraceSuppressor,
             Func<string[]> clearActivePausePoints = null,
-            Func<CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
+            Func<string, CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
             Func<string, bool, UnityCliLoopTestMode, TestFilterType, string> appendNoTestsDiagnostics = null,
             Func<int> getActiveHotReloadChangeCount = null,
             Func<UnityCliLoopTestMode, RunTestsTestAsmdefProposal> proposeTestAsmdef = null,
@@ -246,13 +245,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // Why parent ct (not executionCt): CancelAfter only guards the RunFinished wait.
                 // Using the linked token here would mis-report a successful run as timed out when
-                // the fixed cleanup delay straddles the deadline after RunFinished already arrived.
+                // the cleanup wait straddles the deadline after RunFinished already arrived.
                 await MainThreadSwitcher.SwitchToMainThread(ct);
 
                 // Why before the cleanup wait: the Test Framework destroys a finished run's runner before
                 // RunFinished, so it can be released now, and a request cancelled while waiting must not keep it.
                 _releaseFinishedTestRuns();
-                await _waitForTestRunnerCleanupAsync(ct).ConfigureAwait(false);
+                await _waitForTestRunnerCleanupAsync(result.runGuid, ct).ConfigureAwait(false);
             }
             catch (RunTestsExecutionCanceledException canceledException)
                 when (RunTestsExecutionTimeout.IsTimeoutCancellation(ct))
@@ -526,11 +525,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return getter.Invoke();
         }
 
-        private static async Task WaitForTestRunnerCleanupAsync(CancellationToken ct)
+        // Why the run is asked about: the public RunFinished callback fires before cleanup tasks such as
+        // RestoreSceneSetupTask, and nothing public tells when they are done.
+        private Task WaitForTestRunnerCleanupAsync(string runGuid, CancellationToken ct)
         {
-            // Why: Unity Test Framework exposes the real active-run signal only through internal API,
-            // while the public RunFinished callback fires before cleanup tasks such as RestoreSceneSetupTask.
-            await TimerDelay.Wait(TestRunnerCleanupFallbackDelayMilliseconds, ct).ConfigureAwait(false);
+            return RunTestsCleanupWait.WaitAsync(
+                () => _executionService.IsRunActive(runGuid),
+                TimerDelay.Wait,
+                ct);
         }
     }
 }

@@ -384,7 +384,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 validationService,
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (_, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     cleanupWaitCount++;
@@ -413,7 +413,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 validationService,
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (_, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     cleanupWaitCount++;
@@ -444,7 +444,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 validationService,
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (_, ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     cleanupWaitCount++;
@@ -1089,7 +1089,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 validationService,
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: cleanupResume.ResumeAsync,
+                waitForTestRunnerCleanupAsync: (_, ct) => cleanupResume.ResumeAsync(ct),
                 appendNoTestsDiagnostics: diagnosticCapture.Append);
             RunTestsSchema parameters = new RunTestsSchema
             {
@@ -1103,6 +1103,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(cleanupResume.ObservedIsMainThread, Is.False);
             Assert.That(diagnosticCapture.AppendCalled, Is.True);
             Assert.That(diagnosticCapture.ObservedIsMainThread, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies the answer comes only after the run that gave the result has ended, by asking about that run.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_WhenTheFinishedRunIsStillActive_AsksAboutItUntilItHasEnded()
+        {
+            StubTestExecutionService executionService = new StubTestExecutionService
+            {
+                NextResult = CreateCompletedRunResult(RunTestsExecutionStatus.Passed, 1, 0)
+            };
+            executionService.NextResult.runGuid = "finished-run";
+            executionService.RunActiveAnswers.Enqueue(true);
+            executionService.RunActiveAnswers.Enqueue(true);
+            executionService.RunActiveAnswers.Enqueue(false);
+            RunTestsUseCase useCase = new RunTestsUseCase(
+                new TestFilterCreationService(),
+                executionService,
+                CreatePassingValidationService(),
+                _recordStore,
+                _logStackTraceSuppressor);
+
+            await ExecuteToCompletionAsync(useCase, new RunTestsSchema());
+
+            Assert.That(executionService.RunActiveAnswers, Is.Empty);
+            Assert.That(executionService.AskedRunGuids, Is.All.EqualTo("finished-run"));
         }
 
         /// <summary>
@@ -1129,7 +1156,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 new StubTestExecutionStateValidationService(ValidationResult.Success()),
                 _recordStore,
                 _logStackTraceSuppressor,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (_, ct) =>
                 {
                     cleanupStarted = true;
                     return Task.CompletedTask;
@@ -1569,7 +1596,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             };
             RunTestsUseCase useCase = CreateRecordingUseCase(
                 executionService,
-                waitForTestRunnerCleanupAsync: ct =>
+                waitForTestRunnerCleanupAsync: (_, ct) =>
                 {
                     parent.Cancel();
                     ct.ThrowIfCancellationRequested();
@@ -2630,7 +2657,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             StubTestExecutionService executionService,
             StubTestExecutionStateValidationService validationService = null,
             Func<string[]> clearActivePausePoints = null,
-            Func<CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
+            Func<string, CancellationToken, Task> waitForTestRunnerCleanupAsync = null,
             Func<string, bool, UnityCliLoopTestMode, TestFilterType, string> appendNoTestsDiagnostics = null,
             Func<UnityCliLoopTestMode, RunTestsTestAsmdefProposal> proposeTestAsmdef = null)
         {
@@ -2735,7 +2762,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(_recordStore.Read(testMode).Status, Is.EqualTo(RunTestsLastRunRecordReadStatus.Missing));
         }
 
-        private static Task NoCleanupWait(CancellationToken ct)
+        private static Task NoCleanupWait(string runGuid, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             return Task.CompletedTask;
@@ -2856,6 +2883,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 ct.ThrowIfCancellationRequested();
                 return Task.FromResult(UnfilteredTestListResult);
+            }
+
+            // Answers for the wait after the run; a run without further answers has ended.
+            public Queue<bool> RunActiveAnswers { get; } = new Queue<bool>();
+            public List<string> AskedRunGuids { get; } = new List<string>();
+
+            internal override bool? IsRunActive(string runGuid)
+            {
+                AskedRunGuids.Add(runGuid);
+                return RunActiveAnswers.Count > 0 && RunActiveAnswers.Dequeue();
             }
 
             internal override RunTestsPredefinedAssemblyTestFindings ScanPredefinedAssemblyTests()
