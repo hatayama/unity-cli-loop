@@ -329,6 +329,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// Verifies reload on save is off until somebody switches it on, and that the switch is written to the
+        /// settings file.
+        /// </summary>
+        [Test]
+        public void UpdateSettings_WhenReloadOnSaveIsSwitchedOn_PersistsValue()
+        {
+            Assert.That(_editorSettingsPort.GetSettings().hotReloadOnSave, Is.False);
+
+            _editorSettingsPort.UpdateSettings(settings => settings with { hotReloadOnSave = true });
+            _editorSettingsRepository.InvalidateCache();
+
+            Assert.That(_editorSettingsPort.GetSettings().hotReloadOnSave, Is.True);
+        }
+
+        /// <summary>
         /// Verifies an empty or blank settings file is reported as a corrupted settings load, with the JSON reader
         /// error as the cause, instead of silently falling back to defaults, and the file is left as it was.
         /// </summary>

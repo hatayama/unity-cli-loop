@@ -79,6 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public const string TOOL_NAME_GET_WATCH_VALUES = "get-watch-values";
         public const string TOOL_NAME_HOT_RELOAD = "hot-reload";
         public const string TOOL_NAME_RECORD_VIDEO = "record-video";
+        public const string TOOL_NAME_REPLAY_INPUT = "replay-input";
         public const string TOOL_NAME_PROFILE = "profile";
         public const string COMMAND_NAME_GET_TOOL_DETAILS = "get-tool-details";
         public const string COMMAND_NAME_GET_VERSION = "get-version";

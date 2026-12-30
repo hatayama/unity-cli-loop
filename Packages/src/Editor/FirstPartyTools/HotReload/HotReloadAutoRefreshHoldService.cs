@@ -5,7 +5,7 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Pure policy for holding Auto Refresh while hot-reload changes are active.
+    /// Pure policy for holding Auto Refresh while a compile would take something away.
     /// Unity AssetDatabase calls are injected so EditMode tests can record them.
     /// </summary>
     internal sealed class HotReloadAutoRefreshHoldService
@@ -61,17 +61,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal bool IsHeld => _getHeld();
 
         /// <summary>
-        /// Aligns the Auto Refresh hold with the live change ledger. Idempotent when already aligned.
+        /// Aligns the Auto Refresh hold with whether it is needed now. Idempotent when already aligned.
         /// </summary>
-        internal HotReloadAutoRefreshHoldSyncResult Sync(int activeChangeCount)
+        internal HotReloadAutoRefreshHoldSyncResult Sync(bool isNeeded)
         {
-            Debug.Assert(activeChangeCount >= 0, "activeChangeCount must not be negative");
-            if (activeChangeCount > 0)
-            {
-                return ArmIfNeeded();
-            }
-
-            return ReleaseIfHeld();
+            return isNeeded ? ArmIfNeeded() : ReleaseIfHeld();
         }
 
         private HotReloadAutoRefreshHoldSyncResult ArmIfNeeded()
@@ -91,7 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _refreshDeferred = false;
             _logVibeInfo(
                 HotReloadAutoRefreshHoldConstants.VibeArmed,
-                "Auto Refresh hold armed while hot-reload changes are active",
+                "Auto Refresh hold armed because of hot-reload changes or reload on save",
                 new { held = true, isPlaying = _isPlaying(), isFocused = _isEditorFocused() });
             return new HotReloadAutoRefreshHoldSyncResult(true, true, false);
         }
@@ -111,7 +105,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _setHeld(false);
             _logVibeInfo(
                 HotReloadAutoRefreshHoldConstants.VibeReleased,
-                "Auto Refresh hold released because no hot-reload changes remain",
+                "Auto Refresh hold released because nothing needs it any more",
                 new { held = false, isPlaying = _isPlaying(), isFocused = _isEditorFocused() });
             return RefreshAfterRelease();
         }

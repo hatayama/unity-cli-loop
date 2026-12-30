@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 
 using UnityEditor;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -14,9 +17,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// Initializes every first-party tool's Editor startup work. <paramref name="isToolEnabled"/>
         /// answers whether the user enabled a tool in the tool settings, by its settings name.
         /// <paramref name="holdFullSpeed"/> keeps the operating system from slowing the Editor down until the
-        /// returned handle is disposed, for work that goes on after its command has answered.
+        /// returned handle is disposed, for work that goes on after its command has answered or that no command
+        /// asked for. <paramref name="isCommandRunning"/> answers whether a uloop command is running.
+        /// <paramref name="readHotReloadOnSave"/> and <paramref name="storeHotReloadOnSave"/> reach the
+        /// setting of the project that says whether saved scripts go live by themselves.
         /// </summary>
-        public static void Initialize(Func<string, bool> isToolEnabled, Func<IDisposable> holdFullSpeed)
+        public static void Initialize(
+            Func<string, bool> isToolEnabled,
+            Func<IDisposable> holdFullSpeed,
+            Func<bool> isCommandRunning,
+            Func<bool> readHotReloadOnSave,
+            Action<bool> storeHotReloadOnSave)
         {
             DomainReloadDisableScopeRecovery.RestoreForEditorStartup();
             // Why every domain load: a Domain Reload can end a run before its finally runs, and a run
@@ -26,7 +37,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ControlPlayModeEditorStartup.Initialize();
             PausePointEditorStartup.Initialize();
             CompileEditorStartup.Initialize();
-            HotReloadEditorStartup.Initialize(isToolEnabled);
+            HotReloadEditorStartup.Initialize(
+                isToolEnabled,
+                new HotReloadOnSavePorts(
+                    readHotReloadOnSave,
+                    storeHotReloadOnSave,
+                    isCommandRunning,
+                    () => UnityTestFrameworkExecutionServiceRegistry.Current.IsAnyRunActive(),
+                    ListHotReloadOnSaveSessions(),
+                    holdFullSpeed));
             WatchEditorStartup.Initialize();
             ExecuteDynamicCodeEditorStartup.Initialize();
             GetLogsEditorStartup.Initialize();
@@ -46,6 +65,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SimulateMouseInputEditorStartup.Initialize();
             SimulateMouseUiEditorStartup.Initialize();
 #endif
+        }
+
+        // What must not see other code in the middle: what it records, measures or replays would then
+        // belong to neither the old code nor the new one.
+        private static IReadOnlyList<HotReloadOnSaveSession> ListHotReloadOnSaveSessions()
+        {
+            return new[]
+            {
+                new HotReloadOnSaveSession(UnityCliLoopConstants.TOOL_NAME_RECORD_VIDEO, () => RecordVideoService.IsRecording),
+#if ULOOP_HAS_INPUT_SYSTEM
+                new HotReloadOnSaveSession(UnityCliLoopConstants.TOOL_NAME_REPLAY_INPUT, () => InputReplayer.IsReplaying),
+#endif
+                new HotReloadOnSaveSession(UnityCliLoopConstants.TOOL_NAME_PROFILE, () => ProfileService.IsMeasuring)
+            };
         }
 
         /// <summary>

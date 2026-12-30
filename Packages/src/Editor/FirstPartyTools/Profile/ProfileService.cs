@@ -16,6 +16,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static ProfileSessionHost Host =>
             HostValue ?? throw new InvalidOperationException("The profile tool was not initialized at the Editor startup.");
 
+        /// <summary>
+        /// Whether a measurement goes on. Any time, also before the Editor startup.
+        /// </summary>
+        internal static bool IsMeasuring => HostValue != null && HostValue.IsBusy;
+
         internal static void InitializeForEditorStartup(Func<IDisposable> holdFullSpeed)
         {
             ProfileSessionHost host = new ProfileSessionHost(new ProfileEditor(holdFullSpeed), new SessionProfileAnswerStore());

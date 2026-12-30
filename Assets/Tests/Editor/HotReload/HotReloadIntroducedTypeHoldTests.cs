@@ -369,11 +369,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "public class Held { }");
         }
 
-        // Why the explicit zero: syncing against no change is the only way to release a hold
-        // without waiting for the reconcile to observe an empty domain.
+        // Why said outright: syncing to "not needed" is the only way to release a hold without
+        // waiting for the reconcile to observe an empty domain.
         private static void ReleaseTheHold()
         {
-            HotReloadAutoRefreshHold.Sync(0);
+            HotReloadAutoRefreshHold.Sync(false);
         }
 
         private static string InsertIntroducedType(string hostSource)

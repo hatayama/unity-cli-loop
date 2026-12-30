@@ -11,7 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     [UnityCliLoopTool]
     public class ReplayInputTool : UnityCliLoopTool<ReplayInputSchema, ReplayInputResponse>
     {
-        public override string ToolName => "replay-input";
+        public override string ToolName => UnityCliLoopConstants.TOOL_NAME_REPLAY_INPUT;
 
         protected override async Task<ReplayInputResponse> ExecuteAsync(ReplayInputSchema parameters, CancellationToken ct)
         {

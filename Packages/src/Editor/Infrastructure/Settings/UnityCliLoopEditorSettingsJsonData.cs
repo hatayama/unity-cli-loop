@@ -19,6 +19,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         public bool showUnityCliLoopSecuritySetting = true;
         public bool showToolSettings = true;
         public bool installSkillsFlat = true;
+        public bool hotReloadOnSave = false;
 
         internal UnityCliLoopEditorSettingsData ToDomain()
         {
@@ -31,7 +32,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 legacySetupWizardStateMigrated = legacySetupWizardStateMigrated,
                 showUnityCliLoopSecuritySetting = showUnityCliLoopSecuritySetting,
                 showToolSettings = showToolSettings,
-                installSkillsFlat = installSkillsFlat
+                installSkillsFlat = installSkillsFlat,
+                hotReloadOnSave = hotReloadOnSave
             };
         }
 
@@ -53,7 +55,8 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 legacySetupWizardStateMigrated = settings.legacySetupWizardStateMigrated,
                 showUnityCliLoopSecuritySetting = settings.showUnityCliLoopSecuritySetting,
                 showToolSettings = settings.showToolSettings,
-                installSkillsFlat = settings.installSkillsFlat
+                installSkillsFlat = settings.installSkillsFlat,
+                hotReloadOnSave = settings.hotReloadOnSave
             };
         }
     }

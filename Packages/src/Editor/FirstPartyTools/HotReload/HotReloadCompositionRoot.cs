@@ -28,10 +28,28 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal static class HotReloadCompositionRoot
     {
         private static HotReloadServices _services;
+        private static HotReloadOnSave _onSave;
 
         internal static HotReloadServices Services =>
             _services ?? throw new InvalidOperationException(
                 "HotReloadCompositionRoot.Initialize has not run in this domain.");
+
+        /// <summary>
+        /// Reload on save of this Unity domain. It is not one of the services, because it outlives a
+        /// replacement of them and works with whichever are installed.
+        /// </summary>
+        internal static HotReloadOnSave OnSave =>
+            _onSave ?? throw new InvalidOperationException(
+                "HotReloadCompositionRoot.InstallOnSave has not run in this domain.");
+
+        /// <summary>
+        /// Installs reload on save, also as what every command waits for before it runs.
+        /// </summary>
+        internal static void InstallOnSave(HotReloadOnSave onSave)
+        {
+            _onSave = onSave ?? throw new ArgumentNullException(nameof(onSave));
+            SavedEditsCoordination.Gate = onSave;
+        }
 
         /// <summary>
         /// Builds and installs the production services. Called once per domain reload from editor

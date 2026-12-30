@@ -25,7 +25,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         private const string TestAssemblyName = "UnityCLILoop.Tests.Editor.HotReload";
 
-        private const string HotReloadEditorAssemblyName = "UnityCLILoop.FirstPartyTools.HotReload.Editor";
+        private const string ToolContractsAssemblyName = "UnityCLILoop.ToolContracts";
 
         private const string MissingAssemblyName = "No.Such.Assembly";
 
@@ -206,16 +206,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies only the first usable name is listed. The hot-reload tool comes first because
-        /// its references bound as they are are a subset of the test assembly's, so a union of
+        /// Verifies only the first usable name is listed. The tool contracts come first because
+        /// their references bound as they are are a subset of the test assembly's, so a union of
         /// both differs from the first name's list only in that order.
         /// </summary>
         [Test]
         public async Task CollectAsync_UsesOnlyTheFirstUsableName()
         {
-            IReadOnlyList<string> listed = await CollectFor(new[] { HotReloadEditorAssemblyName, TestAssemblyName });
+            IReadOnlyList<string> listed = await CollectFor(new[] { ToolContractsAssemblyName, TestAssemblyName });
 
-            IReadOnlyList<string> expected = await CollectFor(new[] { HotReloadEditorAssemblyName });
+            IReadOnlyList<string> expected = await CollectFor(new[] { ToolContractsAssemblyName });
             IReadOnlyList<string> testAssemblyOnly = await CollectFor(new[] { TestAssemblyName });
             HashSet<string> expectedReferences = new HashSet<string>(expected, StringComparer.Ordinal);
             bool testAssemblyAddsAReference = false;

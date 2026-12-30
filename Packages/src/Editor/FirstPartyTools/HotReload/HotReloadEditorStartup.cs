@@ -13,9 +13,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     // root only depends on the bundled-tool facade.
     internal static class HotReloadEditorStartup
     {
-        public static void Initialize(Func<string, bool> isToolEnabled)
+        public static void Initialize(Func<string, bool> isToolEnabled, HotReloadOnSavePorts onSavePorts)
         {
             Debug.Assert(isToolEnabled != null, "isToolEnabled must not be null.");
+            Debug.Assert(onSavePorts != null, "onSavePorts must not be null.");
 
             // Why first: the snapshot capture no longer touches the compilation assembly list, so
             // the list's static constructor, which subscribes to compilationStarted, would otherwise
@@ -90,9 +91,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 compilationListReady,
                 HotReloadCompilationAssemblies.IsKept);
             SharedCompilerWarmUpCoordination.CollectWarmUpReferencePaths = warmUpReferences.CollectAsync;
-            // Why the same shape for these two: both run from Editor callbacks that take no
-            // argument, so they have to read whichever services are installed when they fire.
+            HotReloadCompositionRoot.InstallOnSave(CreateOnSave(isToolEnabled, onSavePorts, compilationListReady));
+            // Why the same shape for these: they run from Editor callbacks that take no argument, so
+            // they have to read what is installed when they fire.
             HotReloadAutoRefreshHold.GetServices = () => HotReloadCompositionRoot.Services;
+            HotReloadAutoRefreshHold.GetOnSave = () => HotReloadCompositionRoot.OnSave;
+            HotReloadOnSaveEditorHooks.GetOnSave = () => HotReloadCompositionRoot.OnSave;
             HotReloadPlayModeEntryDropRecorder.GetServices = () => HotReloadCompositionRoot.Services;
             HotReloadWarmUpEditorHooks.GetServices = () => HotReloadCompositionRoot.Services;
             HotReloadUnityMessageForwardingEditorHooks.GetForwarding =
@@ -104,11 +108,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             EditorApplication.update += StartWarmUpOnFirstUpdateTick;
             HotReloadPlayModeEntryDropRecorder.Initialize();
             HotReloadAutoRefreshHold.Initialize();
+            HotReloadOnSaveEditorHooks.Initialize();
             HotReloadWarmUpEditorHooks.Initialize();
             HotReloadCompileStartRecord.Initialize();
             HotReloadUnityMessageForwardingEditorHooks.Initialize();
             HotReloadWiredValueEditorHooks.Initialize();
             TransformWorkerHostLifecycle.RegisterForEditorStartup();
+        }
+
+        private static HotReloadOnSave CreateOnSave(
+            Func<string, bool> isToolEnabled,
+            HotReloadOnSavePorts ports,
+            Task compilationListReady)
+        {
+            HotReloadSavedSourceLook look = new HotReloadSavedSourceLook(
+                Path.GetFullPath(Path.Combine(Application.dataPath, "..")),
+                compilationListReady,
+                () => HotReloadCompositionRoot.Services,
+                HotReloadCompilationAssemblies.Current,
+                HotReloadCompileStartRecord.Read,
+                work => Task.Run(work));
+            return new HotReloadOnSave(
+                new HotReloadOnSaveEditorHost(
+                    ports,
+                    isToolEnabled,
+                    () => HotReloadCompositionRoot.Services,
+                    look.FindAsync));
         }
 
         /// <summary>

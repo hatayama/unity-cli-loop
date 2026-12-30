@@ -30,7 +30,13 @@ namespace io.github.hatayama.UnityCliLoop.CompositionRoot
             ApplicationEditorStartup.Initialize(applicationServices.DomainReloadDetectionService);
             EditorRuntimeStateSnapshotSubscriber.InitializeForEditorStartup();
             Func<string, bool> isToolEnabled = applicationServices.ToolSettingsUseCase.IsToolEnabled;
-            FirstPartyToolsEditorStartup.Initialize(isToolEnabled, applicationServices.ExecutionActivity.Hold);
+            FirstPartyToolsEditorStartup.Initialize(
+                isToolEnabled,
+                applicationServices.ExecutionActivity.Hold,
+                isCommandRunning: () => applicationServices.ExecutionActivity.IsHeld,
+                readHotReloadOnSave: () => applicationServices.EditorSettingsPort.GetSettings().hotReloadOnSave,
+                storeHotReloadOnSave: isOn => applicationServices.EditorSettingsPort.UpdateSettings(
+                    settings => settings with { hotReloadOnSave = isOn }));
             InfrastructureEditorStartup.Initialize(applicationServices.EditorSettingsPort);
             PresentationEditorStartup.Initialize(
                 applicationServices.EditorSettingsPort,

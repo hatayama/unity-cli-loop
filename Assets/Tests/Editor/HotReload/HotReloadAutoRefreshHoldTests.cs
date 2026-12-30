@@ -11,7 +11,7 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
-    /// Tests the pure patch-count Auto Refresh hold policy with injected Unity actions.
+    /// Tests the pure Auto Refresh hold policy with injected Unity actions, and what it is synced to.
     /// </summary>
     public sealed class HotReloadAutoRefreshHoldTests
     {
@@ -78,15 +78,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a 0→1 ledger rise calls Disallow once and sets the held flag.
+        /// What: a hold that becomes needed calls Disallow once and sets the held flag.
         /// </summary>
         [Test]
-        public void Sync_CountRisesFromZeroToOne_DisallowsOnceAndSetsFlag()
+        public void Sync_WhenNeeded_DisallowsOnceAndSetsFlag()
         {
             FakeEnvironment environment = new FakeEnvironment();
             HotReloadAutoRefreshHoldService service = environment.CreateService();
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(1);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(true);
 
             Assert.That(environment.DisallowCallCount, Is.EqualTo(1));
             Assert.That(environment.Held, Is.True);
@@ -98,16 +98,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a 1→2 rise while already held does not call Disallow again.
+        /// What: a hold that is still needed does not call Disallow again.
         /// </summary>
         [Test]
-        public void Sync_CountRisesFromOneToTwo_DoesNotCallDisallowAgain()
+        public void Sync_WhenStillNeeded_DoesNotCallDisallowAgain()
         {
             FakeEnvironment environment = new FakeEnvironment();
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(2);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(true);
 
             Assert.That(environment.DisallowCallCount, Is.EqualTo(1));
             Assert.That(environment.AllowCallCount, Is.EqualTo(0));
@@ -116,16 +116,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a 1→0 drop while focused and not playing Allows, clears the flag, and Refreshes once.
+        /// What: a hold no longer needed while focused and not playing Allows, clears the flag, and Refreshes once.
         /// </summary>
         [Test]
-        public void Sync_CountFallsToZeroWhileFocusedAndNotPlaying_AllowsAndRefreshesOnce()
+        public void Sync_NoLongerNeededWhileFocusedAndNotPlaying_AllowsAndRefreshesOnce()
         {
             FakeEnvironment environment = new FakeEnvironment { IsFocused = true, IsPlaying = false };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.AllowCallCount, Is.EqualTo(1));
             Assert.That(environment.Held, Is.False);
@@ -137,16 +137,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a 1→0 drop while playing Allows without Refresh and logs the deferred operation.
+        /// What: a hold no longer needed while playing Allows without Refresh and logs the deferred operation.
         /// </summary>
         [Test]
-        public void Sync_CountFallsToZeroWhilePlaying_AllowsWithoutRefreshAndLogsDeferred()
+        public void Sync_NoLongerNeededWhilePlaying_AllowsWithoutRefreshAndLogsDeferred()
         {
             FakeEnvironment environment = new FakeEnvironment { IsPlaying = true };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.AllowCallCount, Is.EqualTo(1));
             Assert.That(environment.RefreshCallCount, Is.EqualTo(0));
@@ -169,7 +169,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
 
-            HotReloadAutoRefreshHoldSyncResult failed = service.Sync(1);
+            HotReloadAutoRefreshHoldSyncResult failed = service.Sync(true);
 
             Assert.That(environment.Held, Is.False);
             Assert.That(failed.Held, Is.False);
@@ -178,7 +178,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Does.Contain(HotReloadAutoRefreshHoldConstants.VibeFailed));
 
             environment.DisallowException = null;
-            HotReloadAutoRefreshHoldSyncResult retried = service.Sync(1);
+            HotReloadAutoRefreshHoldSyncResult retried = service.Sync(true);
 
             Assert.That(environment.Held, Is.True);
             Assert.That(retried.Held, Is.True);
@@ -193,10 +193,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             FakeEnvironment environment = new FakeEnvironment();
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
             environment.AllowException = new InvalidOperationException("reload");
 
-            HotReloadAutoRefreshHoldSyncResult failed = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult failed = service.Sync(false);
 
             Assert.That(environment.Held, Is.True);
             Assert.That(failed.Held, Is.True);
@@ -205,7 +205,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Does.Contain(HotReloadAutoRefreshHoldConstants.VibeReleaseFailed));
 
             environment.AllowException = null;
-            HotReloadAutoRefreshHoldSyncResult retried = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult retried = service.Sync(false);
 
             Assert.That(environment.Held, Is.False);
             Assert.That(retried.Held, Is.False);
@@ -219,14 +219,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             FakeEnvironment environment = new FakeEnvironment();
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
             environment.DisallowCallCount = 0;
             environment.AllowCallCount = 0;
             environment.RefreshCallCount = 0;
             environment.LoggedOperations.Clear();
 
-            service.Sync(1);
-            service.Sync(3);
+            service.Sync(true);
+            service.Sync(true);
 
             Assert.That(environment.DisallowCallCount, Is.EqualTo(0));
             Assert.That(environment.AllowCallCount, Is.EqualTo(0));
@@ -243,7 +243,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             FakeEnvironment environment = new FakeEnvironment { Held = true, IsFocused = true, IsPlaying = false };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.AllowCallCount, Is.EqualTo(1));
             Assert.That(environment.Held, Is.False);
@@ -259,7 +259,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             FakeEnvironment environment = new FakeEnvironment();
             HotReloadAutoRefreshHoldService service = environment.CreateService();
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.DisallowCallCount, Is.EqualTo(0));
             Assert.That(environment.AllowCallCount, Is.EqualTo(0));
@@ -282,9 +282,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 PreflightCanProceed = false
             };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.AllowCallCount, Is.EqualTo(1));
             Assert.That(environment.RefreshCallCount, Is.EqualTo(0));
@@ -305,9 +305,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             FakeEnvironment environment = new FakeEnvironment { IsFocused = true, IsPlaying = false };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
+            service.Sync(true);
 
-            HotReloadAutoRefreshHoldSyncResult result = service.Sync(0);
+            HotReloadAutoRefreshHoldSyncResult result = service.Sync(false);
 
             Assert.That(environment.PreflightCallCount, Is.EqualTo(1));
             Assert.That(environment.RefreshCallCount, Is.EqualTo(1));
@@ -322,8 +322,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             FakeEnvironment environment = new FakeEnvironment { IsPlaying = true, IsFocused = true };
             HotReloadAutoRefreshHoldService service = environment.CreateService();
-            service.Sync(1);
-            HotReloadAutoRefreshHoldSyncResult deferred = service.Sync(0);
+            service.Sync(true);
+            HotReloadAutoRefreshHoldSyncResult deferred = service.Sync(false);
             Assert.That(deferred.ReleaseDeferred, Is.True);
             Assert.That(environment.RefreshCallCount, Is.EqualTo(0));
 
@@ -335,6 +335,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             service.FlushDeferredRefresh();
             Assert.That(environment.RefreshCallCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// What: reload on save holds Auto Refresh for a whole Play Mode, before anything was reloaded, and
+        /// lets go of it when Play Mode ends although the changes of that Play Mode are still active.
+        /// </summary>
+        [Test]
+        public void SyncToActiveChanges_WithReloadOnSave_HoldsForThePlayMode()
+        {
+            FakeEnvironment environment = new FakeEnvironment { IsPlaying = true };
+            HotReloadAutoRefreshHoldService previous = HotReloadAutoRefreshHold.OverrideServiceForTesting;
+            try
+            {
+                HotReloadAutoRefreshHold.OverrideServiceForTesting = environment.CreateService();
+                using (HotReloadOnSaveTestScope onSave = new HotReloadOnSaveTestScope())
+                {
+                    HotReloadAutoRefreshHold.SyncToActiveChanges();
+                    bool isHeldWhilePlaying = environment.Held;
+                    onSave.Host.IsPlaying = false;
+                    HotReloadAutoRefreshHold.SyncToActiveChanges();
+
+                    Assert.That(isHeldWhilePlaying, Is.True);
+                    Assert.That(environment.Held, Is.False);
+                }
+            }
+            finally
+            {
+                HotReloadAutoRefreshHold.OverrideServiceForTesting = previous;
+                HotReloadAutoRefreshHold.SyncToActiveChanges();
+            }
         }
 
         /// <summary>

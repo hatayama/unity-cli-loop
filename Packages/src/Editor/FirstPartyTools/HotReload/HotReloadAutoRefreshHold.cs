@@ -28,6 +28,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static Func<HotReloadServices> GetServices { get; set; }
 
         /// <summary>
+        /// Reads the installed reload on save when the hold syncs itself.
+        /// </summary>
+        internal static Func<HotReloadOnSave> GetOnSave { get; set; }
+
+        /// <summary>
         /// Test hook that replaces Unity AssetDatabase calls with recording delegates.
         /// </summary>
         internal static HotReloadAutoRefreshHoldService OverrideServiceForTesting
@@ -38,13 +43,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal static bool IsHeld => ResolveService().IsHeld;
 
-        internal static HotReloadAutoRefreshHoldSyncResult Sync(int activeChangeCount)
+        internal static HotReloadAutoRefreshHoldSyncResult Sync(bool isNeeded)
         {
-            return ResolveService().Sync(activeChangeCount);
+            return ResolveService().Sync(isNeeded);
         }
 
         /// <summary>
-        /// Syncs the hold against everything the next Domain Reload would discard.
+        /// Syncs the hold against everything the next Domain Reload would discard, and against reload
+        /// on save, which needs the hold before there is a change: the first save would otherwise
+        /// compile as soon as the Editor gets the focus.
         /// </summary>
         /// <remarks>
         /// Why callers do not pass the count: the hold is synced from four places, and a caller
@@ -54,7 +61,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static HotReloadAutoRefreshHoldSyncResult SyncToActiveChanges()
         {
             Debug.Assert(GetServices != null, "GetServices must be set before the hold syncs.");
-            return Sync(GetServices().Domain.CountActiveChanges().RuntimeChangeTotal);
+            Debug.Assert(GetOnSave != null, "GetOnSave must be set before the hold syncs.");
+            bool hasActiveChanges = GetServices().Domain.CountActiveChanges().RuntimeChangeTotal > 0;
+            return Sync(GetOnSave().HoldsAutoRefresh(hasActiveChanges));
         }
 
         internal static HotReloadAutoRefreshHoldSyncResult FlushDeferredRefresh()
@@ -107,12 +116,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void HandlePlayModeStateChanged(PlayModeStateChange state)
         {
-            if (state != PlayModeStateChange.EnteredEditMode)
+            if (state != PlayModeStateChange.EnteredPlayMode && state != PlayModeStateChange.EnteredEditMode)
             {
                 return;
             }
 
-            FlushDeferredRefresh();
+            // Why not left to the next reconcile: a save right after Play Mode has started would
+            // compile, and the compile that is due when it has ended would come late.
+            SyncToActiveChanges();
+            if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                FlushDeferredRefresh();
+            }
         }
 
         private static HotReloadAutoRefreshHoldService ResolveService()

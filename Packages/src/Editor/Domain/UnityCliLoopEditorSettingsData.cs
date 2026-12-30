@@ -10,5 +10,10 @@ namespace io.github.hatayama.UnityCliLoop.Domain
         public bool showUnityCliLoopSecuritySetting { get; init; } = true;
         public bool showToolSettings { get; init; } = true;
         public bool installSkillsFlat { get; init; } = true;
+
+        /// <summary>
+        /// Whether hot reload brings saved scripts live by itself in Play Mode.
+        /// </summary>
+        public bool hotReloadOnSave { get; init; } = false;
     }
 }
