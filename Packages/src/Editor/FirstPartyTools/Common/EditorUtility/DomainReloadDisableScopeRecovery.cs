@@ -67,9 +67,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             DomainReloadDisableScopeRecoveryData markerData = ReadMarkerData();
-            EditorSettings.enterPlayModeOptionsEnabled = markerData.originalOptionsEnabled;
-            EditorSettings.enterPlayModeOptions = (EnterPlayModeOptions)markerData.originalOptions;
+            ApplySettings(markerData.originalOptionsEnabled, (EnterPlayModeOptions)markerData.originalOptions);
             DeleteMarkerFileIfExists();
+        }
+
+        /// <summary>
+        /// Changes the Enter Play Mode settings so that applying the former ones again also restores what Unity stores.
+        /// </summary>
+        // Why the options first, and the other property only when it still differs: in newer Unity versions the options
+        // alone decide, and setting that property stores a value that no property shows and nothing sets back.
+        internal static void ApplySettings(bool optionsEnabled, EnterPlayModeOptions options)
+        {
+            EditorSettings.enterPlayModeOptions = options;
+            if (EditorSettings.enterPlayModeOptionsEnabled != optionsEnabled)
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
+            }
         }
 
         /// <summary>

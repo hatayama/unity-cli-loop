@@ -68,6 +68,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(DomainReloadDisableScopeRecovery.HasPendingRestoreForTests(), Is.False);
         }
 
+        [TestCase(false, EnterPlayModeOptions.None)]
+        [TestCase(false, EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload)]
+        [TestCase(true, EnterPlayModeOptions.None)]
+        [TestCase(true, EnterPlayModeOptions.DisableSceneReload)]
+        public void Dispose_LeavesTheStoredSettingsAsTheyWere(bool enabled, EnterPlayModeOptions options)
+        {
+            // Verifies what goes into the settings file, because newer Unity versions store more than the properties tell.
+            using SerializedObject stored = new SerializedObject(
+                AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/EditorSettings.asset")[0]);
+            SerializedProperty storedEnabled = stored.FindProperty("m_EnterPlayModeOptionsEnabled");
+            SerializedProperty storedOptions = stored.FindProperty("m_EnterPlayModeOptions");
+            storedEnabled.boolValue = enabled;
+            storedOptions.intValue = (int)options;
+            stored.ApplyModifiedPropertiesWithoutUndo();
+
+            using (new DomainReloadDisableScope())
+            {
+                Assert.That(EditorSettings.enterPlayModeOptionsEnabled, Is.True);
+                Assert.That(EditorSettings.enterPlayModeOptions, Is.EqualTo(EnterPlayModeOptions.DisableDomainReload));
+            }
+
+            stored.Update();
+            Assert.That(storedEnabled.boolValue, Is.EqualTo(enabled));
+            Assert.That(storedOptions.intValue, Is.EqualTo((int)options));
+        }
+
         [Test]
         public void Dispose_KeepsDomainReloadDisabled_UntilLastNestedScopeDisposes()
         {
