@@ -21,6 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private string _directory;
         private RunTestsLastRunRecordStore _recordStore;
         private StubModesService _service;
+        private int _cleanupWaitCount;
 
         [SetUp]
         public void SetUp()
@@ -28,6 +29,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             _directory = Path.Combine(Path.GetTempPath(), "uloop-other-mode-" + Guid.NewGuid().ToString("N"));
             _recordStore = new RunTestsLastRunRecordStore(_directory);
             _service = new StubModesService();
+            _cleanupWaitCount = 0;
         }
 
         [TearDown]
@@ -40,8 +42,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a PlayMode request that selects no test never starts a run, because the run would enter Play Mode, and
-        /// that it is answered and recorded as a run without tests.
+        /// Verifies a PlayMode request that selects no test never starts a run, because the run would enter Play Mode,
+        /// that it does not wait for a cleanup either, and that it is answered and recorded as a run without tests.
         /// </summary>
         [TestCase(TestFilterType.@class, "PlayerTests")]
         [TestCase(TestFilterType.all, "")]
@@ -54,6 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             RunTestsResponse response = await RunAsync(UnityCliLoopTestMode.PlayMode, filterType, filterValue);
 
             Assert.That(_service.RunModes, Is.Empty);
+            Assert.That(_cleanupWaitCount, Is.Zero);
             Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.NoTestsFound));
             Assert.That(response.NoTestsFound, Is.True);
             Assert.That(response.Success, Is.False);
@@ -76,6 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 await RunAsync(UnityCliLoopTestMode.PlayMode, TestFilterType.@class, "PlayerTests");
 
             Assert.That(_service.RunModes, Is.EqualTo(new[] { UnityCliLoopTestMode.PlayMode }));
+            Assert.That(_cleanupWaitCount, Is.EqualTo(1));
             Assert.That(response.Status, Is.EqualTo(RunTestsExecutionStatus.Passed));
         }
 
@@ -281,7 +285,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 _recordStore,
                 new RunTestsLogStackTraceSuppressor(new FakeRunTestsLogStackTraceSettings()),
                 clearActivePausePoints: () => null,
-                waitForTestRunnerCleanupAsync: (_, _) => Task.CompletedTask,
+                waitForTestRunnerCleanupAsync: (_, _) =>
+                {
+                    _cleanupWaitCount++;
+                    return Task.CompletedTask;
+                },
                 appendNoTestsDiagnostics: (message, noTestsFound, _, filterType) =>
                     noTestsFound && filterType == TestFilterType.all ? message + " Advice." : message,
                 getActiveHotReloadChangeCount: () => 0,
@@ -381,7 +389,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                     completedAt = CompletedAt,
                     testCount = 1,
                     passedCount = 1,
-                    noTestsFoundExplanation = string.Empty
+                    noTestsFoundExplanation = string.Empty,
+                    runGuid = "run"
                 };
             }
         }

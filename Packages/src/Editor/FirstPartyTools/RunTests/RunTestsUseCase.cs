@@ -251,7 +251,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why before the cleanup wait: the Test Framework destroys a finished run's runner before
                 // RunFinished, so it can be released now, and a request cancelled while waiting must not keep it.
                 _releaseFinishedTestRuns();
-                await _waitForTestRunnerCleanupAsync(result.runGuid, ct).ConfigureAwait(false);
+
+                // A PlayMode filter without a match is answered without a run, so there is no cleanup either.
+                if (result.runGuid != null)
+                {
+                    await _waitForTestRunnerCleanupAsync(result.runGuid, ct).ConfigureAwait(false);
+                }
             }
             catch (RunTestsExecutionCanceledException canceledException)
                 when (RunTestsExecutionTimeout.IsTimeoutCancellation(ct))

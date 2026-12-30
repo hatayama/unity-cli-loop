@@ -2802,7 +2802,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 testCount = testCount,
                 passedCount = testCount - failedCount,
                 failedCount = failedCount,
-                rerunTargetFullNames = rerunTargets
+                rerunTargetFullNames = rerunTargets,
+                runGuid = "run"
             };
         }
 
@@ -2882,12 +2883,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             public bool LastRespectEnterPlayModeSettings { get; private set; }
             public string LastRequestId { get; private set; }
             // Default stub result satisfies RunTestsResponse preconditions (non-null status
-            // and noTestsFoundExplanation); individual tests override NextResult when they
-            // need a specific execution status.
+            // and noTestsFoundExplanation) and comes from a run; individual tests override
+            // NextResult when they need a specific execution status.
             public SerializableTestResult NextResult { get; set; } = new()
             {
                 status = RunTestsExecutionStatus.Passed,
-                noTestsFoundExplanation = string.Empty
+                noTestsFoundExplanation = string.Empty,
+                runGuid = "run"
             };
 
             public override bool IsTestFrameworkAvailable => TestFrameworkAvailable;
