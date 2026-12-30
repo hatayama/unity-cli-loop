@@ -531,6 +531,60 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a script whose change was taken back is said to be live by the reload that goes
+        /// through it, although an earlier one had taken the change off and was refused all the same, or
+        /// Unity was not ready to finish it: nothing of the script is live any more when it is tried again.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Tick_WhenAReloadTookAChangeOffAndFailed_SaysLaterThatTheScriptIsLive(bool wasUnityNotReady)
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _onSave.TakeReport(AnyTool);
+
+            _host.FindsTakenBackWith = (path, content, secondsSinceWritten) =>
+                HotReloadSavedSource.BackAtCompiled(path, content, secondsSinceWritten, hadLiveChange: _host.Reloads.Count < 2);
+            _host.NextRun = wasUnityNotReady
+                ? new HotReloadOnSaveRun(Array.Empty<HotReloadOnSaveOutcome>(), Array.Empty<string>(), isEditorNotReady: true)
+                : RefusalOfPlayerAtItsCompiledContent();
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
+            UpdateFor(0.2);
+            Assert.That(_onSave.TakeReport(AnyTool).Applied, Is.Empty);
+            _host.Save(Enemy, "v1");
+            UpdateFor(1);
+
+            SavedEditsReport report = _onSave.TakeReport(AnyTool);
+            Assert.That(report.Applied, Is.EquivalentTo(new[] { Player, Enemy }));
+            Assert.That(report.NotLive, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that --revert-all settles what a refused reload was to take off: a later save of the
+        /// script in which there is nothing to apply is not said to be live for it.
+        /// </summary>
+        [Test]
+        public void RecordRevertAll_AfterAScriptTakenBackWasRefused_SettlesItsChange()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.NextRun = RefusalOfPlayerAtItsCompiledContent();
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
+            UpdateFor(1);
+
+            _onSave.RecordRevertAll();
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NothingToApply(Player, "with a comment") },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.Save(Player, "with a comment");
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Has.Count.EqualTo(3));
+            Assert.That(_onSave.TakeReport(AnyTool), Is.Null);
+        }
+
+        /// <summary>
         /// Verifies that --revert-all takes back at once that a script went live, and what there was to
         /// warn about it, and says instead that it is not live.
         /// </summary>
@@ -625,6 +679,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _onSave.ExpectRequestedReload();
 
             Assert.That(_onSave.HoldsAutoRefresh(hasActiveChanges: true), Is.True);
+        }
+
+        private static HotReloadOnSaveRun RefusalOfPlayerAtItsCompiledContent()
+        {
+            return new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, HotReloadOnSaveFakeHost.CompiledContent, Reason) },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
         }
 
         // Lets the Editor update a hundred times a second for this long.

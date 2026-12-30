@@ -75,10 +75,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             HotReloadServices services = _getServices();
             string[] files = sources.Select(source => source.Path).ToArray();
-            string[] backAtCompiled = sources
-                .Where(source => source.HadLiveChange)
-                .Select(source => source.Path)
-                .ToArray();
             // Why held here: nothing else does while no command runs, and macOS slows down an Editor
             // that is behind the window somebody saves in.
             using (_ports.HoldFullSpeed())
@@ -91,7 +87,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     CancellationToken.None);
                 return HotReloadOnSaveRunReader.Read(
                     run.Result,
-                    backAtCompiled,
                     isAnyLeftOut: leftOut.Count > 0,
                     HotReloadApplyWarningsAssembler.CollectNeedsCallerAction(
                         run.Result,

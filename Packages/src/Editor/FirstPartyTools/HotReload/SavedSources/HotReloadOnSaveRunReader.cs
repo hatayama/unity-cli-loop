@@ -28,19 +28,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "Hot reload refused {0}, and it applies the edits of an assembly together or not at all.";
 
         /// <param name="result">The run, whoever asked for it.</param>
-        /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again and of which a change was live when they were saved so.</param>
         /// <param name="isAnyLeftOut">Whether the run was told not to take a refused file along.</param>
         /// <param name="callerWarnings">What the run leaves for the caller to do, beyond its own warnings.</param>
         /// <param name="toProjectRelativeScriptPath">Turns the path of a row into the path of its file.</param>
         internal static HotReloadOnSaveRun Read(
             HotReloadOrchestratorResult result,
-            IReadOnlyCollection<string> pathsBackAtCompiled,
             bool isAnyLeftOut,
             IReadOnlyList<string> callerWarnings,
             Func<string, string> toProjectRelativeScriptPath)
         {
             StringComparer pathComparer = HotReloadSourcePathNormalizer.ProjectRelativePathComparer();
-            HashSet<string> backAtCompiled = new HashSet<string>(pathsBackAtCompiled, pathComparer);
             ILookup<string, Refusal> refusalsByPath = ListRefusals(result, toProjectRelativeScriptPath)
                 .ToLookup(refusal => refusal.Path, pathComparer);
             HashSet<string> partlyLivePaths = new HashSet<string>(
@@ -71,7 +68,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                bool isChanged = file.Any(read => read.IsChanged) || backAtCompiled.Contains(file.Key);
+                bool isChanged = file.Any(read => read.IsChanged);
                 outcomes.Add(isChanged
                     ? HotReloadOnSaveOutcome.Applied(file.Key, hash)
                     : HotReloadOnSaveOutcome.NothingToApply(file.Key, hash));

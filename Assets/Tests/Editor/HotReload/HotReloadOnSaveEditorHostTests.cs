@@ -64,13 +64,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that the scripts of a save are applied as files that were chosen because they
         /// changed, at full speed and without the script that is to be left out, and that what became of
-        /// each of them is read from the run. One that is back at its compiled content is applied when the
-        /// look found a change of it live, also when nothing is live of it any more, and has nothing to
-        /// apply otherwise.
+        /// each of them is read from the run.
         /// </summary>
-        [TestCase(true, HotReloadOnSaveOutcomeKind.Applied)]
-        [TestCase(false, HotReloadOnSaveOutcomeKind.NothingToApply)]
-        public void ReloadAsync_AppliesTheSavedScripts(bool hadEnemyLiveChange, HotReloadOnSaveOutcomeKind enemyOutcome)
+        [Test]
+        public void ReloadAsync_AppliesTheSavedScripts()
         {
             List<string> applied = new List<string>();
             int holdsWhileRunning = 0;
@@ -89,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     new[]
                     {
                         HotReloadSavedSource.Changed(Player, "a", 1),
-                        HotReloadSavedSource.BackAtCompiled(Enemy, "b", 1, hadEnemyLiveChange)
+                        HotReloadSavedSource.BackAtCompiled(Enemy, "b", 1, hadLiveChange: true)
                     },
                     leftOut: new[] { Broken });
 
@@ -99,7 +96,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Assert.That(orchestrator.ReceivedExcludedSiblingPaths, Is.EqualTo(new[] { Broken }));
                 Assert.That(
                     reload.Result.Outcomes.Select(outcome => outcome.Kind),
-                    Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, enemyOutcome }));
+                    Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, HotReloadOnSaveOutcomeKind.NothingToApply }));
                 Assert.That(holdsWhileRunning, Is.EqualTo(1));
                 Assert.That(_releases, Is.EqualTo(1));
             }

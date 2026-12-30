@@ -31,6 +31,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new HotReloadApplicationPlayModeQuery());
         }
 
+        /// <summary>
+        /// The production stages with <paramref name="beforeCommit"/> run between the compile of a reload and
+        /// its commit, which is the last instant something else can invalidate a run that has applied nothing
+        /// yet.
+        /// </summary>
+        internal static HotReloadGroupProcessorDependencies CreateDependenciesWithActionBeforeCommit(
+            HotReloadGroupStageCollaborators collaborators,
+            Action beforeCommit)
+        {
+            return HotReloadGroupProcessorDependencies.Create(
+                files => HotReloadGroupProcessor.TryAppendNewSourceMembershipFailure(collaborators, files),
+                (files, input, ct) =>
+                    HotReloadIntroducedTypePreparation.PrepareAsync(collaborators, files, input, ct),
+                HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync,
+                async (context, ct) =>
+                {
+                    HotReloadGroupGateAndCompileResult gateAndCompile =
+                        await HotReloadGroupProcessor.GateAndCompileAsync(collaborators, context, ct);
+                    beforeCommit();
+                    return gateAndCompile;
+                },
+                (context, compileResult, entriesToPatch) => HotReloadGroupEntryPreparation.PrepareGroup(
+                    collaborators, context, compileResult, entriesToPatch),
+                HotReloadCompositionRoot.Services.EntryApplier.ApplyPreparedEntries);
+        }
+
         /// <summary>Replaces the Editor state the new-source admission path reads.</summary>
         internal static IDisposable BeginWithEditorState(IHotReloadEditorStateSnapshotCapture capture)
         {

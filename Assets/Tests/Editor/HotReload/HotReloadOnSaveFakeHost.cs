@@ -277,8 +277,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 return HotReloadOnSaveOutcome.NotLive(source.Path, source.ContentId, reason);
             }
 
-            return holdsBack
-                ? HotReloadOnSaveOutcome.HeldBack(source.Path, null, HeldBackReason)
+            if (holdsBack)
+            {
+                return HotReloadOnSaveOutcome.HeldBack(source.Path, null, HeldBackReason);
+            }
+
+            // Why nothing to apply in a script taken back: hot reload has no row for what it takes off.
+            return source.IsBackAtCompiled
+                ? HotReloadOnSaveOutcome.NothingToApply(source.Path, null)
                 : HotReloadOnSaveOutcome.Applied(source.Path, null);
         }
 

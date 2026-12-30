@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -125,42 +126,72 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
             else
             {
-                RecordReloadOf(Old);
+                RecordReloadOf(Old, "edited", isFullyApplied: false);
             }
 
             Assert.That(PathsOf(look.FindAsync()), Is.EquivalentTo(new[] { Old, Added }));
         }
 
         /// <summary>
-        /// Verifies that a look tells a script of which a change is live, such as a new type, from one whose
-        /// edit was only tried, since only the first is different after the reload that takes the edit off.
+        /// Verifies that a look tells a script of which a change is live from one whose edit was only tried,
+        /// since only the first is different after the reload that takes the edit off. A new type counts as
+        /// the second: it stays in the running code.
         /// </summary>
-        [TestCase(true)]
-        [TestCase(false)]
-        public void FindAsync_WhenATriedScriptIsBackAtItsCompiledContent_TellsWhetherAChangeWasLive(bool isTypeLive)
+        [TestCase("nothing", false)]
+        [TestCase("a type", false)]
+        [TestCase("a method", true)]
+        public void FindAsync_WhenATriedScriptIsBackAtItsCompiledContent_TellsWhetherAChangeWasLive(string live, bool hadLiveChange)
         {
-            RecordReloadOf(Old);
-            if (isTypeLive)
+            RecordReloadOf(Old, "edited", isFullyApplied: false);
+            if (live == "a type")
             {
                 IntroduceTypeOf(Old);
+            }
+            else if (live == "a method")
+            {
+                AddMethodTo(Old);
             }
 
             Task<HotReloadSavedSources> look = CreateLook(Task.CompletedTask).FindAsync();
 
             Assert.That(PathsOf(look), Does.Contain(Old));
-            Assert.That(look.Result.Sources.Single(source => source.Path == Old).HadLiveChange, Is.EqualTo(isTypeLive));
+            Assert.That(look.Result.Sources.Single(source => source.Path == Old).HadLiveChange, Is.EqualTo(hadLiveChange));
+        }
+
+        /// <summary>
+        /// Verifies that a script at its compiled content is found when the reload that read it so was
+        /// refused, as it can have taken changes of the script off and said that it is not live, but not when
+        /// that reload has applied all of it.
+        /// </summary>
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void FindAsync_WhenTheLastReloadReadTheCompiledContent_FindsItUnlessAllWasApplied(bool isFullyApplied, bool isFound)
+        {
+            RecordReloadOf(Old, HashOf("compiled"), isFullyApplied);
+
+            string[] found = PathsOf(CreateLook(Task.CompletedTask).FindAsync());
+
+            Assert.That(found, Is.EquivalentTo(isFound ? new[] { Old, Added } : new[] { Added }));
         }
 
         /// <summary>
         /// Verifies that a script at its compiled content is found too when all that hot reload knows of it is
-        /// what it declared at the last reload, but not one hot reload has read as it is.
+        /// what it declared at the last reload, but not one hot reload has read as it is, also when a type it
+        /// declared before that is still there.
         /// </summary>
-        [TestCase("with a constant", true)]
-        [TestCase("compiled", false)]
-        public void FindAsync_WhenHotReloadOnlyReadsTheScriptAgain_FindsItUnlessItWasReadSo(string readContent, bool isFound)
+        [TestCase("with a constant", false, true)]
+        [TestCase("compiled", false, false)]
+        [TestCase("compiled", true, false)]
+        public void FindAsync_WhenHotReloadOnlyReadsTheScriptAgain_FindsItUnlessItWasReadSo(
+            string readContent,
+            bool hasNewType,
+            bool isFound)
         {
-            string readHash = new HotReloadSourceContentHasher().ComputeContentHash(Encoding.UTF8.GetBytes(readContent));
-            HotReloadCompositionRoot.Services.Domain.CompanionSources.Record(Old, readHash);
+            HotReloadCompositionRoot.Services.Domain.CompanionSources.Record(Old, HashOf(readContent));
+            if (hasNewType)
+            {
+                IntroduceTypeOf(Old);
+            }
 
             string[] found = PathsOf(CreateLook(Task.CompletedTask).FindAsync());
 
@@ -199,12 +230,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(found.Exception.GetBaseException().Message, Is.EqualTo("disk full"));
         }
 
-        private static void RecordReloadOf(string path)
+        private static string HashOf(string content)
+        {
+            return new HotReloadSourceContentHasher().ComputeContentHash(Encoding.UTF8.GetBytes(content));
+        }
+
+        private static void AddMethodTo(string path)
+        {
+            MethodInfo anyMethod = typeof(HotReloadSavedSourceLookTests).GetMethod(
+                nameof(HashOf),
+                BindingFlags.Static | BindingFlags.NonPublic);
+            new HotReloadDomainTestAccess().RegisterAddedMember(path, "Old.Added()", anyMethod, path);
+        }
+
+        private static void RecordReloadOf(string path, string contentHash, bool isFullyApplied)
         {
             HotReloadCompositionRoot.Services.Domain.AppliedSources.RecordAppliedSource(
                 path,
-                "edited",
-                isFullyApplied: false,
+                contentHash,
+                isFullyApplied,
                 path,
                 Array.Empty<HotReloadUnappliedRow>(),
                 Array.Empty<string>());

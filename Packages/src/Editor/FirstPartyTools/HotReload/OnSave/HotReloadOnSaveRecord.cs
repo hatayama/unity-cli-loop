@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             new Dictionary<string, Attempt>(StringComparer.Ordinal);
         private readonly Dictionary<string, HotReloadSavedSource> _sourceAtLastLook =
             new Dictionary<string, HotReloadSavedSource>(StringComparer.Ordinal);
+        private readonly HashSet<string> _pathsWithChangeToTakeOff = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
         /// Forgets the scripts a look does not name any more: they hold their compiled content, so
@@ -112,9 +113,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return _attemptByPath.TryGetValue(path, out Attempt last) && last.IsRefused && last.Reason == reason;
         }
 
-        internal void TakeAsLive(string path, string contentId)
+        /// <summary>
+        /// Remembers that a reload was to take a live change of the script off, until the script is live. Why
+        /// for so long: a reload can take the change off and be refused all the same, and the next one then
+        /// finds nothing to do in the script.
+        /// </summary>
+        internal void NoteChangeToTakeOff(string path)
+        {
+            _pathsWithChangeToTakeOff.Add(path);
+        }
+
+        /// <summary>
+        /// Remembers that the script is live, and returns whether a change of it was to be taken off for that.
+        /// </summary>
+        internal bool TakeAsLive(string path, string contentId)
         {
             _attemptByPath[path] = new Attempt(contentId, string.Empty);
+            return _pathsWithChangeToTakeOff.Remove(path);
         }
 
         /// <summary>Makes the next look take the script as not tried yet, whatever it holds.</summary>
@@ -151,6 +166,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     && source.ContentId == contentId;
                 _attemptByPath[path] = new Attempt(contentId, isCompiledContent ? string.Empty : reason);
             }
+
+            _pathsWithChangeToTakeOff.Clear();
         }
 
         // Why they are marked and not forgotten: until they are tried they are still not live, and the
@@ -186,6 +203,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             _attemptByPath.Clear();
             _sourceAtLastLook.Clear();
+            _pathsWithChangeToTakeOff.Clear();
         }
 
         private bool WasTried(HotReloadSavedSource source)

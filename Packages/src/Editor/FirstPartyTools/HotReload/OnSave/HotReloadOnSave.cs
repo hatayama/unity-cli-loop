@@ -446,6 +446,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // the other way round a look could take the same content for new for ever.
             Dictionary<string, HotReloadSavedSource> sourceByPath =
                 reloaded.ToDictionary(source => source.Path, StringComparer.Ordinal);
+            foreach (HotReloadSavedSource source in reloaded.Where(source => source.HadLiveChange))
+            {
+                _record.NoteChangeToTakeOff(source.Path);
+            }
+
             List<string> applied = new List<string>();
             List<string> notLive = new List<string>();
             foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
@@ -475,10 +480,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                _record.TakeAsLive(outcome.Path, contentId);
+                bool isChangeTakenOff = _record.TakeAsLive(outcome.Path, contentId);
                 // Why only a script it was given: a reload takes scripts of the same assembly along
                 // unchanged, and nobody has saved those.
-                if (wasGiven && outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)
+                if (wasGiven && (isChangeTakenOff || outcome.Kind == HotReloadOnSaveOutcomeKind.Applied))
                 {
                     applied.Add(outcome.Path);
                 }

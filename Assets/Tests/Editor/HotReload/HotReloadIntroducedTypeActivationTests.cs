@@ -831,7 +831,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     editorState,
                     TransformWorkerHost.Shared,
                     collaborators =>
-                        CreateDependenciesWithAfterGateAction(
+                        HotReloadServicesTestScope.CreateDependenciesWithActionBeforeCommit(
                             collaborators,
                             () => editorState.Capture =
                                 () => new HotReloadEditorStateSnapshot(true, false, false)),
@@ -975,7 +975,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             using (HotReloadCompositionRoot.BeginReplacement(HotReloadCompositionRoot.CreateProductionServices()))
             {
                 using (HotReloadServicesTestScope.BeginWithDependencies(collaborators =>
-                    CreateDependenciesWithAfterGateAction(
+                    HotReloadServicesTestScope.CreateDependenciesWithActionBeforeCommit(
                         collaborators,
                         () => AppendMarkerComment(edits[callerPath]))))
                 {
@@ -1198,29 +1198,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     return HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync(input, ct);
                 },
                 (context, ct) => HotReloadGroupProcessor.GateAndCompileAsync(collaborators, context, ct),
-                (context, compileResult, entriesToPatch) => HotReloadGroupEntryPreparation.PrepareGroup(
-                    collaborators, context, compileResult, entriesToPatch),
-                HotReloadCompositionRoot.Services.EntryApplier.ApplyPreparedEntries);
-        }
-
-        // The window between the shim compile and the commit boundary, which is the last instant
-        // an external change can invalidate a run that has mutated nothing yet.
-        private static HotReloadGroupProcessorDependencies CreateDependenciesWithAfterGateAction(
-            HotReloadGroupStageCollaborators collaborators,
-            Action afterGate)
-        {
-            return HotReloadGroupProcessorDependencies.Create(
-                files => HotReloadGroupProcessor.TryAppendNewSourceMembershipFailure(collaborators, files),
-                (files, input, ct) =>
-                    HotReloadIntroducedTypePreparation.PrepareAsync(collaborators, files, input, ct),
-                HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync,
-                async (context, ct) =>
-                {
-                    HotReloadGroupGateAndCompileResult gateAndCompile =
-                        await HotReloadGroupProcessor.GateAndCompileAsync(collaborators, context, ct);
-                    afterGate();
-                    return gateAndCompile;
-                },
                 (context, compileResult, entriesToPatch) => HotReloadGroupEntryPreparation.PrepareGroup(
                     collaborators, context, compileResult, entriesToPatch),
                 HotReloadCompositionRoot.Services.EntryApplier.ApplyPreparedEntries);

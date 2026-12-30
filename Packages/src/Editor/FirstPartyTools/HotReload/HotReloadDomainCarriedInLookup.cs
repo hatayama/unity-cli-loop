@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -36,23 +37,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal HashSet<string> ListActivePaths()
         {
-            HashSet<string> activePaths = new HashSet<string>(
-                _domain.ListActiveFilePaths(),
-                HotReloadSourcePathNormalizer.ProjectRelativePathComparer());
-            activePaths.UnionWith(_domain.ListPathsWithActiveAddedMembers());
+            HashSet<string> activePaths = ListPathsWithChangedMembers();
             // Why the declaring files of introduced types count as active: removing the last
             // introduced type from such a file leaves no row, yet the file had changes of its own,
             // and a Play-entry reload drops the types while the companion ledger comes back.
-            IReadOnlyList<HotReloadIntroducedTypeDescriptor> introducedTypes = _domain.IntroducedTypes.DescribeActive();
-            for (int index = 0; index < introducedTypes.Count; index++)
-            {
-                if (!string.IsNullOrEmpty(introducedTypes[index].OwnerProjectRelativePath))
-                {
-                    activePaths.Add(introducedTypes[index].OwnerProjectRelativePath);
-                }
-            }
-
+            activePaths.UnionWith(ListPathsOfIntroducedTypes());
             return activePaths;
+        }
+
+        /// <summary>
+        /// The files that hold patched methods or added members, which a reload takes off when the file
+        /// does not hold them any more.
+        /// </summary>
+        internal HashSet<string> ListPathsWithChangedMembers()
+        {
+            HashSet<string> paths = new HashSet<string>(
+                _domain.ListActiveFilePaths(),
+                HotReloadSourcePathNormalizer.ProjectRelativePathComparer());
+            paths.UnionWith(_domain.ListPathsWithActiveAddedMembers());
+            return paths;
+        }
+
+        /// <summary>
+        /// The files that declared the introduced types, which stay when a file does not declare them any
+        /// more.
+        /// </summary>
+        internal IReadOnlyList<string> ListPathsOfIntroducedTypes()
+        {
+            return _domain.IntroducedTypes.DescribeActive()
+                .Select(type => type.OwnerProjectRelativePath)
+                .Where(path => !string.IsNullOrEmpty(path))
+                .ToArray();
         }
     }
 }

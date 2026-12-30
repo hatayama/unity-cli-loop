@@ -24,14 +24,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private readonly HotReloadDomainTestScope _domain = new HotReloadDomainTestScope();
         private readonly Dictionary<string, string> _editedCopyByPath = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly IDisposable _stagesScope;
         private readonly IDisposable _orchestratorScope;
         private readonly HotReloadOnSave _onSave;
         private int _copies;
         private string _takenBackDuringNextReload;
+        private Action _beforeNextCommit;
 
         internal HotReloadOnSaveE2EScope()
         {
             HotReloadAutoRefreshHold.SyncToActiveChanges();
+            _stagesScope = HotReloadServicesTestScope.BeginWithDependencies(collaborators =>
+                HotReloadServicesTestScope.CreateDependenciesWithActionBeforeCommit(collaborators, RunBeforeNextCommit));
             IHotReloadOrchestrator hotReload = HotReloadCompositionRoot.Services.Orchestrator;
             HotReloadStubOrchestrator readingCopies = null;
             readingCopies = new HotReloadStubOrchestrator(async (files, ct) =>
@@ -121,6 +125,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _takenBackDuringNextReload = fileName;
         }
 
+        /// <summary>
+        /// Saves a script once the next reload has read and compiled it, so that the reload finds before it
+        /// applies anything that it is about to apply an older one.
+        /// </summary>
+        internal void SaveBeforeNextCommit(string fileName, string source)
+        {
+            _beforeNextCommit = () =>
+            {
+                string copy = _editedCopyByPath[PathOf(fileName)];
+                File.WriteAllText(copy, source);
+                Host.Save(PathOf(fileName), HashOf(copy));
+            };
+        }
+
+        private void RunBeforeNextCommit()
+        {
+            Action action = _beforeNextCommit;
+            _beforeNextCommit = null;
+            action?.Invoke();
+        }
+
         private void UndoEdit(string fileName)
         {
             Host.UndoReloadedEdit(PathOf(fileName), WriteCopy(fileName, File.ReadAllText(PathOf(fileName))));
@@ -146,6 +171,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _copies++;
             string copy = HotReloadTestSourceWriter.WriteEditedSource("OnSave" + _copies + fileName, source);
             _editedCopyByPath[PathOf(fileName)] = copy;
+            return HashOf(copy);
+        }
+
+        private static string HashOf(string copy)
+        {
             return new HotReloadSourceContentHasher().ComputeContentHash(File.ReadAllBytes(copy));
         }
 
@@ -169,6 +199,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public void Dispose()
         {
             _orchestratorScope.Dispose();
+            _stagesScope.Dispose();
             _domain.Dispose();
             HotReloadAutoRefreshHold.SyncToActiveChanges();
         }

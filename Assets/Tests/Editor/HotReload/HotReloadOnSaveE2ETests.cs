@@ -298,6 +298,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a script that is taken back counts as live after the next reload when the one that took its
+        /// change off was refused as a whole, because another script was saved again meanwhile.
+        /// </summary>
+        [Test]
+        public async Task TakeBack_WhenAnotherScriptIsSavedAgainDuringTheReload_SaysThatItIsLive()
+        {
+            await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, "            return 8;")));
+
+            _scope.SaveBeforeNextCommit(Host, Edit(Host, ScaledBody, "            return factor + 3;"));
+            SavedEditsReport refused = await _scope.TakeBackAsync(
+                Caller,
+                (Host, Edit(Host, ScaledBody, "            return factor + 2;")));
+            SavedEditsReport next = await _scope.SaveAsync();
+
+            Assert.That(refused.NotLive.Select(edit => edit.File), Is.EquivalentTo(new[] { PathOf(Caller), PathOf(Host) }));
+            Assert.That(next.Applied, Is.EquivalentTo(new[] { PathOf(Caller), PathOf(Host) }));
+            Assert.That(next.NotLive, Is.Empty);
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(7));
+        }
+
+        /// <summary>
+        /// What: nothing is said of a script that is taken back when all that was live of it is a new type,
+        /// which stays in the running code, neither then nor with the saves after it.
+        /// </summary>
+        [Test]
+        public async Task TakeBack_WhenOnlyANewTypeWasLive_SaysNothing()
+        {
+            SavedEditsReport withType = await _scope.SaveAsync((Host, WriteHost("type")));
+            Assert.That(withType.Applied, Is.EqualTo(new[] { PathOf(Host) }), "Precondition: the type is live.");
+
+            SavedEditsReport takenBack = await _scope.TakeBackAsync(Host);
+            SavedEditsReport next = await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, "            return 8;")));
+
+            Assert.That(takenBack.Applied, Is.Empty);
+            Assert.That(takenBack.NotLive, Is.Empty);
+            Assert.That(next.Applied, Is.EqualTo(new[] { PathOf(Caller) }));
+        }
+
+        /// <summary>
         /// What: a declaration that is taken back while a reload goes on that is refused is noticed all the
         /// same, and an answer says that the script nobody touched goes on with the body it had.
         /// </summary>

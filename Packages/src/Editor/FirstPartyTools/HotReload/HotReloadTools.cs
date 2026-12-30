@@ -398,7 +398,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadOrchestratorResult result = run.Result;
             onSave.RecordRequestedReload(HotReloadOnSaveRunReader.Read(
                 result,
-                pathsBackAtCompiled: Array.Empty<string>(),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
                 path => HotReloadPatchTargetSupport.ToProjectRelativeScriptPath(services.PackageRootCapture, path)));
