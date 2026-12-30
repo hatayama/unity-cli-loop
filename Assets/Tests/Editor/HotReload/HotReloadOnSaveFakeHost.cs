@@ -72,6 +72,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>What reloads the scripts in place of the made-up results below, or null.</summary>
         internal Func<IReadOnlyList<HotReloadSavedSource>, IReadOnlyCollection<string>, Task<HotReloadOnSaveRun>> ReloadsWith { get; set; }
 
+        /// <summary>
+        /// What a look finds of a script that <see cref="UndoReloadedEdit"/> put back, given its path, its
+        /// content and its age; null when it does not name the script. By default every look finds that a
+        /// change of it was live.
+        /// </summary>
+        internal Func<string, string, double, HotReloadSavedSource> FindsTakenBackWith { get; set; } =
+            (path, content, secondsSinceWritten) =>
+                HotReloadSavedSource.BackAtCompiled(path, content, secondsSinceWritten, hadLiveChange: true);
+
         internal bool RefusesAsNotReady { get; set; }
 
         /// <summary>
@@ -244,9 +253,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             foreach (KeyValuePair<string, SavedFile> file in _files)
             {
                 double secondsSinceWritten = Now - file.Value.WrittenAt;
-                sources.Add(file.Value.IsBackAtCompiled
-                    ? HotReloadSavedSource.BackAtCompiled(file.Key, file.Value.Content, secondsSinceWritten)
-                    : HotReloadSavedSource.Changed(file.Key, file.Value.Content, secondsSinceWritten));
+                HotReloadSavedSource source = file.Value.IsBackAtCompiled
+                    ? FindsTakenBackWith(file.Key, file.Value.Content, secondsSinceWritten)
+                    : HotReloadSavedSource.Changed(file.Key, file.Value.Content, secondsSinceWritten);
+                if (source != null)
+                {
+                    sources.Add(source);
+                }
             }
 
             return new HotReloadSavedSources(sources, LookSeconds);

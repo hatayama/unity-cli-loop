@@ -263,6 +263,61 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a script that is taken back in the same save as one that is refused counts as live, although
+        /// the reload that took its change off is the refused one and the next finds nothing to take off.
+        /// </summary>
+        [Test]
+        public async Task TakeBack_WhenAScriptSavedWithItIsRefused_SaysThatItIsLive()
+        {
+            await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, "            return 8;")));
+
+            SavedEditsReport report = await _scope.TakeBackAsync(
+                Caller,
+                (Host, Edit(Host, ScaledBody, ScaledBodyThatDoesNotCompile)));
+
+            Assert.That(report.Applied, Is.EqualTo(new[] { PathOf(Caller) }));
+            AssertOnlyNotLive(report, Host);
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(7));
+        }
+
+        /// <summary>
+        /// What: nothing is said of a script whose edit is taken back after it was refused, since the running
+        /// code never had it.
+        /// </summary>
+        [Test]
+        public async Task TakeBack_WhenTheEditWasRefused_SaysNothing()
+        {
+            SavedEditsReport refused = await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, "            return \"no\";")));
+            AssertOnlyNotLive(refused, Caller);
+
+            SavedEditsReport takenBack = await _scope.TakeBackAsync(Caller);
+
+            Assert.That(takenBack.Applied, Is.Empty);
+            Assert.That(takenBack.NotLive, Is.Empty);
+            Assert.That(takenBack.Warnings, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: a declaration that is taken back while a reload goes on that is refused is noticed all the
+        /// same, and an answer says that the script nobody touched goes on with the body it had.
+        /// </summary>
+        [Test]
+        public async Task TakeBack_DuringAReloadThatIsRefused_SaysWhatIsMissing()
+        {
+            await _scope.SaveAsync((Holder, Edit(Holder, BeforeHolderProperty, AddedConst + BeforeHolderProperty)));
+            await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, OtherBodyThatReadsTheConst)));
+
+            _scope.TakeBackDuringNextReload(Holder);
+            SavedEditsReport refused = await _scope.SaveAsync((Host, Edit(Host, ScaledBody, ScaledBodyThatDoesNotCompile)));
+            SavedEditsReport next = await _scope.SaveAsync();
+
+            AssertOnlyNotLive(refused, Host);
+            string onCaller = refused.Warnings.Concat(next.Warnings)
+                .Single(warning => warning.Contains("Caller.Other(): " + EarlierBody));
+            Assert.That(onCaller, Does.Contain("(CS0117: ").And.Contain("'Extra'"));
+        }
+
+        /// <summary>
         /// What: when a declaration is taken back that a script nobody touched uses, the answer says that
         /// this script goes on with the body it had and names what is missing now. The saves after it do not
         /// say so again, nor do they ask for the script that was taken back.

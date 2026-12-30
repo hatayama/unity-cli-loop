@@ -28,7 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "Hot reload refused {0}, and it applies the edits of an assembly together or not at all.";
 
         /// <param name="result">The run, whoever asked for it.</param>
-        /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again and of which a change was live before the run.</param>
+        /// <param name="pathsBackAtCompiled">The files that hold what the last compile read again and of which a change was live when they were saved so.</param>
         /// <param name="isAnyLeftOut">Whether the run was told not to take a refused file along.</param>
         /// <param name="callerWarnings">What the run leaves for the caller to do, beyond its own warnings.</param>
         /// <param name="toProjectRelativeScriptPath">Turns the path of a row into the path of its file.</param>
@@ -140,7 +140,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // Why not a missing baseline that is to be expected: it would follow every save of a script with
         // a new type, and there is nothing to do about it.
         // Why not the line on a new constant: it asks for a compile once a script outside the run has to see
-        // the constant, while a script saved later does see it, as the reload on save reads both again.
+        // the constant, while one of the same assembly that is saved later does see it, as the reload on save
+        // reads both again. One of another assembly does not, and is refused with a reason when it is saved.
         private static IEnumerable<string> SelectWarnings(HotReloadOrchestratorResult result)
         {
             IEnumerable<string> onFilesReadAgain = result.Files.Select(file => string.Format(

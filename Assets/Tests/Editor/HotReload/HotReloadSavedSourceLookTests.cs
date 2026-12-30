@@ -132,6 +132,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a look tells a script of which a change is live, such as a new type, from one whose
+        /// edit was only tried, since only the first is different after the reload that takes the edit off.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void FindAsync_WhenATriedScriptIsBackAtItsCompiledContent_TellsWhetherAChangeWasLive(bool isTypeLive)
+        {
+            RecordReloadOf(Old);
+            if (isTypeLive)
+            {
+                IntroduceTypeOf(Old);
+            }
+
+            Task<HotReloadSavedSources> look = CreateLook(Task.CompletedTask).FindAsync();
+
+            Assert.That(PathsOf(look), Does.Contain(Old));
+            Assert.That(look.Result.Sources.Single(source => source.Path == Old).HadLiveChange, Is.EqualTo(isTypeLive));
+        }
+
+        /// <summary>
         /// Verifies that a script at its compiled content is found too when all that hot reload knows of it is
         /// what it declared at the last reload, but not one hot reload has read as it is.
         /// </summary>

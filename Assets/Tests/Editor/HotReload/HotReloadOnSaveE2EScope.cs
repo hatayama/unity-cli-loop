@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private readonly IDisposable _orchestratorScope;
         private readonly HotReloadOnSave _onSave;
         private int _copies;
+        private string _takenBackDuringNextReload;
 
         internal HotReloadOnSaveE2EScope()
         {
@@ -35,6 +36,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             HotReloadStubOrchestrator readingCopies = null;
             readingCopies = new HotReloadStubOrchestrator(async (files, ct) =>
             {
+                if (_takenBackDuringNextReload != null)
+                {
+                    UndoEdit(_takenBackDuringNextReload);
+                    _takenBackDuringNextReload = null;
+                }
+
                 HotReloadOrchestratorResult result = await hotReload.RunAsync(
                     files,
                     contentPathOverride: null,
@@ -61,7 +68,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Host = new HotReloadOnSaveFakeHost
             {
                 ReloadsWith = editor.ReloadAsync,
-                TakesAlongWith = editor.TakeAlongFromNowOn
+                TakesAlongWith = editor.TakeAlongFromNowOn,
+                FindsTakenBackWith = FindTakenBack
             };
             _onSave = new HotReloadOnSave(Host);
         }
@@ -93,16 +101,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Saves what Unity compiled over an edit that is live and returns what the next command would say.
-        /// The looks after it do not name the script any more, as those at the disk do not once a reload has
-        /// read it.
+        /// Saves what Unity compiled over an edit, together with other scripts, and returns what the next
+        /// command would say.
         /// </summary>
-        internal async Task<SavedEditsReport> TakeBackAsync(string fileName)
+        internal Task<SavedEditsReport> TakeBackAsync(
+            string fileName,
+            params (string FileName, string Source)[] savedWithIt)
+        {
+            UndoEdit(fileName);
+            return SaveAsync(savedWithIt);
+        }
+
+        /// <summary>
+        /// Saves what Unity compiled over an edit when the next reload has begun, so that neither the look
+        /// before it nor what was given to it knows of that.
+        /// </summary>
+        internal void TakeBackDuringNextReload(string fileName)
+        {
+            _takenBackDuringNextReload = fileName;
+        }
+
+        private void UndoEdit(string fileName)
         {
             Host.UndoReloadedEdit(PathOf(fileName), WriteCopy(fileName, File.ReadAllText(PathOf(fileName))));
-            SavedEditsReport report = await AnswerNextCommandAsync();
-            Host.RemoveFromLooks(PathOf(fileName));
-            return report;
+        }
+
+        // As the looks at the disk decide it, which know what hot reload goes by.
+        private static HotReloadSavedSource FindTakenBack(string path, string contentHash, double secondsSinceWritten)
+        {
+            HotReloadRememberedScripts remembered =
+                HotReloadRememberedScripts.Of(HotReloadCompositionRoot.Services.Domain);
+            return remembered.GoesByOtherContent(path, contentHash)
+                ? HotReloadSavedSource.BackAtCompiled(
+                    path,
+                    contentHash,
+                    secondsSinceWritten,
+                    remembered.HasLiveChangeOf(path))
+                : null;
         }
 
         // Returns the hash of what the copy holds.

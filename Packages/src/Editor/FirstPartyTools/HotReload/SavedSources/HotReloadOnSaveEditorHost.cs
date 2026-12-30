@@ -75,11 +75,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             HotReloadServices services = _getServices();
             string[] files = sources.Select(source => source.Path).ToArray();
-            // Why asked before the run, which takes the changes off, and why only for scripts with one: of a
-            // script that was only read, such as one with a constant nobody uses, there is nothing to take off.
-            HotReloadRememberedScripts remembered = HotReloadRememberedScripts.Of(services.Domain);
             string[] backAtCompiled = sources
-                .Where(source => source.IsBackAtCompiled && remembered.HasChangeOf(source.Path))
+                .Where(source => source.HadLiveChange)
                 .Select(source => source.Path)
                 .ToArray();
             // Why held here: nothing else does while no command runs, and macOS slows down an Editor

@@ -64,12 +64,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that the scripts of a save are applied as files that were chosen because they
         /// changed, at full speed and without the script that is to be left out, and that what became of
-        /// each of them is read from the run. One that is back at its compiled content is applied when a
-        /// change of it was live before the run, and has nothing to apply when hot reload had only read it.
+        /// each of them is read from the run. One that is back at its compiled content is applied when the
+        /// look found a change of it live, also when nothing is live of it any more, and has nothing to
+        /// apply otherwise.
         /// </summary>
         [TestCase(true, HotReloadOnSaveOutcomeKind.Applied)]
         [TestCase(false, HotReloadOnSaveOutcomeKind.NothingToApply)]
-        public void ReloadAsync_AppliesTheSavedScripts(bool isChangeOfEnemyLive, HotReloadOnSaveOutcomeKind enemyOutcome)
+        public void ReloadAsync_AppliesTheSavedScripts(bool hadEnemyLiveChange, HotReloadOnSaveOutcomeKind enemyOutcome)
         {
             List<string> applied = new List<string>();
             int holdsWhileRunning = 0;
@@ -77,27 +78,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             {
                 applied.AddRange(files);
                 holdsWhileRunning = _holds - _releases;
-                HotReloadCompositionRoot.Services.Domain.AppliedSources.ClearAppliedSource(Enemy);
                 return Task.FromResult(ResultOf(
                     new HotReloadRunFile(Player, "a", isChanged: true),
                     new HotReloadRunFile(Enemy, "b", isChanged: false)));
             });
 
-            using (new HotReloadDomainTestScope())
             using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
             {
-                HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
-                domain.CompanionSources.Record(Enemy, "b with a constant");
-                if (isChangeOfEnemyLive)
-                {
-                    RecordReloadOf(domain, Enemy, "b with a constant");
-                }
-
                 Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
                     new[]
                     {
                         HotReloadSavedSource.Changed(Player, "a", 1),
-                        HotReloadSavedSource.BackAtCompiled(Enemy, "b", 1)
+                        HotReloadSavedSource.BackAtCompiled(Enemy, "b", 1, hadEnemyLiveChange)
                     },
                     leftOut: new[] { Broken });
 

@@ -232,7 +232,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             if (remembered.GoesByOtherContent(script.Path, script.CompiledContentHash))
             {
-                found.Add(HotReloadSavedSource.BackAtCompiled(script.Path, script.CompiledContentHash, secondsSinceWritten));
+                found.Add(HotReloadSavedSource.BackAtCompiled(
+                    script.Path,
+                    script.CompiledContentHash,
+                    secondsSinceWritten,
+                    remembered.HasLiveChangeOf(script.Path)));
             }
         }
 
