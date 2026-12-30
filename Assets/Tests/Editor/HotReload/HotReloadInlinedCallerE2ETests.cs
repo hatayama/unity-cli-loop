@@ -127,7 +127,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 [EditedCallerFixturePath] = EditSource(
                     EditedCallerFixturePath,
                     ("return -1;", "return HotReloadInlinedBodyFixture.EditedCallerProbe;"),
-                    ("() => -2;", "() => HotReloadInlinedBodyFixture.EditedCallerProbe;")),
+                    ("() => -2;", "() => HotReloadInlinedBodyFixture.EditedCallerProbe;"),
+                    ("return -4;", "return HotReloadInlinedBodyFixture.EditedCallerProbe;")),
                 [CrossAssemblyCallerFixturePath] = EditSource(
                     CrossAssemblyCallerFixturePath,
                     ("return -5;", "return HotReloadInlinedBodyFixture.EditedCallerProbe;"))
@@ -135,12 +136,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Func<int> keptLambda = HotReloadInlinedEditedCallerFixture.MakeLambda();
             Assert.That(HotReloadInlinedEditedCallerFixture.Plain(), Is.EqualTo(1), "Precondition");
             Assert.That(keptLambda(), Is.EqualTo(1), "Precondition");
+            Assert.That(HotReloadInlinedEditedCallerFixture.Synchronized(), Is.EqualTo(1), "Precondition");
             Assert.That(CallOtherAssembly("EditedBefore"), Is.EqualTo(1), "Precondition");
 
             await EditBodyAsync("int EditedCallerProbe => 1;", "int EditedCallerProbe => 2;");
 
             Assert.That(HotReloadInlinedEditedCallerFixture.Plain(), Is.EqualTo(2));
             Assert.That(keptLambda(), Is.EqualTo(2));
+            Assert.That(HotReloadInlinedEditedCallerFixture.Synchronized(), Is.EqualTo(2));
             Assert.That(CallOtherAssembly("EditedBefore"), Is.EqualTo(2));
         }
 

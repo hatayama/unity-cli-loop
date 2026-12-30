@@ -77,23 +77,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IReadOnlyList<HotReloadLoadedCall> calls = compiledCallers.FindLoadedCallers(
                 projectRoot,
                 methods,
-                caller => RunsItsCompiledBody(caller) && HotReloadJitInliningRisk.MayBeInlined(caller));
+                caller => !_domain.IsPatchActive(caller) && HotReloadJitInliningRisk.MayBeInlined(caller));
             search.Stop();
 
             Stopwatch rebuild = Stopwatch.StartNew();
             List<MethodBase> callers = calls.Select(call => call.Caller)
-                .Where(caller => caller != null && RunsItsCompiledBody(caller))
+                .Where(caller => caller != null && !_domain.IsPatchActive(caller))
                 .Distinct()
                 .ToList();
             HashSet<MethodBase> failed = RebuildAndCollectFailed(callers);
             // Why every patched method instead of the ones that call one of the methods: their bodies
             // come from the edited source, which the search does not read, and they are few.
-            RebuildAndCollectFailed(_domain.ListActiveMethods());
+            IReadOnlyList<MethodBase> patched = _domain.ListActiveMethods();
+            HashSet<MethodBase> failedPatched = RebuildAndCollectFailed(patched);
 
             HotReloadOrchestratorLog.LogHotReloadInlinedCallersRebuilt(
                 methods.Count,
                 callers.Count,
-                failed.Count,
+                patched.Count,
+                failed.Count + failedPatched.Count,
                 search.ElapsedMilliseconds,
                 rebuild.ElapsedMilliseconds,
                 correlationId);
@@ -101,7 +103,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             ILookup<MethodBase, HotReloadLoadedCall> callsByTarget = calls.ToLookup(call => call.Target);
             foreach (MethodBase method in methods)
             {
-                _staleCallersByMethod.Add(method, CollectStaleCallers(method, callsByTarget, failed));
+                // Why each patched one: nothing says which of the methods its body calls.
+                IEnumerable<string> stalePatched = failedPatched
+                    .Where(other => other != method)
+                    .Select(HotReloadMethodKeys.FormatMethodLabel);
+                _staleCallersByMethod.Add(
+                    method,
+                    CollectStaleCallers(method, callsByTarget, failed).Union(stalePatched).ToList());
             }
         }
 
@@ -117,13 +125,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return failed;
-        }
-
-        // The compiled body of a method hot reload patched does not run.
-        private bool RunsItsCompiledBody(MethodBase method)
-        {
-            HotReloadFileGeneration generation = _domain.FindGenerationForMethod(method);
-            return generation == null || !generation.IsPatchActive(method);
         }
 
         // Goes from the method through its callers, their callers and so on, and names those that

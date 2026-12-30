@@ -21,6 +21,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return () => -2;
         }
 
+        // The lock is gone with the edit, so nothing speaks against another replacement after it.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.Synchronized)]
+        internal static int Synchronized()
+        {
+            return -4;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static int ThroughIntroducedType()
         {

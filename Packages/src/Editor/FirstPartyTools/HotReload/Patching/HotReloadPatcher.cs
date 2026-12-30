@@ -180,10 +180,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(method != null, "method must not be null.");
 
             // Harmony cannot replace a method that is compiled once per type argument, Burst code
-            // does not run through the JIT, and a replacement would no longer take the lock.
+            // does not run through the JIT, and a replacement would no longer take the lock, which a
+            // method that is patched already has lost.
             if (method.ContainsGenericParameters
                 || IsBurstCompiled(method)
-                || (method.GetMethodImplementationFlags() & MethodImplAttributes.Synchronized) != 0)
+                || (TakesLockOnCall(method) && !_domain.IsPatchActive(method)))
             {
                 return false;
             }
@@ -540,6 +541,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             return HotReloadPatchResult.SuccessResult();
+        }
+
+        private static bool TakesLockOnCall(MethodBase method)
+        {
+            return (method.GetMethodImplementationFlags() & MethodImplAttributes.Synchronized) != 0;
         }
 
         private static bool IsBurstCompiled(MethodBase method)
