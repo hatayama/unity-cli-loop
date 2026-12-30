@@ -111,7 +111,7 @@ func TestRunTestsWithImplicitCompileClassifiesNullTestResponse(t *testing.T) {
 	if envelope.Error.ErrorCode != clierrors.ErrorCodeInternalError {
 		t.Fatalf("null response error code mismatch: %#v", envelope.Error)
 	}
-	if envelope.Error.Message != "run-tests response must be a JSON object" {
+	if envelope.Error.Message != "the response of Unity must be a JSON object" {
 		t.Fatalf("null response error message mismatch: %#v", envelope.Error)
 	}
 	readIPCRequest(t, requests)

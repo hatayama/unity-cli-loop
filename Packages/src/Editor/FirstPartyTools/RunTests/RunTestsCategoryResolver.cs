@@ -38,18 +38,35 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 RunTestsCategorySelection.Create(existing.Tests, categoryFilter.FilterValue);
             if (selection.Tests.Count == 0)
             {
-                RunTestsResponse response = RunTestsResponse.CreateNoTestsFound();
-                RunTestsUnfilteredFilterEcho.ApplyIfRetrieved(
-                    response,
-                    parameters.FilterType,
-                    parameters.FilterValue,
-                    existing);
-                return RunTestsExecutionTarget.Stop(response);
+                string otherModeHint = await RunTestsOtherModeHint
+                    .TryCreateAsync(parameters, categoryFilter, executionService, ct)
+                    .ConfigureAwait(false);
+                return RunTestsExecutionTarget.Stop(CreateNoTestsResponse(parameters, existing, otherModeHint));
             }
 
             return RunTestsExecutionTarget.Run(
                 TestExecutionFilter.ByCategory(categoryFilter.FilterValue, selection.NamesToAdd),
                 null);
+        }
+
+        private static RunTestsResponse CreateNoTestsResponse(
+            RunTestsSchema parameters,
+            RunTestsUnfilteredTestListResult existing,
+            string otherModeHint)
+        {
+            RunTestsResponse response = RunTestsResponse.CreateNoTestsFound();
+            if (otherModeHint != null)
+            {
+                response.Message = otherModeHint;
+                return response;
+            }
+
+            RunTestsUnfilteredFilterEcho.ApplyIfRetrieved(
+                response,
+                parameters.FilterType,
+                parameters.FilterValue,
+                existing);
+            return response;
         }
     }
 }

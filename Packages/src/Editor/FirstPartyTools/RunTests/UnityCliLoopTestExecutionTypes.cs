@@ -6,7 +6,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public enum UnityCliLoopTestMode
     {
         EditMode = 0,
-        PlayMode = 1
+        PlayMode = 1,
+        // Here for the --test-mode option only: the CLI sends one request for each mode, and Unity refuses this one.
+        All = 2
     }
 
     /// <summary>

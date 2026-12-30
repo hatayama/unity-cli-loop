@@ -82,10 +82,11 @@
         "properties": {
           "TestMode": {
             "type": "string",
-            "description": "Test mode: EditMode, PlayMode",
+            "description": "Test mode: EditMode, PlayMode, or All for both, one after the other",
             "enum": [
               "EditMode",
-              "PlayMode"
+              "PlayMode",
+              "All"
             ],
             "default": "EditMode"
           },
@@ -123,7 +124,7 @@
           },
           "TimeoutSeconds": {
             "type": "integer",
-            "description": "Maximum seconds to wait for RunFinished before canceling the await (max 1500). Increase for long suites; on timeout the Test Runner may still be running until stop handling lands",
+            "description": "Maximum seconds for the run of each mode (max 1500). Increase for long suites; after a timeout the Test Runner may still be running until stop handling lands",
             "default": 600
           },
           "RespectEnterPlayModeSettings": {

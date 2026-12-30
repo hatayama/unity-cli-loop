@@ -11,7 +11,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     public class RunTestsSchema : UnityCliLoopToolSchema
     {
         /// <summary>
-        /// Test mode - EditMode(0), PlayMode(1)
+        /// Test mode - EditMode(0), PlayMode(1). All(2) is for the CLI, which asks for each mode in a request of its own.
         /// </summary>
         public UnityCliLoopTestMode TestMode { get; set; } = UnityCliLoopTestMode.EditMode;
 
@@ -78,5 +78,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         [Browsable(false)]
         public string[] AffectedClasses { get; set; } = null;
+
+        /// <summary>
+        /// Internal flag the CLI sets when the same command also asks for the other TestMode, in a request of its own: the answer then does not advise the caller to try that mode.
+        /// </summary>
+        [Browsable(false)]
+        public bool CoversOtherMode { get; set; } = false;
     }
 } 

@@ -52,9 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     nameof(parameters));
             }
 
-            UnityCliLoopTestMode otherMode = parameters.TestMode == UnityCliLoopTestMode.EditMode
-                ? UnityCliLoopTestMode.PlayMode
-                : UnityCliLoopTestMode.EditMode;
+            UnityCliLoopTestMode otherMode = RunTestsTestModes.GetOther(parameters.TestMode);
             TimeSpan timeout = TimeSpan.FromSeconds(parameters.TimeoutSeconds);
             RunTestsUnfilteredTestListResult requested = await executionService
                 .RetrieveUnfilteredTestListAsync(parameters.TestMode, timeout, ct)

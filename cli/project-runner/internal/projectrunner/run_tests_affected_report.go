@@ -13,11 +13,6 @@ const (
 	runTestsAffectedField = "Affected"
 	// runTestsAffectedTestsField is Unity's answer to the classes it was sent, which the report puts into words.
 	runTestsAffectedTestsField = "AffectedTests"
-	// runTestsNothingAffectedStatus is Unity's Status when the classes have no test (RunTestsExecutionStatus.NothingAffected).
-	runTestsNothingAffectedStatus = "NothingAffected"
-
-	runTestsEditMode = "EditMode"
-	runTestsPlayMode = "PlayMode"
 
 	maxScriptsWithoutTests = 10
 )
@@ -42,59 +37,78 @@ type affectedTestCounts struct {
 	Classes        []string
 }
 
-// describe replaces Unity's counts in the answer by the report.
+// describe takes Unity's counts out of the answers, and returns them as a report for the caller.
 func (run affectedTestsRun) describe(
-	answer json.RawMessage,
+	results []testModeResult,
 	changes affectedtests.Changes,
 	selection affectedtests.Selection,
-	testMode string,
-) (json.RawMessage, error) {
+) (*affectedReport, error) {
+	report := &affectedReport{
+		ComparedWith:     changes.ComparedWith(),
+		ChangedFiles:     changes.FileCount(),
+		WholeSuiteReason: selection.WholeSuiteReason,
+	}
+	countsPerMode := map[string]*affectedTestCounts{}
+	for index := range results {
+		counts, err := run.takeCounts(&results[index], changes)
+		if err != nil {
+			return nil, err
+		}
+		countsPerMode[results[index].mode] = counts
+		if counts != nil {
+			// The classes of one answer are those of both modes.
+			report.setScriptsWithoutTests(selection.ScriptsWithoutTests(counts.Classes))
+		}
+	}
+	report.setCounts(countsPerMode)
+	return report, nil
+}
+
+// takeCounts moves the counts out of an answer; nil when it has none. When no file changed, it also has the answer say so.
+func (run affectedTestsRun) takeCounts(result *testModeResult, changes affectedtests.Changes) (*affectedTestCounts, error) {
+	if len(result.answer) == 0 {
+		return nil, nil
+	}
 	fields := map[string]json.RawMessage{}
-	if err := json.Unmarshal(answer, &fields); err != nil {
+	if err := json.Unmarshal(result.answer, &fields); err != nil {
 		return nil, err
 	}
 	if fields == nil {
 		return nil, errors.New("run-tests response must be a JSON object")
 	}
-	known := struct {
-		Status        string
-		AffectedTests *affectedTestCounts
-	}{}
-	if err := json.Unmarshal(answer, &known); err != nil {
+	known := struct{ AffectedTests *affectedTestCounts }{}
+	if err := json.Unmarshal(result.answer, &known); err != nil {
 		return nil, err
-	}
-
-	report := affectedReport{
-		ComparedWith:     changes.ComparedWith(),
-		ChangedFiles:     changes.FileCount(),
-		WholeSuiteReason: selection.WholeSuiteReason,
-	}
-	if known.AffectedTests != nil {
-		report.setCounts(*known.AffectedTests, testMode)
-		report.setScriptsWithoutTests(selection.ScriptsWithoutTests(known.AffectedTests.Classes))
 	}
 	delete(fields, runTestsAffectedTestsField)
-	if err := setField(fields, runTestsAffectedField, report); err != nil {
-		return nil, err
-	}
-	if known.Status == runTestsNothingAffectedStatus && changes.FileCount() == 0 {
+	if result.status() == runTestsNothingAffectedStatus && changes.FileCount() == 0 {
 		if err := setField(fields, "Message", run.describeNoChange(changes.ComparedWith())); err != nil {
 			return nil, err
 		}
 	}
-	return json.Marshal(fields)
+	answer, err := json.Marshal(fields)
+	result.answer = answer
+	return known.AffectedTests, err
 }
 
-func (report *affectedReport) setCounts(counts affectedTestCounts, testMode string) {
-	report.Selected = fmt.Sprintf("%d of %d %s tests", counts.SelectedCount, counts.TotalCount, testMode)
-	if counts.OtherModeCount == 0 {
-		return
+// setCounts says how many tests of the modes that ran were selected, and how many a mode has that did not run. A mode
+// that ran without counts is one whose result Unity recovered after a domain reload; the other mode knows its number.
+func (report *affectedReport) setCounts(countsPerMode map[string]*affectedTestCounts) {
+	selected := []string{}
+	for _, modes := range [][2]string{{runTestsEditMode, runTestsPlayMode}, {runTestsPlayMode, runTestsEditMode}} {
+		mode, otherMode := modes[0], modes[1]
+		own, hasRun := countsPerMode[mode]
+		other := countsPerMode[otherMode]
+		switch {
+		case own != nil:
+			selected = append(selected, fmt.Sprintf("%d of %d %s tests", own.SelectedCount, own.TotalCount, mode))
+		case hasRun && other != nil:
+			selected = append(selected, countTests(other.OtherModeCount, mode))
+		case other != nil && other.OtherModeCount > 0:
+			report.AlsoAffected = fmt.Sprintf("%s; run again with --test-mode %s", countTests(other.OtherModeCount, mode), mode)
+		}
 	}
-	otherMode := runTestsPlayMode
-	if testMode == runTestsPlayMode {
-		otherMode = runTestsEditMode
-	}
-	report.AlsoAffected = fmt.Sprintf("%s; run again with --test-mode %s", countTests(counts.OtherModeCount, otherMode), otherMode)
+	report.Selected = strings.Join(selected, " and ")
 }
 
 func (report *affectedReport) setScriptsWithoutTests(scripts []string) {
@@ -118,14 +132,6 @@ func (run affectedTestsRun) describeNoChange(comparedWith string) string {
 		return message
 	}
 	return message + " To cover commits too, pass --since with the branch or commit to compare with."
-}
-
-// testModeOf returns the mode of a request the way Unity spells it.
-func testModeOf(params map[string]any) string {
-	if mode, isSet := params[runTestsTestModeParam].(string); isSet && strings.EqualFold(mode, runTestsPlayMode) {
-		return runTestsPlayMode
-	}
-	return runTestsEditMode
 }
 
 func setField(fields map[string]json.RawMessage, name string, value any) error {

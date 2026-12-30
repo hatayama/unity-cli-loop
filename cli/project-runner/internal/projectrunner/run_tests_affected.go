@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
 	"github.com/hatayama/unity-cli-loop/common/ui"
-	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/project-runner/internal/affectedtests"
 )
 
@@ -32,15 +30,9 @@ var runTestsOptionsThatChooseTests = []string{"filter-type", "filter-value", "re
 
 // affectedTestsRun is one `run-tests --affected` command.
 type affectedTestsRun struct {
-	connection unityipc.Connection
+	*testsRun
 	// since is the revision to compare with; empty for the last commit.
 	since string
-	// args are the options for Unity.
-	args        []string
-	skipCompile bool
-	startPath   string
-	stdout      io.Writer
-	stderr      io.Writer
 }
 
 // extractRunTestsAffectedFlags takes --affected and --since out of args and returns the rest for Unity.
@@ -93,15 +85,15 @@ func (run affectedTestsRun) execute(ctx context.Context) int {
 	if err != nil {
 		return run.fail(err)
 	}
-	compileNote := ""
-	// Why no compile without a change: no test runs then.
-	if changes.FileCount() > 0 && !run.skipCompile {
-		note, exitCode, isDone := compileBeforeTests(ctx, run.connection, run.args, run.startPath, run.stdout, run.stderr)
+	// Why no check and no compile without a change: no test runs then.
+	if changes.FileCount() > 0 {
+		prepared, exitCode, isDone := run.prepare(ctx)
 		if isDone {
 			return exitCode
 		}
-		compileNote = note
-		ctx = withEarlierWork(ctx, runTestsAfterCompileWork)
+		ctx = prepared
+	}
+	if run.compileNote != "" {
 		// Once more, because the import before the compile can write files too, such as generated scripts.
 		changes, err = affectedtests.FindChanges(ctx, run.connection.ProjectRoot, run.since)
 		if err != nil {
@@ -113,7 +105,7 @@ func (run affectedTestsRun) execute(ctx context.Context) int {
 	if !isFound {
 		return 1
 	}
-	return run.send(ctx, changes, selection, compileNote)
+	return run.runSelection(ctx, changes, selection)
 }
 
 // findSelection has Unity describe the project and finds what the changes can affect. It writes a failure to stderr.
@@ -160,33 +152,23 @@ func (run affectedTestsRun) askForProject(ctx context.Context, removedScripts []
 	return project, true
 }
 
-// send has Unity run the tests of the selection, and prints its answer with what was selected.
-func (run affectedTestsRun) send(
-	ctx context.Context,
-	changes affectedtests.Changes,
-	selection affectedtests.Selection,
-	compileNote string,
-) int {
-	params, isResolved := resolveDynamicToolParams(run.connection, clicore.RunTestsCommandName, run.args, run.startPath, run.stderr)
+// runSelection has Unity run the tests of the selection, and prints the answer with what was selected.
+func (run affectedTestsRun) runSelection(ctx context.Context, changes affectedtests.Changes, selection affectedtests.Selection) int {
+	requests, isResolved := run.resolve()
 	if !isResolved {
 		return 1
 	}
 	if selection.WholeSuiteReason == "" {
-		params[runTestsAffectedClassesParam] = selection.Classes
+		for _, params := range requests {
+			params[runTestsAffectedClassesParam] = selection.Classes
+		}
 	}
-	result := runToolExecution(ctx, run.connection, clicore.RunTestsCommandName, params, run.stderr)
-	if len(result.result) == 0 {
-		return result.exitCode
-	}
-	answer, err := run.describe(result.result, changes, selection, testModeOf(params))
-	if err == nil && compileNote != "" {
-		answer, err = attachToResponse(answer, runTestsCompileNoteField, compileNote)
-	}
+	results := run.send(ctx, requests)
+	report, err := run.describe(results, changes, selection)
 	if err != nil {
 		return run.fail(err)
 	}
-	clicore.WriteJSON(run.stdout, answer)
-	return result.exitCode
+	return run.print(results, report)
 }
 
 func (run affectedTestsRun) fail(err error) int {
@@ -198,12 +180,7 @@ func (run affectedTestsRun) fail(err error) int {
 		}
 		err = oneShotArgumentError(clicore.RunTestsCommandName, "--"+option, comparison.Message, comparison.NextAction)
 	}
-	clierrors.WriteClassifiedError(run.stderr, err, run.errorContext())
-	return 1
-}
-
-func (run affectedTestsRun) errorContext() clierrors.ErrorContext {
-	return clierrors.ErrorContext{ProjectRoot: run.connection.ProjectRoot, Command: clicore.RunTestsCommandName}
+	return run.testsRun.fail(err)
 }
 
 // takeNamesThatFit returns the names, from the first one on, that one request to Unity can carry.

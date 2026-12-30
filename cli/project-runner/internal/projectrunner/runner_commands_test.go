@@ -452,34 +452,6 @@ func TestRunDynamicProjectToolAcceptsNestedProjectPathForSameProject(t *testing.
 	}
 }
 
-// Verifies that when run-tests fails in Unity after an implicit compile, the failure is
-// reported on stderr and no compile note is written to stdout.
-func TestRunDynamicProjectToolWithCompileNoteSkipsNoteWhenUnityFails(t *testing.T) {
-	projectRoot := t.TempDir()
-	server := startFakeUnityServer(t, projectRoot, clicore.RunTestsCommandName, testUnityRPCFailureResponse)
-	var stdout, stderr bytes.Buffer
-
-	code := runDynamicProjectToolWithCompileNote(
-		context.Background(),
-		server.connection,
-		clicore.RunTestsCommandName,
-		nil,
-		projectRoot,
-		&stdout,
-		&stderr,
-		runTestsCompileNote,
-	)
-
-	if code != 1 {
-		t.Fatalf("exit code = %d, want 1", code)
-	}
-	server.receivedRequest(t)
-	if stdout.Len() != 0 {
-		t.Fatalf("stdout must stay empty when Unity fails: %s", stdout.String())
-	}
-	assertSingleErrorEnvelope(t, stderr.Bytes(), "tool exploded in Unity")
-}
-
 // assertSingleErrorEnvelope checks stderr holds exactly one JSON error envelope and that it
 // carries wantMessage, so a second failure written after the first cannot go unnoticed.
 func assertSingleErrorEnvelope(t *testing.T, stderr []byte, wantMessage string) {
