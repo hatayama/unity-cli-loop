@@ -14,6 +14,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class HotReloadRemovedMembersWarning
     {
+        // Format: comma-separated removed member names.
+        internal const string StillPresentFormat =
+            "Removed members stay present in the compiled assembly until 'uloop compile'; "
+            + "edited bodies no longer call them: {0}.";
+
+        // Format: comma-separated method labels. Why not among the removed members above: those are
+        // merely still present, while the game behaves as if these were never removed.
+        private const string StillCalledFormat =
+            "Removed methods the game goes on calling until 'uloop compile': {0}.";
+
+        // Format: count of removed members, then the comma-separated names (ordinal).
+        // Why a line of its own rather than the full warning again: the full text reappears on
+        // every run until 'uloop compile', and a reader who already acted on it reads the reprint
+        // as news, which buries the warnings the run produced for the first time.
+        internal const string StillPresentAgainFormat =
+            "Continuing from an earlier run: the same {0} removed member(s) are still in the "
+            + "compiled assembly and still uncalled by the edited bodies ({1}); 'uloop compile' "
+            + "is what removes them.";
+
         /// <summary>
         /// The labels of the removed methods the game goes on calling, in the order the worker listed
         /// them: Unity calls its messages, and compiled code calls an override through its base class.
@@ -45,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             return string.Format(
                 CultureInfo.InvariantCulture,
-                HotReloadConstants.RemovedMethodsStillCalledWarningFormat,
+                StillCalledFormat,
                 string.Join(", ", methodLabels));
         }
 
@@ -98,7 +117,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(displayedNames.Count > 0, "displayedNames must not be empty.");
 
             return string.Format(
-                HotReloadConstants.RemovedMembersWarningFormat,
+                StillPresentFormat,
                 string.Join(", ", displayedNames));
         }
 
@@ -114,7 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             sortedNames.Sort(StringComparer.Ordinal);
             return string.Format(
                 CultureInfo.InvariantCulture,
-                HotReloadConstants.ContinuingRemovedMembersWarningFormat,
+                StillPresentAgainFormat,
                 sortedNames.Count,
                 string.Join(", ", sortedNames));
         }

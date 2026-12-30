@@ -886,7 +886,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 warning,
                 Is.EqualTo(string.Format(
-                    HotReloadConstants.RemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentFormat,
                     "Alpha, Beta")));
         }
 
@@ -908,7 +908,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 secondWarning,
                 Is.EqualTo(string.Format(
                     CultureInfo.InvariantCulture,
-                    HotReloadConstants.ContinuingRemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentAgainFormat,
                     2,
                     "Alpha, Beta")));
         }
@@ -927,7 +927,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 secondWarning,
                 Is.EqualTo(string.Format(
-                    HotReloadConstants.RemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentFormat,
                     "Alpha, Beta")));
         }
 
@@ -946,7 +946,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 secondWarning,
                 Is.EqualTo(string.Format(
-                    HotReloadConstants.RemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentFormat,
                     "Alpha")));
         }
 
@@ -966,7 +966,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Assert.That(
                     secondWarning,
                     Is.EqualTo(string.Format(
-                        HotReloadConstants.RemovedMembersWarningFormat,
+                        HotReloadRemovedMembersWarning.StillPresentFormat,
                         "Alpha")));
             }
         }
@@ -987,7 +987,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 thirdWarning,
                 Is.EqualTo(string.Format(
-                    HotReloadConstants.RemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentFormat,
                     "Alpha")));
         }
 
@@ -1003,7 +1003,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new[] { "Alpha", "Beta" },
                 new[] { "Alpha", "Beta" });
 
-            string fullWarning = string.Format(HotReloadConstants.RemovedMembersWarningFormat, "Alpha, Beta");
+            string fullWarning = string.Format(HotReloadRemovedMembersWarning.StillPresentFormat, "Alpha, Beta");
             Assert.That(warnings, Is.EqualTo(new[] { fullWarning, fullWarning }));
         }
 
@@ -1023,7 +1023,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 nextWarning,
                 Is.EqualTo(string.Format(
                     CultureInfo.InvariantCulture,
-                    HotReloadConstants.ContinuingRemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentAgainFormat,
                     2,
                     "Alpha, Beta")));
         }
@@ -1044,7 +1044,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 nextWarning,
                 Is.EqualTo(string.Format(
                     CultureInfo.InvariantCulture,
-                    HotReloadConstants.ContinuingRemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentAgainFormat,
                     2,
                     "Alpha, Beta")));
         }
@@ -1066,7 +1066,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 thirdWarning,
                 Is.EqualTo(string.Format(
                     CultureInfo.InvariantCulture,
-                    HotReloadConstants.ContinuingRemovedMembersWarningFormat,
+                    HotReloadRemovedMembersWarning.StillPresentAgainFormat,
                     1,
                     "Alpha")));
         }
