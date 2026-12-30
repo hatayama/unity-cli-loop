@@ -121,7 +121,11 @@ discarded — they do not migrate into the compiled field's initializer semantic
 Deleting an added member from the edit and re-applying (or reverting the file to its
 compiled source) removes it from the ledger on that run. Deleting a *compiled*
 member is reported in `Warnings`, but its IL remains callable from unedited code
-until `uloop compile`.
+until `uloop compile`. A deleted Unity message or `override` therefore goes on running:
+Unity calls the message by its name, and compiled code reaches the override through its
+base class. The line `Removed methods the game goes on calling until 'uloop compile': ...`
+names them. To stop such a method without a compile, keep its declaration and empty its
+body, or have the `override` call its base.
 
 Adding a constructor, finalizer, operator, or explicit event accessor is still out of
 scope and is reported as `Skipped`, same as edits to them. With a verified

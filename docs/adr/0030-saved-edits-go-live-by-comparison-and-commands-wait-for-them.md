@@ -18,6 +18,9 @@ switch belongs to one user of one project.
   the whole script is live, each answer names it with the reason, under `SavedEdits`. The Console says it once. An edit
   that only a compile can bring in, such as a changed field initializer, counts as not live too, although nothing was
   refused. While Unity compiles, nobody can look at the scripts, and each answer says that instead.
+- **A refused script does not hold up the others.** Hot reload applies the scripts of an assembly together or not at
+  all. Those that were only held up are reloaded once more without the refused one, so that a script that is broken for
+  a while does not keep every other edit of its assembly out of the game.
 - **Nothing changes by itself in the middle of something.** While a command runs, or a recording, a replay, or a
   measurement is going on, a save waits for its end. A command that is sent meanwhile still gets the saves before it.
 - **Too many changes at once are left to a compile.** More changed scripts than one reload can compare come from
@@ -46,7 +49,8 @@ result of the edit.
 - While the mode is on, Unity imports no asset during Play Mode, textures and prefabs included. They come in after Play
   Mode, together with the compile.
 - A new script is found in a folder that holds scripts, in the folders above it, and in new folders inside those. In an
-  older folder without scripts it is not found, and `hot-reload --files` brings it in.
+  older folder without scripts it is not found. `hot-reload --files` brings it in, and it is compared like the others
+  from then on.
 - A Play Mode that a test run starts is left alone, so that a test does not see code change under it.
 
 ## Reversal Condition

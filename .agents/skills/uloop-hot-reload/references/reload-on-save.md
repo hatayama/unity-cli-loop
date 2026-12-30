@@ -34,10 +34,11 @@ Any command can carry it while the mode is on. It is left out when there is noth
 
 The game goes on with the previous code of what was refused. Fix the file and save it, or run `uloop compile`. The same
 content is not tried a second time by itself, but it is tried again together with the next file that is saved, since that
-one can be what it was missing.
+one can be what it was missing. The other files of its assembly go live without it, unless they need it.
 
-Some edits need a compile in any case, such as a changed field initializer, `const` or attribute, or a new member of an
-enum. `Reason` names them and says whether the other edits of the file are live.
+Some edits need a compile in any case: a changed field initializer, `const` or attribute, a new member of an enum, or a
+removed Unity message or `override`, which the game goes on calling. `Reason` names them and says whether the other edits
+of the file are live.
 
 More than 50 changed files, as after switching a branch, are not tried at all: `Message` says so. Run `uloop compile`.
 
@@ -50,7 +51,8 @@ More than 50 changed files, as after switching a branch, are not tried at all: `
 - While a command runs, or a recording, a replay, or a measurement (`record-video`, `replay-input`, `profile`) is going on.
   The save goes live after it, or before the next command you send meanwhile.
 - After `--revert-all`, until the next save.
-- For a new script in an older folder that had no script in it or below it. Pass that file with `--files` once.
+- For a new script in an older folder that had no script in it or below it. Pass that file with `--files` once; its later
+  saves go live by themselves.
 
 While the mode is on, Unity's Auto Refresh is held during Play Mode, so other changed assets, such as textures and prefabs,
 are not imported before that compile either.
