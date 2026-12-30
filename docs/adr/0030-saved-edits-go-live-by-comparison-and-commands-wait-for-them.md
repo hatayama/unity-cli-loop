@@ -15,8 +15,8 @@ switch belongs to one user of one project.
   `hot-reload` and `compile` are left out, because they read the saved scripts themselves.
 - **Every answer says what is not live.** A script that hot reload refuses keeps its previous code, and the game goes
   on. Until the script is live, each answer names it with the reason, under `SavedEdits`. The Console says it once.
-- **Nothing changes in the middle of something.** While a command runs, or a recording, a replay, or a measurement is
-  going on, a save waits for its end.
+- **Nothing changes by itself in the middle of something.** While a command runs, or a recording, a replay, or a
+  measurement is going on, a save waits for its end. A command that is sent meanwhile still gets the saves before it.
 - **Too many changes at once are left to a compile.** More changed scripts than one reload can compare come from
   switching a branch rather than from an edit.
 - **Unity's Auto Refresh is held for the whole Play Mode.** It would otherwise compile the first saved script as soon

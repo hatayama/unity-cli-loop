@@ -43,7 +43,7 @@ More than 50 changed files, as after switching a branch, are not tried at all: `
   saved.
 - In the Play Mode of a test run.
 - While a command runs, or a recording, a replay, or a measurement (`record-video`, `replay-input`, `profile`) is going on.
-  The save goes live after it.
+  The save goes live after it, or before the next command you send meanwhile.
 - After `--revert-all`, until the next save.
 - For a new script in an older folder that had no script in it or below it. Pass that file with `--files` once.
 
