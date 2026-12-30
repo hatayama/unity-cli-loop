@@ -526,11 +526,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that a script nobody has saved, which a requested reload refused together with a saved
         /// one, does not count as an edit that was taken back when the next look does not name it: the saved
-        /// one would then be tried again by itself, which nobody asked for.
+        /// one would then be tried again by itself, which nobody asked for. That it was saved in an earlier
+        /// Play Mode does not matter.
         /// </summary>
-        [Test]
-        public void RecordRequestedReload_WhenAScriptNobodySavedIsRefusedToo_LeavesTheSavedOneAtThat()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RecordRequestedReload_WhenAScriptNobodySavedIsRefusedToo_LeavesTheSavedOneAtThat(bool wasSavedEarlier)
         {
+            if (wasSavedEarlier)
+            {
+                _host.Save(Enemy, "v1");
+                UpdateFor(1);
+                _host.IsPlaying = false;
+                UpdateFor(0.1);
+                _host.RemoveFromLooks(Enemy);
+                _host.Reloads.Clear();
+                _host.IsPlaying = true;
+            }
+
             _host.Save(Player, "broken");
             _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
                 new[]
@@ -545,6 +558,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(_host.Reloads, Is.Empty);
             Assert.That(_onSave.TakeReport(AnyTool).NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that a script that a requested reload refused without naming what it read, and that was
+        /// not tried before, is left to the next look.
+        /// </summary>
+        [Test]
+        public void RecordRequestedReload_WhenItRefusesAnUntriedScriptWithoutItsContent_LeavesItToTheNextLook()
+        {
+            _host.Save(Player, "v1");
+
+            _onSave.RecordRequestedReload(new HotReloadOnSaveRun(
+                new[] { HotReloadOnSaveOutcome.NotLive(Player, null, Reason) },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+            Assert.That(_onSave.TakeReport(AnyTool).Applied, Is.EqualTo(new[] { Player }));
         }
 
         /// <summary>
