@@ -24,4 +24,10 @@ internal sealed class WorkerRemovedMethodSignature
     public string[] ParameterTypeFullNames { get; set; }
 
     public int GenericArity { get; set; }
+
+    // Compiled callers reach an override through its base class, without any of them naming it.
+    public bool IsOverride { get; set; }
+
+    // Unity calls the method by its name when that is the name of one of its messages.
+    public bool IsMonoBehaviourInstanceMethod { get; set; }
 }

@@ -31,14 +31,16 @@ internal static class CompiledMemberKindChangeWarnings
 
     /// <summary>
     /// What: names compiled properties and events that the edited source deleted or
-    /// redeclared as another member kind, even when no method body changed.
+    /// redeclared as another member kind, even when no method body changed. An override among them
+    /// is an unapplied edit as well: compiled code goes on reaching it through the base class.
     /// </summary>
     internal static SyntaxKeys AppendCompiledPropertyOrEventKindChangeWarnings(
         ExplicitImplementationMatcher explicitImplementations,
         CompilationUnitSyntax root,
         SemanticModel semanticModel,
         WorkerTypeHome home,
-        List<string> warnings)
+        List<string> warnings,
+        List<string> unappliedEditWarnings)
     {
         SyntaxKeys syntaxKeys = new SyntaxKeys();
         if (home.AssemblySymbol == null)
@@ -85,6 +87,7 @@ internal static class CompiledMemberKindChangeWarnings
                 sourceType,
                 typeMetadataName,
                 warnings,
+                unappliedEditWarnings,
                 syntaxKeys);
         }
 
@@ -97,6 +100,7 @@ internal static class CompiledMemberKindChangeWarnings
         INamedTypeSymbol sourceType,
         string typeMetadataName,
         List<string> warnings,
+        List<string> unappliedEditWarnings,
         SyntaxKeys syntaxKeys)
     {
         foreach (ISymbol compiledMember in compiledType.GetMembers())
@@ -108,6 +112,11 @@ internal static class CompiledMemberKindChangeWarnings
             }
 
             warnings.Add(warning);
+            if (compiledMember.IsOverride)
+            {
+                unappliedEditWarnings.Add(warning);
+            }
+
             // Why metadata name rather than ToDisplayString: nested types use '+' in syntax
             // keys and '.' in display strings, so parsing the warning text cannot rebuild the key.
             string syntaxKey = typeMetadataName

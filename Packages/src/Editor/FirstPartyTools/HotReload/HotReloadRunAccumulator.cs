@@ -374,11 +374,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            _warnings.Add(
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    HotReloadUnityMessageNotes.NotForwardedWarningFormat,
-                    string.Join(", ", _unforwardedUnityMessageLabels)));
+            _warnings.Add(HotReloadUnityMessageNotes.FormatNotForwardedWarning(_unforwardedUnityMessageLabels));
         }
 
         private void AppendAddedFieldsLifetimeWarning()

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -45,12 +48,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             + "Awake/OnEnable/OnDisable/OnDestroy, editor-only messages, and non-void messages are "
             + "not forwarded by hot reload.";
 
+        // What the line that names not-forwarded messages starts with.
+        private const string NotForwardedWarningStart = "Added Unity messages not invoked until 'uloop compile': ";
+
         /// <summary>
-        /// The run-level line that names every not-forwarded message of the run at once, so a
-        /// caller reading Warnings alone still learns a compile is needed.
+        /// The line that names not-forwarded messages. A run warns with one line for all its files, so a
+        /// caller reading Warnings alone still learns a compile is needed, and each file has its own
+        /// among the edits that wait for a compile.
         /// </summary>
-        internal const string NotForwardedWarningFormat =
-            "Added Unity messages not invoked until 'uloop compile': {0}";
+        internal static string FormatNotForwardedWarning(IEnumerable<string> methodLabels)
+        {
+            return NotForwardedWarningStart + string.Join(", ", methodLabels);
+        }
+
+        /// <summary>Whether a warning of a run is the line that names its not-forwarded messages.</summary>
+        internal static bool IsNotForwardedWarning(string warning)
+        {
+            return warning.StartsWith(NotForwardedWarningStart, StringComparison.Ordinal);
+        }
 
         /// <summary>
         /// Whether a row's note is one of the notes on added Unity messages, delivered or not. A

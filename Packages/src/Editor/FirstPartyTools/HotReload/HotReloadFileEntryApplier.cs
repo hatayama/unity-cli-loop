@@ -300,6 +300,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> unforwardedUnityMessageLabels = null)
         {
             HotReloadFileSinks sinks = file.Sinks;
+            if (unforwardedUnityMessageLabels != null && unforwardedUnityMessageLabels.Count > 0)
+            {
+                sinks.AddUnappliedEdit(HotReloadUnityMessageNotes.FormatNotForwardedWarning(unforwardedUnityMessageLabels));
+            }
+
             // Why here as well as the empty-entries return: apply can drop a still-declared
             // added member by not re-Registering it after BeginFileGeneration.
             HotReloadAppliedSourceLifecycle.AppendDeactivatedPatchesWarning(

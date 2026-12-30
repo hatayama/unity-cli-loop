@@ -151,9 +151,8 @@ internal static class RemovedMemberCollector
                 AddRemovedMethodSignature(
                     removedMethodSignatures,
                     typeState.TypeSymbol,
-                    compiledMethod.Name,
-                    parameterTypeFullNames,
-                    compiledMethod.Arity);
+                    compiledMethod,
+                    parameterTypeFullNames);
             }
         }
     }
@@ -274,16 +273,15 @@ internal static class RemovedMemberCollector
     internal static void AddRemovedMethodSignature(
         List<WorkerRemovedMethodSignature> removedMethodSignatures,
         INamedTypeSymbol sourceType,
-        string methodName,
-        string[] parameterTypeFullNames,
-        int genericArity)
+        IMethodSymbol method,
+        string[] parameterTypeFullNames)
     {
         string typeMetadataName = CecilTypeNames.ToMetadataName(sourceType);
         foreach (WorkerRemovedMethodSignature existing in removedMethodSignatures)
         {
             if (existing.TypeMetadataName == typeMetadataName
-                && existing.MethodName == methodName
-                && existing.GenericArity == genericArity
+                && existing.MethodName == method.Name
+                && existing.GenericArity == method.Arity
                 && ParameterTypeFullNamesEqual(existing.ParameterTypeFullNames, parameterTypeFullNames))
             {
                 return;
@@ -293,9 +291,12 @@ internal static class RemovedMemberCollector
         removedMethodSignatures.Add(new WorkerRemovedMethodSignature
         {
             TypeMetadataName = typeMetadataName,
-            MethodName = methodName,
+            MethodName = method.Name,
             ParameterTypeFullNames = parameterTypeFullNames,
-            GenericArity = genericArity
+            GenericArity = method.Arity,
+            IsOverride = method.IsOverride,
+            IsMonoBehaviourInstanceMethod =
+                !method.IsStatic && ShimMethodEmitter.IsUnityEngineMonoBehaviourDerived(sourceType)
         });
     }
 

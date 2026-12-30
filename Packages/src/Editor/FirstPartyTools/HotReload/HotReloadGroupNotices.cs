@@ -65,6 +65,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             foreach (HotReloadGroupFile file in context.Files)
             {
+                IReadOnlyList<string> stillCalledMethods = HotReloadRemovedMembersWarning.ListStillCalledMethods(
+                    file.FileOutput.removedMethodSignatures,
+                    gateResult.GatedReplacementMethodKeys);
+                if (stillCalledMethods.Count > 0)
+                {
+                    string stillCalledWarning =
+                        HotReloadRemovedMembersWarning.FormatStillCalledWarning(stillCalledMethods);
+                    file.Sinks.Warnings.Add(stillCalledWarning);
+                    file.Sinks.AddUnappliedEdit(stillCalledWarning);
+                }
+
                 // Why after the gate: a gated replacement is not applied, so listing it under
                 // "Removed members stay present... edited bodies no longer call them" is false.
                 IReadOnlyList<string> displayedRemovedMembers =

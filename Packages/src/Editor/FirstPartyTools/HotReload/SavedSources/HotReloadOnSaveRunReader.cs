@@ -70,11 +70,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why not the word on unchanged files that were taken along: it would follow almost every
             // save, and it asks for nothing.
-            // Why not an edit that waits for a compile either: it is the reason its file is not live.
+            // Why not an edit that waits for a compile either: it is the reason its file is not live. The
+            // added messages Unity does not call yet are such edits, which the run names in one line for
+            // all files.
             HashSet<string> saidElsewhere = new HashSet<string>(
                 result.Files.SelectMany(file => file.UnappliedEdits).Concat(result.SiblingSummaryWarnings),
                 StringComparer.Ordinal);
-            IEnumerable<string> runWarnings = result.Warnings.Where(warning => !saidElsewhere.Contains(warning));
+            IEnumerable<string> runWarnings = result.Warnings.Where(warning => !saidElsewhere.Contains(warning)
+                && !HotReloadUnityMessageNotes.IsNotForwardedWarning(warning));
             return new HotReloadOnSaveRun(
                 outcomes,
                 runWarnings.Concat(callerWarnings).Concat(DescribeNotes(result.Methods)).ToArray(),
@@ -173,12 +176,22 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 .Where(method => method.Kind == HotReloadMethodOutcomeKind.Patched
                     || method.Kind == HotReloadMethodOutcomeKind.Added
                     || method.Kind == HotReloadMethodOutcomeKind.AlreadyActive)
+                .Where(method => !IsMessageUnityDoesNotCall(method))
                 .Select(method => method.FilePath)
                 .Concat(result.IntroducedTypes
                     .Where(type => type.Kind == HotReloadIntroducedTypeOutcomeKind.Introduced
                         || type.Kind == HotReloadIntroducedTypeOutcomeKind.AlreadyActive)
                     .Select(type => type.OwnerProjectRelativePath))
                 .Where(path => !string.IsNullOrEmpty(path));
+        }
+
+        // Why the shim of a message found added: only the row of the run that adds it has the note.
+        private static bool IsMessageUnityDoesNotCall(HotReloadMethodOutcome method)
+        {
+            return method.AddedMember == null
+                ? method.LifecycleNote == HotReloadUnityMessageNotes.NotForwarded
+                : HotReloadUnityMessageDetector.Classify(method.AddedMember.ShimMethod, out Type _)
+                    == HotReloadUnityMessageDetector.Classification.NotForwarded;
         }
 
         // Why the first one in full and a count: the reason goes into every response until the file

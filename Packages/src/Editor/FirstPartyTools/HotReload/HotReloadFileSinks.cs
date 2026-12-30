@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEngine;
 
@@ -40,10 +41,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal List<string> Warnings { get; }
 
-        // Names the edits of the file that wait for a compile. Why replaced and not appended to: a
-        // file that was taken as unchanged brings those of its last reload, and the worker says it
-        // anew when it reads the file after all.
+        // Names the edits of the file that wait for a compile. Why the worker's list replaces what is
+        // here: a file that was taken as unchanged brings those of its last reload, and the worker
+        // says it anew when it reads the file after all.
         internal IReadOnlyList<string> UnappliedEdits { get; set; } = Array.Empty<string>();
+
+        // For what only shows after the worker named its own: the gate and the apply stage know more.
+        internal void AddUnappliedEdit(string text)
+        {
+            Debug.Assert(!string.IsNullOrEmpty(text), "text must not be empty.");
+            UnappliedEdits = UnappliedEdits.Append(text).ToArray();
+        }
 
         internal List<string> SuppressedPausePointIds { get; }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -80,6 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(added.LifecycleNote, Is.EqualTo(HotReloadUnityMessageNotes.Forwarded));
             Assert.That(added.LifecycleNote, Does.Not.Contain("runs once on each existing instance"));
             Assert.That(result.Warnings, Has.None.Contain("not invoked until"));
+            Assert.That(result.Files.Single().UnappliedEdits, Is.Empty);
         }
 
         /// <summary>
@@ -204,7 +206,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a message this feature leaves to the compiler is reported as such on its own row
-        /// and once for the run, and no proxy is attached for it.
+        /// and once for the run, waits for a compile as an edit of its file, and gets no proxy.
         /// </summary>
         [Test]
         public async Task Run_AddedAwake_ReportsThatACompileIsNeededAndAttachesNoProxy()
@@ -221,6 +223,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 result.Warnings,
                 Has.Exactly(1).Contains("Added Unity messages not invoked until 'uloop compile':"));
+            Assert.That(
+                result.Files.Single().UnappliedEdits,
+                Is.EqualTo(new[] { "Added Unity messages not invoked until 'uloop compile': " + added.Method }));
             Assert.That(
                 target.gameObject.GetComponents<HotReloadUnityMessageProxy>(), Is.Empty);
         }

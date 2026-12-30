@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 
 using NUnit.Framework;
+
+using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
@@ -293,6 +296,68 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that each file is told its own added messages Unity does not call yet, and that the
+        /// line of the run, which names those of all files, is no warning besides.
+        /// </summary>
+        [Test]
+        public void Read_WhenUnityDoesNotCallAddedMessagesYet_TellsEachFileItsOwn()
+        {
+            HotReloadOnSaveRun run = HotReloadOnSaveRunReader.Read(
+                new HotReloadOrchestratorResult(
+                    new[]
+                    {
+                        HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded),
+                        HotReloadMethodOutcome.Added("Enemy.OnDisable()", Enemy, HotReloadUnityMessageNotes.NotForwarded)
+                    },
+                    new[] { NotCalledYet("Player.OnEnable(), Enemy.OnDisable()"), "A warning of the run." },
+                    patchedTotal: 0,
+                    activePatchTotal: 2,
+                    files: new[]
+                    {
+                        new HotReloadRunFile(Player, "hash", isChanged: true, new[] { NotCalledYet("Player.OnEnable()") }),
+                        new HotReloadRunFile(Enemy, "hash", isChanged: true, new[] { NotCalledYet("Enemy.OnDisable()") })
+                    }),
+                pathsBackAtCompiled: Array.Empty<string>(),
+                callerWarnings: Array.Empty<string>(),
+                toProjectRelativeScriptPath: path => path);
+
+            Assert.That(
+                run.Outcomes.Select(outcome => outcome.Kind),
+                Is.All.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
+            Assert.That(
+                run.Outcomes.Select(outcome => outcome.Reason),
+                Is.EqualTo(new[] { NotCalledYet("Player.OnEnable()") + ".", NotCalledYet("Enemy.OnDisable()") + "." }));
+            Assert.That(run.Warnings, Is.EqualTo(new[] { "A warning of the run." }));
+        }
+
+        /// <summary>
+        /// Verifies that an added message Unity does not call is not taken for another edit of the file
+        /// that is live, neither in the run that adds it nor in one that finds it added: the same state
+        /// has the same reason.
+        /// </summary>
+        [Test]
+        public void Read_WhenAMessageUnityDoesNotCallIsAllThatWasAdded_DoesNotCallTheRestLive()
+        {
+            HotReloadRunFile file = new HotReloadRunFile(Player, "hash", isChanged: false, new[] { NotCalledYet("Player.OnEnable()") });
+            HotReloadAddedMemberInfo member = new HotReloadAddedMemberInfo(
+                "Player.OnEnable()",
+                Player,
+                typeof(HotReloadOnSaveRunReaderTests).GetMethod(
+                    nameof(OnEnable__shim0),
+                    BindingFlags.Static | BindingFlags.NonPublic));
+
+            string adding = Read(
+                new[] { HotReloadMethodOutcome.Added("Player.OnEnable()", Player, HotReloadUnityMessageNotes.NotForwarded) },
+                file).Outcomes.Single().Reason;
+            string later = Read(
+                new[] { HotReloadMethodOutcome.AlreadyActiveAddedMember(member, Player) },
+                file).Outcomes.Single().Reason;
+
+            Assert.That(adding, Is.EqualTo(NotCalledYet("Player.OnEnable()") + "."));
+            Assert.That(later, Is.EqualTo(adding));
+        }
+
+        /// <summary>
         /// Verifies that a file given twice waits for a compile only when it still did as it was read
         /// last.
         /// </summary>
@@ -555,6 +620,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 .ToArray();
 
             Assert.That(Read(rows, Changed(Player)).Warnings, Is.EqualTo(new[] { expected }));
+        }
+
+        // What the worker makes of a private OnEnable added to a MonoBehaviour.
+        private static void OnEnable__shim0(MonoBehaviour __uloopInstance)
+        {
+        }
+
+        private static string NotCalledYet(string labels)
+        {
+            return "Added Unity messages not invoked until 'uloop compile': " + labels;
         }
 
         private static HotReloadMethodOutcome OnTypeThatIsMissing(string method)

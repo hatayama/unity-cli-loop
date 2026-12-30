@@ -333,6 +333,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Open generic arity. 0 for non-generic methods so existing keys stay unchanged.
         public int genericArity;
+
+        // Who may go on calling the method although no source names it any more: compiled code through
+        // the base class of an override, and Unity when the method is one of its messages.
+        public bool isOverride;
+        public bool isMonoBehaviourInstanceMethod;
     }
 
     [Serializable]

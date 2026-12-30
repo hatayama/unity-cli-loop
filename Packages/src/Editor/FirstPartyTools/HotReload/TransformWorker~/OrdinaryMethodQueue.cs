@@ -427,9 +427,8 @@ internal static class OrdinaryMethodQueue
             RemovedMemberCollector.AddRemovedMethodSignature(
                 removedMethodSignatures,
                 typeState.TypeSymbol,
-                methodSymbol.Name,
-                parameterTypeFullNames,
-                methodSymbol.Arity);
+                methodSymbol,
+                parameterTypeFullNames);
         }
 
         if (isAddedMethod)

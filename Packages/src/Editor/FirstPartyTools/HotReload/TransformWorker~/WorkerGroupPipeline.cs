@@ -364,7 +364,8 @@ internal static class WorkerGroupPipeline
                 unit.BindingRoot,
                 unit.SemanticModel,
                 home,
-                unit.DeclarationDriftWarnings);
+                unit.DeclarationDriftWarnings,
+                unit.UnappliedEditWarnings);
         unit.Baseline = BaselineSnapshotBuilder.BuildBaselineSnapshotState(
             unit.Input.SnapshotSource,
             parseOptions,

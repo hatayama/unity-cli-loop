@@ -295,6 +295,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             "Removed members stay present in the compiled assembly until 'uloop compile'; "
             + "edited bodies no longer call them: {0}.";
 
+        // Format: comma-separated method labels. Why not among the removed members above: those are
+        // merely still present, while the game behaves as if these were never removed.
+        public const string RemovedMethodsStillCalledWarningFormat =
+            "Removed methods the game goes on calling until 'uloop compile': {0}.";
+
         // Format: count of removed members, then the comma-separated names (ordinal).
         // Why a line of its own rather than the full warning again: the full text reappears on
         // every run until 'uloop compile', and a reader who already acted on it reads the reprint
