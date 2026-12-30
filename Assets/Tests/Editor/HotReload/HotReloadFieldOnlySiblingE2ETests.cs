@@ -144,7 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         && warning.Contains(ProjectRelativePath(PayloadFileName))),
                 Format(second));
             Assert.That(
-                second.SiblingSummaryWarnings,
+                second.SiblingWarnings,
                 Is.EqualTo(second.Warnings.Where(warning => warning.StartsWith(expectedSummaryStart))),
                 Format(second));
             Assert.That(second.Warnings, Has.None.Contains("was pulled in to re-bind"), Format(second));

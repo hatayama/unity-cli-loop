@@ -74,8 +74,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
         }
 
-        // Why not the words on unchanged files that were taken along or read again: one of them would
-        // follow almost every save, and neither asks for anything.
+        // Why not the words on files that were taken along, left as they were or read again: one of them
+        // would follow almost every save, and what they ask for, to pass a file to hot reload, happens
+        // by itself.
         // Why not an edit that waits for a compile either: it is the reason its file is not live. The
         // added messages Unity does not call yet are such edits, which the run names in one line for all
         // files.
@@ -87,7 +88,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 file.ProjectRelativePath));
             HashSet<string> leftOut = new HashSet<string>(
                 result.Files.SelectMany(file => file.UnappliedEdits)
-                    .Concat(result.SiblingSummaryWarnings)
+                    .Concat(result.SiblingWarnings)
                     .Concat(onFilesReadAgain),
                 StringComparer.Ordinal);
             return result.Warnings.Where(warning => !leftOut.Contains(warning)

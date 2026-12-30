@@ -618,6 +618,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new HotReloadCrossFileAddedMemberCaller().Call(new HotReloadCrossFileAddedMemberHost()),
                 Is.EqualTo(5));
             AssertWarningContains(second, CallerProjectRelativePath(), "changed since");
+            Assert.That(second.SiblingWarnings, Has.Exactly(1).Contains("changed since"));
             Assert.That(
                 CountOutcomesForFile(second, CallerProjectRelativePath()),
                 Is.EqualTo(0),
@@ -1066,13 +1067,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         CountWarningsContaining(refused, SiblingRebindFailedWarningNeedle),
                         Is.EqualTo(0),
                         string.Join("\n", refused.Warnings));
-                    Assert.That(
-                        refused.Warnings,
-                        Does.Contain(
-                            string.Format(
-                                HotReloadConstants.ActiveSiblingRebindSkippedWarningFormat,
-                                CallerProjectRelativePath())),
-                        string.Join("\n", refused.Warnings));
+                    string stopped = string.Format(
+                        HotReloadConstants.ActiveSiblingRebindSkippedWarningFormat,
+                        CallerProjectRelativePath());
+                    Assert.That(refused.Warnings, Does.Contain(stopped), string.Join("\n", refused.Warnings));
+                    Assert.That(refused.SiblingWarnings, Is.EqualTo(new[] { stopped }));
                 }
                 finally
                 {

@@ -78,7 +78,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 run.NoteRevertedRetry(revertedSinceSkipPaths[index]);
             }
 
-            AddChangedSinceApplyWarnings(firstFile, rebind);
+            List<string> warnings = new List<string>();
+            AddChangedWarnings(warnings, HotReloadConstants.ActiveSiblingChangedSinceApplyWarningFormat, rebind.ChangedSinceApplyPaths);
+            AddChangedWarnings(warnings, HotReloadConstants.RetrySiblingChangedSinceSkipWarningFormat, rebind.ChangedSinceSkipPaths);
+            AddChangedWarnings(warnings, HotReloadConstants.CompanionSiblingChangedWarningFormat, rebind.ChangedCompanionPaths);
+            firstFile.Sinks.Warnings.AddRange(warnings);
+            run.SiblingWarnings.AddRange(warnings);
         }
 
         internal void AddSiblingRebindResultWarnings(
@@ -95,7 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 "Rebind warnings need one result per group file.");
             Debug.Assert(groupResults.Count > 0, "A processed group must have a result.");
 
-            List<string> warnings = groupResults[0].Warnings;
+            List<string> warnings = new List<string>();
             List<string> reappliedPaths = new List<string>();
             List<string> retriedPaths = new List<string>();
             List<string> companionPaths = new List<string>();
@@ -124,11 +129,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 FormatSummary(HotReloadConstants.RetriedSiblingsWarningFormat, assemblyName, retriedPaths),
                 FormatSummary(HotReloadConstants.CompanionSiblingsWarningFormat, assemblyName, companionPaths)
             };
-            foreach (string summary in summaries.Where(summary => summary != null))
-            {
-                warnings.Add(summary);
-                run.SiblingSummaryWarnings.Add(summary);
-            }
+            warnings.AddRange(summaries.Where(summary => summary != null));
+            groupResults[0].Warnings.AddRange(warnings);
+            run.SiblingWarnings.AddRange(warnings);
         }
 
         // Why changed groups only: a trailing all-deferred plan is not the shim that carries
@@ -214,23 +217,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 : string.Format(format, paths.Count, assemblyName, string.Join(", ", paths));
         }
 
-        private void AddChangedSinceApplyWarnings(
-            HotReloadGroupFile firstFile,
-            HotReloadActiveSiblingRebindPlan rebind)
-        {
-            AddChangedWarnings(firstFile, HotReloadConstants.ActiveSiblingChangedSinceApplyWarningFormat, rebind.ChangedSinceApplyPaths);
-            AddChangedWarnings(firstFile, HotReloadConstants.RetrySiblingChangedSinceSkipWarningFormat, rebind.ChangedSinceSkipPaths);
-            AddChangedWarnings(firstFile, HotReloadConstants.CompanionSiblingChangedWarningFormat, rebind.ChangedCompanionPaths);
-        }
-
         private static void AddChangedWarnings(
-            HotReloadGroupFile firstFile,
+            List<string> warnings,
             string format,
             IReadOnlyList<string> changedPaths)
         {
             for (int index = 0; index < changedPaths.Count; index++)
             {
-                firstFile.Sinks.Warnings.Add(string.Format(format, changedPaths[index]));
+                warnings.Add(string.Format(format, changedPaths[index]));
             }
         }
     }

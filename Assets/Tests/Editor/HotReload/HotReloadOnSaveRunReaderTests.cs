@@ -594,7 +594,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     patchedTotal: 2,
                     activePatchTotal: 2,
                     files: new[] { Changed(Player) },
-                    siblingSummaryWarnings: new[] { TakenAlong }),
+                    siblingWarnings: new[] { TakenAlong }),
                 pathsBackAtCompiled: Array.Empty<string>(),
                 callerWarnings: new[] { "Arm the pause point again." },
                 toProjectRelativeScriptPath: path => path);
