@@ -37,7 +37,8 @@ The fields are those of `references/response-fields.md`, or of `references/test-
 - `Success`, `Status` (string): Those of the mode with the more serious outcome: a failure is not hidden by the other mode, and a mode without tests does not hide the results of the other
 - `Message` (string): What happened in both modes, with the numbers for each
 - `TestCount`, `PassedCount`, `FailedCount`, `SkippedCount`, `InconclusiveCount` (number): The sums of both modes
-- `FailedTests`, `FailedSuites`, `InconclusiveTests` (array, optional): Those of both modes, up to 10 for each; every entry has its `TestMode`
+- `FailedTests`, `FailedSuites`, `InconclusiveTests` (array, optional): Those of both modes, up to 10 from each mode; every entry has its `TestMode`
+- `ClearedPausePointIds` (string[], optional): Those that either mode cleared
 - `Modes` (object): For `EditMode` and `PlayMode` the remaining fields of its own answer, such as `Status`, the numbers, `Message`, `XmlPath`, `SkippedTests`, or `ListPath`, without the empty ones. A mode without tests has only `Status` and `TestCount`, unless the other has none either.
 
 When the request for the PlayMode tests fails, stdout still has the results of the EditMode tests, with `Status` `ExecutionFailed`, and the error is on stderr.

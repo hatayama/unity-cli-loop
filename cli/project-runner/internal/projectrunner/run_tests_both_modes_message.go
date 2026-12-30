@@ -10,7 +10,9 @@ import (
 func (answers testModeAnswers) describe() string {
 	sentences := []string{}
 	add := func(sentence string) {
-		if sentence != "" && !slices.Contains(sentences, sentence) {
+		// Not every message of Unity ends with a period, and the next sentence follows it here.
+		sentence = strings.TrimSuffix(sentence, ".") + "."
+		if sentence != "." && !slices.Contains(sentences, sentence) {
 			sentences = append(sentences, sentence)
 		}
 	}
@@ -23,7 +25,10 @@ func (answers testModeAnswers) describe() string {
 		add(sentence)
 	}
 	for _, answer := range answers {
-		if answer.areRecordedTestsGone() || answer.Status == runTestsNothingAffectedStatus || answer.Status == runTestsNothingToRerunStatus {
+		switch {
+		case answer.areRecordedTestsGone():
+			add(fmt.Sprintf("None of the %s tests to rerun exist any more; run again without --rerun-failed.", answer.mode))
+		case answer.Status == runTestsNothingAffectedStatus, answer.Status == runTestsNothingToRerunStatus:
 			add(answer.Message)
 		}
 	}

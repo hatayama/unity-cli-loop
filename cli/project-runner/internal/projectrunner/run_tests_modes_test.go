@@ -37,24 +37,25 @@ const (
 
 // bothModesOutcome is the answer for both modes as a caller reads it.
 type bothModesOutcome struct {
-	Success           bool
-	Status            string
-	Message           string
-	Warning           string
-	CompletedAt       string
-	TestCount         int
-	PassedCount       *int
-	FailedCount       *int
-	SkippedCount      *int
-	InconclusiveCount *int
-	HasFailures       *bool
-	NoTestsFound      *bool
-	FailedTests       []map[string]any
-	FailedSuites      []map[string]any
-	InconclusiveTests []map[string]any
-	Modes             map[string]map[string]any
-	Affected          map[string]any
-	CompileNote       string
+	Success              bool
+	Status               string
+	Message              string
+	Warning              string
+	CompletedAt          string
+	TestCount            int
+	PassedCount          *int
+	FailedCount          *int
+	SkippedCount         *int
+	InconclusiveCount    *int
+	HasFailures          *bool
+	NoTestsFound         *bool
+	FailedTests          []map[string]any
+	FailedSuites         []map[string]any
+	InconclusiveTests    []map[string]any
+	ClearedPausePointIds []string
+	Modes                map[string]map[string]any
+	Affected             map[string]any
+	CompileNote          string
 }
 
 func readBothModes(t *testing.T, stdout string) bothModesOutcome {
@@ -289,6 +290,31 @@ func TestRunTestsInBothModesRerunsWhatEitherModeHas(t *testing.T) {
 	}
 }
 
+// Verifies that a rerun whose recorded tests are gone is not hidden by the other mode, also when Unity recovered the
+// answer after a domain reload and does not say that it was a rerun.
+func TestRunTestsInBothModesFailsWhenTheTestsToRerunAreGone(t *testing.T) {
+	for name, playMode := range map[string]string{
+		"as Unity answers":                `{"Success":false,"Status":"NoTestsFound","Message":"None of the 2 recorded tests exist any more.","TestCount":0,"RerunTargetCount":2}`,
+		"recovered after a domain reload": unmatchedAnswer,
+	} {
+		t.Run(name, func(t *testing.T) {
+			project := newAffectedProject(t)
+			project.answers = map[string]string{"EditMode": passedEditModeAnswer, "PlayMode": playMode}
+
+			outcome := project.run("--rerun-failed", "--test-mode", "All")
+
+			answer := readBothModes(t, outcome.stdout)
+			want := "2 tests passed: 2 EditMode. None of the PlayMode tests to rerun exist any more; run again without --rerun-failed."
+			if outcome.code != 1 || answer.Success || answer.Status != "NoTestsFound" || answer.Message != want {
+				t.Fatalf("outcome = %+v", outcome)
+			}
+			if answer.Modes["PlayMode"]["Message"] == nil {
+				t.Fatalf("Unity's message must stay: %s", outcome.stdout)
+			}
+		})
+	}
+}
+
 // Verifies that the PlayMode tests stay out when the EditMode run did not end, because Unity may still be busy with it,
 // and that the answer says so.
 func TestRunTestsInBothModesStopsAfterAModeThatDidNotEnd(t *testing.T) {
@@ -400,22 +426,37 @@ func TestRunTestsAffectedWithoutAChangeAnswersOnceForBothModes(t *testing.T) {
 	}
 }
 
-// Verifies that the affected tests of the mode that was left out are still named.
-func TestRunTestsAffectedNamesTheTestsOfTheModeThatWasLeftOut(t *testing.T) {
-	project := newAffectedProject(t)
-	project.answers = map[string]string{
-		"EditMode": strings.TrimSuffix(timedOutAnswer, "}") +
-			`,"AffectedTests":{"SelectedCount":2,"TotalCount":4,"OtherModeCount":3,"Classes":["DoorTests, Game.Tests"]}}`,
+// Verifies that the affected PlayMode tests are named and not counted as selected when they did not run: left out after an
+// EditMode run that did not end, or because their own request failed or was refused.
+func TestRunTestsAffectedNamesTheTestsOfTheModeThatDidNotRun(t *testing.T) {
+	const counts = `,"AffectedTests":{"SelectedCount":2,"TotalCount":4,"OtherModeCount":3,"Classes":["DoorTests, Game.Tests"]}}`
+	for _, testCase := range []struct {
+		name        string
+		editMode    string
+		playMode    string
+		failingStep string
+	}{
+		{"left out", timedOutAnswer, "", ""},
+		{"the request failed", passedEditModeAnswer, "", "run"},
+		{"refused", passedEditModeAnswer, `{"Success":false,"Status":"ExecutionFailed","Message":"refused"}`, ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			project := newAffectedProject(t)
+			project.answers = map[string]string{
+				"EditMode": strings.TrimSuffix(testCase.editMode, "}") + counts,
+				"PlayMode": testCase.playMode,
+			}
+			project.failingStep, project.failingMode = testCase.failingStep, "PlayMode"
+			project.write("Assets/Game/Door.cs", "public class Door { int width; }")
+
+			outcome := project.run("--affected")
+
+			requireAffected(t, outcome, map[string]any{
+				"ComparedWith": "HEAD", "ChangedFiles": 1, "Selected": "2 of 4 EditMode tests",
+				"AlsoAffected": "3 PlayMode tests; run again with --test-mode PlayMode",
+			})
+		})
 	}
-	project.write("Assets/Game/Door.cs", "public class Door { int width; }")
-
-	outcome := project.run("--affected")
-
-	project.requireRanModes("EditMode")
-	requireAffected(t, outcome, map[string]any{
-		"ComparedWith": "HEAD", "ChangedFiles": 1, "Selected": "2 of 4 EditMode tests",
-		"AlsoAffected": "3 PlayMode tests; run again with --test-mode PlayMode",
-	})
 }
 
 // Verifies that a PlayMode result that was recovered after a domain reload, which has no counts, does not look like tests

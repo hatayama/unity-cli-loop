@@ -22,12 +22,12 @@ func joinForTest(t *testing.T, editMode string, playMode string) bothModesOutcom
 func TestJoinTestModesDecidesTheOutcome(t *testing.T) {
 	const (
 		nothingAffected = `{"Success":true,"Status":"NothingAffected","Message":"The change can affect no EditMode test.","TestCount":0}`
-		renamedTargets  = `{"Success":false,"Status":"NoTestsFound","Message":"None of the 2 recorded tests exist any more.","TestCount":0,"RerunTargetCount":2}`
 		inconclusive    = `{"Success":false,"Status":"Inconclusive","Message":"m","TestCount":2,"PassedCount":1,"InconclusiveCount":1}`
 		partlySkipped   = `{"Success":true,"Status":"Passed","Message":"m","TestCount":3,"PassedCount":1,"SkippedCount":2}`
 		allSkipped      = `{"Success":false,"Status":"Skipped","Message":"Test execution completed with status: Skipped","TestCount":1,"SkippedCount":1}`
 		failedTeardown  = `{"Success":false,"Status":"Failed","Message":"m","TestCount":2,"PassedCount":2,"FailedCount":0,"FailedSuites":[{"FullName":"DoorTests"}]}`
 		unknown         = `{"Success":false,"Status":"Canceled","Message":"Somebody stopped it.","TestCount":0}`
+		compiling       = `{"Success":false,"Status":"ExecutionFailed","Message":"Unity is compiling","TestCount":0}`
 	)
 	for _, testCase := range []struct {
 		name        string
@@ -49,8 +49,8 @@ func TestJoinTestModesDecidesTheOutcome(t *testing.T) {
 		{"only a teardown fails", failedTeardown, passedPlayModeAnswer, false, "Failed", "1 failure outside the tests, in FailedSuites: 1 EditMode."},
 		{"nothing is affected in one", nothingAffected, passedPlayModeAnswer, true, "Passed", "3 tests passed: 3 PlayMode. The change can affect no EditMode test."},
 		{"nothing is affected and no test", nothingAffected, unmatchedAnswer, true, "NothingAffected", "The change can affect no EditMode test. No PlayMode test was found."},
-		{"recorded tests are gone", passedEditModeAnswer, renamedTargets, false, "NoTestsFound", "2 tests passed: 2 EditMode. None of the 2 recorded tests exist any more."},
 		{"a status of a later version", passedEditModeAnswer, unknown, false, "Canceled", "PlayMode: Somebody stopped it. 2 tests passed: 2 EditMode."},
+		{"a message without a period", passedEditModeAnswer, compiling, false, "ExecutionFailed", "PlayMode: Unity is compiling. 2 tests passed: 2 EditMode."},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			answer := joinForTest(t, testCase.editMode, testCase.playMode)
@@ -112,6 +112,23 @@ func TestJoinTestModesGivesEachWarningOnce(t *testing.T) {
 	}
 	if same.Modes["EditMode"]["Warning"] != nil {
 		t.Fatalf("Modes must not repeat the warning: %+v", same.Modes)
+	}
+}
+
+// Verifies that the pause points that either mode cleared are named, also those of a mode without a test, whose advice is
+// left out.
+func TestJoinTestModesNamesTheClearedPausePointsOfBoth(t *testing.T) {
+	cleared := func(answer string, id string) string {
+		return strings.TrimSuffix(answer, "}") + `,"ClearedPausePointIds":["` + id + `"]}`
+	}
+
+	answer := joinForTest(t, cleared(unmatchedAnswer, "door"), cleared(passedPlayModeAnswer, "bird"))
+
+	if got := mustMarshal(t, answer.ClearedPausePointIds); got != `["door","bird"]` {
+		t.Fatalf("ClearedPausePointIds = %s", got)
+	}
+	if answer.Modes["PlayMode"]["ClearedPausePointIds"] != nil {
+		t.Fatalf("Modes must not repeat them: %+v", answer.Modes)
 	}
 }
 

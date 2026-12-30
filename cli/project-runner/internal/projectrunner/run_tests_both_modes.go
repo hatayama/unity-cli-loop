@@ -21,7 +21,8 @@ const (
 	runTestsNoTestsFoundStatus    = "NoTestsFound"
 )
 
-// recordedTestsGone stands for NoTestsFound in a rerun: failures were recorded, and their tests no longer exist.
+// recordedTestsGone stands for NoTestsFound in a rerun: failures were recorded, and their tests no longer exist. Unity
+// answers a rerun without a recorded failure with NothingToRerun.
 const recordedTestsGone = "RecordedTestsGone"
 
 // statusesByWeight has the statuses in the order in which one of them decides the outcome of both modes. The other mode
@@ -42,6 +43,7 @@ var statusesByWeight = []string{
 // joinedTestFields are the fields that the answer for both modes has at its top and does not repeat for each mode.
 var joinedTestFields = []string{
 	"Success", "HasFailures", "NoTestsFound", "Warning", "FailedTests", "FailedSuites", "InconclusiveTests",
+	"ClearedPausePointIds",
 }
 
 // bothModesAnswer is the one answer to a command for the tests of both modes.
@@ -53,9 +55,10 @@ type bothModesAnswer struct {
 	CompletedAt string `json:"CompletedAt,omitempty"`
 	TestCount   int    `json:"TestCount"`
 	*testResultCounts
-	FailedTests       []json.RawMessage `json:"FailedTests,omitempty"`
-	FailedSuites      []json.RawMessage `json:"FailedSuites,omitempty"`
-	InconclusiveTests []json.RawMessage `json:"InconclusiveTests,omitempty"`
+	FailedTests          []json.RawMessage `json:"FailedTests,omitempty"`
+	FailedSuites         []json.RawMessage `json:"FailedSuites,omitempty"`
+	InconclusiveTests    []json.RawMessage `json:"InconclusiveTests,omitempty"`
+	ClearedPausePointIds []string          `json:"ClearedPausePointIds,omitempty"`
 	// Modes has the rest of what Unity answered for each mode.
 	Modes       map[string]map[string]json.RawMessage `json:"Modes"`
 	Affected    *affectedReport                       `json:"Affected,omitempty"`
@@ -74,25 +77,26 @@ type testResultCounts struct {
 
 // testModeAnswer is Unity's answer for the tests of one mode.
 type testModeAnswer struct {
-	mode string
+	mode    string
+	isRerun bool
 	// fields are all fields of the answer; the ones below are those that the join reads.
 	fields map[string]json.RawMessage
 
-	Success           bool
-	Status            string
-	Message           string
-	Warning           string
-	CompletedAt       string
-	TestCount         int
-	PassedCount       int
-	FailedCount       int
-	SkippedCount      int
-	InconclusiveCount int
-	HasFailures       bool
-	RerunTargetCount  int
-	FailedTests       []json.RawMessage
-	FailedSuites      []json.RawMessage
-	InconclusiveTests []json.RawMessage
+	Success              bool
+	Status               string
+	Message              string
+	Warning              string
+	CompletedAt          string
+	TestCount            int
+	PassedCount          int
+	FailedCount          int
+	SkippedCount         int
+	InconclusiveCount    int
+	HasFailures          bool
+	FailedTests          []json.RawMessage
+	FailedSuites         []json.RawMessage
+	InconclusiveTests    []json.RawMessage
+	ClearedPausePointIds []string
 }
 
 type testModeAnswers []testModeAnswer
@@ -131,7 +135,7 @@ func readTestModeAnswer(result testModeResult) (testModeAnswer, error) {
 	if len(raw) == 0 {
 		raw = json.RawMessage(`{"Status":"` + runTestsExecutionFailedStatus + `","Message":"the request failed; see the error on stderr."}`)
 	}
-	answer := testModeAnswer{mode: result.mode}
+	answer := testModeAnswer{mode: result.mode, isRerun: result.isRerun}
 	if err := json.Unmarshal(raw, &answer.fields); err != nil {
 		return testModeAnswer{}, err
 	}
@@ -144,7 +148,7 @@ func readTestModeAnswer(result testModeResult) (testModeAnswer, error) {
 	return answer, nil
 }
 
-// addDetails puts what a mode reports about single tests into the common lists, and each warning in once.
+// addDetails puts what a mode reports about single tests and pause points into the common lists, and each warning in once.
 func (joined *bothModesAnswer) addDetails(answer testModeAnswer) error {
 	for _, details := range []struct {
 		of   []json.RawMessage
@@ -162,6 +166,7 @@ func (joined *bothModesAnswer) addDetails(answer testModeAnswer) error {
 			*details.into = append(*details.into, named)
 		}
 	}
+	joined.ClearedPausePointIds = append(joined.ClearedPausePointIds, answer.ClearedPausePointIds...)
 	if !strings.Contains(joined.Warning, answer.Warning) {
 		joined.Warning = strings.TrimSpace(joined.Warning + " " + answer.Warning)
 	}
@@ -180,12 +185,14 @@ func (answer testModeAnswer) weight() int {
 	return slices.Index(statusesByWeight, answer.Status)
 }
 
+// Why the request decides and not a field of the answer: a result that Unity recovered after a domain reload does not say
+// that it was a rerun.
 func (answer testModeAnswer) areRecordedTestsGone() bool {
-	return answer.Status == runTestsNoTestsFoundStatus && answer.RerunTargetCount > 0
+	return answer.isRerun && answer.Status == runTestsNoTestsFoundStatus
 }
 
 func (answer testModeAnswer) hasNoTest() bool {
-	return answer.Status == runTestsNoTestsFoundStatus && answer.RerunTargetCount == 0
+	return !answer.isRerun && answer.Status == runTestsNoTestsFoundStatus
 }
 
 // rest is what the common fields leave of the answer. The advice for a mode without tests stays only when the command

@@ -20,6 +20,7 @@ const (
 	runTestsAllModes = "All"
 
 	runTestsTestModeFlagName = "test-mode"
+	runTestsRerunFailedParam = "RerunFailed"
 
 	// runTestsCoversOtherModeParam tells Unity that this command also asks for the other mode, so that an answer does not
 	// advise the caller to try that mode.
@@ -49,6 +50,8 @@ type testsRun struct {
 // testModeResult is what came back for the tests of one mode.
 type testModeResult struct {
 	mode string
+	// isRerun tells whether the request was for the tests that failed the last time.
+	isRerun bool
 	// answer is Unity's answer; empty when the request failed, which is on stderr then.
 	answer   json.RawMessage
 	exitCode int
@@ -115,13 +118,23 @@ func (run *testsRun) send(ctx context.Context, requests []map[string]any) []test
 			ctx = withEarlierWork(ctx, runTestsAfterEditModeWork)
 		}
 		execution := runToolExecution(ctx, run.connection, clicore.RunTestsCommandName, params, run.stderr)
-		result := testModeResult{mode: testModeOf(params), answer: execution.result, exitCode: execution.exitCode}
+		result := testModeResult{
+			mode:     testModeOf(params),
+			isRerun:  params[runTestsRerunFailedParam] == true,
+			answer:   execution.result,
+			exitCode: execution.exitCode,
+		}
 		results = append(results, result)
-		if len(result.answer) == 0 || result.status() == runTestsExecutionFailedStatus {
+		if !result.hasEnded() {
 			break
 		}
 	}
 	return results
+}
+
+// hasEnded tells whether Unity got to the end of the request; one that found no test to run did.
+func (result testModeResult) hasEnded() bool {
+	return len(result.answer) > 0 && result.status() != runTestsExecutionFailedStatus
 }
 
 func (result testModeResult) status() string {

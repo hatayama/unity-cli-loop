@@ -54,7 +54,9 @@ func (run affectedTestsRun) describe(
 		if err != nil {
 			return nil, err
 		}
-		countsPerMode[results[index].mode] = counts
+		if counts != nil || results[index].hasEnded() {
+			countsPerMode[results[index].mode] = counts
+		}
 		if counts != nil {
 			// The classes of one answer are those of both modes.
 			report.setScriptsWithoutTests(selection.ScriptsWithoutTests(counts.Classes))
@@ -91,8 +93,9 @@ func (run affectedTestsRun) takeCounts(result *testModeResult, changes affectedt
 	return known.AffectedTests, err
 }
 
-// setCounts says how many tests of the modes that ran were selected, and how many a mode has that did not run. A mode
-// that ran without counts is one whose result Unity recovered after a domain reload; the other mode knows its number.
+// setCounts says how many tests of the modes in countsPerMode were selected, and how many the change can affect in a mode
+// that is not there, because it did not run. A mode without counts is one whose result Unity recovered after a domain
+// reload; the other mode knows its number.
 func (report *affectedReport) setCounts(countsPerMode map[string]*affectedTestCounts) {
 	selected := []string{}
 	for _, modes := range [][2]string{{runTestsEditMode, runTestsPlayMode}, {runTestsPlayMode, runTestsEditMode}} {
