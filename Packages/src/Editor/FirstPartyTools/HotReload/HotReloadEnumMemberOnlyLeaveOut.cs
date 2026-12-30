@@ -33,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         // Format: project-relative path, comma-separated enum member names.
         private const string LeftOutWarningFormat =
-            "Left '{0}' out of this reload: --files was omitted and the file only adds enum members "
+            "Left '{0}' out of this reload: --files did not name it, and it only adds enum members "
             + "({1}), which hot reload cannot add. Keeping it would build the enum from source and skip "
             + "the added members that pass the enum to or take it from compiled code or an introduced "
             + "type. Run 'uloop compile' to add the enum members.";

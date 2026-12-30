@@ -448,9 +448,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> notLive = new List<string>();
             foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
             {
-                string contentId = contentIdByPath.TryGetValue(outcome.Path, out string looked)
-                    ? looked
-                    : outcome.ContentHash;
+                bool wasGiven = contentIdByPath.TryGetValue(outcome.Path, out string looked);
+                string contentId = wasGiven ? looked : outcome.ContentHash;
                 if (string.IsNullOrEmpty(contentId))
                 {
                     TakeUnknownContent(outcome);
@@ -465,7 +464,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 _record.TakeAsLive(outcome.Path, contentId);
-                if (outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)
+                // Why only a script it was given: a reload takes scripts of the same assembly along
+                // unchanged, and nobody has saved those.
+                if (wasGiven && outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)
                 {
                     applied.Add(outcome.Path);
                 }
