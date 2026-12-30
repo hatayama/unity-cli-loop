@@ -18,12 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         private const string OpenFrameMessage = "had not finished rendering";
 
         private readonly List<string> _openFrameErrors = new List<string>();
-        private Object _graphicsSettings;
-        private Object _qualitySettings;
-        private RenderPipelineAsset _defaultPipeline;
-        private RenderPipelineAsset _qualityPipeline;
-        private bool _wereGraphicsSettingsDirty;
-        private bool _wereQualitySettingsDirty;
+        private RenderPipelineScope _builtInPipeline;
 
         [SetUp]
         public void SetUp()
@@ -33,14 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 Assert.Ignore("No camera renders without a graphics device.");
             }
 
-            _graphicsSettings = Unsupported.GetSerializedAssetInterfaceSingleton("GraphicsSettings");
-            _qualitySettings = Unsupported.GetSerializedAssetInterfaceSingleton("QualitySettings");
-            _wereGraphicsSettingsDirty = EditorUtility.IsDirty(_graphicsSettings);
-            _wereQualitySettingsDirty = EditorUtility.IsDirty(_qualitySettings);
-            _defaultPipeline = GraphicsSettings.defaultRenderPipeline;
-            _qualityPipeline = QualitySettings.renderPipeline;
-            GraphicsSettings.defaultRenderPipeline = null;
-            QualitySettings.renderPipeline = null;
+            _builtInPipeline = new RenderPipelineScope(null);
             _openFrameErrors.Clear();
             UnityEngine.Application.logMessageReceived += RecordOpenFrameError;
         }
@@ -48,17 +36,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
-            if (_graphicsSettings == null)
-            {
-                return;
-            }
-
             UnityEngine.Application.logMessageReceived -= RecordOpenFrameError;
-            GraphicsSettings.defaultRenderPipeline = _defaultPipeline;
-            QualitySettings.renderPipeline = _qualityPipeline;
-            // Assigning a value marks the project settings dirty, and a later save would then rewrite the files.
-            ClearDirtyUnless(_wereGraphicsSettingsDirty, _graphicsSettings);
-            ClearDirtyUnless(_wereQualitySettingsDirty, _qualitySettings);
+            _builtInPipeline?.Dispose();
+            _builtInPipeline = null;
         }
 
         /// <summary>
@@ -109,14 +89,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             using (OffscreenViewPaint paint = new OffscreenViewPaint())
             {
                 OffscreenGameRender.Release(OffscreenGameRender.RenderToTemporary(paint));
-            }
-        }
-
-        private static void ClearDirtyUnless(bool wasDirty, Object settings)
-        {
-            if (!wasDirty)
-            {
-                EditorUtility.ClearDirty(settings);
             }
         }
 

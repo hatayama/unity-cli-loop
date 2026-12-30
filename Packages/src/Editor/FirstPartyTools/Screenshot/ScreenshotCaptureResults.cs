@@ -44,6 +44,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             };
         }
 
+        /// <summary>
+        /// Failure of a capture that renders, in a batch Editor without a graphics device.
+        /// </summary>
+        internal static ScreenshotResponse CreateNoGraphicsDeviceResult(string correlationId)
+        {
+            VibeLogger.LogError(
+                "screenshot_rendering_requires_graphics_device",
+                OffscreenGameRender.NoGraphicsDeviceMessage,
+                correlationId: correlationId
+            );
+            return new ScreenshotResponse
+            {
+                Success = false,
+                Message = OffscreenGameRender.NoGraphicsDeviceMessage,
+                NextActions = new[] { "Start the Editor with graphics: on Linux, first set DISPLAY to an X display (a virtual one such as Xvfb works). Then run `uloop launch --restart --batch` and retry the rendering screenshot." }
+            };
+        }
+
         // Copies when a rendering capture started and when it read its image onto info; an unknown read moment
         // adds nothing, since a start without an image says nothing about the image.
         internal static void ApplyCaptureMoment(ScreenshotInfo info, GameCaptureMoment requested, GameCaptureMoment captured)

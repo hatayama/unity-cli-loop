@@ -107,17 +107,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // wait for one runs to the timeout and then blames the Game view instead of the device.
             if (!request.ElementsOnly && OffscreenGameRender.IsBatchWithoutGraphicsDeviceForCurrentEditor())
             {
-                VibeLogger.LogError(
-                    "screenshot_rendering_requires_graphics_device",
-                    OffscreenGameRender.NoGraphicsDeviceMessage,
-                    correlationId: correlationId
-                );
-                return new ScreenshotResponse
-                {
-                    Success = false,
-                    Message = OffscreenGameRender.NoGraphicsDeviceMessage,
-                    NextActions = new[] { "Start the Editor with graphics: on Linux, first set DISPLAY to an X display (a virtual one such as Xvfb works). Then run `uloop launch --restart --batch` and retry the rendering screenshot." }
-                };
+                return ScreenshotCaptureResults.CreateNoGraphicsDeviceResult(correlationId);
             }
 
             // Why before the annotations: showing the tab can change the Game view's size, which the element coordinates

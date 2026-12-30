@@ -10,7 +10,9 @@
         "GUID:96b8d4624fb74ea2849fed17e7ad69d3",
         "GUID:77087b1bb30a415e87a80cbf24e7430a",
         "GUID:aa7cf56cc5f074e57ba35272b877e116",
-        "GUID:f0b6c2c251d6442f0ad1dd53c07e5092"
+        "GUID:f0b6c2c251d6442f0ad1dd53c07e5092",
+        "GUID:7c1e5d0a94b24f6e8d3f2b6a915c40e7",
+        "GUID:15fc0a57446b3144c949da3e2b9737a9"
     ],
     "includePlatforms": [
         "Editor"
@@ -21,6 +23,12 @@
     "precompiledReferences": [],
     "autoReferenced": false,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "",
+            "define": "ULOOP_HAS_URP"
+        }
+    ],
     "noEngineReferences": false
 }

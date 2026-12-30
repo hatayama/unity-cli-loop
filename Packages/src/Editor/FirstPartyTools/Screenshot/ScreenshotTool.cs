@@ -15,7 +15,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         protected override async Task<ScreenshotResponse> ExecuteAsync(ScreenshotSchema parameters, CancellationToken ct)
         {
-            // Prefab captures bypass ScreenshotUseCase, which resolves the capture mode from the window name and the Editor state.
+            // Camera and prefab captures bypass ScreenshotUseCase, which resolves the capture mode from the window name and
+            // the Editor state.
+            if (!string.IsNullOrEmpty(parameters.Camera))
+            {
+                CameraScreenshotUseCase cameraUseCase = new();
+                return await cameraUseCase.CaptureAsync(parameters, ct).ConfigureAwait(false);
+            }
+
             if (!string.IsNullOrEmpty(parameters.PrefabPath))
             {
                 PrefabScreenshotUseCase prefabUseCase = new();

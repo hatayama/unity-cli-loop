@@ -132,6 +132,10 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         public const string SCREENSHOT_RESOLVED_CAPTURE_MODE_WINDOW = "window";
         public const string SCREENSHOT_RESOLVED_CAPTURE_MODE_RENDERING = "rendering";
         public const string SCREENSHOT_RESOLVED_CAPTURE_MODE_PREFAB = "prefab";
+        public const string SCREENSHOT_RESOLVED_CAPTURE_MODE_CAMERA = "camera";
+        public const string COORDINATE_SYSTEM_TOP_LEFT_CAMERA_IMAGE = "top-left-camera-image";
+        public const string SCREENSHOT_CAMERA_TO_INPUT_FORMULA_UNAVAILABLE =
+            "unavailable: camera screenshots show what one camera sees, not the Game View; use capture-mode rendering for mouse input coordinates";
         public const string COORDINATE_SYSTEM_TOP_LEFT_PREFAB_IMAGE = "top-left-prefab-image";
         public const string SCREENSHOT_PREFAB_TO_INPUT_FORMULA_UNAVAILABLE =
             "unavailable: prefab screenshots render the asset in an isolated preview scene, not the Game View";

@@ -20,7 +20,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const int UNIFORM_COLOR_CAPTURE_ATTEMPTS = 3;
         private const int WINDOW_UNIFORM_RETRY_WAIT_FRAMES = 2;
         private const int SHOWN_TAB_LAYOUT_WAIT_FRAMES = 2;
-        private const int EDIT_MODE_LAYOUT_WAIT_FRAMES = 2;
 
         /// <summary>
         /// Find all EditorWindows matching the given name (title bar text).
@@ -309,15 +308,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             SynchronizationContext editorContext =
                 CapturedEditorSynchronizationContext.RequireCurrent("Edit Mode rendering screenshot capture");
-            // Why the size first and then a player loop update: outside Play Mode components such as CanvasScaler take a new
-            // screen size or an edit only in an update, which Unity runs on request there.
-            OffscreenGameRender.PrepareLayoutSize();
-            EditorApplication.QueuePlayerLoopUpdate();
-            bool framesReady = await EditorFrameWaiter.WaitFramesOrTimeoutAsync(
-                EDIT_MODE_LAYOUT_WAIT_FRAMES,
-                frameWaitTimeoutMilliseconds,
-                ct).ConfigureAwait(false);
-            if (!framesReady)
+            bool sceneSettled = await EditModeSceneSettler.SettleAsync(frameWaitTimeoutMilliseconds, ct).ConfigureAwait(false);
+            if (!sceneSettled)
             {
                 return (null, default, true);
             }
@@ -444,7 +436,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             RenderTexture rt = RenderTexture.GetTemporary(newWidth, newHeight);
             try
             {
-                Graphics.Blit(originalTexture, rt);
+                DisplayColorBlit.Copy(originalTexture, rt);
 
                 RenderTexture.active = rt;
                 scaledTexture.ReadPixels(new Rect(0, 0, newWidth, newHeight), 0, 0);

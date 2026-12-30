@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
@@ -71,7 +70,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     texture = EditorWindowCaptureUtility.ApplyResolutionScaling(texture, request.ResolutionScale);
                 }
 
-                ScreenshotInfo info = SavePng(texture, asset.name, request);
+                ScreenshotInfo info = ScreenshotImageFile.Save(texture, $"Prefab_{asset.name}", request);
+                info.ImageCoordinateSystem = UnityCliLoopConstants.COORDINATE_SYSTEM_TOP_LEFT_PREFAB_IMAGE;
+                info.ScreenshotToInputFormula = UnityCliLoopConstants.SCREENSHOT_PREFAB_TO_INPUT_FORMULA_UNAVAILABLE;
                 VibeLogger.LogInfo(
                     "screenshot_prefab_complete",
                     $"Rendered prefab ({info.Width}x{info.Height})",
@@ -136,35 +137,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = background;
             return camera;
-        }
-
-        private static ScreenshotInfo SavePng(Texture2D texture, string assetName, ScreenshotSchema request)
-        {
-            string outputDirectory = ScreenshotFileWriter.EnsureOutputDirectoryExists(request.OutputDirectory);
-            string fileName = ScreenshotFileNames.Build(
-                request.OutputFileName,
-                $"Prefab_{ScreenshotFileWriter.SanitizeFileName(assetName)}",
-                DateTime.Now.ToString("yyyyMMdd_HHmmss_fff"),
-                0,
-                1);
-            string path = Path.Combine(outputDirectory, fileName);
-            ScreenshotFileWriter.SaveTextureAsPng(texture, path);
-            // Only the package default folder is pruned; files in a user-specified OutputDirectory are never deleted.
-            if (string.IsNullOrEmpty(request.OutputDirectory))
-            {
-                OutputFileRetention.DeleteOldestBeyondLimit(outputDirectory, "*.png");
-            }
-
-            return new ScreenshotInfo
-            {
-                ImagePath = path,
-                FileSizeBytes = new FileInfo(path).Length,
-                Width = texture.width,
-                Height = texture.height,
-                ResolutionScale = request.ResolutionScale,
-                ImageCoordinateSystem = UnityCliLoopConstants.COORDINATE_SYSTEM_TOP_LEFT_PREFAB_IMAGE,
-                ScreenshotToInputFormula = UnityCliLoopConstants.SCREENSHOT_PREFAB_TO_INPUT_FORMULA_UNAVAILABLE
-            };
         }
 
         private static string DescribeFrame(string path, PrefabCaptureFrame frame)
