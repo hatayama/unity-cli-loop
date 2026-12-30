@@ -21,6 +21,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         void Patch(MethodBase original, HarmonyMethod transpiler);
 
         /// <summary>
+        /// Recreates <paramref name="original"/> from its own IL and the patches it has, so that the
+        /// JIT compiles it again.
+        /// </summary>
+        void Rebuild(MethodBase original);
+
+        /// <summary>
         /// Removes the patch of one kind that <paramref name="harmonyId"/> owns from
         /// <paramref name="original"/>, rebuilding the method.
         /// </summary>

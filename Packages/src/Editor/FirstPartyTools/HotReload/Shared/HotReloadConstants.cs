@@ -775,6 +775,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         public const string TimingDetailStepIsolationSplit = "isolation_split";
         public const string TimingDetailStepRecordSourceHashes = "record_source_hashes";
         public const string TimingDetailStepRemovedMembers = "removed_members";
+        public const string TimingDetailStepInlinedCallers = "inlined_callers";
         public const string TimingDetailStepCallerNotes = "caller_notes";
         public const string VibeLogShimCompileStageFirstPass = "first_pass";
         public const string VibeLogShimCompileStageRetry = "retry";

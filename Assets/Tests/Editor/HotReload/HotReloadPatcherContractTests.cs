@@ -29,6 +29,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 throw new InvalidOperationException("patch refused");
             }
 
+            public void Rebuild(MethodBase original)
+            {
+            }
+
             public void Unpatch(MethodBase original, HarmonyPatchType patchType, string harmonyId)
             {
             }

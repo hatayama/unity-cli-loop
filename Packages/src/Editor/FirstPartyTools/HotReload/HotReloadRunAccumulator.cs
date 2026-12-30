@@ -21,7 +21,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly List<string> _warnings = new List<string>();
         private readonly List<string> _suppressedPausePointIds = new List<string>();
         private readonly List<string> _retargetedPausePointIds = new List<string>();
-        private readonly List<string> _inlineRiskMethodLabels = new List<string>();
         private readonly List<string> _unforwardedUnityMessageLabels = new List<string>();
         private readonly List<string> _addedFields = new List<string>();
         private readonly List<string> _addedConsts = new List<string>();
@@ -95,6 +94,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Where re-applied siblings report a missing baseline, summarized once per run.</summary>
         public HotReloadSiblingBaselineNotices SiblingBaselineNotices => _siblingBaselineNotices;
 
+        /// <summary>Names the callers an edit of a short method did not reach; null when it reached all.</summary>
+        public string InlinedCallersWarning { get; set; }
+
         /// <summary>Candidate sink shared with the per-file stage for one-shot lifecycle notes.</summary>
         public List<HotReloadOneShotCallerNoteCandidate> OneShotCallerNoteCandidates =>
             _oneShotCallerNoteCandidates;
@@ -144,7 +146,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             HotReloadOutcomeAggregation.AppendDistinct(_suppressedPausePointIds, fileResult.SuppressedPausePointIds);
             HotReloadOutcomeAggregation.AppendDistinct(_retargetedPausePointIds, fileResult.RetargetedPausePointIds);
-            HotReloadOutcomeAggregation.AppendDistinct(_inlineRiskMethodLabels, fileResult.InlineRiskMethodLabels);
             HotReloadOutcomeAggregation.AppendDistinct(
                 _unforwardedUnityMessageLabels,
                 fileResult.UnforwardedUnityMessageLabels);
@@ -251,7 +252,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // caller in another assembly or peel its earlier patch, and only the state after the
             // last group says which callers still run the compiled body.
             StaleSignatureWarnings.AppendTo(_warnings, _patcher.DescribeActivePatches());
-            AppendInlineRiskWarning();
+            if (InlinedCallersWarning != null)
+            {
+                _warnings.Add(InlinedCallersWarning);
+            }
+
             AppendAddedFieldsLifetimeWarning();
             AppendSerializedAddedFieldWarning();
             AppendUnforwardedUnityMessageWarning();
@@ -349,20 +354,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 _warnings.Add(warning);
             }
-        }
-
-        private void AppendInlineRiskWarning()
-        {
-            if (_inlineRiskMethodLabels.Count == 0)
-            {
-                return;
-            }
-
-            _warnings.Add(
-                HotReloadOutcomeAggregation.FormatInlineRiskAggregatedWarning(
-                    _inlineRiskMethodLabels.Count,
-                    _patchedTotal,
-                    _inlineRiskMethodLabels));
         }
 
         // Why one line for the run and a note per method: the note says what the method itself

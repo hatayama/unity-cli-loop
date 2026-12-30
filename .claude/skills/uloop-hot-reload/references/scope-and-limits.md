@@ -228,9 +228,8 @@ behavior until `uloop compile`. Deleting a method emits the same warning when
 compiled callers remain. A caller whose patch is active when the reload ends —
 patched by this reload in any assembly, or kept from an earlier reload — is left out,
 because it no longer runs its compiled body. The warning does not check what the
-patched body calls, and two leftovers of the compiled caller can still reach the old
-method: a copy the JIT inlined into another method before the patch, and a delegate to
-the old method the caller created before it. A call inside a lambda or local function
+patched body calls, and a delegate to the old method that the compiled caller created
+before the patch still reaches that method. A call inside a lambda or local function
 stays listed under its compiler-generated name even when the method declaring it is
 patched.
 An added member that a later reload re-signatures or deletes has no compiled callers, but a
@@ -331,8 +330,8 @@ adding one in the same edit works, so the getter does not have to exist yet:
 
 A getter body is an ordinary patchable method body, so editing the literal and running
 `uloop hot-reload` updates every consumer on its next call — across all files, without
-restarting Play Mode. JIT-inlined call sites are the exception — the reload response's
-`Warnings` lists the at-risk methods (see [troubleshooting.md](troubleshooting.md)).
+restarting Play Mode. The few kinds of consumer that keep the old value until a compile are
+named in the response's `Warnings` (see [troubleshooting.md](troubleshooting.md)).
 Keep `const` for values you never tune at runtime.
 
 Add the getter under a new name rather than replacing an already compiled `const` with a

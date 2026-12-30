@@ -12,6 +12,15 @@ using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
+    /// Receives one call site that references the target at <paramref name="targetIndex"/> of a visit.
+    /// </summary>
+    internal delegate void HotReloadCallSiteVisitor(
+        string assemblyName,
+        HotReloadCompiledCallSiteCache.Entry compiled,
+        HotReloadCompiledCallSiteCache.CompiledCallSite callSite,
+        int targetIndex);
+
+    /// <summary>
     /// Enumerates compiled call sites that target specified methods across project assemblies.
     /// </summary>
     internal static class HotReloadCallSiteScanner
@@ -72,8 +81,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadCompiledMethodIdentity[] targets,
             HotReloadCallSiteLoadBudget loadBudget = null)
         {
+            List<HotReloadCallSiteHit> hits = new List<HotReloadCallSiteHit>();
+            HotReloadCallSiteScanResult result = VisitCallSites(
+                projectRoot,
+                targets,
+                loadBudget,
+                (assemblyName, compiled, callSite, targetIndex) =>
+                    CollectHitFromCallSite(assemblyName, compiled, callSite, targets[targetIndex], hits));
+            result.Hits = hits;
+            return result;
+        }
+
+        /// <summary>
+        /// Hands every compiled call / ldftn site that references any of <paramref name="targets"/>
+        /// to <paramref name="visit"/>, with the physical method that holds it, under the same load
+        /// budget as <see cref="FindCallSites"/>. The result says how complete the visit was; its
+        /// Hits are empty.
+        /// </summary>
+        internal static HotReloadCallSiteScanResult VisitCallSites(
+            string projectRoot,
+            HotReloadCompiledMethodIdentity[] targets,
+            HotReloadCallSiteLoadBudget loadBudget,
+            HotReloadCallSiteVisitor visit)
+        {
             Debug.Assert(!string.IsNullOrEmpty(projectRoot), "projectRoot must not be null or empty.");
             Debug.Assert(targets != null, "targets must not be null.");
+            Debug.Assert(visit != null, "visit must not be null.");
 
             List<HotReloadCallSiteHit> hits = new List<HotReloadCallSiteHit>();
             List<string> missingScanAssemblyNames = new List<string>();
@@ -115,7 +148,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // is not read either way, so it must not cost a load or appear as unread. Why the
                 // loop goes on after a refusal: the remaining assemblies still sort into skipped
                 // and unread, so the unread list names only the dlls the scan could not read.
-                if (!TryCollectHitsFromAssembly(assemblyName, dllPath, targets, loadBudget, hits, out int examined))
+                if (!TryVisitAssembly(assemblyName, dllPath, targets, loadBudget, visit, out int examined))
                 {
                     Debug.Assert(loadBudget != null, "a load is refused only when a budget is in place.");
                     unreadScanAssemblyNames.Add(assemblyName);
@@ -295,13 +328,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // Outputs how many call sites of the assembly it compared against the targets in
         // examinedCallSiteCount; returns false when the dll is not cached and the budget has no
-        // load left, in which case nothing was read and no hit was added.
-        private static bool TryCollectHitsFromAssembly(
+        // load left, in which case nothing was read and nothing was visited.
+        private static bool TryVisitAssembly(
             string assemblyName,
             string dllPath,
             HotReloadCompiledMethodIdentity[] targets,
             HotReloadCallSiteLoadBudget loadBudget,
-            List<HotReloadCallSiteHit> hits,
+            HotReloadCallSiteVisitor visit,
             out int examinedCallSiteCount)
         {
             // Why cache: the dll only changes on a compile, which also reloads the domain, so
@@ -324,7 +357,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<int> positions = CollectCandidatePositions(compiled, targets);
             foreach (int position in positions)
             {
-                CollectHitFromCallSite(assemblyName, compiled, compiled.CallSites[position], targets, hits);
+                HotReloadCompiledCallSiteCache.CompiledCallSite callSite = compiled.CallSites[position];
+                int targetIndex = FindMatchingTargetIndex(callSite.Operand, assemblyName, compiled.Module, targets);
+                if (targetIndex >= 0)
+                {
+                    visit(assemblyName, compiled, callSite, targetIndex);
+                }
             }
 
             examinedCallSiteCount = positions.Count;
@@ -362,19 +400,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string assemblyName,
             HotReloadCompiledCallSiteCache.Entry compiled,
             HotReloadCompiledCallSiteCache.CompiledCallSite callSite,
-            HotReloadCompiledMethodIdentity[] targets,
+            HotReloadCompiledMethodIdentity target,
             List<HotReloadCallSiteHit> hits)
         {
-            (bool matched, HotReloadCompiledMethodIdentity target) = FindMatchingTarget(
-                callSite.Operand,
-                assemblyName,
-                compiled.Module,
-                targets);
-            if (!matched)
-            {
-                return;
-            }
-
             MethodDefinition reportedCaller = ResolveReportedCaller(callSite.Caller, compiled.LogicalOwners);
 
             // Why resolve first: async/iterator self-recursion lives in MoveNext. Matching
@@ -393,25 +421,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     callSite.IsFunctionPointerLoad));
         }
 
-        private static (bool matched, HotReloadCompiledMethodIdentity target) FindMatchingTarget(
+        // Returns -1 when the operand names none of the targets.
+        private static int FindMatchingTargetIndex(
             MethodReference methodReference,
             string scannedAssemblyName,
             ModuleDefinition scannedModule,
             HotReloadCompiledMethodIdentity[] targets)
         {
-            foreach (HotReloadCompiledMethodIdentity target in targets)
+            for (int index = 0; index < targets.Length; index++)
             {
                 if (MatchesIdentity(
                         methodReference,
-                        target,
+                        targets[index],
                         scannedAssemblyName,
                         scannedModule))
                 {
-                    return (true, target);
+                    return index;
                 }
             }
 
-            return (false, default);
+            return -1;
         }
 
         private static bool IsSelfCall(
@@ -522,7 +551,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return true;
         }
 
-        private static MethodDefinition ResolveReportedCaller(
+        /// <summary>
+        /// The method to name for a call site: the user's async or iterator method for a call its
+        /// state machine makes, and <paramref name="caller"/> itself otherwise.
+        /// </summary>
+        internal static MethodDefinition ResolveReportedCaller(
             MethodDefinition caller,
             Dictionary<string, MethodDefinition> logicalOwners)
         {

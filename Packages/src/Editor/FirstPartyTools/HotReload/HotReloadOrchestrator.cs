@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly HotReloadUnityMessageForwarding _unityMessageForwarding;
         private readonly HotReloadWarmUp _warmUp;
         private readonly HotReloadCompiledCallers _compiledCallers;
+        private readonly HotReloadInlinedCallers _inlinedCallers;
 
         internal HotReloadOrchestrator(
             HotReloadDomain domain,
@@ -38,7 +39,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IHotReloadPackageRootCapture packageRootCapture,
             HotReloadUnityMessageForwarding unityMessageForwarding,
             HotReloadWarmUp warmUp,
-            HotReloadCompiledCallers compiledCallers)
+            HotReloadCompiledCallers compiledCallers,
+            HotReloadInlinedCallers inlinedCallers)
         {
             Debug.Assert(domain != null, "domain must not be null.");
             Debug.Assert(patcher != null, "patcher must not be null.");
@@ -51,6 +53,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 unityMessageForwarding != null, "unityMessageForwarding must not be null.");
             Debug.Assert(warmUp != null, "warmUp must not be null.");
             Debug.Assert(compiledCallers != null, "compiledCallers must not be null.");
+            Debug.Assert(inlinedCallers != null, "inlinedCallers must not be null.");
             _domain = domain;
             _patcher = patcher;
             _groupProcessor = groupProcessor;
@@ -61,6 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _unityMessageForwarding = unityMessageForwarding;
             _warmUp = warmUp;
             _compiledCallers = compiledCallers;
+            _inlinedCallers = inlinedCallers;
         }
 
         /// <summary>
@@ -96,6 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 await MainThreadSwitcher.SwitchToMainThread(ct);
             }
 
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             using (timing.MeasureDetail(HotReloadConstants.TimingDetailStepPackageRoots))
             {
                 // Why after the switch: PackageInfo is main-thread only, and script paths are
@@ -141,7 +146,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 // Why here: the assembly names are known once the inputs are resolved, and the next
                 // domain's warm-up reads them before any run of that domain.
-                string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
                 HotReloadWarmUpTargetLedger.Record(projectRoot, CollectDistinctAssemblyNames(plannerInput));
             }
 
@@ -249,9 +253,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 await MainThreadSwitcher.SwitchToMainThread(ct);
             }
 
+            using (timing.MeasureDetail(HotReloadConstants.TimingDetailStepInlinedCallers))
+            {
+                // Why after the last group: a caller rebuilt before every edit is in place would copy
+                // a body that a later group is about to patch.
+                run.InlinedCallersWarning =
+                    _inlinedCallers.Refresh(projectRoot, compiledCallersRun, correlationId);
+            }
+
             using (timing.MeasureDetail(HotReloadConstants.TimingDetailStepCallerNotes))
             {
-                string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
                 run.ApplyOneShotCallerNotes(
                     requests => compiledCallersRun.BuildOneShotCallerNotes(projectRoot, requests, correlationId));
             }

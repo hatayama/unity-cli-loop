@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,6 +50,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             Debug.Assert(!_ended && !_disposed, "FindCallSites is called only while the run is open.");
             return HotReloadCallSiteScanner.FindCallSites(projectRoot, targets).Hits;
+        }
+
+        /// <summary>
+        /// Finds the loaded methods whose compiled body calls any of <paramref name="methods"/>, and
+        /// the callers of each of those that <paramref name="follow"/> accepts, and so on, reading
+        /// every compiled assembly it needs. A static constructor is left out, because it does not
+        /// run again. Call before the run ends, on the Unity main thread.
+        /// </summary>
+        public IReadOnlyList<HotReloadLoadedCall> FindLoadedCallers(
+            string projectRoot,
+            IReadOnlyCollection<MethodBase> methods,
+            Func<MethodBase, bool> follow)
+        {
+            Debug.Assert(!_ended && !_disposed, "FindLoadedCallers is called only while the run is open.");
+            return new HotReloadLoadedCallerFinder(projectRoot).Find(methods, follow);
         }
 
         /// <summary>
