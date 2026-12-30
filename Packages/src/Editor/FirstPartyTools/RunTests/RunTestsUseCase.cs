@@ -236,6 +236,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SerializableTestResult result;
             try
             {
+                RunTestsSettingsFileGuard.IsActive = parameters.TestMode == UnityCliLoopTestMode.PlayMode;
                 result = await ExecuteWithLogStackTracePolicyAsync(parameters, target.Filter, executionCt)
                     .ConfigureAwait(false);
 
@@ -270,6 +271,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateFailureResponse(
                     RunTestsExecutionTimeout.CreateTimeoutMessage(parameters.TimeoutSeconds),
                     activeHotReloadChangeCountAtStart);
+            }
+            finally
+            {
+                RunTestsSettingsFileGuard.IsActive = false;
             }
 
             // 3. Response creation.

@@ -10,7 +10,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// <summary>
     /// Tests that the settings a PlayMode test run changes for its own time stay out of the files of the project.
     /// </summary>
-    public sealed class PlayModeTestRunSettingsGuardTests
+    public sealed class RunTestsSettingsFileGuardTests
     {
         private const string SettingsPath = "ProjectSettings/ProjectSettings.asset";
 
@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TearDown]
         public void TearDown()
         {
-            PlayModeTestRunSettingsGuard.IsActive = false;
+            RunTestsSettingsFileGuard.IsActive = false;
             PlayerSettings.runInBackground = _runInBackground;
             if (File.ReadAllText(SettingsPath) != _savedSettings)
             {
@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [Test]
         public void SaveAssets_DuringARun_LeavesTheSettingsFileAlone()
         {
-            PlayModeTestRunSettingsGuard.IsActive = true;
+            RunTestsSettingsFileGuard.IsActive = true;
             PlayerSettings.runInBackground = !_runInBackground;
 
             AssetDatabase.SaveAssets();
@@ -56,7 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(false, "Assets/Wallet.asset,ProjectSettings/EditorSettings.asset,ProjectSettings/ProjectSettings.asset,ProjectSettings/TagManager.asset")]
         public void OnWillSaveAssets_LeavesOutTheSettingsOfTheRun_OnlyDuringARun(bool isActive, string expected)
         {
-            PlayModeTestRunSettingsGuard.IsActive = isActive;
+            RunTestsSettingsFileGuard.IsActive = isActive;
             string[] paths =
             {
                 "Assets/Wallet.asset",
@@ -65,7 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 "ProjectSettings/TagManager.asset"
             };
 
-            Assert.That(PlayModeTestRunSettingsGuard.OnWillSaveAssets(paths), Is.EqualTo(expected.Split(',')));
+            Assert.That(RunTestsSettingsFileGuard.OnWillSaveAssets(paths), Is.EqualTo(expected.Split(',')));
         }
     }
 }

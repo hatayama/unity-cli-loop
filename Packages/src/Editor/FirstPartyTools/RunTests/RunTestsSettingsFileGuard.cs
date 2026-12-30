@@ -1,4 +1,3 @@
-#if ULOOP_HAS_TEST_FRAMEWORK
 using System.Linq;
 using UnityEditor;
 
@@ -9,7 +8,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// Why: the Test Framework saves all changed assets before it enters Play Mode. The files would keep the changed
     /// settings after the run, as an edit that nobody made and that counts as a change for the next affected run.
     /// </summary>
-    internal sealed class PlayModeTestRunSettingsGuard : AssetModificationProcessor
+    internal sealed class RunTestsSettingsFileGuard : AssetModificationProcessor
     {
         private static readonly string[] SettingsFiles =
         {
@@ -36,4 +35,3 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
     }
 }
-#endif
