@@ -65,12 +65,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             await services.SourceSnapshotCapture.EnsureCapturedAsync(SnapshotCaptureTrigger).ConfigureAwait(false);
             await MainThreadSwitcher.SwitchToMainThread();
             HotReloadCompiledScripts compiled = ReadCompiledScripts();
-            IReadOnlyCollection<string> reloadedPaths = services.Domain.AppliedSources.ListAppliedSourcePaths();
+            IReadOnlyCollection<string> reloadedPaths = ListReloadedPaths(services.Domain);
             HotReloadSavedSources found = await _runInBackground(() => Compare(compiled, reloadedPaths)).ConfigureAwait(false);
             // Why end on the main thread, although nothing here needs it: the switch wakes an Editor in
             // the background, whose next update could otherwise be a tenth of a second away.
             await MainThreadSwitcher.SwitchToMainThread();
             return found;
+        }
+
+        // Why the files with active changes too: hot reload keeps no record of a file of which only a new
+        // type is live.
+        private static IReadOnlyCollection<string> ListReloadedPaths(HotReloadDomain domain)
+        {
+            HashSet<string> paths = new HotReloadDomainCarriedInLookup(domain).ListActivePaths();
+            paths.UnionWith(domain.AppliedSources.ListAppliedSourcePaths());
+            return paths;
         }
 
         // Why by the identity of the list: it is dropped when a compile starts or an import changes

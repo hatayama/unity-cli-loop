@@ -27,6 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private string _projectRoot;
         private IReadOnlyList<UnityCompilationAssembly> _assemblies;
         private int _compileReads;
+        private HotReloadDomainTestScope _domain;
         private IDisposable _capture;
 
         [SetUp]
@@ -39,6 +40,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             File.WriteAllText(Path.Combine(_projectRoot, Added), "new");
             _assemblies = CompileOf(Old);
             _compileReads = 0;
+            _domain = new HotReloadDomainTestScope();
             CaptureWith(() => true);
         }
 
@@ -46,6 +48,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public void TearDown()
         {
             _capture.Dispose();
+            _domain.Dispose();
             Directory.Delete(_projectRoot, recursive: true);
         }
 
@@ -103,6 +106,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a script is found that holds its compiled content again after a reload brought
+        /// something of it live, also when that is a new type only, for which hot reload keeps no record
+        /// of the file it came from.
+        /// </summary>
+        [Test]
+        public void FindAsync_WhenAScriptWithANewTypeIsBackAtItsCompiledContent_FindsIt()
+        {
+            HotReloadSavedSourceLook look = CreateLook(Task.CompletedTask);
+            Assert.That(PathsOf(look.FindAsync()), Is.EqualTo(new[] { Added }), "Precondition: it is as compiled.");
+
+            IntroduceTypeOf(Old);
+
+            Assert.That(PathsOf(look.FindAsync()), Is.EquivalentTo(new[] { Old, Added }));
+        }
+
+        /// <summary>
         /// Verifies that nothing is compared before the list of the assemblies is rebuilt after a
         /// domain reload: asking Unity for it instead can stop the main thread for long.
         /// </summary>
@@ -132,6 +151,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(found.IsFaulted, Is.True);
             Assert.That(found.Exception.GetBaseException().Message, Is.EqualTo("disk full"));
+        }
+
+        private static void IntroduceTypeOf(string path)
+        {
+            HotReloadIntroducedTypeArtifact artifact = new HotReloadIntroducedTypeArtifact(
+                typeof(HotReloadSavedSourceLookTests).Assembly,
+                "look-artifact.dll",
+                "look-artifact.pdb",
+                new List<HotReloadIntroducedTypeDescriptor>
+                {
+                    new HotReloadIntroducedTypeDescriptor(
+                        "Game",
+                        "look-original-mvid",
+                        "Game.Introduced",
+                        path,
+                        "look-fingerprint",
+                        "public class Introduced { }")
+                });
+            HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
+            domain.IntroducedTypes.RegisterPrepared(artifact);
+            domain.IntroducedTypes.Activate(artifact);
         }
 
         private HotReloadSavedSourceLook CreateLook(Task assemblyListReady)
