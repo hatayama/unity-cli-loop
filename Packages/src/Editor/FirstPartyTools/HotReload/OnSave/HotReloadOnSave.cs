@@ -112,6 +112,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
+        /// Announces a reload that somebody asked for. Its changes are meant to stay, as they do
+        /// without reload on save, so Unity leaves changed scripts alone from now on, even after a
+        /// Play Mode whose changes were left to a compile.
+        /// </summary>
+        public void ExpectRequestedReload()
+        {
+            FollowHost();
+            _leavesChangesToCompile = false;
+        }
+
+        /// <summary>
         /// Takes over what a reload that somebody asked for made of the saved scripts, so that the
         /// same content is not tried a second time.
         /// </summary>
@@ -122,11 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentNullException(nameof(run));
             }
 
-            bool isActive = FollowHost();
-            // Why whether active or not: changes somebody asks for after a Play Mode are meant to
-            // stay, as they do without reload on save.
-            _leavesChangesToCompile = false;
-            if (!isActive || run.IsEditorNotReady)
+            if (!FollowHost() || run.IsEditorNotReady)
             {
                 return;
             }

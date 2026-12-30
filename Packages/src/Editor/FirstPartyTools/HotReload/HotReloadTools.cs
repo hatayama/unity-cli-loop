@@ -35,6 +35,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// When the apply run leaves edits unapplied (Skipped or Failed methods, Failed type declarations; Skipped rows of a sibling pulled in to re-apply its active patches do not count, its Failed rows do), whether the CLI runs a compile in the same command: auto (default) does so in Edit Mode only and never stops a Play session, on always unless Unity holds compiles until Play ends, off never. Ignored by --status and --revert-all.
         /// </summary>
         public HotReloadCompileOnSkip CompileOnSkip { get; set; } = HotReloadCompileOnSkip.auto;
+
+        /// <summary>
+        /// Switches reload on save for the project: while it is on, a .cs file saved in Play Mode goes live by itself, and every command waits until the saved edits are live. unchanged (default) leaves the switch alone; on and off cannot be combined with other options.
+        /// </summary>
+        public HotReloadOnSaveSwitch OnSave { get; set; } = HotReloadOnSaveSwitch.unchanged;
     }
 
     /// <summary>
@@ -156,9 +161,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Array.Empty<HotReloadUnrestoredWiredValue>();
 
         /// <summary>
-        /// True while Auto Refresh is held because at least one hot-reload patch is active.
+        /// True while Auto Refresh is held because at least one hot-reload patch is active, or
+        /// because reload on save works in this Play Mode.
         /// </summary>
         public bool AutoRefreshHeld { get; set; }
+
+        /// <summary>
+        /// Where reload on save stands. Written on --status and --on-save only.
+        /// </summary>
+        public HotReloadOnSaveStatus OnSave { get; set; }
 
         /// <summary>
         /// The Auto Refresh hold sentence this run appended to Message, so a caller (the CLI after
@@ -261,6 +272,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return Timing != null;
         }
 
+        public bool ShouldSerializeOnSave()
+        {
+            return OnSave != null;
+        }
+
         public bool ShouldSerializeNextActions()
         {
             return NextActions != null && NextActions.Length > 0;
@@ -300,6 +316,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Read once: every branch below has to run against the same services, and a
             // replacement that closes mid-run must not move the tail of this run to another domain.
             HotReloadServices services = HotReloadCompositionRoot.Services;
+            HotReloadOnSave onSave = HotReloadCompositionRoot.OnSave;
+
+            if (parameters.OnSave != HotReloadOnSaveSwitch.unchanged)
+            {
+                HotReloadValidationFailure conflict = HotReloadOnSaveSwitchRequest.Validate(parameters);
+                return conflict != null
+                    ? CreateValidationFailure(services, conflict)
+                    : HotReloadOnSaveSwitchRequest.Execute(onSave, services.Domain, parameters.OnSave);
+            }
 
             if (parameters.Status)
             {
@@ -318,12 +343,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                             }));
                 }
 
-                return services.StatusExecutor.ExecuteStatus();
+                HotReloadResponse status = services.StatusExecutor.ExecuteStatus();
+                status.OnSave = HotReloadOnSaveStatus.From(onSave.Describe());
+                return status;
             }
 
             if (parameters.RevertAll)
             {
-                return services.StatusExecutor.ExecuteRevertAll();
+                HotReloadResponse reverted = services.StatusExecutor.ExecuteRevertAll();
+                onSave.RecordRevertAll();
+                return reverted;
             }
 
             HotReloadValidationFailure validationFailure = ValidateApplyParameters(parameters);
@@ -354,12 +383,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return CreateValidationFailure(services, selection.ValidationFailure);
             }
 
+            // Why before the run: at its end the run aligns the Auto Refresh hold and reports it.
+            onSave.ExpectRequestedReload();
             HotReloadApplyRun run = await HotReloadApplyRunner.RunAsync(
                 services,
                 selection.Files,
                 selection.IsDefaultSelection,
                 ct);
             HotReloadOrchestratorResult result = run.Result;
+            onSave.RecordRequestedReload(HotReloadOnSaveRunReader.Read(
+                result,
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                path => HotReloadPatchTargetSupport.ToProjectRelativeScriptPath(services.PackageRootCapture, path)));
 
             // Play Mode state and the Play Mode compile setting are read here because the run ended on
             // the main thread. isPlaying is read once so the response and the compile fallback decide

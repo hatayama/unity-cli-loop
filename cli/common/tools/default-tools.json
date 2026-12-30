@@ -863,6 +863,16 @@
             ],
             "description": "When edits stay unapplied (Skipped/Failed methods, Failed types; a re-bound sibling's Skipped rows and uncompared bodyless members aside), run uloop compile in this command: auto only in Edit Mode (never stops a Play session), on always unless Unity holds compiles until Play ends, off never. The response's CompileFallback says which; when the compile ran, Compile carries its result and Success is the compile's.",
             "default": "auto"
+          },
+          "OnSave": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "on",
+              "off"
+            ],
+            "description": "on: .cs files saved in Play Mode go live by themselves; off: they do not. Kept per project; takes no other option",
+            "default": "unchanged"
           }
         }
       }
