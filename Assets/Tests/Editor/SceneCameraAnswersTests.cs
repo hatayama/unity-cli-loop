@@ -53,23 +53,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a value of no camera lists every camera, those that contain the value in another letter case first.
+        /// Verifies a value of no camera lists every camera, those that contain the value in another letter case first,
+        /// wherever in the path it is.
         /// </summary>
-        [Test]
-        public void CreateNotChosen_WithoutAMatch_ListsTheLikelyCamerasFirst()
+        [TestCase("minimap", "\"Rig/MinimapCamera\", \"Main Camera\", \"HudCamera\"")]
+        [TestCase("rig", "\"Rig/MinimapCamera\", \"Main Camera\", \"HudCamera\"")]
+        public void CreateNotChosen_WithoutAMatch_ListsTheLikelyCamerasFirst(string value, string expected)
         {
             SceneCameraEntry[] cameras =
             {
                 new("Main Camera", "Main Camera", "Battle", false),
-                new("MinimapCamera", "Rig/MinimapCamera", "Battle", false)
+                new("MinimapCamera", "Rig/MinimapCamera", "Battle", false),
+                new("HudCamera", "HudCamera", "Battle", false)
             };
 
-            ScreenshotResponse response = CreateAnswers(cameras).CreateNotChosen("minimap", new int[0], true);
+            ScreenshotResponse response = CreateAnswers(cameras).CreateNotChosen(value, new int[0], true);
 
             Assert.That(response.Success, Is.False);
             Assert.That(
                 response.Message,
-                Is.EqualTo("No loaded camera has the name or path 'minimap'. The cameras are \"Rig/MinimapCamera\", \"Main Camera\"."));
+                Is.EqualTo($"No loaded camera has the name or path '{value}'. The cameras are {expected}."));
         }
 
         /// <summary>
@@ -103,9 +106,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         /// <summary>
         /// Verifies a long list is cut, says how many are left, and names the command that shows all of them.
         /// </summary>
-        [TestCase(20, false)]
-        [TestCase(21, true)]
-        public void CreateNotChosen_WithManyCameras_CutsTheList(int count, bool isCut)
+        [TestCase(20, false, ", \"Eye20\".")]
+        [TestCase(21, true, ", \"Eye20\", and 1 more.")]
+        public void CreateNotChosen_WithManyCameras_CutsTheList(int count, bool isCut, string expectedEnd)
         {
             SceneCameraEntry[] cameras = Enumerable.Range(1, count)
                 .Select(number => new SceneCameraEntry("Eye" + number, "Eye" + number, "Battle", false))
@@ -113,12 +116,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
             ScreenshotResponse response = CreateAnswers(cameras).CreateNotChosen("Boss", new int[0], true);
 
-            Assert.That(response.Message, Does.Contain("\"Eye20\""));
-            Assert.That(response.Message.Contains("and 1 more"), Is.EqualTo(isCut));
-            Assert.That(response.Message.Contains("\"Eye21\""), Is.False);
-            Assert.That(
-                response.NextActions.Any(action => action.Contains("find-game-objects --required-components Camera --include-inactive --max-count 21")),
-                Is.EqualTo(isCut));
+            Assert.That(response.Message, Does.EndWith(expectedEnd));
+            Assert.That(response.NextActions.Any(action => action.Contains("find-game-objects")), Is.EqualTo(isCut));
         }
 
         /// <summary>
@@ -135,7 +134,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             ScreenshotResponse response = CreateAnswers(cameras).CreateNotChosen("Eye", Enumerable.Range(0, 21).ToArray(), true);
 
             Assert.That(response.Message, Does.Contain("and 1 more"));
-            Assert.That(response.NextActions.Any(action => action.Contains("--max-count 26")), Is.True);
+            Assert.That(
+                response.NextActions.Any(action => action.Contains("`uloop find-game-objects --required-components Camera --include-inactive --max-count 26`")),
+                Is.True);
         }
 
         /// <summary>

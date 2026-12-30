@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 using io.github.hatayama.UnityCliLoop.InternalAPIBridge;
@@ -24,6 +25,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public sealed class SceneCameraRendererTests
     {
+        private const string NeverCompiledShader = @"
+Shader ""Hidden/SceneCameraRendererTests""
+{
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include ""UnityCG.cginc""
+            float4 vert(float4 position : POSITION) : SV_POSITION { return UnityObjectToClipPos(position); }
+            fixed4 frag() : SV_Target { return fixed4(1, saturate(-NUMBER.0), 0, 1); }
+            ENDCG
+        }
+    }
+}";
+
         private static readonly Vector2Int GameViewSize = new(64, 48);
 
         private readonly List<Object> _created = new();
@@ -83,18 +102,74 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a camera that draws into a texture gives a picture of that texture's size.
+        /// Verifies a camera that draws into a texture gives the picture that the game shows for this texture, with its size and
+        /// its smooth or hard edges, whatever the cameras of the screen draw in.
         /// </summary>
-        [Test]
-        public void Render_WithATargetTexture_TakesItsSize()
+        [TestCase(true, 1)]
+        [TestCase(true, 4)]
+        [TestCase(false, 1)]
+        [TestCase(false, 4)]
+        public void Render_WithATargetTexture_GivesThePictureOfThatTexture(bool inBuiltInPipeline, int samples)
         {
             IgnoreWithoutARealGpu();
-            Camera camera = CreateSolidColorCamera(Color.green);
-            camera.targetTexture = Keep(new RenderTexture(40, 20, 24));
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
+            QualitySettings.antiAliasing = 4;
+            Camera camera = CreateSolidColorCamera(Color.black);
+            CreateQuad(camera, 3f, Color.white, false).transform.Rotate(0f, 0f, 20f);
+            RenderTexture ownTarget = Keep(new RenderTexture(40, 20, 24) { antiAliasing = samples });
+            camera.targetTexture = ownTarget;
+            // With HDR the Built-in pipeline smooths by the quality settings and not by the samples of the texture.
+            camera.allowHDR = false;
+            camera.Render();
+            Color32[] shown = ReadLikeAMaterial(ownTarget);
 
             Texture2D image = Render(camera);
 
             Assert.That(new Vector2Int(image.width, image.height), Is.EqualTo(new Vector2Int(40, 20)));
+            Assert.That(shown.Distinct().Count() > 2, Is.EqualTo(samples > 1), "the edges in the texture");
+            Assert.That(FindLargestDifference(shown, image.GetPixels32()), Is.LessThanOrEqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies a camera that draws into a texture without green and blue gives a picture without them.
+        /// </summary>
+        [Test]
+        public void Render_WithATargetTextureOfOneColor_GivesOnlyThatColor()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.white);
+            camera.targetTexture = Keep(new RenderTexture(40, 20, 24, RenderTextureFormat.R8));
+
+            Assert.That(Render(camera).GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(255, 0, 0, 255) }));
+        }
+
+        /// <summary>
+        /// Verifies a camera that sees only black gives a black picture, not the answer that nothing was drawn.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Render_WithACameraThatSeesOnlyBlack_GivesABlackPicture(bool inBuiltInPipeline)
+        {
+            IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
+
+            Texture2D image = Render(CreateSolidColorCamera(Color.black));
+
+            Assert.That(image.GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(0, 0, 0, 255) }));
+        }
+
+        /// <summary>
+        /// Verifies the image can be shrunk on the graphics device, as --resolution-scale does with it.
+        /// </summary>
+        [Test]
+        public void Render_GivesAnImageThatTheGraphicsDeviceCanCopy()
+        {
+            IgnoreWithoutARealGpu();
+            Texture2D image = new SceneCameraRenderer().Render(CreateSolidColorCamera(Color.green), GameViewSize);
+
+            Texture2D half = Keep(EditorWindowCaptureUtility.ApplyResolutionScaling(image, 0.5f));
+
+            Assert.That(half.GetPixels32().Distinct(), Is.EqualTo(new[] { new Color32(0, 255, 0, 255) }));
         }
 
         /// <summary>
@@ -135,23 +210,130 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies the picture is the one the game shows, also where colors brighter than white are drawn over: they are
-        /// lost when the camera draws into an ordinary texture.
+        /// Verifies an object whose shader was never compiled has its own color, not the cyan one that Unity draws while it
+        /// compiles in the background.
         /// </summary>
         [Test]
-        public void Render_GivesTheSamePictureAsTheGame()
+        public void Render_WithAShaderThatIsNotCompiledYet_WaitsForItsColor()
         {
             IgnoreWithoutARealGpu();
             Camera camera = CreateSolidColorCamera(Color.black);
-            CreateQuad(camera, 3f, new Color(4f, 2f, 1f, 1f), false);
-            CreateQuad(camera, 2f, new Color(0f, 0f, 0f, 0.5f), true);
-            Vector2Int size = OffscreenGameRender.GetRenderSize();
+            Material material = CreateQuad(camera, 0.5f, Color.white, false).GetComponent<Renderer>().sharedMaterial;
+            // Unity keeps what it compiled by the text of the code, so the code needs a number that it never had.
+            string source = NeverCompiledShader.Replace("NUMBER", Mathf.Abs(Guid.NewGuid().GetHashCode()).ToString());
+            material.shader = Keep(ShaderUtil.CreateShaderAsset(source, false));
+            bool allowedAsync = ShaderUtil.allowAsyncCompilation;
+            try
+            {
+                ShaderUtil.allowAsyncCompilation = true;
 
-            Color32[] shown = ReadGame(size);
-            Color32[] captured = Keep(new SceneCameraRenderer().Render(camera, size)).GetPixels32();
+                Texture2D image = Render(camera);
 
-            Assert.That(shown.Distinct().Count(), Is.GreaterThan(1), "the game shows more than one color");
-            Assert.That(FindLargestDifference(shown, captured), Is.LessThanOrEqualTo(3));
+                Assert.That(image.GetPixel(image.width / 2, image.height / 2), Is.EqualTo(Color.red));
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = allowedAsync;
+            }
+        }
+
+        /// <summary>
+        /// Verifies the picture is the one the game shows, also where colors brighter than white are drawn over: only a
+        /// camera with HDR keeps them until then.
+        /// </summary>
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void Render_GivesTheSamePictureAsTheGame(bool inBuiltInPipeline, bool allowsHdr)
+        {
+            IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.allowHDR = allowsHdr;
+
+            AssertHasTheColorsOfTheGame(camera);
+        }
+
+        /// <summary>
+        /// Verifies edges are as smooth as in the game in the Built-in pipeline, which takes the number of samples from the
+        /// quality settings unless the camera forbids it. Why without HDR too: only then the pipeline draws straight into
+        /// the texture of the capture, so the edges depend on the samples of that texture.
+        /// </summary>
+        [TestCase(4, true, true, true)]
+        [TestCase(4, true, false, true)]
+        [TestCase(4, false, true, false)]
+        [TestCase(4, false, false, false)]
+        [TestCase(0, true, true, false)]
+        [TestCase(0, true, false, false)]
+        public void Render_InTheBuiltInPipeline_SmoothsTheEdgesLikeTheGame(
+            int samples, bool allowsMsaa, bool allowsHdr, bool isSmooth)
+        {
+            IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(null);
+            QualitySettings.antiAliasing = samples;
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.allowMSAA = allowsMsaa;
+            camera.allowHDR = allowsHdr;
+
+            AssertHasTheEdgesOfTheGame(camera, isSmooth);
+        }
+
+        /// <summary>
+        /// Verifies a camera drawn by a pipeline of the project's own gives its picture although that pipeline does not report
+        /// the camera, whichever color it draws and with black around it.
+        /// </summary>
+        [TestCase(255, 0, 0)]
+        [TestCase(0, 255, 0)]
+        [TestCase(0, 0, 255)]
+        public void Render_WithAPipelineThatDoesNotReport_GivesThePicture(byte red, byte green, byte blue)
+        {
+            IgnoreWithoutARealGpu();
+            UnreportingRenderPipelineAsset pipeline = Keep(ScriptableObject.CreateInstance<UnreportingRenderPipelineAsset>());
+            using RenderPipelineScope scope = new(pipeline);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            Color32 color = new(red, green, blue, 255);
+            pipeline.Drawn = CreateQuad(camera, 3f, color, false).GetComponent<Renderer>();
+
+            Texture2D image = Render(camera);
+
+            Assert.That(image, Is.Not.Null);
+            Assert.That(image.GetPixels32().Distinct(), Is.EquivalentTo(new[] { new Color32(0, 0, 0, 255), color }));
+        }
+
+        /// <summary>
+        /// Verifies a camera that a pipeline of the project's own draws nothing for gives no picture and leaves no texture.
+        /// </summary>
+        [Test]
+        public void Render_WithAPipelineThatDrawsNothing_GivesNoPictureAndKeepsNoTexture()
+        {
+            IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(Keep(ScriptableObject.CreateInstance<UnreportingRenderPipelineAsset>()));
+            Camera camera = CreateSolidColorCamera(Color.black);
+            SceneCameraRenderer renderer = new();
+            // The first capture leaves what a pipeline keeps for the next one.
+            renderer.Render(camera, GameViewSize);
+            int before = Resources.FindObjectsOfTypeAll<Texture>().Length;
+
+            Assert.That(renderer.Render(camera, GameViewSize), Is.Null);
+            Assert.That(Resources.FindObjectsOfTypeAll<Texture>().Length, Is.EqualTo(before));
+        }
+
+        /// <summary>
+        /// Verifies a capture keeps no texture, because an Editor that stays open can take any number of them.
+        /// </summary>
+        [Test]
+        public void Render_KeepsNoTexture()
+        {
+            IgnoreWithoutARealGpu();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            // The first capture leaves what a pipeline keeps for the next one.
+            Object.DestroyImmediate(new SceneCameraRenderer().Render(camera, GameViewSize));
+            int before = Resources.FindObjectsOfTypeAll<Texture>().Length;
+
+            Object.DestroyImmediate(new SceneCameraRenderer().Render(camera, GameViewSize));
+
+            Assert.That(Resources.FindObjectsOfTypeAll<Texture>().Length, Is.EqualTo(before));
         }
 
         /// <summary>
@@ -261,48 +443,100 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies edges are as smooth as in the game when the quality settings hold another sample count than URP, which
-        /// happens when a game changes the setting of URP while it runs.
+        /// Verifies colors brighter than white are cut off as in the game when URP itself draws without HDR.
         /// </summary>
-        [TestCase(4, 0)]
-        [TestCase(1, 4)]
-        public void Render_InUrp_SmoothsTheEdgesLikeTheGame(int urpSamples, int qualitySamples)
+        [Test]
+        public void Render_InUrpWithoutHdr_GivesTheSamePictureAsTheGame()
         {
-            UniversalRenderPipelineAsset pipeline = FindUrpOrIgnore();
-            Camera camera = CreateSolidColorCamera(Color.black);
-            camera.GetUniversalAdditionalCameraData();
+            UniversalRenderPipelineAsset pipeline = CopyUrpOrIgnore();
+            pipeline.supportsHDR = false;
+            using RenderPipelineScope scope = new(pipeline);
 
-            AssertHasTheEdgesOfTheGame(camera, pipeline, urpSamples, qualitySamples);
+            AssertHasTheColorsOfTheGame(CreateSolidColorCamera(Color.black));
         }
 
         /// <summary>
-        /// Verifies edges stay as hard as in the game where URP does not smooth them: for a camera that forbids it, with a
-        /// renderer that cannot do it, and, before Unity 6, for a camera without URP's own component.
+        /// Verifies edges are as smooth as in the game when the quality settings hold another sample count than URP, which
+        /// happens when a game changes the setting of URP while it runs. Zero means one sample.
         /// </summary>
-        [TestCase(false, true, true)]
-        [TestCase(true, false, true)]
-        [TestCase(true, true, false)]
-        public void Render_InUrpWithoutMsaa_KeepsTheEdgesHard(bool hasUrpData, bool cameraAllowsMsaa, bool rendererHasMsaa)
+        [TestCase(4, 0, true)]
+        [TestCase(1, 4, false)]
+        [TestCase(0, 4, false)]
+        public void Render_InUrp_SmoothsTheEdgesLikeTheGame(int urpSamples, int qualitySamples, bool isSmooth)
         {
-            UniversalRenderPipelineAsset pipeline = FindUrpOrIgnore();
+            UniversalRenderPipelineAsset pipeline = CopyUrpOrIgnore();
+            using RenderPipelineScope scope = new(pipeline);
             Camera camera = CreateSolidColorCamera(Color.black);
-            camera.allowMSAA = cameraAllowsMsaa;
+            camera.GetUniversalAdditionalCameraData();
+            // URP writes its number to the quality settings when it starts, so it draws once before they get another one.
+            ReadGame();
+            pipeline.msaaSampleCount = urpSamples;
+            QualitySettings.antiAliasing = qualitySamples;
+
+            AssertHasTheEdgesOfTheGame(camera, isSmooth);
+        }
+
+        /// <summary>
+        /// Verifies a sample count of zero in URP gives no warning of Unity about the texture of the capture.
+        /// </summary>
+        [Test]
+        public void Render_InUrpWithASampleCountOfZero_GivesNoWarning()
+        {
+            UniversalRenderPipelineAsset pipeline = CopyUrpOrIgnore();
+            pipeline.msaaSampleCount = 0;
+            using RenderPipelineScope scope = new(pipeline);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.GetUniversalAdditionalCameraData();
+
+            Render(camera);
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Verifies edges stay hard, like in the game, for a camera that forbids URP to smooth them, and that a camera
+        /// without URP's own component is smoothed only from Unity 6 on.
+        /// </summary>
+        [TestCase(true, false, false)]
+#if UNITY_6000_0_OR_NEWER
+        [TestCase(false, true, true)]
+#else
+        [TestCase(false, true, false)]
+#endif
+        public void Render_InUrp_AsksTheCameraWhetherToSmooth(bool hasUrpData, bool allowsMsaa, bool isSmooth)
+        {
+            UniversalRenderPipelineAsset pipeline = CopyUrpOrIgnore();
+            pipeline.msaaSampleCount = 4;
+            using RenderPipelineScope scope = new(pipeline);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.allowMSAA = allowsMsaa;
             if (hasUrpData)
             {
                 camera.GetUniversalAdditionalCameraData();
             }
 
-            ScriptableRenderer.RenderingFeatures features = pipeline.scriptableRenderer.supportedRenderingFeatures;
-            bool hadMsaa = features.msaa;
-            features.msaa = rendererHasMsaa;
-            try
-            {
-                AssertHasTheEdgesOfTheGame(camera, pipeline, 4, 4);
-            }
-            finally
-            {
-                features.msaa = hadMsaa;
-            }
+            AssertHasTheEdgesOfTheGame(camera, isSmooth);
+        }
+
+        /// <summary>
+        /// Verifies a camera with a renderer of its own gets the edges that this renderer draws, not those of the renderer that
+        /// the other cameras have. A deferred renderer smooths none.
+        /// </summary>
+        [TestCase(RenderingMode.Forward, RenderingMode.Deferred, false)]
+        [TestCase(RenderingMode.Deferred, RenderingMode.Forward, true)]
+        public void Render_InUrpWithARendererOfItsOwn_HasTheEdgesOfThatRenderer(
+            RenderingMode ofOthers, RenderingMode own, bool isSmooth)
+        {
+            UniversalRenderPipelineAsset pipeline = CopyUrpOrIgnore();
+            pipeline.msaaSampleCount = 4;
+            SetRenderers(pipeline, ofOthers, own);
+            using RenderPipelineScope scope = new(pipeline);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.GetUniversalAdditionalCameraData().SetRenderer(1);
+
+            AssertHasTheEdgesOfTheGame(camera, isSmooth);
+            // Why the number too: the edges of a deferred renderer are hard in a texture with any number of samples.
+            Assert.That(UrpCameraRules.FindSampleCount(camera), Is.EqualTo(isSmooth ? 4 : 1));
         }
 
         private static UniversalRenderPipelineAsset FindUrpOrIgnore()
@@ -317,29 +551,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             return pipeline;
         }
 
-        private void AssertHasTheEdgesOfTheGame(
-            Camera camera, UniversalRenderPipelineAsset pipeline, int urpSamples, int qualitySamples)
+        // A copy of the project's pipeline, so that a test can change it.
+        private UniversalRenderPipelineAsset CopyUrpOrIgnore()
         {
-            CreateQuad(camera, 3f, Color.white, false).transform.Rotate(0f, 0f, 20f);
-            Vector2Int size = OffscreenGameRender.GetRenderSize();
-            int previousUrpSamples = pipeline.msaaSampleCount;
-            int previousQualitySamples = QualitySettings.antiAliasing;
-            try
-            {
-                pipeline.msaaSampleCount = urpSamples;
-                QualitySettings.antiAliasing = qualitySamples;
+            return Keep(Object.Instantiate(FindUrpOrIgnore()));
+        }
 
-                Color32[] shown = ReadGame(size);
-                Color32[] captured = Keep(new SceneCameraRenderer().Render(camera, size)).GetPixels32();
-
-                Assert.That(shown.Distinct().Count(), Is.GreaterThan(1), "the square is in the picture");
-                Assert.That(FindLargestDifference(shown, captured), Is.LessThanOrEqualTo(3));
-            }
-            finally
+        // Gives the pipeline these renderers; cameras without a renderer of their own have the first.
+        private void SetRenderers(UniversalRenderPipelineAsset pipeline, params RenderingMode[] modes)
+        {
+            SerializedObject serialized = new(pipeline);
+            SerializedProperty renderers = serialized.FindProperty("m_RendererDataList");
+            renderers.arraySize = modes.Length;
+            for (int index = 0; index < modes.Length; index++)
             {
-                pipeline.msaaSampleCount = previousUrpSamples;
-                QualitySettings.antiAliasing = previousQualitySamples;
+                UniversalRendererData data = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
+                data.renderingMode = modes[index];
+                renderers.GetArrayElementAtIndex(index).objectReferenceValue = data;
             }
+
+            serialized.FindProperty("m_DefaultRendererIndex").intValue = 0;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 #endif
 
@@ -383,8 +615,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             }
         }
 
-        private Color32[] ReadGame(Vector2Int size)
+        // Something translucent over a color brighter than white shows whether that color was kept.
+        private void AssertHasTheColorsOfTheGame(Camera camera)
         {
+            CreateQuad(camera, 3f, new Color(4f, 2f, 1f, 1f), false);
+            CreateQuad(camera, 2f, new Color(0f, 0f, 0f, 0.5f), true);
+
+            Color32[] shown = ReadGame();
+
+            Assert.That(shown.Distinct().Count(), Is.GreaterThan(1), "the game shows more than one color");
+            AssertIsThePictureOfTheGame(camera, shown);
+        }
+
+        // A square that is turned a little has more than its two colors only where its edges are smoothed.
+        private void AssertHasTheEdgesOfTheGame(Camera camera, bool isSmooth)
+        {
+            CreateQuad(camera, 3f, Color.white, false).transform.Rotate(0f, 0f, 20f);
+
+            Color32[] shown = ReadGame();
+
+            Assert.That(shown.Distinct().Count() > 2, Is.EqualTo(isSmooth), "the edges the game shows");
+            AssertIsThePictureOfTheGame(camera, shown);
+        }
+
+        private void AssertIsThePictureOfTheGame(Camera camera, Color32[] shown)
+        {
+            Texture2D captured = Keep(new SceneCameraRenderer().Render(camera, OffscreenGameRender.GetRenderSize()));
+
+            Assert.That(FindLargestDifference(shown, captured.GetPixels32()), Is.LessThanOrEqualTo(3));
+        }
+
+        private Color32[] ReadGame()
+        {
+            Vector2Int size = OffscreenGameRender.GetRenderSize();
             RenderTexture game;
             using (OffscreenViewPaint paint = new())
             {
@@ -401,6 +664,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             {
                 OffscreenGameRender.Release(game);
             }
+        }
+
+        // The colors that a material of the game shows for the texture. Why not ReadPixels on the texture itself: Direct3D 11
+        // mixes the samples of an edge into another color for it than for a material.
+        private Color32[] ReadLikeAMaterial(RenderTexture texture)
+        {
+            RenderTexture shown = Keep(new RenderTexture(texture.width, texture.height, 0));
+            bool wroteSrgb = GL.sRGBWrite;
+            GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            Graphics.Blit(texture, shown);
+            GL.sRGBWrite = wroteSrgb;
+            Texture2D image = Keep(new Texture2D(texture.width, texture.height, TextureFormat.RGB24, false));
+            RenderTexture.active = shown;
+            image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0);
+            RenderTexture.active = null;
+            return image.GetPixels32();
         }
 
         private Camera CreateSolidColorCamera(Color background)

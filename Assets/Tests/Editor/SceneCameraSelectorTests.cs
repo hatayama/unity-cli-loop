@@ -106,6 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase("Cam|/Cam|/Cam")]
         [TestCase("A/Cam|A/Cam|/A/Cam")]
         [TestCase("|Rig/|Cam ")]
+        [TestCase("|Cam")]
         public void CreateValue_LeadsBackToTheSameCamera(string paths)
         {
             string[] cameras = paths.Split('|');

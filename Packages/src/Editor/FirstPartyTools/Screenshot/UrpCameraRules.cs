@@ -55,7 +55,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             ScriptableRenderer renderer = FindRenderer(camera, pipeline);
             bool isSmoothed = camera.allowMSAA && renderer != null && renderer.supportedRenderingFeatures.msaa;
-            return isSmoothed ? pipeline.msaaSampleCount : 1;
+            // Why at least one: a script can set zero, which URP takes for no smoothing.
+            return isSmoothed ? Mathf.Max(1, pipeline.msaaSampleCount) : 1;
 #else
             return null;
 #endif
@@ -96,16 +97,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 #if ULOOP_HAS_URP
         private static ScriptableRenderer FindRenderer(Camera camera, UniversalRenderPipelineAsset pipeline)
         {
-            if (camera.TryGetComponent(out UniversalAdditionalCameraData data))
-            {
-                return data.scriptableRenderer;
-            }
-
+            ScriptableRenderer ownRenderer = camera.TryGetComponent(out UniversalAdditionalCameraData data)
+                ? data.scriptableRenderer
+                : null;
 #if UNITY_6000_0_OR_NEWER
-            return pipeline.scriptableRenderer;
+            return ownRenderer ?? pipeline.scriptableRenderer;
 #else
             // Before Unity 6, URP looks for the abilities of the renderer only on the camera's own component.
-            return null;
+            return ownRenderer;
 #endif
         }
 #endif

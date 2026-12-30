@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -226,8 +227,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
-        /// Verifies a camera counts as drawn over others only when it does not clear their picture, which only the Built-in
-        /// pipeline lets it do.
+        /// Verifies no picture in a folder the caller chose is deleted, however many there are. Only the default folder keeps
+        /// no more than the newest ones.
+        /// </summary>
+        [Test]
+        public void CaptureAsync_IntoAFolderOfTheCaller_DeletesNothingThere()
+        {
+            CreateCamera("Main Camera", null);
+            string[] old = Enumerable.Range(1, 30).Select(number => Path.Combine(_outputDirectory, $"Old{number}.png")).ToArray();
+            foreach (string path in old)
+            {
+                File.WriteAllText(path, "");
+            }
+
+            ScreenshotResponse response = Capture(new RecordingRenderer(), CreateRequest("Main Camera"));
+
+            Assert.That(
+                Directory.GetFiles(_outputDirectory),
+                Is.EquivalentTo(old.Append(response.Screenshots[0].ImagePath)));
+        }
+
+        /// <summary>
+        /// Verifies the answer tells of cameras that are left out only for a camera that does not clear their picture, which
+        /// only the Built-in pipeline lets it do.
         /// </summary>
         [TestCase(CameraClearFlags.Depth, true, true)]
         [TestCase(CameraClearFlags.Nothing, true, true)]
@@ -235,10 +257,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         [TestCase(CameraClearFlags.SolidColor, true, false)]
         [TestCase(CameraClearFlags.Depth, false, false)]
         [TestCase(CameraClearFlags.Nothing, false, false)]
-        public void DrawsOverOthers_OnlyInTheBuiltInPipelineWithoutClearing(
-            CameraClearFlags clearFlags, bool isBuiltInPipeline, bool expected)
+        public void CaptureAsync_TellsOfOtherCamerasOnlyWhereTheirPictureStays(
+            CameraClearFlags clearFlags, bool inBuiltInPipeline, bool expected)
         {
-            Assert.That(CameraScreenshotUseCase.DrawsOverOthers(clearFlags, isBuiltInPipeline), Is.EqualTo(expected));
+            if (!inBuiltInPipeline && GraphicsSettings.currentRenderPipeline == null)
+            {
+                Assert.Ignore("This project has no other pipeline.");
+            }
+
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
+            CreateCamera("WeaponCamera", null).clearFlags = clearFlags;
+
+            ScreenshotResponse response = Capture(new RecordingRenderer(), CreateRequest("WeaponCamera"));
+
+            Assert.That(response.Message.Contains("The game draws it over other cameras"), Is.EqualTo(expected));
         }
 
 #if ULOOP_HAS_URP

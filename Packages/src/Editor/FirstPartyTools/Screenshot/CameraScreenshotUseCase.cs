@@ -101,9 +101,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 Success = true,
                 ResolvedCaptureMode = UnityCliLoopConstants.SCREENSHOT_RESOLVED_CAPTURE_MODE_CAMERA,
-                Message = answers.DescribeCapture(
-                    chosen,
-                    DrawsOverOthers(camera.clearFlags, GraphicsSettings.currentRenderPipeline == null)),
+                Message = answers.DescribeCapture(chosen, DrawsOverOthers(camera)),
                 Screenshots = new List<ScreenshotInfo> { info }
             };
         }
@@ -132,14 +130,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        /// <summary>
-        /// Whether the game keeps the picture of the cameras before and draws a camera with these flags over it.
-        /// Why only the Built-in pipeline: the others clear the picture for each camera, or promise nothing about what is
-        /// left of it.
-        /// </summary>
-        internal static bool DrawsOverOthers(CameraClearFlags clearFlags, bool isBuiltInPipeline)
+        // Whether the game keeps the picture of the cameras before and draws this one over it. Why only in the Built-in
+        // pipeline: the others clear the picture for each camera, or promise nothing about what is left of it.
+        private static bool DrawsOverOthers(Camera camera)
         {
-            return isBuiltInPipeline && clearFlags is CameraClearFlags.Depth or CameraClearFlags.Nothing;
+            return GraphicsSettings.currentRenderPipeline == null
+                && camera.clearFlags is CameraClearFlags.Depth or CameraClearFlags.Nothing;
         }
     }
 }
