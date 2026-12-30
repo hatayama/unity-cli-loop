@@ -3,17 +3,12 @@ using System;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// One script whose content on disk is not the compiled one, or that hot reload changed before
-    /// and that holds its compiled content again.
+    /// One script whose content on disk is not the compiled one, or that holds its compiled content
+    /// again while hot reload still goes by another one.
     /// </summary>
     public sealed class HotReloadSavedSource
     {
-        // Why not the hash of the bytes: a script that is back at what Unity compiled needs its
-        // changes taken off, whatever it held, and this name says so without a second flag that
-        // could contradict the hash.
-        private const string CompiledContentId = "compiled";
-
-        private HotReloadSavedSource(string path, string contentId, double secondsSinceWritten)
+        private HotReloadSavedSource(string path, string contentId, double secondsSinceWritten, bool isBackAtCompiled)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -28,29 +23,38 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Path = path;
             ContentId = contentId;
             SecondsSinceWritten = secondsSinceWritten;
+            IsBackAtCompiled = isBackAtCompiled;
         }
 
         /// <summary>A script that holds something else than the last compile read.</summary>
         /// <param name="path">Project-relative, with forward slashes.</param>
-        /// <param name="contentHash">The same for the same bytes, whenever they were written.</param>
+        /// <param name="contentHash">The hash a reload gives for the same bytes, whenever they were written.</param>
         /// <param name="secondsSinceWritten">The age of the last write when the script was looked at; below zero when its time lies in the future.</param>
         public static HotReloadSavedSource Changed(string path, string contentHash, double secondsSinceWritten)
         {
-            return new HotReloadSavedSource(path, contentHash, secondsSinceWritten);
+            return new HotReloadSavedSource(path, contentHash, secondsSinceWritten, isBackAtCompiled: false);
         }
 
-        /// <summary>A script that hot reload changed and that holds what the last compile read again.</summary>
-        public static HotReloadSavedSource BackAtCompiled(string path, double secondsSinceWritten)
+        /// <summary>
+        /// A script that holds what the last compile read again, after hot reload has read another content.
+        /// </summary>
+        /// <param name="path">Project-relative, with forward slashes.</param>
+        /// <param name="contentHash">The hash a reload gives for the same bytes, whenever they were written.</param>
+        /// <param name="secondsSinceWritten">The age of the last write when the script was looked at; below zero when its time lies in the future.</param>
+        public static HotReloadSavedSource BackAtCompiled(string path, string contentHash, double secondsSinceWritten)
         {
-            return new HotReloadSavedSource(path, CompiledContentId, secondsSinceWritten);
+            return new HotReloadSavedSource(path, contentHash, secondsSinceWritten, isBackAtCompiled: true);
         }
 
         public string Path { get; }
 
+        /// <summary>
+        /// The hash of what the script holds; for a script that cannot be read now, words that name the write.
+        /// </summary>
         public string ContentId { get; }
 
         public double SecondsSinceWritten { get; }
 
-        public bool IsBackAtCompiled => ContentId == CompiledContentId;
+        public bool IsBackAtCompiled { get; }
     }
 }

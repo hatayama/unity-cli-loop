@@ -13,12 +13,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private readonly Dictionary<string, Attempt> _attemptByPath =
             new Dictionary<string, Attempt>(StringComparer.Ordinal);
+        private readonly HashSet<string> _changedAtLastLook = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
         /// Forgets the scripts a look does not name any more: they hold their compiled content, so
-        /// nothing that was tried with them matters. When a refused one is among them, the other
-        /// refused ones count as not tried yet, as that one can have been what was wrong with them.
-        /// Returns whether there was any to forget.
+        /// nothing that was tried with them matters. When an edit that was refused is taken back that way,
+        /// the other refused ones count as not tried yet, as it can have been what was wrong with them.
+        /// Returns whether an edit was taken back without a reload that took it off.
         /// </summary>
         internal bool KeepOnly(IReadOnlyList<HotReloadSavedSource> sources)
         {
@@ -37,19 +38,45 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            bool isRefusedOneGone = false;
+            bool isAnyTakenBack = false;
+            bool isRefusedOneTakenBack = false;
             foreach (string path in gone)
             {
-                isRefusedOneGone |= _attemptByPath[path].IsRefused;
+                // Why not every one that is gone: a reload has read a script that was back at its compiled
+                // content already, and one the looks never named, such as a script a requested reload took
+                // along unchanged, was not saved at all. Taken for an edit that was taken back, such a
+                // script would start the same reload again and again for as long as it is refused.
+                bool isTakenBack = _changedAtLastLook.Contains(path);
+                isAnyTakenBack |= isTakenBack;
+                isRefusedOneTakenBack |= isTakenBack && _attemptByPath[path].IsRefused;
                 _attemptByPath.Remove(path);
             }
 
-            if (isRefusedOneGone)
+            if (isRefusedOneTakenBack)
             {
                 MakeRefusedDue();
             }
 
-            return gone.Count > 0;
+            RememberChanged(sources);
+            return isAnyTakenBack;
+        }
+
+        private void RememberChanged(IReadOnlyList<HotReloadSavedSource> sources)
+        {
+            _changedAtLastLook.Clear();
+            foreach (HotReloadSavedSource source in sources)
+            {
+                if (!source.IsBackAtCompiled)
+                {
+                    _changedAtLastLook.Add(source.Path);
+                }
+            }
+        }
+
+        /// <summary>Whether the script was tried, whatever came of it.</summary>
+        internal bool Knows(string path)
+        {
+            return _attemptByPath.ContainsKey(path);
         }
 
         /// <summary>The scripts whose content was not tried yet.</summary>
@@ -158,6 +185,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal void Clear()
         {
             _attemptByPath.Clear();
+            _changedAtLastLook.Clear();
         }
 
         private bool WasTried(HotReloadSavedSource source)

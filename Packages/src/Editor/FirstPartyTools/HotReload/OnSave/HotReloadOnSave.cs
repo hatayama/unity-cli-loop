@@ -124,7 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            TakeOutcomes(run, Array.Empty<HotReloadSavedSource>(), warnsInConsole: false);
+            TakeOutcomes(run, Array.Empty<HotReloadSavedSource>(), isRequested: true);
             PublishState();
         }
 
@@ -423,7 +423,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _nextLookAt = _host.Now;
             if (isActive)
             {
-                TakeOutcomes(run, reloaded, warnsInConsole: true);
+                TakeOutcomes(run, reloaded, isRequested: false);
                 PublishState();
             }
 
@@ -439,7 +439,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private void TakeOutcomes(
             HotReloadOnSaveRun run,
             IReadOnlyList<HotReloadSavedSource> reloaded,
-            bool warnsInConsole)
+            bool isRequested)
         {
             // Why the content of the look and not that of the reload: when a script changed between
             // the two, the next look then finds it new and tries it again, which costs little, while
@@ -452,8 +452,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 bool wasGiven = sourceByPath.TryGetValue(outcome.Path, out HotReloadSavedSource source);
                 bool isHeldBack = outcome.Kind == HotReloadOnSaveOutcomeKind.HeldBack;
-                // Why nothing is noted: the reload took the script along and left it as it was.
-                if (isHeldBack && !wasGiven)
+                bool isNotLive = isHeldBack || outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive;
+                if (!isNotLive && !string.IsNullOrEmpty(outcome.ContentHash))
+                {
+                    _host.TakeAlongFromNowOn(outcome.Path, outcome.ContentHash);
+                }
+
+                // Why nothing is noted of these, which the reload took along by itself: one it held back is
+                // as it was, and one no look has named holds what Unity compiled, so nobody has saved it.
+                bool isKnown = isRequested || _record.Knows(outcome.Path);
+                if (!wasGiven && (isHeldBack || !isKnown))
                 {
                     continue;
                 }
@@ -465,20 +473,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (isHeldBack || outcome.Kind == HotReloadOnSaveOutcomeKind.NotLive)
+                if (isNotLive)
                 {
                     notLive.Add(outcome.Path);
-                    TakeRefusal(outcome, contentId, warnsInConsole);
+                    TakeRefusal(outcome, contentId, warnsInConsole: !isRequested);
                     continue;
                 }
 
                 _record.TakeAsLive(outcome.Path, contentId);
-                bool isBackAtCompiled = wasGiven && source.IsBackAtCompiled;
-                if (!isBackAtCompiled && !string.IsNullOrEmpty(outcome.ContentHash))
-                {
-                    _host.TakeAlongFromNowOn(outcome.Path, outcome.ContentHash);
-                }
-
                 // Why only a script it was given: a reload takes scripts of the same assembly along
                 // unchanged, and nobody has saved those.
                 if (wasGiven && outcome.Kind == HotReloadOnSaveOutcomeKind.Applied)

@@ -64,10 +64,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that the scripts of a save are applied as files that were chosen because they
         /// changed, at full speed and without the script that is to be left out, and that what became of
-        /// each of them is read from the run.
+        /// each of them is read from the run. One that is back at its compiled content is applied when a
+        /// change of it was live before the run, and has nothing to apply when hot reload had only read it.
         /// </summary>
-        [Test]
-        public void ReloadAsync_AppliesTheSavedScripts()
+        [TestCase(true, HotReloadOnSaveOutcomeKind.Applied)]
+        [TestCase(false, HotReloadOnSaveOutcomeKind.NothingToApply)]
+        public void ReloadAsync_AppliesTheSavedScripts(bool isChangeOfEnemyLive, HotReloadOnSaveOutcomeKind enemyOutcome)
         {
             List<string> applied = new List<string>();
             int holdsWhileRunning = 0;
@@ -75,18 +77,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             {
                 applied.AddRange(files);
                 holdsWhileRunning = _holds - _releases;
+                HotReloadCompositionRoot.Services.Domain.AppliedSources.ClearAppliedSource(Enemy);
                 return Task.FromResult(ResultOf(
                     new HotReloadRunFile(Player, "a", isChanged: true),
                     new HotReloadRunFile(Enemy, "b", isChanged: false)));
             });
 
+            using (new HotReloadDomainTestScope())
             using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
             {
+                HotReloadDomain domain = HotReloadCompositionRoot.Services.Domain;
+                domain.CompanionSources.Record(Enemy, "b with a constant");
+                if (isChangeOfEnemyLive)
+                {
+                    RecordReloadOf(domain, Enemy, "b with a constant");
+                }
+
                 Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
                     new[]
                     {
                         HotReloadSavedSource.Changed(Player, "a", 1),
-                        HotReloadSavedSource.BackAtCompiled(Enemy, 1)
+                        HotReloadSavedSource.BackAtCompiled(Enemy, "b", 1)
                     },
                     leftOut: new[] { Broken });
 
@@ -96,7 +107,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Assert.That(orchestrator.ReceivedExcludedSiblingPaths, Is.EqualTo(new[] { Broken }));
                 Assert.That(
                     reload.Result.Outcomes.Select(outcome => outcome.Kind),
-                    Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, HotReloadOnSaveOutcomeKind.Applied }));
+                    Is.EqualTo(new[] { HotReloadOnSaveOutcomeKind.Applied, enemyOutcome }));
                 Assert.That(holdsWhileRunning, Is.EqualTo(1));
                 Assert.That(_releases, Is.EqualTo(1));
             }

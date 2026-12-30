@@ -12,7 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// Why not every folder of the project: most hold assets and no script, and asking each of them
     /// several times a second would take longer than looking at all scripts. A script added to an
     /// older folder that has no script in it or below it is therefore found only once a reload has
-    /// brought it in, and its folder is watched from then on.
+    /// read it, and its folder is watched from then on.
     /// </remarks>
     internal sealed class HotReloadNewScriptWatch
     {
@@ -47,11 +47,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>
         /// Returns the project-relative paths of the scripts that were not there the last time.
         /// </summary>
-        /// <param name="reloadedScripts">The scripts whose changes a reload has brought live, compiled or not.</param>
-        internal IReadOnlyList<string> FindAdded(IEnumerable<string> reloadedScripts)
+        /// <param name="rememberedScripts">The scripts hot reload goes by, compiled or not.</param>
+        internal IReadOnlyList<string> FindAdded(IEnumerable<string> rememberedScripts)
         {
             List<string> added = null;
-            foreach (string script in reloadedScripts)
+            foreach (string script in rememberedScripts)
             {
                 if (_knownScripts.Add(script))
                 {

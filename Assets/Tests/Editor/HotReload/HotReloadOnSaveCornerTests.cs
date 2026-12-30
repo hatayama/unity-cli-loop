@@ -78,6 +78,58 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a warning the reload of a script taken back has given is not said again with the
+        /// next save, although the looks stop naming that script in between: it is about what that very
+        /// reload left behind.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenAScriptTakenBackIsDealtWith_DoesNotRepeatTheWarningOfItsReload()
+        {
+            const string Warning = "Another script still uses the field.";
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.NextWarnings = new[] { Warning };
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
+            UpdateFor(1);
+            Assert.That(_onSave.TakeReport(AnyTool).Warnings, Is.EqualTo(new[] { Warning }));
+            _host.RemoveFromLooks(Player);
+            UpdateFor(1);
+
+            _host.NextWarnings = new[] { Warning };
+            _host.Save(Enemy, "v1");
+            UpdateFor(1);
+
+            Assert.That(_onSave.TakeReport(AnyTool).Warnings, Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a warning is said once although every reload takes a script along that nobody has
+        /// saved: that no look names it does not mean that somebody took it back.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenEveryReloadTakesAnUnchangedScriptAlong_RepeatsNoWarning()
+        {
+            const string Warning = "The value of the field lasts until the next compile.";
+            List<string> said = new List<string>();
+            foreach (string content in new[] { "v1", "v2" })
+            {
+                _host.NextRun = new HotReloadOnSaveRun(
+                    new[]
+                    {
+                        HotReloadOnSaveOutcome.Applied(Player, content),
+                        HotReloadOnSaveOutcome.NothingToApply(Enemy, HotReloadOnSaveFakeHost.CompiledContent)
+                    },
+                    new[] { Warning },
+                    isEditorNotReady: false);
+                _host.Save(Player, content);
+                UpdateFor(1);
+                said.AddRange(_onSave.TakeReport(AnyTool).Warnings);
+            }
+
+            Assert.That(said, Is.EqualTo(new[] { Warning }));
+        }
+
+        /// <summary>
         /// Verifies that a command goes on when the look it waits for fails, and says so, instead of
         /// waiting for a later look.
         /// </summary>
@@ -425,6 +477,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Enemy + " " + Player, Player }));
             Assert.That(_onSave.TakeReport(AnyTool).NotLive.Single().File, Is.EqualTo(Player));
             Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(warningsBefore), "the same refusal is no news");
+        }
+
+        /// <summary>
+        /// Verifies that a refusal of all scripts of a reload, which also names one it took along and nobody
+        /// has saved, is tried once and is said of the saved one only: that no look names the other does not
+        /// mean that somebody took it back.
+        /// </summary>
+        [Test]
+        public void Tick_WhenAScriptNobodySavedIsRefusedToo_TriesTheSavedOneOnce()
+        {
+            _host.ReloadsWith = (sources, leftOut) => Task.FromResult(new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.NotLive(Player, "v1", Reason),
+                    HotReloadOnSaveOutcome.NotLive(Enemy, HotReloadOnSaveFakeHost.CompiledContent, Reason)
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false));
+            _host.Save(Player, "v1");
+
+            UpdateFor(3);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player }));
+            Assert.That(_onSave.TakeReport(AnyTool).NotLive.Select(edit => edit.File), Is.EqualTo(new[] { Player }));
+            Assert.That(_host.ConsoleWarnings, Has.Count.EqualTo(1));
         }
 
         /// <summary>

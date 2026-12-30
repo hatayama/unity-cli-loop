@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -128,6 +129,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             Assert.That(PathsOf(look.FindAsync()), Is.EquivalentTo(new[] { Old, Added }));
+        }
+
+        /// <summary>
+        /// Verifies that a script at its compiled content is found too when all that hot reload knows of it is
+        /// what it declared at the last reload, but not one hot reload has read as it is.
+        /// </summary>
+        [TestCase("with a constant", true)]
+        [TestCase("compiled", false)]
+        public void FindAsync_WhenHotReloadOnlyReadsTheScriptAgain_FindsItUnlessItWasReadSo(string readContent, bool isFound)
+        {
+            string readHash = new HotReloadSourceContentHasher().ComputeContentHash(Encoding.UTF8.GetBytes(readContent));
+            HotReloadCompositionRoot.Services.Domain.CompanionSources.Record(Old, readHash);
+
+            string[] found = PathsOf(CreateLook(Task.CompletedTask).FindAsync());
+
+            Assert.That(found, Is.EquivalentTo(isFound ? new[] { Old, Added } : new[] { Added }));
         }
 
         /// <summary>

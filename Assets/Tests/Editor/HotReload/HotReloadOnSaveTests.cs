@@ -86,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             _host.Save(Player, "v1");
             UpdateFor(1);
-            _host.UndoReloadedEdit(Player);
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
 
             UpdateFor(1);
 
@@ -1000,25 +1000,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a script that is back at what Unity compiled is not taken along: every other script
-        /// finds what it declares in the compiled assembly.
+        /// Verifies that a script that is back at what Unity compiled is taken along from now on too: only
+        /// beside it does hot reload find out that another script still uses what is gone from it.
         /// </summary>
         [Test]
-        public void Reload_WhenAScriptIsBackAtItsCompiledContent_DoesNotTakeItAlong()
+        public void Reload_WhenAScriptIsBackAtItsCompiledContent_TakesItAlongFromNowOn()
         {
             _host.Save(Player, "v1");
             UpdateFor(1);
             _host.TakenAlong.Clear();
 
             _host.NextRun = new HotReloadOnSaveRun(
-                new[] { HotReloadOnSaveOutcome.Applied(Player, "compiled bytes") },
+                new[] { HotReloadOnSaveOutcome.Applied(Player, HotReloadOnSaveFakeHost.CompiledContent) },
                 Array.Empty<string>(),
                 isEditorNotReady: false);
-            _host.UndoReloadedEdit(Player);
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
             UpdateFor(1);
 
             Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Player }));
-            Assert.That(_host.TakenAlong, Is.Empty);
+            Assert.That(_host.TakenAlong, Is.EqualTo(new[] { Player + " " + HotReloadOnSaveFakeHost.CompiledContent }));
+        }
+
+        /// <summary>
+        /// Verifies that a script the looks go on naming as back at what Unity compiled, as they do while a
+        /// new type of it is still live, is not reloaded again because another reload has read it.
+        /// </summary>
+        [Test]
+        public void Tick_WhenAReloadTakesAScriptAlongThatIsBackAtItsCompiledContent_DoesNotReloadItAgain()
+        {
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+            _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
+            UpdateFor(1);
+
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.Applied(Enemy, "v1"),
+                    HotReloadOnSaveOutcome.NothingToApply(Player, HotReloadOnSaveFakeHost.CompiledContent)
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false);
+            _host.Save(Enemy, "v1");
+            UpdateFor(1);
+
+            Assert.That(_host.Reloads, Is.EqualTo(new[] { Player, Player, Enemy }));
         }
 
         /// <summary>

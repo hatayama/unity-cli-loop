@@ -46,6 +46,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal string ChangedContentHash { get; private set; }
 
+        /// <summary>
+        /// The hash of what the script holds while it holds what the last compile read, or null as long as
+        /// nobody had a use for it.
+        /// </summary>
+        internal string CompiledContentHash { get; private set; }
+
         /// <summary>Whether the file was there at the last <see cref="WasTouched"/>.</summary>
         internal bool WasThere => _length >= 0;
 
@@ -72,6 +78,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _judgedWriteTimeUtc = _writeTimeUtc;
             _isUnreadable = false;
             ChangedContentHash = changedContentHash;
+            CompiledContentHash = null;
+        }
+
+        /// <summary>
+        /// Keeps the hash of a script that was judged to hold what the last compile read. It holds as long
+        /// as that judgement.
+        /// </summary>
+        internal void KeepCompiledContentHash(string contentHash)
+        {
+            CompiledContentHash = contentHash;
         }
 
         /// <summary>

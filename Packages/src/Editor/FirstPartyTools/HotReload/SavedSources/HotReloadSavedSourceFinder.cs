@@ -7,7 +7,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
     /// Finds the scripts whose saved content the running code may not have: those that differ from
-    /// what the last compile read, those a reload changed that are back at it, and new ones.
+    /// what the last compile read, those that are back at it while hot reload goes by another content,
+    /// and new ones.
     /// </summary>
     /// <remarks>
     /// Made for being asked several times a second: it keeps what it judged and compares again only
@@ -38,10 +39,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// order.
         /// </summary>
         /// <param name="compiled">The last compile; the same object as long as there was no other one.</param>
-        /// <param name="reloadedPaths">The project-relative scripts whose changes a reload has brought live.</param>
+        /// <param name="remembered">What hot reload goes by now.</param>
         internal IReadOnlyList<HotReloadSavedSource> Find(
             HotReloadCompiledScripts compiled,
-            IReadOnlyCollection<string> reloadedPaths)
+            HotReloadRememberedScripts remembered)
         {
             if (compiled == null)
             {
@@ -54,22 +55,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             DateTime now = _utcNow();
-            // Why a set: every script is asked whether it is in there, and searching a list that often
-            // would leave garbage behind with every look.
-            HashSet<string> reloaded = new HashSet<string>(
-                reloadedPaths,
-                HotReloadSourcePathNormalizer.ProjectRelativePathComparer());
             List<HotReloadSavedSource> found = new List<HotReloadSavedSource>();
             foreach (WatchedAssembly assembly in _assemblies)
             {
                 JudgeTouched(assembly);
                 foreach (HotReloadWatchedScript script in assembly.Scripts)
                 {
-                    AddIfNotRunning(script, reloaded, now, found);
+                    AddIfNotRunning(script, remembered, now, found);
                 }
             }
 
-            foreach (string path in _newScriptWatch.FindAdded(reloaded))
+            foreach (string path in _newScriptWatch.FindAdded(remembered.Paths))
             {
                 _newScripts.Add(new HotReloadWatchedScript(_projectRoot, path));
             }
@@ -77,7 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (HotReloadWatchedScript script in _newScripts)
             {
                 JudgeNewIfTouched(script);
-                AddIfNotRunning(script, reloaded, now, found);
+                AddIfNotRunning(script, remembered, now, found);
             }
 
             return found;
@@ -205,9 +201,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             script.Judge(hash);
         }
 
-        private static void AddIfNotRunning(
+        private void AddIfNotRunning(
             HotReloadWatchedScript script,
-            HashSet<string> reloaded,
+            HotReloadRememberedScripts remembered,
             DateTime now,
             List<HotReloadSavedSource> found)
         {
@@ -217,6 +213,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
+            if (script.ChangedContentHash == null)
+            {
+                if (!remembered.Contains(script.Path))
+                {
+                    return;
+                }
+
+                ReadCompiledContentHash(script);
+            }
+
             double secondsSinceWritten = (now - script.WriteTimeUtc).TotalSeconds;
             if (script.ChangedContentHash != null)
             {
@@ -224,10 +230,29 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            if (reloaded.Contains(script.Path))
+            if (remembered.GoesByOtherContent(script.Path, script.CompiledContentHash))
             {
-                found.Add(HotReloadSavedSource.BackAtCompiled(script.Path, secondsSinceWritten));
+                found.Add(HotReloadSavedSource.BackAtCompiled(script.Path, script.CompiledContentHash, secondsSinceWritten));
             }
+        }
+
+        // Why only for the few scripts hot reload remembers: nearly all scripts of a project hold what
+        // Unity compiled, and reading all of them would make the first look slow.
+        private void ReadCompiledContentHash(HotReloadWatchedScript script)
+        {
+            if (script.CompiledContentHash != null)
+            {
+                return;
+            }
+
+            string hash = _hasher.TryComputeContentHashOfFileOrNull(script.AbsolutePath);
+            if (hash == null)
+            {
+                script.JudgeUnreadable();
+                return;
+            }
+
+            script.KeepCompiledContentHash(hash);
         }
 
         private readonly struct WatchedAssembly

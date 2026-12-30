@@ -13,6 +13,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     internal sealed class HotReloadOnSaveFakeHost : IHotReloadOnSaveHost
     {
         internal const string HeldBackReason = "It waits for another one.";
+        internal const string CompiledContent = "as compiled";
 
         private readonly SortedDictionary<string, SavedFile> _files =
             new SortedDictionary<string, SavedFile>(StringComparer.Ordinal);
@@ -101,19 +102,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal void Save(string path, string content)
         {
-            _files[path] = new SavedFile(content, Now);
+            _files[path] = new SavedFile(content, Now, isBackAtCompiled: false);
         }
 
         /// <summary>Saves with a write time the clock of the Editor never reaches, as a file server with a wrong clock does.</summary>
         internal void SaveInTheFuture(string path, string content)
         {
-            _files[path] = new SavedFile(content, Now + 1_000_000);
+            _files[path] = new SavedFile(content, Now + 1_000_000, isBackAtCompiled: false);
         }
 
-        /// <summary>Puts a script that was reloaded before back to what Unity compiled.</summary>
-        internal void UndoReloadedEdit(string path)
+        /// <summary>
+        /// Puts a script that was reloaded before back to what Unity compiled, which looks report until
+        /// <see cref="RemoveFromLooks"/>.
+        /// </summary>
+        internal void UndoReloadedEdit(string path, string compiledContent)
         {
-            _files[path] = new SavedFile(null, Now);
+            _files[path] = new SavedFile(compiledContent, Now, isBackAtCompiled: true);
         }
 
         /// <summary>Makes a script the last compile holds as it is on disk, so no look reports it.</summary>
@@ -240,8 +244,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             foreach (KeyValuePair<string, SavedFile> file in _files)
             {
                 double secondsSinceWritten = Now - file.Value.WrittenAt;
-                sources.Add(file.Value.Content == null
-                    ? HotReloadSavedSource.BackAtCompiled(file.Key, secondsSinceWritten)
+                sources.Add(file.Value.IsBackAtCompiled
+                    ? HotReloadSavedSource.BackAtCompiled(file.Key, file.Value.Content, secondsSinceWritten)
                     : HotReloadSavedSource.Changed(file.Key, file.Value.Content, secondsSinceWritten));
             }
 
@@ -267,16 +271,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private readonly struct SavedFile
         {
-            internal SavedFile(string content, double writtenAt)
+            internal SavedFile(string content, double writtenAt, bool isBackAtCompiled)
             {
                 Content = content;
                 WrittenAt = writtenAt;
+                IsBackAtCompiled = isBackAtCompiled;
             }
 
-            // Null when the file holds what Unity compiled.
             internal string Content { get; }
 
             internal double WrittenAt { get; }
+
+            internal bool IsBackAtCompiled { get; }
         }
     }
 }

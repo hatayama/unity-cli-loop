@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 using NUnit.Framework;
 
@@ -145,10 +146,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Find();
             Save(Player, Compiled, 2);
 
-            HotReloadSavedSource found = _finder.Find(_compiled, new[] { Player }).Single();
+            HotReloadSavedSource found = FindWithReloaded(Player).Single();
 
             Assert.That(found.Path, Is.EqualTo(Player));
             Assert.That(found.IsBackAtCompiled, Is.True);
+            Assert.That(found.ContentId, Is.EqualTo(HashOf(Compiled)), "a reload names the content the same way");
+        }
+
+        /// <summary>
+        /// Verifies that a script hot reload only reads again, such as one that got a constant, is reported
+        /// too when it holds its compiled content again: another script can use the constant. Once it was
+        /// read with that content, there is nothing left to find out.
+        /// </summary>
+        [Test]
+        public void Find_WhenAScriptThatIsOnlyReadIsBackAtItsCompiledContent_ReportsItUntilItWasReadSo()
+        {
+            Dictionary<string, string> readHashByPath = new Dictionary<string, string> { { Player, HashOf("v1") } };
+            Save(Player, "v1", 1);
+            Assert.That(FindWith(readHashByPath).Single().IsBackAtCompiled, Is.False);
+
+            Save(Player, Compiled, 2);
+            HotReloadSavedSource[] before = FindWith(readHashByPath).ToArray();
+            HotReloadSavedSource[] repeated = FindWith(readHashByPath).ToArray();
+            readHashByPath[Player] = HashOf(Compiled);
+
+            Assert.That(before.Select(source => source.Path), Is.EqualTo(new[] { Player }));
+            Assert.That(before.Single().IsBackAtCompiled, Is.True);
+            Assert.That(repeated.Select(source => source.ContentId), Is.EqualTo(new[] { before.Single().ContentId }));
+            Assert.That(FindWith(readHashByPath), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that a script at its compiled content that hot reload goes by, but that cannot be read
+        /// now, counts as saved until it can be read, like every other one.
+        /// </summary>
+        [Test]
+        public void Find_WhileAReloadedScriptAtItsCompiledContentIsLocked_ReportsItAsChanged()
+        {
+            Find();
+
+            using (Lock(Player))
+            {
+                Assert.That(FindWithReloaded(Player).Single().IsBackAtCompiled, Is.False);
+            }
+
+            Assert.That(FindWithReloaded(Player).Single().IsBackAtCompiled, Is.True);
+        }
+
+        /// <summary>
+        /// Verifies that the hash of the compiled content is not that of an earlier compile: a script can be
+        /// back at what another compile read.
+        /// </summary>
+        [Test]
+        public void Find_WhenTheScriptIsBackAtItsCompiledContentTwice_NamesWhatItHoldsNow()
+        {
+            string first = FindWithReloaded(Player).Single().ContentId;
+            Save(Player, "v1", 1);
+            FindWithReloaded(Player);
+            WriteSnapshot(SnapshotDirectory, Player, "v2");
+            Save(Player, "v2", 2);
+
+            HotReloadSavedSource second = FindWithReloaded(Player).Single();
+
+            Assert.That(second.IsBackAtCompiled, Is.True);
+            Assert.That(second.ContentId, Is.EqualTo(HashOf("v2")).And.Not.EqualTo(first));
         }
 
         /// <summary>
@@ -162,7 +223,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Find();
             Save(Player, "v2", 2);
 
-            HotReloadSavedSource found = _finder.Find(_compiled, new[] { Player }).Single();
+            HotReloadSavedSource found = FindWithReloaded(Player).Single();
 
             Assert.That(found.IsBackAtCompiled, Is.False);
         }
@@ -198,7 +259,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             File.Delete(AbsolutePath(Player));
 
             Assert.That(Find(), Is.Empty);
-            Assert.That(_finder.Find(_compiled, new[] { Player }), Is.Empty);
+            Assert.That(FindWithReloaded(Player), Is.Empty);
         }
 
         /// <summary>
@@ -423,14 +484,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Save(Loader, "v1", 1);
             Assert.That(Find(), Is.Empty);
 
-            string first = _finder.Find(_compiled, new[] { Loader }).Single().ContentId;
+            string first = FindWithReloaded(Loader).Single().ContentId;
             Save(Loader, "v2", 2);
-            string second = _finder.Find(_compiled, new[] { Loader }).Single().ContentId;
+            string second = FindWithReloaded(Loader).Single().ContentId;
             Save(Cache, "v1", 3);
 
             Assert.That(second, Is.Not.EqualTo(first));
             Assert.That(
-                _finder.Find(_compiled, new[] { Loader }).Select(source => source.Path),
+                FindWithReloaded(Loader).Select(source => source.Path),
                 Is.EquivalentTo(new[] { Loader, Cache }));
         }
 
@@ -502,7 +563,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private IReadOnlyList<HotReloadSavedSource> Find()
         {
-            return _finder.Find(_compiled, Array.Empty<string>());
+            return FindWith(new Dictionary<string, string>());
+        }
+
+        // While a change of these scripts is live.
+        private IReadOnlyList<HotReloadSavedSource> FindWithReloaded(params string[] paths)
+        {
+            return FindWith(new Dictionary<string, string>(), paths);
+        }
+
+        // While hot reload only reads these scripts again, each with the content given by its hash.
+        private IReadOnlyList<HotReloadSavedSource> FindWith(Dictionary<string, string> readHashByPath, params string[] reloadedPaths)
+        {
+            return _finder.Find(_compiled, new HotReloadRememberedScripts(readHashByPath, reloadedPaths));
+        }
+
+        private static string HashOf(string content)
+        {
+            return new HotReloadSourceContentHasher().ComputeContentHash(Encoding.UTF8.GetBytes(content));
         }
 
         private static HotReloadCompiledScripts DescribeCompile(params string[] paths)

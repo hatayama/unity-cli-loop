@@ -82,16 +82,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>Saves the scripts at once and returns what the next command would say about them.</summary>
-        internal async Task<SavedEditsReport> SaveAsync(params (string FileName, string Source)[] scripts)
+        internal Task<SavedEditsReport> SaveAsync(params (string FileName, string Source)[] scripts)
         {
             foreach ((string fileName, string source) in scripts)
             {
-                _copies++;
-                string copy = HotReloadTestSourceWriter.WriteEditedSource("OnSave" + _copies + fileName, source);
-                _editedCopyByPath[PathOf(fileName)] = copy;
-                Host.Save(PathOf(fileName), new HotReloadSourceContentHasher().ComputeContentHash(File.ReadAllBytes(copy)));
+                Host.Save(PathOf(fileName), WriteCopy(fileName, source));
             }
 
+            return AnswerNextCommandAsync();
+        }
+
+        /// <summary>
+        /// Saves what Unity compiled over an edit that is live and returns what the next command would say.
+        /// The looks after it do not name the script any more, as those at the disk do not once a reload has
+        /// read it.
+        /// </summary>
+        internal async Task<SavedEditsReport> TakeBackAsync(string fileName)
+        {
+            Host.UndoReloadedEdit(PathOf(fileName), WriteCopy(fileName, File.ReadAllText(PathOf(fileName))));
+            SavedEditsReport report = await AnswerNextCommandAsync();
+            Host.RemoveFromLooks(PathOf(fileName));
+            return report;
+        }
+
+        // Returns the hash of what the copy holds.
+        private string WriteCopy(string fileName, string source)
+        {
+            _copies++;
+            string copy = HotReloadTestSourceWriter.WriteEditedSource("OnSave" + _copies + fileName, source);
+            _editedCopyByPath[PathOf(fileName)] = copy;
+            return new HotReloadSourceContentHasher().ComputeContentHash(File.ReadAllBytes(copy));
+        }
+
+        private async Task<SavedEditsReport> AnswerNextCommandAsync()
+        {
             Task live = _onSave.BringSavedEditsLiveAsync(AnyTool, CancellationToken.None);
             DateTime limit = DateTime.UtcNow.AddSeconds(MaxSecondsPerSave);
             while (!live.IsCompleted)

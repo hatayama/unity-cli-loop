@@ -38,7 +38,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string CallAddedBody = "            return host.Added(1);";
         private const string OtherBody = "            return 7;";
         private const string OtherBodyThatReadsTheField = "            return new HotReloadCrossFileAddedMemberHolder().Extra;";
-        private const string EarlierBody = "Caller.Other(): What runs is still the body an earlier reload applied.";
+        private const string EarlierBody = "What runs is still the body an earlier reload applied.";
         private const string OtherBodyThatReadsTheConst = "            return HotReloadCrossFileAddedMemberHolder.Extra;";
 
         private HotReloadOnSaveE2EScope _scope;
@@ -102,7 +102,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a script can use a field or a constant that another one got with an earlier save, when
-        /// nobody used it and there was nothing to apply for it.
+        /// nobody used it and there was nothing to apply for it. That save has nothing to warn about.
         /// </summary>
         [TestCase(AddedField, OtherBodyThatReadsTheField)]
         [TestCase(AddedConst, OtherBodyThatReadsTheConst)]
@@ -112,6 +112,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 (Holder, Edit(Holder, BeforeHolderProperty, declaration + BeforeHolderProperty)));
             Assert.That(declared.Applied, Is.Empty, "Precondition: nothing uses the declaration yet.");
             Assert.That(declared.NotLive, Is.Empty);
+            Assert.That(declared.Warnings, Is.Empty);
 
             SavedEditsReport used = await _scope.SaveAsync((Caller, Edit(Caller, OtherBody, use)));
 
@@ -257,7 +258,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 (Host, Edit(Host, text, replacement)));
 
             string onCaller = report.Warnings.Single(warning => warning.Contains("Caller.Other()"));
-            Assert.That(onCaller, Does.Contain(EarlierBody).And.Contain("(CS1061: ").And.Contain("'Extra'"));
+            Assert.That(onCaller, Does.Contain("Caller.Other(): " + EarlierBody).And.Contain("(CS1061: ").And.Contain("'Extra'"));
+            Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// What: when a declaration is taken back that a script nobody touched uses, the answer says that
+        /// this script goes on with the body it had and names what is missing now. The saves after it do not
+        /// say so again, nor do they ask for the script that was taken back.
+        /// </summary>
+        [TestCase(AddedConst, OtherBodyThatReadsTheConst, "CS0117")]
+        [TestCase(AddedField, OtherBodyThatReadsTheField, "CS1061")]
+        [TestCase("        public int Extra => 3;\n\n", OtherBodyThatReadsTheField, "CS1061")]
+        [TestCase("        public int Extra() { return 3; }\n\n", "            return new HotReloadCrossFileAddedMemberHolder().Extra();", "CS1061")]
+        public async Task TakeBack_WhenAnUntouchedScriptUsesTheDeclaration_SaysOnceWhatIsMissing(string declaration, string use, string code)
+        {
+            await _scope.SaveAsync(
+                (Holder, Edit(Holder, BeforeHolderProperty, declaration + BeforeHolderProperty)),
+                (Caller, Edit(Caller, OtherBody, use)));
+
+            SavedEditsReport takenBack = await _scope.TakeBackAsync(Holder);
+            SavedEditsReport unrelated = await _scope.SaveAsync((Host, Edit(Host, ScaledBody, "            return factor + 1;")));
+            SavedEditsReport next = await _scope.SaveAsync((Host, Edit(Host, ScaledBody, "            return factor + 2;")));
+
+            string onCaller = takenBack.Warnings.Single(warning => warning.Contains("Caller.Other(): " + EarlierBody));
+            Assert.That(onCaller, Does.Contain("(" + code + ": ").And.Contain("'Extra'"));
+            Assert.That(unrelated.Warnings, Has.None.Contains(EarlierBody));
+            Assert.That(next.Warnings, Has.None.Contains(EarlierBody));
+            Assert.That(unrelated.Applied, Is.EqualTo(new[] { PathOf(Host) }));
+            Assert.That(next.Applied, Is.EqualTo(new[] { PathOf(Host) }));
             Assert.That(new HotReloadCrossFileAddedMemberCaller().Other(), Is.EqualTo(3));
         }
 

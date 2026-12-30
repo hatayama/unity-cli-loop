@@ -71,9 +71,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IReadOnlyCollection<string> leftOut);
 
         /// <summary>
-        /// Makes every later reload of its assembly read a script again that is live and does not hold
-        /// what Unity compiled. A script saved later can use what it declares, such as a field nobody has
-        /// used yet, and hot reload knows of such a declaration only while it reads the script.
+        /// Makes every later reload of its assembly read a script again that is live. A script saved later
+        /// can use what it declares, such as a field nobody has used yet, and hot reload knows of such a
+        /// declaration only while it reads the script. The same goes for one that holds what Unity compiled
+        /// again: only beside it does hot reload find out that another script uses what is gone from it.
         /// </summary>
         /// <param name="contentHash">The content the reload read. Hot reload stops when the script holds another one, which is a save of its own.</param>
         void TakeAlongFromNowOn(string path, string contentHash);

@@ -23,7 +23,8 @@ switch belongs to one user of one project.
   that a script that is broken for a while does not keep every other edit of its assembly out of the game.
 - **A script can use what was saved before it.** Hot reload knows a new field or constant only from reading its script,
   and applies nothing for one that nobody uses. Every later reload of the assembly therefore reads such a script again,
-  so that the declaration and its first use can be saved one after the other.
+  so that the declaration and its first use can be saved one after the other. It goes on reading it once the
+  declaration is taken back, as only that shows which other script still uses it.
 - **Nothing changes by itself in the middle of something.** While a command runs, or a recording, a replay, or a
   measurement is going on, a save waits for its end. A command that is sent meanwhile still gets the saves before it.
 - **Too many changes at once are left to a compile.** More changed scripts than one reload can compare come from
