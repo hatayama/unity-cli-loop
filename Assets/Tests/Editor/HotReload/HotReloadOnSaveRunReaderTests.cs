@@ -65,6 +65,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a file that is not live as a whole tells whether the run went through it, so that a
+        /// warning it does not have does not hold: a skipped method or an edit that waits for a compile leaves
+        /// the rest to the run, while a refusal of the file or of its assembly ends it.
+        /// </summary>
+        [Test]
+        public void Read_WhenAFileIsNotLive_TellsWhetherTheRunWentThroughIt()
+        {
+            HotReloadMethodOutcome skipped = HotReloadMethodOutcome.Skipped(Move, "The signature changed.", Player);
+            HotReloadMethodOutcome wholeFile = HotReloadMethodOutcome.Failed("(file)", "It does not parse.", Player);
+            HotReloadRunFile withAnEditThatWaits = new HotReloadRunFile(
+                Player,
+                "hash of " + Player,
+                isChanged: true,
+                unappliedEdits: new[] { "The initializer of Speed changed." });
+
+            Assert.That(WasProcessed(Untouched(Player), skipped), Is.True);
+            Assert.That(WasProcessed(withAnEditThatWaits), Is.True);
+            Assert.That(WasProcessed(Untouched(Player), skipped, wholeFile), Is.False);
+            Assert.That(WasProcessed(OfRefusedAssembly(Player, "Game"), skipped), Is.False);
+        }
+
+        /// <summary>
         /// Verifies that a failure of the whole file is given without a method name, that it comes
         /// before the rows that follow from it, and that those are counted.
         /// </summary>
@@ -218,6 +240,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     files: new[] { new HotReloadRunFile(Player, "hash", isChanged: false, new[] { Unapplied }) }),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
             Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
@@ -274,6 +297,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     files: new[] { new HotReloadRunFile(Player, "hash", isChanged: true, new[] { Refused, Unapplied }) }),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
             Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
@@ -324,6 +348,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     }),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
             Assert.That(
@@ -493,6 +518,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 result,
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
 
             Assert.That(run.Outcomes.Single(outcome => outcome.Path == Enemy).Kind, Is.EqualTo(expected));
@@ -510,6 +536,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     new[] { Untouched(Player) }),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path.Replace("/project/", string.Empty));
 
             Assert.That(run.Outcomes.Single().Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive));
@@ -607,6 +634,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     siblingWarnings: new[] { TakenAlong }),
                 isAnyLeftOut: false,
                 callerWarnings: new[] { "Arm the pause point again." },
+                oneTimeWarnings: new[] { "The pause point moved." },
                 toProjectRelativeScriptPath: path => path);
 
             Assert.That(
@@ -618,6 +646,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     "Arm the pause point again.",
                     "Player.Start(), Player.Awake(): " + Note
                 }));
+            Assert.That(run.OneTimeWarnings, Is.EqualTo(new[] { "The pause point moved." }));
         }
 
         /// <summary>
@@ -759,6 +788,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         : new[] { Changed(Player), Untouched(Enemy) }),
                 isAnyLeftOut: isLeftOut,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
         }
 
@@ -799,6 +829,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     files: new[] { Untouched(Player) }),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
         }
 
@@ -810,7 +841,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 Result(rows, files),
                 isAnyLeftOut: false,
                 callerWarnings: Array.Empty<string>(),
+                oneTimeWarnings: Array.Empty<string>(),
                 toProjectRelativeScriptPath: path => path);
+        }
+
+        private static bool WasProcessed(HotReloadRunFile file, params HotReloadMethodOutcome[] rows)
+        {
+            HotReloadOnSaveOutcome outcome = Read(rows, file).Outcomes.Single();
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.NotLive), "Precondition: it is not live.");
+            return outcome.WasProcessed;
         }
 
         private static HotReloadOrchestratorResult Result(

@@ -30,11 +30,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="result">The run, whoever asked for it.</param>
         /// <param name="isAnyLeftOut">Whether the run was told not to take a refused file along.</param>
         /// <param name="callerWarnings">What the run leaves for the caller to do, beyond its own warnings.</param>
+        /// <param name="oneTimeWarnings">What has happened with this run and no later one says.</param>
         /// <param name="toProjectRelativeScriptPath">Turns the path of a row into the path of its file.</param>
         internal static HotReloadOnSaveRun Read(
             HotReloadOrchestratorResult result,
             bool isAnyLeftOut,
             IReadOnlyList<string> callerWarnings,
+            IReadOnlyList<string> oneTimeWarnings,
             Func<string, string> toProjectRelativeScriptPath)
         {
             StringComparer pathComparer = HotReloadSourcePathNormalizer.ProjectRelativePathComparer();
@@ -64,7 +66,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 if (refusals.Length > 0)
                 {
                     string reason = DescribeRefusals(refusals, partlyLivePaths.Contains(file.Key));
-                    outcomes.Add(HotReloadOnSaveOutcome.NotLive(file.Key, hash, reason));
+                    bool isRefused = refusedAssembly != null || refusals[0].Rank == RefusalRank.WholeFile;
+                    outcomes.Add(isRefused
+                        ? HotReloadOnSaveOutcome.NotLive(file.Key, hash, reason)
+                        : HotReloadOnSaveOutcome.NotLiveInPart(file.Key, hash, reason));
                     continue;
                 }
 
@@ -89,7 +94,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .Concat(callerWarnings)
                     .Concat(DescribeNotes(result.Methods))
                     .ToArray(),
-                HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)));
+                HotReloadEditorReadyRetry.Decide(CollectFailureKinds(result)),
+                oneTimeWarnings);
         }
 
         // The files for which hot reload refused each assembly.

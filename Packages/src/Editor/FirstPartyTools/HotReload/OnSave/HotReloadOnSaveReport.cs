@@ -27,30 +27,38 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly object _gate = new object();
         private readonly List<string> _applied = new List<string>();
         private readonly List<string> _warnings = new List<string>();
-        private readonly List<SaidWarning> _said = new List<SaidWarning>();
+        // Of every script what the last reload that went through it warned about, and those after it.
+        private readonly Dictionary<string, HashSet<string>> _saidByPath =
+            new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         private IReadOnlyList<SavedEditNotLive> _notLive = Array.Empty<SavedEditNotLive>();
         private string _message = string.Empty;
 
         /// <summary>Adds what the next response says once.</summary>
         /// <param name="applied">The saved scripts that went live.</param>
-        /// <param name="warnings">What the reload warned about, whether it is news or not.</param>
-        /// <param name="livePaths">Every script the reload has found live or made so, saved or not.</param>
-        internal void AddReload(
-            IReadOnlyList<string> applied,
-            IReadOnlyList<string> warnings,
-            IReadOnlyList<string> livePaths)
+        /// <param name="run">The reload, whose warnings are news or not.</param>
+        internal void AddReload(IReadOnlyList<string> applied, HotReloadOnSaveRun run)
         {
             lock (_gate)
             {
                 AddAsLatest(_applied, applied);
                 // Why without those that were said: a file is applied with everything that was ever
                 // changed in it, so a warning on an old change comes back with every save.
-                AddAsLatest(_warnings, warnings.Except(_said.Select(said => said.Text)).ToArray());
-                // Why only those of the same scripts: a reload of another assembly, or one that was
-                // refused, does not show whether a warning it lacks still holds.
-                _said.RemoveAll(said => said.LivePaths.Count == 0 || said.LivePaths.Intersect(livePaths).Any());
-                _said.AddRange(warnings.Select(warning => new SaidWarning(warning, livePaths)));
+                IEnumerable<string> said = run.Outcomes.SelectMany(outcome => ListSaid(outcome.Path));
+                AddAsLatest(_warnings, run.Warnings.Except(said).ToArray());
+                AddAsLatest(_warnings, run.OneTimeWarnings);
                 _warnings.RemoveRange(0, Math.Max(0, _warnings.Count - MaxKeptWarnings));
+                RememberAsSaid(run);
+            }
+        }
+
+        /// <summary>
+        /// Takes the warnings of a reload as said, because somebody asked for it and its own response has them.
+        /// </summary>
+        internal void NoteSaidByReload(HotReloadOnSaveRun run)
+        {
+            lock (_gate)
+            {
+                RememberAsSaid(run);
             }
         }
 
@@ -62,7 +70,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             lock (_gate)
             {
-                _said.Clear();
+                _saidByPath.Clear();
             }
         }
 
@@ -85,7 +93,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 _applied.Clear();
                 _warnings.Clear();
-                _said.Clear();
+                _saidByPath.Clear();
                 _notLive = Array.Empty<SavedEditNotLive>();
                 _message = string.Empty;
             }
@@ -124,6 +132,24 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
+        // Why of every script of the reload: nothing tells which one a warning is about, and the next
+        // reload can be one of a part of them.
+        private void RememberAsSaid(HotReloadOnSaveRun run)
+        {
+            foreach (HotReloadOnSaveOutcome outcome in run.Outcomes)
+            {
+                // Why the earlier ones stay for a script the reload did not go through: that one does not
+                // show whether a warning it lacks still holds.
+                IEnumerable<string> earlier = outcome.WasProcessed ? Array.Empty<string>() : ListSaid(outcome.Path);
+                _saidByPath[outcome.Path] = new HashSet<string>(run.Warnings.Concat(earlier), StringComparer.Ordinal);
+            }
+        }
+
+        private IEnumerable<string> ListSaid(string path)
+        {
+            return _saidByPath.TryGetValue(path, out HashSet<string> said) ? said : Enumerable.Empty<string>();
+        }
+
         private static void AddAsLatest(List<string> list, IReadOnlyList<string> entries)
         {
             foreach (string entry in entries)
@@ -143,20 +169,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     ? reason
                     : reason.Substring(0, MaxReasonLength) + Ellipsis
             };
-        }
-
-        private readonly struct SaidWarning
-        {
-            internal SaidWarning(string text, IReadOnlyList<string> livePaths)
-            {
-                Text = text;
-                LivePaths = livePaths;
-            }
-
-            internal string Text { get; }
-
-            // The scripts that were live after the reload that gave the warning.
-            internal IReadOnlyList<string> LivePaths { get; }
         }
     }
 }

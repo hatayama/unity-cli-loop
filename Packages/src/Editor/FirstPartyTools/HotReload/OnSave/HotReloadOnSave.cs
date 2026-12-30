@@ -489,17 +489,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
             }
 
-            // Why not one Unity was not ready for at all: it did nothing, and it is made up for.
-            if (reloaded.Count > 0 && run.Outcomes.Count > 0)
-            {
-                _lastReload = new FinishedReload(_host.Now, applied, notLive, run.Warnings);
-                _report.AddReload(applied, run.Warnings, ListLivePaths(run));
-            }
+            ReportReload(run, applied, notLive, isRequested);
         }
 
-        private static IReadOnlyList<string> ListLivePaths(HotReloadOnSaveRun run)
+        private void ReportReload(
+            HotReloadOnSaveRun run,
+            IReadOnlyList<string> applied,
+            IReadOnlyList<string> notLive,
+            bool isRequested)
         {
-            return run.Outcomes.Where(outcome => outcome.IsLive).Select(outcome => outcome.Path).ToArray();
+            if (isRequested)
+            {
+                _report.NoteSaidByReload(run);
+                return;
+            }
+
+            // Why not one Unity was not ready for at all: it did nothing, and it is made up for.
+            if (run.Outcomes.Count > 0)
+            {
+                _lastReload = new FinishedReload(
+                    _host.Now,
+                    applied,
+                    notLive,
+                    run.Warnings.Concat(run.OneTimeWarnings).ToArray());
+            }
+
+            _report.AddReload(applied, run);
         }
 
         // Whether there is anything to note about a script the reload was not given. Why not about one it

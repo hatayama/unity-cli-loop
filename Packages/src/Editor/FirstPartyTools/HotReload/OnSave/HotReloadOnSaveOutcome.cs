@@ -28,7 +28,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     public sealed class HotReloadOnSaveOutcome
     {
-        private HotReloadOnSaveOutcome(HotReloadOnSaveOutcomeKind kind, string path, string contentHash, string reason)
+        private HotReloadOnSaveOutcome(
+            HotReloadOnSaveOutcomeKind kind,
+            string path,
+            string contentHash,
+            string reason,
+            bool wasProcessed)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -39,28 +44,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Path = path;
             ContentHash = contentHash;
             Reason = reason;
+            WasProcessed = wasProcessed;
         }
 
         /// <param name="path">Project-relative, with forward slashes.</param>
         /// <param name="contentHash">The content the reload read, or null when it did not say.</param>
         public static HotReloadOnSaveOutcome Applied(string path, string contentHash)
         {
-            return new HotReloadOnSaveOutcome(HotReloadOnSaveOutcomeKind.Applied, path, contentHash, string.Empty);
+            return new HotReloadOnSaveOutcome(
+                HotReloadOnSaveOutcomeKind.Applied,
+                path,
+                contentHash,
+                string.Empty,
+                wasProcessed: true);
         }
 
         /// <param name="path">Project-relative, with forward slashes.</param>
         /// <param name="contentHash">The content the reload read, or null when it did not say.</param>
         public static HotReloadOnSaveOutcome NothingToApply(string path, string contentHash)
         {
-            return new HotReloadOnSaveOutcome(HotReloadOnSaveOutcomeKind.NothingToApply, path, contentHash, string.Empty);
+            return new HotReloadOnSaveOutcome(
+                HotReloadOnSaveOutcomeKind.NothingToApply,
+                path,
+                contentHash,
+                string.Empty,
+                wasProcessed: true);
         }
 
+        /// <summary>A script the reload refused, so that nothing of it was applied.</summary>
+        /// <param name="path">Project-relative, with forward slashes.</param>
+        /// <param name="contentHash">The content the reload read, or null when it did not say.</param>
+        /// <param name="reason">Why the script is not live, for the reader who has to act on it.</param>
+        public static HotReloadOnSaveOutcome NotLive(string path, string contentHash, string reason)
+        {
+            return WithReason(HotReloadOnSaveOutcomeKind.NotLive, path, contentHash, reason, wasProcessed: false);
+        }
+
+        /// <summary>A script the reload went through, although some edit of it is not live.</summary>
         /// <param name="path">Project-relative, with forward slashes.</param>
         /// <param name="contentHash">The content the reload read, or null when it did not say.</param>
         /// <param name="reason">Why the edit is not live, for the reader who has to act on it.</param>
-        public static HotReloadOnSaveOutcome NotLive(string path, string contentHash, string reason)
+        public static HotReloadOnSaveOutcome NotLiveInPart(string path, string contentHash, string reason)
         {
-            return WithReason(HotReloadOnSaveOutcomeKind.NotLive, path, contentHash, reason);
+            return WithReason(HotReloadOnSaveOutcomeKind.NotLive, path, contentHash, reason, wasProcessed: true);
         }
 
         /// <param name="path">Project-relative, with forward slashes.</param>
@@ -68,7 +94,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <param name="reason">Which script was refused, for the reader who has to act on it.</param>
         public static HotReloadOnSaveOutcome HeldBack(string path, string contentHash, string reason)
         {
-            return WithReason(HotReloadOnSaveOutcomeKind.HeldBack, path, contentHash, reason);
+            return WithReason(HotReloadOnSaveOutcomeKind.HeldBack, path, contentHash, reason, wasProcessed: false);
         }
 
         public HotReloadOnSaveOutcomeKind Kind { get; }
@@ -84,20 +110,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>Empty when nothing of the script waits to go live.</summary>
         public string Reason { get; }
 
+        /// <summary>
+        /// Whether the reload went through the whole script, so that a warning about it that the reload does
+        /// not have does not hold. False when the script was refused or held back.
+        /// </summary>
+        public bool WasProcessed { get; }
+
         // Why it stops here: an edit that is not live without a reason leaves the reader with nothing
         // to act on, in every response from then on.
         private static HotReloadOnSaveOutcome WithReason(
             HotReloadOnSaveOutcomeKind kind,
             string path,
             string contentHash,
-            string reason)
+            string reason,
+            bool wasProcessed)
         {
             if (string.IsNullOrEmpty(reason))
             {
                 throw new ArgumentException("An edit that is not live needs a reason.", nameof(reason));
             }
 
-            return new HotReloadOnSaveOutcome(kind, path, contentHash, reason);
+            return new HotReloadOnSaveOutcome(kind, path, contentHash, reason, wasProcessed);
         }
     }
 }

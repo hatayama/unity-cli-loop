@@ -91,6 +91,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>The warnings of the next reload that ends with the usual result; taken once.</summary>
         internal IReadOnlyList<string> NextWarnings { get; set; } = Array.Empty<string>();
 
+        /// <summary>What the next reload that ends with the usual result says has happened; taken once.</summary>
+        internal IReadOnlyList<string> NextOneTimeWarnings { get; set; } = Array.Empty<string>();
+
         internal int LookCount { get; private set; }
 
         /// <summary>The scripts of each reload, joined in the order they were handed over.</summary>
@@ -217,8 +220,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 run = new HotReloadOnSaveRun(
                     sources.Select(source => Describe(source, holdsBack)).ToList(),
                     NextWarnings,
-                    RefusesAsNotReady);
+                    RefusesAsNotReady,
+                    NextOneTimeWarnings);
                 NextWarnings = Array.Empty<string>();
+                NextOneTimeWarnings = Array.Empty<string>();
             }
 
             if (!HoldsReloads)

@@ -88,7 +88,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return HotReloadOnSaveRunReader.Read(
                     run.Result,
                     isAnyLeftOut: leftOut.Count > 0,
-                    HotReloadApplyWarningsAssembler.CollectNeedsCallerAction(
+                    HotReloadApplyWarningsAssembler.CollectOnArmedPausePoints(run.Result),
+                    HotReloadApplyWarningsAssembler.CollectOneTimeCallerActions(
                         run.Result,
                         run.RewireFields,
                         run.UnrestoredWiredValues,

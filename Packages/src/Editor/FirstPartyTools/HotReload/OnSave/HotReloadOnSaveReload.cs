@@ -95,12 +95,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 _given.Select(source => source.Path).Concat(decided.Select(outcome => outcome.Path)),
                 StringComparer.Ordinal);
             // Why without the warnings of a reload that decided nothing: it is made up for as a whole
-            // and says them then.
+            // and says them then. Why not so what has happened: no later reload says that.
             IReadOnlyList<string> warnings = decided.Length > 0 ? run.Warnings : Array.Empty<string>();
             return new HotReloadOnSaveRun(
                 _finished.Outcomes.Where(outcome => !replacedPaths.Contains(outcome.Path)).Concat(decided).ToArray(),
                 _finished.Warnings.Union(warnings, StringComparer.Ordinal).ToArray(),
-                run.IsEditorNotReady);
+                run.IsEditorNotReady,
+                _finished.OneTimeWarnings.Concat(run.OneTimeWarnings).ToArray());
         }
 
         // Whether the outcome is the last word on the script so far.
@@ -173,7 +174,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                         HotReloadOnSaveOutcome.NotLive(path, null, HotReloadOnSaveTexts.LeftOutReason)))
                     .ToArray(),
                 run.Warnings,
-                isEditorNotReady: false);
+                isEditorNotReady: false,
+                run.OneTimeWarnings);
         }
     }
 }

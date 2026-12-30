@@ -103,6 +103,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that what happened to a pause point with this very reload is told apart from what every
+        /// reload says of it for as long as it is armed, so that only the second is left out when it was said.
+        /// </summary>
+        [Test]
+        public void ReloadAsync_TellsWhatHappenedApartFromWhatEveryReloadSays()
+        {
+            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+                Array.Empty<HotReloadMethodOutcome>(),
+                Array.Empty<string>(),
+                patchedTotal: 0,
+                activePatchTotal: 0,
+                suppressedPausePointIds: new[] { "pp-suppressed" },
+                files: new[] { new HotReloadRunFile(Player, "a", isChanged: true) });
+            HotReloadStubOrchestrator orchestrator = new HotReloadStubOrchestrator((files, ct) => Task.FromResult(result));
+
+            using (PausePointSidePortScope pausePoints = new PausePointSidePortScope())
+            using (HotReloadServicesTestScope.BeginWithOrchestrator(orchestrator))
+            {
+                pausePoints.Port.RetargetLineDriftWarnings = () => new[] { ("pp-moved", "a();", "b();") };
+                pausePoints.Port.ExpiredNotRetargetedMarkerIds = () => new[] { "pp-expired" };
+
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
+                    new[] { HotReloadSavedSource.Changed(Player, "a", 1) },
+                    leftOut: Array.Empty<string>());
+
+                Assert.That(reload.Status, Is.EqualTo(TaskStatus.RanToCompletion), reload.Exception?.ToString());
+                Assert.That(reload.Result.Warnings.Single(), Does.Contain("pp-suppressed"));
+                Assert.That(reload.Result.OneTimeWarnings, Has.Count.EqualTo(2));
+                Assert.That(reload.Result.OneTimeWarnings, Has.Some.Contains("pp-moved"));
+                Assert.That(reload.Result.OneTimeWarnings, Has.Some.Contains("pp-expired"));
+            }
+        }
+
+        /// <summary>
         /// Verifies that a reload that breaks down fails as a task, for the module to report, and
         /// does not leave the Editor held at full speed.
         /// </summary>

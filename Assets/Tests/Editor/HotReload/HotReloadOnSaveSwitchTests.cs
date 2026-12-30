@@ -202,6 +202,36 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that what the response of a requested reload says about an armed pause point is not said
+        /// again by the save after it, whose reload finds the pause point as it was.
+        /// </summary>
+        [Test]
+        public async Task ExecuteAsync_Files_LeavesNoWarningOfItsResponseToTheNextSave()
+        {
+            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+                Array.Empty<HotReloadMethodOutcome>(),
+                Array.Empty<string>(),
+                patchedTotal: 0,
+                activePatchTotal: 0,
+                suppressedPausePointIds: new[] { "pp-suppressed" },
+                files: new[] { new HotReloadRunFile(Player, "v1", isChanged: true) });
+            JObject response;
+            using (HotReloadServicesTestScope.BeginWithOrchestrator(new HotReloadStubOrchestrator((files, ct) => Task.FromResult(result))))
+            {
+                response = await ExecuteAsync(new JObject { ["Files"] = new JArray(Player) });
+            }
+
+            string said = response["Warnings"].Values<string>().Single(warning => warning.Contains("pp-suppressed"));
+            _onSave.Host.NextWarnings = new[] { said };
+            _onSave.Host.Save(Player, "v2");
+            UpdateUntilSettled();
+
+            SavedEditsReport report = HotReloadCompositionRoot.OnSave.TakeReport("screenshot");
+            Assert.That(report.Applied, Is.EqualTo(new[] { Player }));
+            Assert.That(report.Warnings, Is.Empty);
+        }
+
+        /// <summary>
         /// Verifies that a requested reload after a Play Mode already holds Auto Refresh while it
         /// runs, so that its own response can say so.
         /// </summary>

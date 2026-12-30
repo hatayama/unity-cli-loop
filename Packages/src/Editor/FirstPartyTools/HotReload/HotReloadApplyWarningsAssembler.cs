@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEngine;
 
@@ -27,9 +28,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             warnings.Add(
                 HotReloadWarningResolution.ClearedByCompile,
                 CollectClearedByCompile(result, additionalWarnings));
+            // Why these need the caller: a pause point has to be re-armed or re-checked by hand, and a
+            // compile does not bring back values wired into added fields.
             warnings.Add(
                 HotReloadWarningResolution.NeedsCallerAction,
-                CollectNeedsCallerAction(result, rewireFields, unrestoredWiredValues, isPlaying, isPaused));
+                CollectOnArmedPausePoints(result)
+                    .Concat(CollectOneTimeCallerActions(result, rewireFields, unrestoredWiredValues, isPlaying, isPaused))
+                    .ToList());
             warnings.Add(
                 HotReloadWarningResolution.NotCounted,
                 CollectAutoRefreshHold(result));
@@ -53,9 +58,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return lines;
         }
 
-        // Why these need the caller: a pause point has to be re-armed or re-checked by hand, and a
-        // compile does not bring back values wired into added fields.
-        internal static List<string> CollectNeedsCallerAction(
+        /// <summary>
+        /// What there is to know about the armed pause points in the patched methods. Every reload that
+        /// patches these methods says it.
+        /// </summary>
+        internal static List<string> CollectOnArmedPausePoints(HotReloadOrchestratorResult result)
+        {
+            List<string> lines = new List<string>();
+            AppendRetargetedPausePointsWarning(lines, result.RetargetedPausePointIds);
+            AppendSuppressedPausePointsWarning(lines, result.SuppressedPausePointIds);
+            return lines;
+        }
+
+        /// <summary>
+        /// What has happened since the reload before and leaves the caller something to do. This reload is
+        /// the only one that says it: asking for it takes some of it off the lists it is kept in.
+        /// </summary>
+        internal static List<string> CollectOneTimeCallerActions(
             HotReloadOrchestratorResult result,
             IReadOnlyList<string> rewireFields,
             IReadOnlyList<HotReloadWiredValueRestoreFailure> unrestoredWiredValues,
@@ -65,8 +84,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             List<string> lines = new List<string>();
             AppendRetargetLineDriftWarnings(lines);
             AppendExpiredNotRetargetedWarnings(lines);
-            AppendRetargetedPausePointsWarning(lines, result.RetargetedPausePointIds);
-            AppendSuppressedPausePointsWarning(lines, result.SuppressedPausePointIds);
             HotReloadRewireAfterDomainReloadWarning.Append(lines, rewireFields);
             HotReloadWiredValueRestoreWarning.Append(lines, unrestoredWiredValues);
             HotReloadPauseBeforeWiringWarning.Append(

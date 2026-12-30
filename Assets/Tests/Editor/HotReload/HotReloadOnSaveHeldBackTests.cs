@@ -357,6 +357,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(_onSave.TakeReport(AnyTool).Applied, Is.EqualTo(new[] { Player }));
         }
 
+        /// <summary>
+        /// Verifies that what has happened in each of the two reloads is said, also when Unity was not ready
+        /// for the second one and it decided nothing: no later reload says it.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Tick_WhenSomethingHappensInBothReloads_SaysAllOfIt(bool isReadyForTheSecond)
+        {
+            _host.HoldsReloads = true;
+            _host.NextRun = new HotReloadOnSaveRun(
+                new[]
+                {
+                    HotReloadOnSaveOutcome.NotLive(Broken, "broken", Reason),
+                    HotReloadOnSaveOutcome.HeldBack(Player, "v1", "It waits.")
+                },
+                Array.Empty<string>(),
+                isEditorNotReady: false,
+                new[] { "It happened in the first." });
+            _host.Save(Broken, "broken");
+            _host.Save(Player, "v1");
+            UpdateFor(1);
+
+            _host.HoldsReloads = false;
+            _host.RefusesAsNotReady = !isReadyForTheSecond;
+            _host.NextOneTimeWarnings = new[] { "It happened in the second." };
+            _host.FinishReload();
+            UpdateFor(0.1);
+
+            Assert.That(
+                _onSave.TakeReport(AnyTool).Warnings,
+                Is.EqualTo(new[] { "It happened in the first.", "It happened in the second." }));
+        }
+
         private static HotReloadOnSaveRun RunOf(params HotReloadOnSaveOutcome[] outcomes)
         {
             return new HotReloadOnSaveRun(outcomes, Array.Empty<string>(), isEditorNotReady: false);

@@ -396,10 +396,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 excludedSiblingPaths: Array.Empty<string>(),
                 ct);
             HotReloadOrchestratorResult result = run.Result;
+            // Why with the lasting warnings only: the response says all of them, and these are the ones
+            // that the next reload has too and would say again.
             onSave.RecordRequestedReload(HotReloadOnSaveRunReader.Read(
                 result,
                 isAnyLeftOut: false,
-                callerWarnings: Array.Empty<string>(),
+                HotReloadApplyWarningsAssembler.CollectOnArmedPausePoints(result),
+                oneTimeWarnings: Array.Empty<string>(),
                 path => HotReloadPatchTargetSupport.ToProjectRelativeScriptPath(services.PackageRootCapture, path)));
 
             // Play Mode state and the Play Mode compile setting are read here because the run ended on
