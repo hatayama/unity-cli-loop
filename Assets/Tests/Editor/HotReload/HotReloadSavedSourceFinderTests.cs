@@ -92,6 +92,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a script that was emptied is found, compiled or new: that is a save like any
+        /// other.
+        /// </summary>
+        [TestCase(Player)]
+        [TestCase(Added)]
+        public void Find_WhenTheSavedScriptIsEmpty_ReportsIt(string path)
+        {
+            Find();
+            Save(path, string.Empty, 1);
+
+            Assert.That(Find().Single().Path, Is.EqualTo(path));
+        }
+
+        /// <summary>
+        /// Verifies that a save is found by its length when the write time stays, as after a tool that
+        /// restores the times of files.
+        /// </summary>
+        [Test]
+        public void Find_WhenTheWriteTimeStays_ReportsAnotherLength()
+        {
+            Find();
+            Write(Player, Compiled + " and more", BeforeCompile);
+
+            Assert.That(Find().Single().Path, Is.EqualTo(Player));
+        }
+
+        /// <summary>
         /// Verifies that saving the compiled content again, as a formatter or an undo does, is not
         /// reported.
         /// </summary>
@@ -125,6 +152,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a script that a reload changed and that was saved again is reported once, as
+        /// the change it holds now.
+        /// </summary>
+        [Test]
+        public void Find_WhenAReloadedScriptIsSavedAgain_ReportsItOnce()
+        {
+            Save(Player, "v1", 1);
+            Find();
+            Save(Player, "v2", 2);
+
+            HotReloadSavedSource found = _finder.Find(_compiled, new[] { Player }).Single();
+
+            Assert.That(found.IsBackAtCompiled, Is.False);
+        }
+
+        /// <summary>
         /// Verifies that every changed script is reported, although one hot reload compares only the
         /// first ones of an assembly: the caller has to know how many there are.
         /// </summary>
@@ -144,7 +187,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a deleted script is not reported: there is no content to bring live.
+        /// Verifies that a deleted script is not reported, not even when a reload has changed it: there
+        /// is no content to bring live.
         /// </summary>
         [Test]
         public void Find_WhenAScriptIsDeleted_FindsNothing()
@@ -154,6 +198,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             File.Delete(AbsolutePath(Player));
 
             Assert.That(Find(), Is.Empty);
+            Assert.That(_finder.Find(_compiled, new[] { Player }), Is.Empty);
+        }
+
+        /// <summary>
+        /// Verifies that scripts of two assemblies that were saved together are both reported, and stay
+        /// reported: each is compared with the compile of its own assembly.
+        /// </summary>
+        [Test]
+        public void Find_WhenScriptsOfTwoAssembliesWereSaved_ReportsBoth()
+        {
+            const string OtherSnapshotDirectory = "Other-mvid";
+            const string Other = "Assets/Other/Other.cs";
+            WriteSnapshot(OtherSnapshotDirectory, Other, Compiled);
+            Save(Other, "v1", 1);
+            Save(Player, "v1", 1);
+            _compiled = new HotReloadCompiledScripts(
+                new[]
+                {
+                    new HotReloadSnapshotAssembly(SnapshotDirectory, new[] { Player, Enemy }),
+                    new HotReloadSnapshotAssembly(OtherSnapshotDirectory, new[] { Other })
+                },
+                new[] { new[] { Player, Enemy }, new[] { Other } },
+                CompiledAt.Ticks);
+
+            Assert.That(Find().Select(source => source.Path), Is.EqualTo(new[] { Player, Other }));
+            Assert.That(Find().Select(source => source.Path), Is.EqualTo(new[] { Player, Other }), "it stays reported");
         }
 
         /// <summary>
@@ -211,6 +281,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(Find().Single().Path, Is.EqualTo(path));
             Assert.That(Find().Single().Path, Is.EqualTo(path), "it stays reported");
+        }
+
+        /// <summary>
+        /// Verifies that scripts added to two folders between two looks are both found.
+        /// </summary>
+        [Test]
+        public void Find_WhenScriptsWereAddedToTwoFolders_ReportsBoth()
+        {
+            Find();
+            Save("Assets/Above.cs", "v1", 1);
+            Save(Added, "v1", 1);
+
+            Assert.That(Find().Select(source => source.Path), Is.EquivalentTo(new[] { "Assets/Above.cs", Added }));
+        }
+
+        /// <summary>
+        /// Verifies that a folder that is deleted again leaves nothing behind and does not keep other
+        /// saves from being found.
+        /// </summary>
+        [Test]
+        public void Find_WhenAnAddedFolderIsDeleted_GoesOnWithTheOthers()
+        {
+            Save("Assets/Game/New/First.cs", "v1", 1);
+            Find();
+            Directory.Delete(AbsolutePath("Assets/Game/New"), recursive: true);
+            Save(Player, "v1", 2);
+
+            Assert.That(Find().Select(source => source.Path), Is.EqualTo(new[] { Player }));
+        }
+
+        /// <summary>
+        /// Verifies that a package put into the project is left to Unity, which has to resolve its
+        /// packages before any script of it belongs to an assembly.
+        /// </summary>
+        [Test]
+        public void Find_WhenAPackageWasAdded_LeavesItOut()
+        {
+            const string Tool = "Packages/tool/Tool.cs";
+            WriteCompiled(Tool);
+            AgeFolder("Packages");
+            AgeFolder("Packages/tool");
+            _compiled = DescribeCompile(Tool);
+            Find();
+            Save("Packages/added/Added.cs", "v1", 1);
+
+            Assert.That(Find(), Is.Empty);
         }
 
         /// <summary>
