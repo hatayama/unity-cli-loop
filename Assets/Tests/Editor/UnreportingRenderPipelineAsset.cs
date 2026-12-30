@@ -5,8 +5,8 @@ using UnityEngine.Rendering;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// A pipeline like one a project may write for itself: it draws one thing over black for every camera, and it does not
-    /// report the cameras it drew, which the pipelines of Unity do.
+    /// A pipeline like one a project may write for itself: it draws one thing for every camera over what the texture holds,
+    /// and it does not report the cameras it drew, which the pipelines of Unity do.
     /// </summary>
     internal sealed class UnreportingRenderPipelineAsset : RenderPipelineAsset
     {
@@ -39,7 +39,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
                 {
                     context.SetupCameraProperties(camera);
                     using CommandBuffer commands = new();
-                    commands.ClearRenderTarget(true, true, Color.black);
+                    commands.ClearRenderTarget(true, false, Color.clear);
                     if (_asset.Drawn != null)
                     {
                         commands.DrawRenderer(_asset.Drawn, _asset.Drawn.sharedMaterial);

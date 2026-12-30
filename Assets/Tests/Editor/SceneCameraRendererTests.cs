@@ -298,6 +298,8 @@ Shader ""Hidden/SceneCameraRendererTests""
             UnreportingRenderPipelineAsset pipeline = Keep(ScriptableObject.CreateInstance<UnreportingRenderPipelineAsset>());
             using RenderPipelineScope scope = new(pipeline);
             Camera camera = CreateSolidColorCamera(Color.black);
+            // Smoothed edges would add colors between the two.
+            camera.allowMSAA = false;
             Color32 color = new(red, green, blue, 255);
             pipeline.Drawn = CreateQuad(camera, 3f, color, false).GetComponent<Renderer>();
 
@@ -305,6 +307,29 @@ Shader ""Hidden/SceneCameraRendererTests""
 
             Assert.That(image, Is.Not.Null);
             Assert.That(image.GetPixels32().Distinct(), Is.EquivalentTo(new[] { new Color32(0, 0, 0, 255), color }));
+        }
+
+        /// <summary>
+        /// Verifies something translucent is drawn over black exactly once by a pipeline that draws over what the texture holds.
+        /// </summary>
+        [Test]
+        public void Render_WithAPipelineThatDoesNotClear_DrawsTranslucentThingsOnce()
+        {
+            IgnoreWithoutARealGpu();
+            using RenderPipelineScope builtIn = new(null);
+            Camera camera = CreateSolidColorCamera(Color.black);
+            camera.allowMSAA = false;
+            camera.allowHDR = false;
+            Renderer square = CreateQuad(camera, 2f, new Color(1f, 1f, 1f, 0.5f), true).GetComponent<Renderer>();
+            Color32[] overBlack = Render(camera).GetPixels32();
+            UnreportingRenderPipelineAsset pipeline = Keep(ScriptableObject.CreateInstance<UnreportingRenderPipelineAsset>());
+            pipeline.Drawn = square;
+            using RenderPipelineScope scope = new(pipeline);
+
+            Color32[] captured = Render(camera).GetPixels32();
+
+            Assert.That(overBlack.Distinct().Count(), Is.GreaterThan(1), "the square is in the picture");
+            Assert.That(FindLargestDifference(overBlack, captured), Is.LessThanOrEqualTo(1));
         }
 
         /// <summary>
@@ -345,13 +370,12 @@ Shader ""Hidden/SceneCameraRendererTests""
         /// <summary>
         /// Verifies the camera, the render state and the scene are left as they were, also when the drawing fails halfway.
         /// </summary>
-        [TestCase(true, false)]
-        [TestCase(false, false)]
-        [TestCase(true, true)]
-        [TestCase(false, true)]
-        public void Render_LeavesEverythingAsItWas(bool writesSrgb, bool fails)
+        [Test]
+        public void Render_LeavesEverythingAsItWas(
+            [Values] bool inBuiltInPipeline, [Values] bool writesSrgb, [Values] bool fails)
         {
             IgnoreWithoutARealGpu();
+            using RenderPipelineScope scope = new(inBuiltInPipeline ? null : GraphicsSettings.currentRenderPipeline);
             Camera camera = CreateSolidColorCamera(Color.green);
             RenderTexture ownTarget = Keep(new RenderTexture(40, 20, 24));
             RenderTexture callerTarget = Keep(new RenderTexture(8, 8, 24));
@@ -449,6 +473,23 @@ Shader ""Hidden/SceneCameraRendererTests""
             camera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
 
             Assert.That(new SceneCameraRenderer().Render(camera, GameViewSize), Is.Null);
+        }
+
+        /// <summary>
+        /// Verifies a camera that clears only the depth shows its background color as in the game, because URP clears the
+        /// colors for it all the same.
+        /// </summary>
+        [Test]
+        public void Render_InUrpWithACameraThatClearsOnlyDepth_ShowsItsBackground()
+        {
+            FindUrpOrIgnore();
+            Camera camera = CreateSolidColorCamera(Color.green);
+            camera.clearFlags = CameraClearFlags.Depth;
+
+            Color32[] shown = ReadGame();
+
+            Assert.That(shown.Distinct(), Is.EqualTo(new[] { new Color32(0, 255, 0, 255) }), "the colors the game shows");
+            AssertIsThePictureOfTheGame(camera, shown);
         }
 
         /// <summary>
