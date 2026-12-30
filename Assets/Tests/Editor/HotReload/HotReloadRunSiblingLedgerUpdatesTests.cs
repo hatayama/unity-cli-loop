@@ -66,10 +66,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             {
                 domain.CompanionSources.Record(EnumPath, OlderHash);
                 HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
-                updates.NoteChangedCompanion(EnumPath);
+                updates.NoteChangedCompanion(EnumPath, "Game");
                 updates.ApplyTo(domain);
 
                 Assert.That(domain.CompanionSources.TryGetHash(EnumPath), Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// What: a changed companion stays in the ledger when the run refused its assembly. Nothing of that
+        /// assembly is different then, so the reload after the repair has to notice the change again.
+        /// </summary>
+        [TestCase("Game", OlderHash)]
+        [TestCase("Other", null)]
+        public void ApplyTo_ChangedCompanionWhileAnAssemblyIsRefused_StaysOnlyWhenItIsOfThatAssembly(string assemblyName, string hash)
+        {
+            using (HotReloadDomain domain = HotReloadCompositionRoot.CreateProductionDomain())
+            {
+                domain.CompanionSources.Record(EnumPath, OlderHash);
+                HotReloadRunSiblingLedgerUpdates updates = new HotReloadRunSiblingLedgerUpdates(domain);
+                updates.NoteChangedCompanion(EnumPath, assemblyName);
+                updates.Observe(OtherPath, RefusedAssemblyResult());
+                updates.ApplyTo(domain);
+
+                Assert.That(domain.CompanionSources.TryGetHash(EnumPath), Is.EqualTo(hash));
             }
         }
 

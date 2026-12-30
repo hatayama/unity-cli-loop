@@ -67,7 +67,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             IReadOnlyList<string> changedCompanionPaths = rebind.ChangedCompanionPaths;
             for (int index = 0; index < changedCompanionPaths.Count; index++)
             {
-                run.NoteChangedCompanion(changedCompanionPaths[index]);
+                run.NoteChangedCompanion(changedCompanionPaths[index], firstFile.AssemblyName);
             }
 
             // Why no warning for these: a file back at its compiled source has no edit to pass, so

@@ -111,9 +111,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>Remembers a companion left out because its source changed, so the ledger forgets it.</summary>
-        public void NoteChangedCompanion(string projectRelativePath)
+        public void NoteChangedCompanion(string projectRelativePath, string assemblyName)
         {
-            _siblingLedgerUpdates.NoteChangedCompanion(projectRelativePath);
+            _siblingLedgerUpdates.NoteChangedCompanion(projectRelativePath, assemblyName);
         }
 
         /// <summary>Remembers a skipped file left out because it went back to its compiled source, so the ledgers forget it.</summary>

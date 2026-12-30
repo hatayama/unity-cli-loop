@@ -23,7 +23,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private readonly List<(string Path, string Hash)> _heldBackFiles = new List<(string Path, string Hash)>();
         private readonly List<string> _appliedPaths = new List<string>();
         private readonly List<string> _unappliedRetryPaths = new List<string>();
-        private readonly List<string> _changedCompanionPaths = new List<string>();
+        private readonly List<(string Path, string AssemblyName)> _changedCompanions = new List<(string Path, string AssemblyName)>();
+        private readonly HashSet<string> _refusedAssemblyNames = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> _revertedRetryPaths = new List<string>();
         private readonly Dictionary<string, string> _observedHashByPath;
         private bool _appliedToDomain;
@@ -43,10 +44,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>Takes in a companion the run did not bring back because its source changed.</summary>
-        internal void NoteChangedCompanion(string projectRelativePath)
+        internal void NoteChangedCompanion(string projectRelativePath, string assemblyName)
         {
             Debug.Assert(!string.IsNullOrEmpty(projectRelativePath), "projectRelativePath must not be empty.");
-            _changedCompanionPaths.Add(projectRelativePath);
+            Debug.Assert(!string.IsNullOrEmpty(assemblyName), "assemblyName must not be empty.");
+            _changedCompanions.Add((projectRelativePath, assemblyName));
         }
 
         /// <summary>
@@ -74,6 +76,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(fileResult != null, "fileResult must not be null.");
 
             _observedHashByPath[projectRelativePath] = fileResult.SourceContentSha256 ?? string.Empty;
+            if (fileResult.RefusedAssemblyName != null)
+            {
+                _refusedAssemblyNames.Add(fileResult.RefusedAssemblyName);
+            }
+
             if (HotReloadSiblingRebindWarningSelector.AppliedAnyChange(fileResult))
             {
                 _appliedPaths.Add(projectRelativePath);
@@ -126,9 +133,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why a changed companion is forgotten: the ledger exists to bring back the same bytes,
             // an entry whose bytes changed can no longer do that, and keeping it repeats the
             // changed-source warning on every later reload even after the source is restored.
-            for (int index = 0; index < _changedCompanionPaths.Count; index++)
+            // Why not while its assembly is refused: the other files of it go on as they were, so what they
+            // use of the companion's earlier source has to come up again with the reload after the repair.
+            for (int index = 0; index < _changedCompanions.Count; index++)
             {
-                domain.CompanionSources.Remove(_changedCompanionPaths[index]);
+                if (!_refusedAssemblyNames.Contains(_changedCompanions[index].AssemblyName))
+                {
+                    domain.CompanionSources.Remove(_changedCompanions[index].Path);
+                }
             }
 
             // Why a reverted file loses both records: its source is the compiled source itself, so
