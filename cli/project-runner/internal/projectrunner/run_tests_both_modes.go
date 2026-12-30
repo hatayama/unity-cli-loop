@@ -138,7 +138,10 @@ func readTestModeAnswer(result testModeResult) (testModeAnswer, error) {
 	if answer.fields == nil {
 		return testModeAnswer{}, fmt.Errorf("the response of Unity for the %s tests must be a JSON object", result.mode)
 	}
-	return answer, json.Unmarshal(raw, &answer)
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return testModeAnswer{}, err
+	}
+	return answer, nil
 }
 
 // addDetails puts what a mode reports about single tests into the common lists, and each warning in once.
