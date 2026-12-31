@@ -28,7 +28,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [SetUp]
         public void SetUp()
         {
-            _projectRoot = Path.Combine(Path.GetTempPath(), "uloop-artifact-sweep-" + NewId());
+            // Why a short name: the files an earlier version named are the longest here, and with a whole
+            // GUID in the project's name Windows refuses to write them.
+            _projectRoot = Path.Combine(Path.GetTempPath(), "uloop-sweep-" + HotReloadShortGuid.Shorten(Guid.NewGuid(), 8));
             Directory.CreateDirectory(_projectRoot);
             _currentSessionId = HotReloadIntroducedTypeSessionId.Create();
         }
