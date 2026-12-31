@@ -273,7 +273,7 @@ func TestInternalBoundariesPerModule(t *testing.T) {
 		{
 			moduleDir:  filepath.Join(repositoryRoot, contract.Layout.Modules.Dispatcher),
 			modulePath: dispatcherModulePath,
-			allowed:    []string{"attestation", "compilecheck", "dispatcher", "editorinstall", "editorlog", "filelock", "githubapi", "install", "nativepath", "projectverify", "uninstall", "update"},
+			allowed:    []string{"attestation", "compilecheck", "dispatcher", "editorinstall", "editorlog", "filelock", "githubapi", "heldfile", "install", "nativepath", "projectcreate", "projectverify", "uninstall", "update"},
 		},
 		{
 			moduleDir:  filepath.Join(repositoryRoot, contract.Layout.Modules.ReleaseAutomation),

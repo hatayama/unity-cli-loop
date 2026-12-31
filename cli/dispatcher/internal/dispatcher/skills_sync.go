@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/hatayama/unity-cli-loop/common/skillscan"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 // Suffixes appended (before the random digits os.CreateTemp and os.MkdirTemp
@@ -49,7 +50,7 @@ func syncSkillDirectory(sourceDir string, destinationDir string) error {
 func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if _, err := os.Stat(destinationDir); err != nil {
 		if os.IsNotExist(err) {
-			return os.Rename(sourceDir, destinationDir)
+			return heldfile.Rename(sourceDir, destinationDir)
 		}
 		return err
 	}
@@ -62,16 +63,16 @@ func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if err := os.Remove(backupDir); err != nil {
 		return err
 	}
-	if err := os.Rename(destinationDir, backupDir); err != nil {
+	if err := heldfile.Rename(destinationDir, backupDir); err != nil {
 		return err
 	}
-	if err := os.Rename(sourceDir, destinationDir); err != nil {
-		if restoreErr := os.Rename(backupDir, destinationDir); restoreErr != nil {
+	if err := heldfile.Rename(sourceDir, destinationDir); err != nil {
+		if restoreErr := heldfile.Rename(backupDir, destinationDir); restoreErr != nil {
 			return fmt.Errorf("replace skill directory failed: %w; restore failed: %v", err, restoreErr)
 		}
 		return err
 	}
-	return os.RemoveAll(backupDir)
+	return heldfile.RemoveAll(backupDir)
 }
 
 func copySkillDirectory(sourceDir string, destinationDir string) error {

@@ -25,6 +25,9 @@ type unityEditorNotInstalledError struct {
 	revision       string
 	searchedPaths  []string
 	hasOfficialCLI bool
+	// newestInstalled is an Editor the command could work with instead, and empty where another version would convert an
+	// existing project.
+	newestInstalled string
 }
 
 func (err unityEditorNotInstalledError) Error() string {
@@ -43,12 +46,21 @@ func (err unityEditorNotInstalledError) ToCLIError(context clierrors.ErrorContex
 		SafeToRetry: true,
 		ProjectRoot: context.ProjectRoot,
 		Command:     context.Command,
-		NextActions: err.installActions(runtime.GOOS),
+		NextActions: err.nextActions(runtime.GOOS),
 		Details: map[string]any{
 			"EditorVersion": err.version,
 			"SearchedPaths": err.searchedPaths,
 		},
 	}
+}
+
+// nextActions says how to install the missing Editor, or how to do without it where that is possible.
+func (err unityEditorNotInstalledError) nextActions(goos string) []string {
+	actions := err.installActions(goos)
+	if err.newestInstalled == "" {
+		return actions
+	}
+	return append(actions, fmt.Sprintf("Or leave out `--editor-version` to use Unity %s, the newest installed one.", err.newestInstalled))
 }
 
 // installActions says how to install the missing Editor, beginning with the way this machine is ready for.

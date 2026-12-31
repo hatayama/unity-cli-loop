@@ -10,7 +10,6 @@ import (
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
-	"github.com/hatayama/unity-cli-loop/common/product"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/tooldocs"
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/githubapi"
@@ -43,6 +42,7 @@ type dispatcherRunDeps struct {
 	runRequiredUpdate func(context.Context, string) (string, error)
 	stdoutIsTerminal  func(io.Writer) bool
 	launch            launchDeps
+	createProject     createProjectDeps
 	// runPeriodicUpdate installs the newest release and returns its version ("" when current).
 	runPeriodicUpdate func(context.Context, io.Writer) (string, error)
 	// resolveSelfUpdateLocation returns the running executable path and the install directory.
@@ -58,6 +58,7 @@ func defaultDispatcherRunDeps() dispatcherRunDeps {
 		runRequiredUpdate: runRequiredDispatcherUpdate,
 		stdoutIsTerminal:  isTerminalWriter,
 		launch:            defaultLaunchDeps(),
+		createProject:     defaultCreateProjectDeps(),
 
 		runPeriodicUpdate:         runPeriodicDispatcherUpdate,
 		resolveSelfUpdateLocation: resolveDispatcherSelfUpdateLocation,
@@ -232,8 +233,8 @@ func shouldKeepDispatcherProcessCommand(args []string) bool {
 	}
 	switch args[0] {
 	case clicore.InstallCommandName, clicore.UpdateCommandName, clicore.UninstallCommandName,
-		clicore.LaunchCommandName, clicore.CompileCheckCommandName, clicore.VerifyProjectCommandName,
-		clicore.PackageCommandName:
+		clicore.LaunchCommandName, clicore.CreateProjectCommandName, clicore.CompileCheckCommandName,
+		clicore.VerifyProjectCommandName, clicore.PackageCommandName:
 		return true
 	default:
 		return false
@@ -307,24 +308,6 @@ func runRealCLICommand(ctx context.Context, realCLIPath string, args []string, s
 		return 1
 	}
 	return code
-}
-
-func dispatcherPinResolutionError(projectRoot string, cause error) clierrors.CLIError {
-	return clierrors.CLIError{
-		ErrorCode:   clierrors.ErrorCodeInternalError,
-		Phase:       clierrors.ErrorPhaseProjectResolve,
-		Message:     "Could not resolve the required uloop project runner for this Unity project.",
-		Retryable:   true,
-		SafeToRetry: true,
-		ProjectRoot: projectRoot,
-		NextActions: []string{
-			"Open the Unity project once so " + product.DisplayName + " can write `.uloop/project-runner-pin.json`.",
-			"Run the CLI setup from " + product.DisplayName + " Settings if the pin file is still missing.",
-		},
-		Details: map[string]any{
-			"Cause": cause.Error(),
-		},
-	}
 }
 
 func dispatcherRealCLIResolutionError(projectRoot string, pin dispatcherPin, cause error) clierrors.CLIError {

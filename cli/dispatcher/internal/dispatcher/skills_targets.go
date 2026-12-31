@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 var userHomeDir = os.UserHomeDir
@@ -82,7 +83,7 @@ func migrateLegacyManagedSkills(baseDir string, skills []skillDefinition) error 
 		if err := os.MkdirAll(filepath.Dir(managedDir), 0o755); err != nil {
 			return err
 		}
-		if err := os.Rename(legacyDir, managedDir); err != nil {
+		if err := heldfile.Rename(legacyDir, managedDir); err != nil {
 			return err
 		}
 	}
@@ -149,7 +150,7 @@ func removeDirIfExists(path string) (bool, error) {
 		}
 		return false, err
 	}
-	if err := os.RemoveAll(path); err != nil {
+	if err := heldfile.RemoveAll(path); err != nil {
 		return false, err
 	}
 	return true, nil

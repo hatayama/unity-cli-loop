@@ -6,6 +6,7 @@ func TestNativeCommandEntriesDeclareOwners(t *testing.T) {
 	// Verifies native command ownership lives in the command registry.
 	expectedOwners := map[string]CommandOwner{
 		LaunchCommandName:               DispatcherOwned,
+		CreateProjectCommandName:        DispatcherOwned,
 		CompileCheckCommandName:         DispatcherOwned,
 		VerifyProjectCommandName:        DispatcherOwned,
 		InstallCommandName:              DispatcherOwned,
@@ -43,6 +44,7 @@ func TestNativeCommandEntriesDeclareOwners(t *testing.T) {
 func TestIsDispatcherOwnedCommandName(t *testing.T) {
 	for _, command := range []string{
 		LaunchCommandName,
+		CreateProjectCommandName,
 		VerifyProjectCommandName,
 		InstallCommandName,
 		UpdateCommandName,
@@ -89,6 +91,7 @@ func TestIsRunnerOwnedCommandName(t *testing.T) {
 	}
 	for _, command := range []string{
 		LaunchCommandName,
+		CreateProjectCommandName,
 		InstallCommandName,
 		UpdateCommandName,
 		UninstallCommandName,

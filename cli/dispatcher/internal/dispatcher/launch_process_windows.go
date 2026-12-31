@@ -19,6 +19,11 @@ func killUnityProcess(pid int) error {
 	return killUnityProcessWithFallback(pid, killUnityProcessTree, killProcessById)
 }
 
+// killStartedUnityProcess stops an Editor that this command has started itself.
+func killStartedUnityProcess(pid int) error {
+	return killUnityProcess(pid)
+}
+
 // killUnityProcessTree kills the Editor and everything it spawned. taskkill lives in System32,
 // but a PATH that no longer resolves it must not make a restart impossible, so the caller falls
 // back to killing the Editor alone.

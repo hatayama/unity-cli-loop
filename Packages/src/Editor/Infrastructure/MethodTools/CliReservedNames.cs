@@ -15,6 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         private static readonly HashSet<string> Commands = new(StringComparer.Ordinal)
         {
             "launch",
+            "create-project",
             "compile-check",
             "verify-project",
             "list",

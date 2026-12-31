@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 // removeOwnedEntries deletes the owned entries present in the skill directory
@@ -20,7 +22,7 @@ func removeOwnedEntries(skillDir string, ownedEntries []os.DirEntry, dirEntries 
 		if findExactDirEntry(dirEntries, owned.Name()) == nil {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(skillDir, owned.Name())); err != nil {
+		if err := heldfile.RemoveAll(filepath.Join(skillDir, owned.Name())); err != nil {
 			return false, err
 		}
 		removedAny = true
@@ -47,7 +49,7 @@ func removeSkillDirWithIgnorableDebris(skillDir string, ownedEntries []os.DirEnt
 			return nil
 		}
 	}
-	return os.RemoveAll(skillDir)
+	return heldfile.RemoveAll(skillDir)
 }
 
 // isIgnorableStoreDebris authorizes deleting a leftover entry along with its
@@ -113,7 +115,7 @@ func removeEntryOfWrongType(destinationPath string, wantDir bool) error {
 		return nil
 	}
 	if info.IsDir() {
-		return os.RemoveAll(destinationPath)
+		return heldfile.RemoveAll(destinationPath)
 	}
 	return os.Remove(destinationPath)
 }
@@ -142,7 +144,7 @@ func removeStaleSyncArtifacts(skillDir string, ownedEntries []os.DirEntry) (bool
 		if findExactDirEntry(ownedEntries, entry.Name()) != nil {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(skillDir, entry.Name())); err != nil {
+		if err := heldfile.RemoveAll(filepath.Join(skillDir, entry.Name())); err != nil {
 			return false, err
 		}
 		removedAny = true

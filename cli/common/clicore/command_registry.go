@@ -4,6 +4,7 @@ import "github.com/hatayama/unity-cli-loop/common/product"
 
 const (
 	LaunchCommandName               = "launch"
+	CreateProjectCommandName        = "create-project"
 	CompileCheckCommandName         = "compile-check"
 	VerifyProjectCommandName        = "verify-project"
 	InstallCommandName              = "install"
@@ -41,6 +42,7 @@ const (
 
 var NativeCommands = []NativeCommandEntry{
 	{Name: LaunchCommandName, Description: "Open this Unity project with the matching Editor version", Owner: DispatcherOwned},
+	{Name: CreateProjectCommandName, Description: "Create a Unity project that is ready for uloop, and open it", Owner: DispatcherOwned},
 	// Why compile-check is hidden: its place beside `uloop compile` is not settled, so it stays
 	// runnable for development while nothing user-facing advertises it (ADR 0018, amendment).
 	{Name: CompileCheckCommandName, Description: "Compile changed assemblies with the Editor's bundled C# compiler without launching Unity", Owner: DispatcherOwned, Hidden: true},

@@ -100,6 +100,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
 | シーンやアセットを編集する | 専用のコマンド（`gameobject`、`component`、`prefab`、`material`、`animation` など）があり、**C# を書かなくてよい**。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す。ただし、繰り返しや条件は書けない | `execute-dynamic-code`：C# で編集するので、**繰り返しや条件のある編集も 1 回で済む**。`--undoable` を付ければ、途中で失敗したときに、開いているシーンを実行前に戻す |
+| プロジェクトを作る | `unity projects create`：Editor のバージョンとテンプレートを選んで作り、Pipeline パッケージも入れる。**足りない Editor とモジュールのインストール、リモートリポジトリの作成、Unity Cloud との紐付けも、同じコマンドでできる** | `create-project`：インストール済みの Editor とテンプレートを選んで作り、uloop のパッケージと `.gitignore` を入れて Unity を起動する。**コマンドを受け付けられるようになるまで待ち、エージェントのスキルも入れる** |
 | パッケージを追加する | `package add <名前> --confirm true`。`--wait` を付ければ、追加が終わるまで待つ | `Packages/manifest.json` を書き換えて `compile`：パッケージを読み込んでからコンパイルし、読み込めなかったときはその理由を返す |
 
 ## 公式 Unity CLI が得意なもの
@@ -107,7 +108,6 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | やりたいこと | 公式 Unity CLI |
 |---|---|
 | Unity Editor とモジュールのインストール・管理 | `unity install`、`unity editors`、`unity install-modules` |
-| プロジェクトの作成 | `unity projects create` |
 | サインインとライセンスの確認 | `unity auth`、`unity license` |
 | Editor を開かずに CI でビルドとテストを回す | `unity build`、`unity test`（JUnit レポート、シャーディング、リトライ、コードカバレッジ） |
 | ビルドしたゲームを起動して、Editor の外で操作する | `unity command --runtime`：ログを読む、キーやマウスを操作する、C# を実行する（IL2CPP を除く）など。対象は Windows、macOS、Linux の開発ビルド |
@@ -235,6 +235,16 @@ CLI は使っているあいだ、1 日に 1 回まで新しいリリースを�
 - Homebrew で入れた場合は自動更新しません。`brew upgrade uloop` で更新してください（バージョンを固定するには `brew pin uloop`）。
 
 </details>
+
+新しいプロジェクトを作るなら、残りは次のコマンドだけで済みます。プロジェクトを作り、パッケージとスキルを入れて、Unity を起動します：
+
+```bash
+uloop create-project my-game
+```
+
+インストール済みの一番新しい Unity で、3D のプロジェクトを作ります。`--template 2d` で 2D に、`--editor-version <バージョン>` で別のバージョンの Unity にできます。スキルは `.claude` と `.agents` に入ります。
+
+すでにあるプロジェクトに入れるときは、ステップ 2 に進みます。
 
 ### ステップ 2：Unity パッケージをインストールする
 
@@ -375,6 +385,9 @@ Skillsを使わずにCLIを直接呼び出すこともできます：
 ```bash
 # 利用可能なツール一覧を取得
 uloop list
+
+# 新しいUnityプロジェクトを作って起動
+uloop create-project my-game
 
 # 正しいバージョンでUnityプロジェクトを起動
 uloop launch
