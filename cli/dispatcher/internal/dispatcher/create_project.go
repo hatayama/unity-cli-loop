@@ -38,6 +38,8 @@ type createProjectDeps struct {
 	findEmptyTemplate    func(string, editorinstall.Dimension) (editorinstall.Template, bool)
 	createProject        func(context.Context, projectcreate.Request) error
 	latestPackageVersion func(context.Context) (string, error)
+	// endEditor ends an Editor that create-project has started itself.
+	endEditor func(pid int) error
 }
 
 func defaultCreateProjectDeps() createProjectDeps {
@@ -46,6 +48,7 @@ func defaultCreateProjectDeps() createProjectDeps {
 		findEmptyTemplate:    editorinstall.FindEmptyTemplate,
 		createProject:        projectcreate.Create,
 		latestPackageVersion: resolveLatestPackageVersion,
+		endEditor:            killStartedUnityProcess,
 	}
 }
 
@@ -77,7 +80,6 @@ type createProjectResponse struct {
 func tryHandleCreateProjectRequest(
 	ctx context.Context,
 	args []string,
-	startPath string,
 	globalProjectPath string,
 	stdout io.Writer,
 	stderr io.Writer,
@@ -90,11 +92,11 @@ func tryHandleCreateProjectRequest(
 		printCreateProjectHelp(stdout)
 		return true, 0
 	}
-	options, err := parseCreateProjectOptions(args[1:], startPath, globalProjectPath)
+	options, err := parseCreateProjectOptions(args[1:], globalProjectPath)
 	if err != nil {
 		return true, writeCreateProjectError(stderr, err)
 	}
-	return true, runCreateProject(ctx, options, startPath, stdout, stderr, deps)
+	return true, runCreateProject(ctx, options, stdout, stderr, deps)
 }
 
 func writeCreateProjectError(stderr io.Writer, err error) int {
@@ -107,12 +109,11 @@ func writeCreateProjectError(stderr io.Writer, err error) int {
 func runCreateProject(
 	ctx context.Context,
 	options createProjectOptions,
-	startPath string,
 	stdout io.Writer,
 	stderr io.Writer,
 	deps dispatcherRunDeps,
 ) int {
-	plan, err := planCreateProject(ctx, options, startPath, deps)
+	plan, err := planCreateProject(ctx, options, deps)
 	if err != nil {
 		return writeCreateProjectError(stderr, err)
 	}
@@ -146,9 +147,11 @@ func runCreateProject(
 func planCreateProject(
 	ctx context.Context,
 	options createProjectOptions,
-	startPath string,
 	deps dispatcherRunDeps,
 ) (createProjectPlan, error) {
+	if !options.batch && deps.launch.lacksXDisplay() {
+		return createProjectPlan{}, windowWithoutDisplayError()
+	}
 	if err := projectcreate.CheckFolder(options.folder); err != nil {
 		return createProjectPlan{}, err
 	}
@@ -157,7 +160,7 @@ func planCreateProject(
 		return createProjectPlan{}, err
 	}
 	plan := createProjectPlan{folder: options.folder, editor: editor, batch: options.batch}
-	plan.templatePath, plan.templateName, err = findCreateProjectTemplate(options.template, startPath, editor, deps.createProject)
+	plan.templatePath, plan.templateName, err = findCreateProjectTemplate(options.template, editor, deps.createProject)
 	if err != nil {
 		return createProjectPlan{}, err
 	}
@@ -222,7 +225,6 @@ func supportsUloopPackage(version string) bool {
 // findCreateProjectTemplate returns the path of the wanted template and the name to report it by.
 func findCreateProjectTemplate(
 	wanted string,
-	startPath string,
 	editor requestedEditor,
 	deps createProjectDeps,
 ) (string, string, error) {
@@ -235,18 +237,15 @@ func findCreateProjectTemplate(
 		return template.Path, strings.TrimSpace(template.Name + " " + template.Version), nil
 	}
 
-	path := wanted
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(startPath, path)
-	}
-	info, err := os.Stat(path)
+	path, err := filepath.Abs(wanted)
 	if err != nil {
+		return "", "", err
+	}
+	if _, err := os.Stat(path); err != nil {
 		return "", "", clierrors.InvalidValueArgumentError(createProjectTemplateOption, wanted, createProjectTemplateExpected)
 	}
-	if info.IsDir() {
-		if _, err := os.Stat(filepath.Join(path, "package.json")); err != nil {
-			return "", "", templateFolderWithoutPackageError(path)
-		}
+	if !editorinstall.IsTemplate(path) {
+		return "", "", notATemplateError(path)
 	}
 	return path, path, nil
 }
@@ -271,7 +270,7 @@ func createProjectWithUnity(
 		Template:        plan.templatePath,
 		WithoutGraphics: deps.launch.lacksXDisplay(),
 		NewCommand:      newUnityLaunchCommand,
-		EndEditor:       deps.launch.killUnityProcess,
+		EndEditor:       deps.createProject.endEditor,
 	})
 }
 
@@ -297,7 +296,8 @@ func launchCreatedProject(
 	return response, 0
 }
 
-// installSkillsIntoCreatedProject returns how many skills each agent folder got.
+// installSkillsIntoCreatedProject returns how many skills each agent folder has afterwards. Why not the number the
+// package brings: the skill of a tool that the project turned off is left out.
 func installSkillsIntoCreatedProject(projectRoot string) (int, error) {
 	options := skillCommandOptions{}
 	for _, id := range createProjectSkillTargetIDs {
@@ -314,12 +314,15 @@ func installSkillsIntoCreatedProject(projectRoot string) (int, error) {
 	if len(skills) == 0 {
 		return 0, errors.New("the uloop package in the project has no skills")
 	}
+	count := 0
 	for _, target := range options.targets {
-		if _, err := installSkillsForTarget(projectRoot, skillsInstallRootFor(projectRoot, options), target, skills, false, groupManagedSkillsForOptions(options)); err != nil {
+		result, err := installSkillsForTarget(projectRoot, skillsInstallRootFor(projectRoot, options), target, skills, false, groupManagedSkillsForOptions(options))
+		if err != nil {
 			return 0, err
 		}
+		count = result.installed + result.updated + result.skipped
 	}
-	return len(skills), nil
+	return count, nil
 }
 
 func writeCreateProjectResponse(

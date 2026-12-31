@@ -50,6 +50,19 @@ func FindEmptyTemplate(executablePath string, dimension Dimension) (Template, bo
 	return thisMachine().findEmptyTemplate(executablePath, dimension)
 }
 
+// IsTemplate reports whether path is a template a project can be made from: an archive, or a folder with the content of
+// one.
+func IsTemplate(path string) bool {
+	return thisMachine().isTemplate(path)
+}
+
+func (m machine) isTemplate(path string) bool {
+	if _, isArchive := m.readTemplate(path); isArchive {
+		return true
+	}
+	return m.exists(nativepath.Join(m.goos, path, "package.json")) && m.exists(nativepath.Join(m.goos, path, "ProjectData~"))
+}
+
 func (m machine) findEmptyTemplate(executablePath string, dimension Dimension) (Template, bool) {
 	templates := map[string]Template{}
 	folder := nativepath.Join(m.goos, m.resourcesFolder(executablePath), "PackageManager", "ProjectTemplates")

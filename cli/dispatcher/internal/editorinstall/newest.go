@@ -16,8 +16,9 @@ type Editor struct {
 // one version also the architecture.
 var installFolderPattern = regexp.MustCompile(`^(\d+\.\d+\.\d+[a-z]\d+(?:[a-z]\d+)?)(?:-arm64|-x86_64)?$`)
 
-// versionPartsPattern takes a version apart: three numbers, the letter of the release stage and the number within it.
-var versionPartsPattern = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)`)
+// versionPartsPattern takes a version apart: three numbers, the letter of the release stage and the number within it,
+// and the number after the letter that marks a build for one region.
+var versionPartsPattern = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)(?:[a-z](\d+))?`)
 
 // FindNewest returns the installed Editor with the highest version, from the places Find looks in. An alpha or a beta
 // counts only when no released version is installed. The result is false when there is no Editor at all.
@@ -79,7 +80,7 @@ func versionOrder(version string) []int {
 	for _, number := range []string{parts[1], parts[2], parts[3]} {
 		order = append(order, atoiOrZero(number))
 	}
-	return append(order, stage, atoiOrZero(parts[5]))
+	return append(order, stage, atoiOrZero(parts[5]), atoiOrZero(parts[6]))
 }
 
 func atoiOrZero(digits string) int {

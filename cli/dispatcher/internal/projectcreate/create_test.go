@@ -53,6 +53,11 @@ func runFakeUnity(behavior string, args []string) int {
 	case "has no license":
 		log("No valid Unity Editor license found. Please activate your license.")
 		return 1
+	case "fails at the end":
+		write("ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.1f1\n")
+		write("Packages/manifest.json", "{}")
+		log("Aborting batchmode due to failure")
+		return 1
 	case "refuses the template":
 		write("Temp/leftover", "")
 		log("Cancelling DisplayDialog: Error Failed to resolve project template")
@@ -139,11 +144,10 @@ func TestCreateRunsWithoutGraphicsWhereThereIsNoDisplay(t *testing.T) {
 }
 
 func TestCreateAcceptsAFolderThatOnlyHoldsAFreshRepository(t *testing.T) {
-	// Verifies that a repository without a project, and what an attempt left that ended before Unity made anything, are
-	// no obstacle, and that the ignore file of the repository stays as it is.
+	// Verifies that a repository without a project is no obstacle, and that its ignore file stays as it is.
 	useTemporaryLogFolder(t)
 	folder := t.TempDir()
-	for _, name := range []string{".git/HEAD", "README.md", "LICENSE", "Logs/shadercompiler.log", "Temp/leftover"} {
+	for _, name := range []string{".git/HEAD", "README.md", "LICENSE"} {
 		writeFile(t, filepath.Join(folder, filepath.FromSlash(name)), "")
 	}
 	writeFile(t, filepath.Join(folder, ".gitignore"), "mine\n")
@@ -158,13 +162,20 @@ func TestCreateAcceptsAFolderThatOnlyHoldsAFreshRepository(t *testing.T) {
 }
 
 func TestCreateRefusesAFolderInUse(t *testing.T) {
-	// Verifies that a folder with other content, and a path that is a file, are refused before Unity is started.
+	// Verifies that a folder with other content, and a path that is a file, are refused before Unity is started. A
+	// folder that is only named like a readme can hold work, and Unity empties a folder named Temp.
 	useTemporaryLogFolder(t)
 	inUse := t.TempDir()
 	writeFile(t, filepath.Join(inUse, "Assets", "Player.cs"), "")
+	backup := t.TempDir()
+	writeFile(t, filepath.Join(backup, "README-backup", "notes.txt"), "")
+	temporary := t.TempDir()
+	writeFile(t, filepath.Join(temporary, "Temp", "notes.txt"), "")
 	file := filepath.Join(t.TempDir(), "game")
 	writeFile(t, file, "")
-	for name, target := range map[string]string{"folder with a project": inUse, "file": file} {
+	for name, target := range map[string]string{
+		"folder with a project": inUse, "folder named like a readme": backup, "folder named Temp": temporary, "file": file,
+	} {
 		t.Run(name, func(t *testing.T) {
 			err := Create(context.Background(), requestFor(target, "creates"))
 
@@ -216,11 +227,82 @@ func TestCreateReportsWhatUnitySaid(t *testing.T) {
 			if !strings.Contains(strings.Join(shown.NextActions, "\n"), testCase.wantAction) {
 				t.Fatalf("next actions %q do not say %q", shown.NextActions, testCase.wantAction)
 			}
-			if checkErr := CheckFolder(folder); checkErr != nil {
-				t.Fatalf("a second attempt would be refused: %v", checkErr)
+			if left := namesIn(t, folder); len(left) != 0 {
+				t.Fatalf("%q was left in the way of a second attempt", left)
+			}
+			if last := shown.NextActions[len(shown.NextActions)-1]; last != "Run the same command again." {
+				t.Fatalf("the last action is %q", last)
 			}
 		})
 	}
+}
+
+func TestCreateFailsWhenUnityFailsAfterItMadeTheProject(t *testing.T) {
+	// Verifies that Unity's exit code counts also when the files of a project are there, because Unity can have stopped
+	// in the middle of them.
+	useTemporaryLogFolder(t)
+	folder := filepath.Join(t.TempDir(), "game")
+
+	err := Create(context.Background(), requestFor(folder, "fails at the end"))
+
+	var failed UnityFailedError
+	if !errors.As(err, &failed) || !strings.Contains(readFile(t, failed.LogPath), "Aborting batchmode") {
+		t.Fatalf("got %v, want a UnityFailedError with the log", err)
+	}
+	shown := failed.ToCLIError(clierrors.ErrorContext{Command: "create-project"})
+	if last := shown.NextActions[len(shown.NextActions)-1]; !strings.Contains(last, "Delete "+folder) {
+		t.Fatalf("the last action %q does not say what is in the way of a second attempt", last)
+	}
+}
+
+func TestCreateNeverAsksToDeleteWhatWasThereBefore(t *testing.T) {
+	// Verifies that after an attempt in a repository only what Unity made is to be deleted, by name: the folder itself
+	// holds the history of the repository.
+	useTemporaryLogFolder(t)
+	folder := t.TempDir()
+	writeFile(t, filepath.Join(folder, ".git", "HEAD"), "")
+	writeFile(t, filepath.Join(folder, "README.md"), "")
+
+	err := Create(cancelledOnceUnityHasStarted(folder), requestFor(folder, "hangs"))
+
+	shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
+	advice := strings.Join(shown.NextActions, "\n")
+	if !strings.Contains(advice, "Delete Assets in "+folder) || strings.Contains(advice, "README") || strings.Contains(advice, ".git") {
+		t.Fatalf("next actions %q", shown.NextActions)
+	}
+	if left := namesIn(t, folder); !slices.Equal(left, []string{".git", "Assets", "README.md"}) {
+		t.Fatalf("the folder holds %q", left)
+	}
+}
+
+func TestCreateStartsNoUnityWhereItCannotWrite(t *testing.T) {
+	// Verifies that a place where no folder can be made is noticed before Unity is started.
+	useTemporaryLogFolder(t)
+	file := filepath.Join(t.TempDir(), "file")
+	writeFile(t, file, "")
+	request := requestFor(filepath.Join(file, "game"), "creates")
+	request.NewCommand = func(string, []string) *exec.Cmd {
+		t.Error("Unity was started")
+		return exec.Command(os.Args[0], "-test.run=^$")
+	}
+
+	if err := Create(context.Background(), request); err == nil {
+		t.Fatal("no error")
+	}
+}
+
+// cancelledOnceUnityHasStarted returns a context that ends when the Unity that hangs has begun with the project.
+func cancelledOnceUnityHasStarted(folder string) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		defer cancel()
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if _, err := os.Stat(filepath.Join(folder, "Assets", "started.txt")); err == nil {
+				return
+			}
+		}
+	}()
+	return ctx
 }
 
 func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
@@ -228,16 +310,6 @@ func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
 	// that the unfinished project is in the way of the next attempt.
 	logs := useTemporaryLogFolder(t)
 	folder := filepath.Join(t.TempDir(), "game")
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		for {
-			if _, err := os.Stat(filepath.Join(folder, "Assets", "started.txt")); err == nil {
-				cancel()
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}()
 	startedAt := time.Now()
 	request := requestFor(folder, "hangs")
 	endedCount := 0
@@ -246,7 +318,7 @@ func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
 		return endProcess(pid)
 	}
 
-	err := Create(ctx, request)
+	err := Create(cancelledOnceUnityHasStarted(folder), request)
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v, want context.Canceled", err)

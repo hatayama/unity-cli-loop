@@ -41,7 +41,7 @@ func (err FolderInUseError) ToCLIError(context clierrors.ErrorContext) clierrors
 		Message:     err.Error(),
 		SafeToRetry: true,
 		Command:     context.Command,
-		NextActions: []string{"Pass another folder, or delete this one if it is left from an attempt that was not finished. Nothing was changed."},
+		NextActions: []string{"Pass another folder, or delete from this one what an unfinished attempt left there. Nothing was changed."},
 		Details:     map[string]any{"Folder": err.Folder},
 	}
 }
@@ -53,17 +53,19 @@ type UnityFailedError struct {
 	LogPath        string
 	lastLines      []string
 	missingLicense bool
+	left           leftovers
 	cause          error
 }
 
-func newUnityFailedError(folder string, logPath string, startedAt time.Time, cause error) UnityFailedError {
+func newUnityFailedError(left leftovers, logPath string, startedAt time.Time, cause error) UnityFailedError {
 	lines, _ := unityprocess.ReadEditorLogEnd(logPath, startedAt.Truncate(time.Second))
 	content, _ := os.ReadFile(logPath)
 	return UnityFailedError{
-		Folder:         folder,
+		Folder:         left.folder,
 		LogPath:        logPath,
 		lastLines:      lines,
 		missingLicense: strings.Contains(string(content), missingLicenseMarker),
+		left:           left,
 		cause:          cause,
 	}
 }
@@ -103,21 +105,13 @@ func (err UnityFailedError) nextActions() []string {
 	if err.missingLicense {
 		first = "Ask the user to sign in to Unity Hub (" + unityHubDownloadURL + ") and to activate a license there."
 	}
-	return []string{first, retryAction(err.Folder)}
-}
-
-// retryAction says how to try again after an attempt that made no complete project in folder.
-func retryAction(folder string) string {
-	if CheckFolder(folder) != nil {
-		return "Delete " + folder + ", which holds an unfinished project now, and run the same command again."
-	}
-	return "Run the same command again."
+	return []string{first, err.left.nextAttempt()}
 }
 
 // InterruptedError reports that the caller stopped the command while Unity was making the project.
 type InterruptedError struct {
-	Folder string
-	cause  error
+	left  leftovers
+	cause error
 }
 
 func (err InterruptedError) Error() string {
@@ -132,6 +126,6 @@ func (err InterruptedError) ToCLIError(context clierrors.ErrorContext) clierrors
 	interrupted := clierrors.ClassifyError(err.cause, context)
 	interrupted.Message = err.Error()
 	// Why not the usual advice to look at Unity: this Unity has been ended.
-	interrupted.NextActions = []string{retryAction(err.Folder)}
+	interrupted.NextActions = []string{err.left.nextAttempt()}
 	return interrupted
 }

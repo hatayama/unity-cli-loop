@@ -15,7 +15,10 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
-const logFileNamePattern = "uloop-create-project-*.log"
+const (
+	gitignoreFileName  = ".gitignore"
+	logFileNamePattern = "uloop-create-project-*.log"
+)
 
 //go:embed gitignore.txt
 var gitignoreContent []byte
@@ -38,8 +41,8 @@ type Request struct {
 	WithoutGraphics bool
 	// NewCommand builds the command that starts the Editor with the given arguments.
 	NewCommand func(editorPath string, args []string) *exec.Cmd
-	// EndEditor ends the Editor with the given process id, together with the programs it started where these would live
-	// on.
+	// EndEditor ends the Editor with the given process id, and the programs it started, because those can go on writing
+	// into the folder.
 	EndEditor func(pid int) error
 }
 
@@ -56,28 +59,33 @@ func CheckFolder(folder string) error {
 		return err
 	}
 	for _, entry := range entries {
-		if !canStayBesideNewProject(entry.Name()) {
+		if !canStayBesideNewProject(entry) {
 			return FolderInUseError{Folder: folder, Entry: entry.Name()}
 		}
 	}
 	return nil
 }
 
-// canStayBesideNewProject reports whether a file or folder of this name is no sign of other work in the folder: what a
-// new repository starts with, hidden files, and what Unity leaves when it ends before it has made anything.
-func canStayBesideNewProject(name string) bool {
-	lowerName := strings.ToLower(name)
-	return strings.HasPrefix(name, ".") ||
-		strings.HasPrefix(lowerName, "readme") ||
-		strings.HasPrefix(lowerName, "license") ||
-		name == "Logs" || name == "Temp"
+// canStayBesideNewProject reports whether entry is no sign of other work in the folder: a hidden file or folder, or one
+// of the files a new repository starts with.
+func canStayBesideNewProject(entry fs.DirEntry) bool {
+	name := strings.ToLower(entry.Name())
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	return !entry.IsDir() && (strings.HasPrefix(name, "readme") || strings.HasPrefix(name, "license"))
 }
 
 // Create makes the project and returns when Unity has ended. It also adds a .gitignore for Unity projects unless the
-// folder has one. It returns a FolderInUseError before it starts anything, and a UnityFailedError when Unity made no
-// project. When ctx is cancelled it ends Unity and returns an InterruptedError, and what Unity had made until then stays.
+// folder has one. It returns a FolderInUseError before it changes anything, and a UnityFailedError when Unity made no
+// project. When ctx is cancelled it ends Unity and returns an InterruptedError. After either of these two the folder has
+// what was there before, and what Unity had made of a project until then; the error says which of it is in the way.
 func Create(ctx context.Context, request Request) error {
 	if err := CheckFolder(request.Folder); err != nil {
+		return err
+	}
+	folder, err := prepareFolder(request.Folder)
+	if err != nil {
 		return err
 	}
 	logPath, err := newLogFile()
@@ -88,17 +96,17 @@ func Create(ctx context.Context, request Request) error {
 	runErr := runToItsEnd(ctx, request.NewCommand(request.EditorPath, unityArgs(request, logPath)), request.EndEditor)
 	if ctx.Err() != nil {
 		_ = os.Remove(logPath)
-		return InterruptedError{Folder: request.Folder, cause: ctx.Err()}
+		return InterruptedError{left: folder.clearFailedAttempt(), cause: ctx.Err()}
 	}
 	if runErr != nil || !hasProject(request.Folder) {
-		return newUnityFailedError(request.Folder, logPath, startedAt, runErr)
+		return newUnityFailedError(folder.clearFailedAttempt(), logPath, startedAt, runErr)
 	}
 	_ = os.Remove(logPath)
-	return addGitignore(request.Folder)
+	return nil
 }
 
-// newLogFile makes the file for Unity's log. Why not in the project: Unity has yet to make that folder, and a run that
-// fails would leave it with content.
+// newLogFile makes the file for Unity's log. Why not in the project: the log of a run that fails has to stay, and it
+// would be in the way of the next attempt there.
 func newLogFile() (string, error) {
 	file, err := os.CreateTemp("", logFileNamePattern)
 	if err != nil {
@@ -146,16 +154,4 @@ func hasProject(folder string) bool {
 		}
 	}
 	return true
-}
-
-func addGitignore(folder string) error {
-	file, err := os.OpenFile(filepath.Join(folder, ".gitignore"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, writeErr := file.Write(gitignoreContent)
-	return errors.Join(writeErr, file.Close())
 }

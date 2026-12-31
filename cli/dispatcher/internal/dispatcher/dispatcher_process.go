@@ -67,7 +67,7 @@ func tryHandlePreConnectionRequestWithDeps(
 	if handled, code := tryHandleLaunchRequestWithDeps(ctx, remainingArgs, startPath, projectPath, stdout, stderr, deps.launch); handled {
 		return true, code
 	}
-	if handled, code := tryHandleCreateProjectRequest(ctx, remainingArgs, startPath, projectPath, stdout, stderr, deps); handled {
+	if handled, code := tryHandleCreateProjectRequest(ctx, remainingArgs, projectPath, stdout, stderr, deps); handled {
 		return true, code
 	}
 	if handled, code := tryHandleCompileCheckRequest(ctx, remainingArgs, startPath, projectPath, stdout, stderr); handled {

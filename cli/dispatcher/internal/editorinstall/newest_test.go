@@ -80,6 +80,7 @@ func TestFindNewestOrdersVersions(t *testing.T) {
 		"a build of one architecture":      {[]string{"2022.3.62f3", "6000.0.1f1-x86_64"}, "6000.0.1f1"},
 		"other folders are not an Editor":  {[]string{"6000.7.0f1", "backup", "7000.0.0f1-old"}, "6000.7.0f1"},
 		"a Chinese build keeps its suffix": {[]string{"2022.3.62f3c1", "2022.3.61f1"}, "2022.3.62f3c1"},
+		"the number in the suffix counts":  {[]string{"2022.3.62f3c1", "2022.3.62f3c2"}, "2022.3.62f3c2"},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -13,7 +13,8 @@ const errorCodeUloopPackageNotInstalled = "ULOOP_PACKAGE_NOT_INSTALLED"
 // dispatcherPinResolutionError explains why it is not known which project runner the project needs. The package tells
 // it, so either the project does not have the package, or Unity has not downloaded it yet.
 func dispatcherPinResolutionError(projectRoot string, cause error) clierrors.CLIError {
-	if manifestLacksUloopPackage(projectRoot) {
+	details := map[string]any{"Cause": cause.Error()}
+	if lacksUloopPackage(projectRoot) {
 		return clierrors.CLIError{
 			ErrorCode:   errorCodeUloopPackageNotInstalled,
 			Phase:       clierrors.ErrorPhaseProjectResolve,
@@ -21,9 +22,10 @@ func dispatcherPinResolutionError(projectRoot string, cause error) clierrors.CLI
 			SafeToRetry: true,
 			ProjectRoot: projectRoot,
 			NextActions: []string{
-				"Run `uloop package install` to add the package to the project.",
-				"Then run `uloop launch`, which opens the project, or brings Unity to the front so that it loads the package.",
+				"In " + projectRoot + ", run `uloop package install` to add the package.",
+				"Then run `uloop launch` there, which opens the project, or brings Unity to the front so that it loads the package.",
 			},
+			Details: details,
 		}
 	}
 	return clierrors.CLIError{
@@ -37,18 +39,29 @@ func dispatcherPinResolutionError(projectRoot string, cause error) clierrors.CLI
 			"Run `uloop launch` to open the Unity project once, so that " + product.DisplayName + " can write `.uloop/project-runner-pin.json`.",
 			"Run the CLI setup from " + product.DisplayName + " Settings if the pin file is still missing.",
 		},
-		Details: map[string]any{
-			"Cause": cause.Error(),
-		},
+		Details: details,
 	}
 }
 
-// manifestLacksUloopPackage reports whether the project's manifest can be read and does not name the uloop package.
-func manifestLacksUloopPackage(projectRoot string) bool {
+// lacksUloopPackage reports whether the project certainly does not have the uloop package: its manifest can be read and
+// does not name it, and it is not one of the packages that lie in the project itself, which no manifest names.
+func lacksUloopPackage(projectRoot string) bool {
 	content, err := os.ReadFile(filepath.Join(projectRoot, filepath.FromSlash(dispatcherPackagesManifestRelativePath)))
 	if err != nil {
 		return false
 	}
 	status, err := inspectPackageManifestStatus(content)
-	return err == nil && !status.dependencyInstalled
+	return err == nil && !status.dependencyInstalled && !embedsUloopPackage(projectRoot)
+}
+
+func embedsUloopPackage(projectRoot string) bool {
+	packagesFolder := filepath.Join(projectRoot, dispatcherPackagesRelativePath)
+	entries, _ := os.ReadDir(packagesFolder)
+	for _, entry := range entries {
+		info, err := readDispatcherPackageInfo(filepath.Join(packagesFolder, entry.Name(), dispatcherPackageJSONFileName))
+		if err == nil && info.Name == dispatcherUnityPackageName {
+			return true
+		}
+	}
+	return false
 }

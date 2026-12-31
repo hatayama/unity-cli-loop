@@ -56,13 +56,25 @@ func editorWithoutTemplateError(version string, dimension string) error {
 	}
 }
 
-func templateFolderWithoutPackageError(folder string) error {
+func notATemplateError(path string) error {
 	return &clierrors.ArgumentError{
-		Message:     folder + " is not a template: it has no package.json.",
-		Option:      createProjectTemplateOption,
-		Received:    folder,
+		Message:  path + " is not a template of a Unity project.",
+		Option:   createProjectTemplateOption,
+		Received: path,
+		Command:  clicore.CreateProjectCommandName,
+		NextActions: []string{
+			"Pass the archive (.tgz) of a template, or the folder that contains its package.json and its ProjectData~ folder.",
+		},
+	}
+}
+
+// windowWithoutDisplayError reports a machine on which an Editor with a window would end at once.
+func windowWithoutDisplayError() error {
+	return &clierrors.ArgumentError{
+		Message:     "Unity cannot open a window here, because there is no X display (DISPLAY is not set).",
+		Option:      launchBatchOption,
 		Command:     clicore.CreateProjectCommandName,
-		NextActions: []string{"Pass the folder that contains the package.json and the ProjectData~ folder of the template."},
+		NextActions: []string{"Add `" + launchBatchOption + "` to work without a window, or set DISPLAY to an X display."},
 	}
 }
 

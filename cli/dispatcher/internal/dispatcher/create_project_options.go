@@ -29,7 +29,7 @@ type createProjectOptions struct {
 	batch    bool
 }
 
-func parseCreateProjectOptions(args []string, startPath string, globalProjectPath string) (createProjectOptions, error) {
+func parseCreateProjectOptions(args []string, globalProjectPath string) (createProjectOptions, error) {
 	if globalProjectPath != "" {
 		return createProjectOptions{}, &clierrors.ArgumentError{
 			Message:     "create-project does not take --" + tooldocs.ProjectPathFlagName + ", because the project does not exist yet.",
@@ -53,10 +53,11 @@ func parseCreateProjectOptions(args []string, startPath string, globalProjectPat
 			NextActions: []string{"Pass a folder that is empty or does not exist yet: `" + createProjectUsage + "`."},
 		}
 	}
-	if !filepath.IsAbs(options.folder) {
-		options.folder = filepath.Join(startPath, options.folder)
+	folder, err := filepath.Abs(options.folder)
+	if err != nil {
+		return createProjectOptions{}, err
 	}
-	options.folder = filepath.Clean(options.folder)
+	options.folder = folder
 	return options, nil
 }
 
@@ -69,11 +70,11 @@ func applyCreateProjectArgument(options *createProjectOptions, args []string, in
 		options.batch = true
 		return index, nil
 	case name == createProjectEditorVersionOption:
-		value, consumed, err := readLaunchOptionValue(arg, args, index)
+		value, consumed, err := readCreateProjectOptionValue(arg, args, index)
 		options.editorVersion = value
 		return nextLaunchOptionIndex(index, consumed), err
 	case name == createProjectTemplateOption:
-		value, consumed, err := readLaunchOptionValue(arg, args, index)
+		value, consumed, err := readCreateProjectOptionValue(arg, args, index)
 		options.template = value
 		return nextLaunchOptionIndex(index, consumed), err
 	case strings.HasPrefix(arg, "-"):
@@ -96,6 +97,17 @@ func applyCreateProjectArgument(options *createProjectOptions, args []string, in
 		options.folder = arg
 		return index, nil
 	}
+}
+
+// readCreateProjectOptionValue reads the value of an option and refuses an empty one. Why: a script passes one when its
+// variable is not set, and the project would then be made with another Editor than was meant.
+func readCreateProjectOptionValue(arg string, args []string, index int) (string, bool, error) {
+	value, consumed, err := readLaunchOptionValue(arg, args, index)
+	if err == nil && strings.TrimSpace(value) == "" {
+		option, _, _ := strings.Cut(arg, "=")
+		return "", false, clierrors.MissingValueArgumentError(option)
+	}
+	return value, consumed, err
 }
 
 func printCreateProjectHelp(stdout io.Writer) {

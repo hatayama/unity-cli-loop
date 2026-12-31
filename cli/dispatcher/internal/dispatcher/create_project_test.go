@@ -1,7 +1,9 @@
 package dispatcher
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +28,8 @@ const (
 // createProjectMachine stands in for the machine create-project runs on: its Editors, Unity itself, and OpenUPM.
 type createProjectMachine struct {
 	deps dispatcherRunDeps
+	// versions are the versions of the Editors, by their paths.
+	versions map[string]string
 	// requests are the projects Unity was asked to make.
 	requests []projectcreate.Request
 	// packageAtLaunch is what the manifest said about the uloop package when the Editor was started.
@@ -34,7 +38,10 @@ type createProjectMachine struct {
 
 func newCreateProjectMachine(t *testing.T) *createProjectMachine {
 	t.Helper()
-	machine := &createProjectMachine{deps: fakeDispatcherRunDeps(t)}
+	machine := &createProjectMachine{
+		deps:     fakeDispatcherRunDeps(t),
+		versions: map[string]string{"<NEWEST_EDITOR>": newestTestEditorVersion},
+	}
 	machine.deps.launch = isolatedLaunchTestDeps(t)
 	machine.deps.launch.lacksXDisplay = func() bool { return false }
 	// Why here: Unity downloads the package when it opens the project, so the skills are not there before.
@@ -55,13 +62,13 @@ func newCreateProjectMachine(t *testing.T) *createProjectMachine {
 		findNewestEditor: func() (editorinstall.Editor, bool) {
 			return editorinstall.Editor{Version: newestTestEditorVersion, ExecutablePath: "<NEWEST_EDITOR>"}, true
 		},
-		findEmptyTemplate: func(_ string, dimension editorinstall.Dimension) (editorinstall.Template, bool) {
-			return editorinstall.Template{Path: "<TEMPLATES>/" + string(dimension), Name: "empty." + string(dimension), Version: "1.2.3"}, true
+		findEmptyTemplate: func(editorPath string, dimension editorinstall.Dimension) (editorinstall.Template, bool) {
+			return editorinstall.Template{Path: templateOf(editorPath, dimension), Name: "empty." + string(dimension), Version: "1.2.3"}, true
 		},
 		createProject: func(_ context.Context, request projectcreate.Request) error {
 			machine.requests = append(machine.requests, request)
 			for path, content := range map[string]string{
-				"ProjectSettings/ProjectVersion.txt": "m_EditorVersion: " + newestTestEditorVersion + "\n",
+				"ProjectSettings/ProjectVersion.txt": "m_EditorVersion: " + machine.versions[request.EditorPath] + "\n",
 				"Packages/manifest.json":             `{"dependencies":{}}`,
 				"Assets/Scenes/SampleScene.unity":    "",
 			} {
@@ -74,6 +81,10 @@ func newCreateProjectMachine(t *testing.T) *createProjectMachine {
 	return machine
 }
 
+func templateOf(editorPath string, dimension editorinstall.Dimension) string {
+	return editorPath + "/templates/" + string(dimension)
+}
+
 type createProjectCall struct {
 	code   int
 	stdout string
@@ -81,8 +92,13 @@ type createProjectCall struct {
 }
 
 func (machine *createProjectMachine) run(args ...string) createProjectCall {
+	return machine.runUntil(context.Background(), args...)
+}
+
+// runUntil runs the command until it ends or ctx does.
+func (machine *createProjectMachine) runUntil(ctx context.Context, args ...string) createProjectCall {
 	var stdout, stderr bytes.Buffer
-	code := runDispatcherWithDeps(context.Background(), append([]string{"create-project"}, args...), &stdout, &stderr, machine.deps)
+	code := runDispatcherWithDeps(ctx, append([]string{"create-project"}, args...), &stdout, &stderr, machine.deps)
 	return createProjectCall{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
@@ -121,7 +137,7 @@ func TestCreateProjectBringsTheProjectToWhereCommandsWork(t *testing.T) {
 	}
 	folder := filepath.Join(currentFolder, "game")
 	if len(machine.requests) != 1 || machine.requests[0].Folder != folder ||
-		machine.requests[0].EditorPath != "<NEWEST_EDITOR>" || machine.requests[0].Template != "<TEMPLATES>/3d" {
+		machine.requests[0].EditorPath != "<NEWEST_EDITOR>" || machine.requests[0].Template != templateOf("<NEWEST_EDITOR>", editorinstall.Empty3D) {
 		t.Fatalf("Unity was asked for %+v", machine.requests)
 	}
 	if machine.packageAtLaunch != newestTestPackage {
@@ -140,11 +156,13 @@ func TestCreateProjectBringsTheProjectToWhereCommandsWork(t *testing.T) {
 }
 
 func TestCreateProjectFollowsItsOptions(t *testing.T) {
-	// Verifies that the Editor, the template and the missing window that were asked for reach Unity.
+	// Verifies that the Editor, the template and the missing window that were asked for reach Unity, and that the same
+	// Editor brings the template and opens the project.
 	folder := filepath.Join(t.TempDir(), "game")
 	machine := newCreateProjectMachine(t)
 	resolved := []string{}
 	fakeUnity := fakeUnityExecutablePath(t)
+	machine.versions[fakeUnity] = "6000.0.1f1"
 	machine.deps.launch.resolveUnityExecutablePath = func(version string) (string, error) {
 		resolved = append(resolved, version)
 		return fakeUnity, nil
@@ -153,10 +171,10 @@ func TestCreateProjectFollowsItsOptions(t *testing.T) {
 
 	response := machine.run(folder, "--editor-version=6000.0.1f1", "--template", "2d", "--batch").response(t)
 
-	if resolved[0] != "6000.0.1f1" || response.EditorVersion != "6000.0.1f1" {
+	if !slices.Equal(slices.Compact(resolved), []string{"6000.0.1f1"}) || response.EditorVersion != "6000.0.1f1" {
 		t.Fatalf("looked for %q and answered %q", resolved, response.EditorVersion)
 	}
-	if request := machine.requests[0]; request.EditorPath != fakeUnity || request.Template != "<TEMPLATES>/2d" || !request.WithoutGraphics {
+	if request := machine.requests[0]; request.EditorPath != fakeUnity || request.Template != templateOf(fakeUnity, editorinstall.Empty2D) || !request.WithoutGraphics {
 		t.Fatalf("Unity was asked for %+v", request)
 	}
 	if !response.NoGraphics {
@@ -168,8 +186,9 @@ func TestCreateProjectTakesATemplateFromAPath(t *testing.T) {
 	// Verifies that a template of the user's own is taken as a file or as a folder, from a path below the current one.
 	current := t.TempDir()
 	t.Chdir(current)
-	writeVerifyProjectFile(t, filepath.Join(current, "mine.tgz"), "")
-	writeVerifyProjectFile(t, filepath.Join(current, "unpacked", "package.json"), "{}")
+	writeTemplateArchive(t, filepath.Join(current, "mine.tgz"))
+	writeVerifyProjectFile(t, filepath.Join(current, "unpacked", "package.json"), `{"name":"com.example.template"}`)
+	writeVerifyProjectFile(t, filepath.Join(current, "unpacked", "ProjectData~", "Packages", "manifest.json"), "{}")
 	for _, template := range []string{"mine.tgz", "unpacked"} {
 		t.Run(template, func(t *testing.T) {
 			machine := newCreateProjectMachine(t)
@@ -184,11 +203,86 @@ func TestCreateProjectTakesATemplateFromAPath(t *testing.T) {
 	}
 }
 
+func writeTemplateArchive(t *testing.T, path string) {
+	t.Helper()
+	var archive bytes.Buffer
+	compressed := gzip.NewWriter(&archive)
+	files := tar.NewWriter(compressed)
+	content := `{"name":"com.example.template"}`
+	headerErr := files.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0o644, Size: int64(len(content))})
+	_, writeErr := files.Write([]byte(content))
+	if err := errors.Join(headerErr, writeErr, files.Close(), compressed.Close()); err != nil {
+		t.Fatal(err)
+	}
+	writeVerifyProjectFile(t, path, archive.String())
+}
+
+func TestCreateProjectTakesAPathWithoutADrive(t *testing.T) {
+	// Verifies that a path from the root of the drive is not taken for one below the current folder. Only on Windows is
+	// it different from an absolute path.
+	current, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(current)
+	want := filepath.Join(filepath.Dir(current), "game")
+	machine := newCreateProjectMachine(t)
+
+	machine.run(strings.TrimPrefix(want, filepath.VolumeName(want))).response(t)
+
+	if got := machine.requests[0].Folder; got != want {
+		t.Fatalf("Unity was asked for %q, want %q", got, want)
+	}
+}
+
+func TestCreateProjectCountsTheSkillsThatAreInstalled(t *testing.T) {
+	// Verifies that the skill of a tool that the project turned off is not in the count, because it is not installed.
+	folder := filepath.Join(t.TempDir(), "game")
+	writeVerifyProjectFile(t, filepath.Join(folder, ".uloop", "settings.tools.json"), `{"disabledTools":["compile"]}`)
+
+	response := newCreateProjectMachine(t).run(folder).response(t)
+
+	if response.SkillCount != 0 {
+		t.Fatalf("the answer counts %d skills", response.SkillCount)
+	}
+}
+
+func TestCreateProjectHandsAnInterruptionOnToUnity(t *testing.T) {
+	// Verifies that Ctrl+C reaches the run that makes the project, and that it can end that Unity.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	machine := newCreateProjectMachine(t)
+	ended := []int{}
+	machine.deps.createProject.endEditor = func(pid int) error {
+		ended = append(ended, pid)
+		return nil
+	}
+	machine.deps.createProject.createProject = func(ctx context.Context, request projectcreate.Request) error {
+		cancel()
+		if ctx.Err() == nil {
+			t.Error("the run that makes the project does not end with the command")
+		}
+		if err := request.EndEditor(42); err != nil {
+			t.Error(err)
+		}
+		return ctx.Err()
+	}
+
+	failure := machine.runUntil(ctx, filepath.Join(t.TempDir(), "game")).failure(t)
+
+	if failure.ErrorCode != "INTERRUPTED" || !slices.Equal(ended, []int{42}) {
+		t.Fatalf("got %+v, ended %v", failure, ended)
+	}
+}
+
 func TestCreateProjectRefusesBeforeAnythingIsMade(t *testing.T) {
 	// Verifies that everything that can be known beforehand stops the command while there is still no project.
 	inUse := t.TempDir()
 	writeVerifyProjectFile(t, filepath.Join(inUse, "Assets", "Player.cs"), "")
 	notATemplate := t.TempDir()
+	writeVerifyProjectFile(t, filepath.Join(notATemplate, "package.json"), `{"name":"com.example.package"}`)
+	notAnArchive := filepath.Join(t.TempDir(), "mine.tgz")
+	writeVerifyProjectFile(t, notAnArchive, "")
 	newFolder := filepath.Join(t.TempDir(), "game")
 	cases := map[string]struct {
 		args     []string
@@ -204,7 +298,19 @@ func TestCreateProjectRefusesBeforeAnythingIsMade(t *testing.T) {
 		"folder in use":            {args: []string{inUse}, wantCode: "PROJECT_FOLDER_IN_USE", wantText: "Assets"},
 		"template that is missing": {args: []string{newFolder, "--template", "3D"}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--template"},
 		"folder that is no template": {
-			args: []string{newFolder, "--template", notATemplate}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "package.json",
+			args: []string{newFolder, "--template", notATemplate}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "not a template",
+		},
+		"file that is no template": {
+			args: []string{newFolder, "--template", notAnArchive}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "not a template",
+		},
+		"empty version":  {args: []string{newFolder, "--editor-version", ""}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--editor-version"},
+		"empty template": {args: []string{newFolder, "--template", " "}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--template"},
+		"window without a display": {
+			args: []string{newFolder},
+			change: func(machine *createProjectMachine) {
+				machine.deps.launch.lacksXDisplay = func() bool { return true }
+			},
+			wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--batch",
 		},
 		"Editor that is not installed": {
 			args: []string{newFolder, "--editor-version", "6000.9.9f1"},
