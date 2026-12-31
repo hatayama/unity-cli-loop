@@ -36,6 +36,8 @@ type NotFoundError struct {
 	Version string
 	// SearchedPaths lists the executables that were looked for, in order.
 	SearchedPaths []string
+	// IsUnfinished is true when there is one that its installer has not finished.
+	IsUnfinished bool
 }
 
 func (err NotFoundError) Error() string {
@@ -44,7 +46,7 @@ func (err NotFoundError) Error() string {
 
 // Find returns the executable of the installed Editor of version. It looks where Unity Hub installs Editors by default,
 // then in the folder Unity Hub was told to use instead, then at the Editors added to Unity Hub by hand, and returns a
-// NotFoundError when none of them has it.
+// NotFoundError when none of them has it. An Editor that uloop has begun to install does not count before it is complete.
 func Find(version string) (string, error) {
 	return thisMachine().find(version)
 }
@@ -85,6 +87,7 @@ func (m machine) find(version string) (string, error) {
 		return "", fmt.Errorf("unity Editors are not supported on %s", m.goos)
 	}
 	searchedPaths := []string{}
+	isUnfinished := false
 	if !isFolderName(version) {
 		return "", NotFoundError{Version: version, SearchedPaths: searchedPaths}
 	}
@@ -95,13 +98,14 @@ func (m machine) find(version string) (string, error) {
 			if slices.Contains(searchedPaths, executable) {
 				continue
 			}
-			if m.exists(executable) {
+			if m.isComplete(version, executable) {
 				return executable, nil
 			}
+			isUnfinished = isUnfinished || m.exists(executable)
 			searchedPaths = append(searchedPaths, executable)
 		}
 	}
-	return "", NotFoundError{Version: version, SearchedPaths: searchedPaths}
+	return "", NotFoundError{Version: version, SearchedPaths: searchedPaths, IsUnfinished: isUnfinished}
 }
 
 // isFolderName reports whether version names a folder and leads nowhere else. Why it is checked: the version comes from

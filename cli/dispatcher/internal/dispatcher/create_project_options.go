@@ -127,7 +127,7 @@ func printCreateProjectHelp(stdout io.Writer) {
 		"Options:",
 		"  --editor-version <version>  Use this installed Unity Editor (default: the newest installed release)",
 		"  --install-editor            Download and install the Editor when it is missing, which takes several GB; without",
-		"                              --editor-version and without any Editor, the newest with long-term support (macOS only)",
+		"                              --editor-version and without any Editor, the newest with long-term support (macOS, Windows)",
 		"  --template <3d|2d|path>     Start from the Editor's empty 3D or 2D project, or from a template file or folder",
 		"                              (default: 3d)",
 		"  --batch                     Start Unity without a window, as `uloop launch --batch` does",

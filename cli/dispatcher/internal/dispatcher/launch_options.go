@@ -188,7 +188,7 @@ func printLaunchHelp(stdout io.Writer) {
 	clicore.WriteLine(stdout, "      --batch            Start the Editor in batch mode: no window. A running GUI Editor needs --restart")
 	clicore.WriteLine(stdout, "      --editor-version <version>")
 	clicore.WriteLine(stdout, "                          Use this Unity Editor version instead of ProjectVersion.txt")
-	clicore.WriteLine(stdout, "      --install-editor   Download and install the Editor when it is missing: several GB (macOS only)")
+	clicore.WriteLine(stdout, "      --install-editor   Download and install the Editor when it is missing: several GB (macOS, Windows)")
 	clicore.WriteLine(stdout, "  -p, --platform <name>  Pass Unity -buildTarget when launching")
 	clicore.WriteLine(stdout, "      --log-file <path>  Write this Editor's log to <path> instead of the log every Editor shares")
 	clicore.WriteLine(stdout, "      --max-depth <n>    Max directory depth when auto-searching for the project (default: 3, -1 = unlimited)")

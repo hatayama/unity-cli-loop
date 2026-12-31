@@ -41,13 +41,17 @@ func (offer installOffer) refusal() string {
 	if offer != installRefused {
 		return ""
 	}
-	return " `" + installEditorOption + "` works only on macOS so far."
+	return " `" + installEditorOption + "` works only on macOS and Windows so far."
 }
 
 // installOfferAction leaves the decision to the user, because a download of that size can cost money or take long.
-func installOfferAction(editor string) string {
-	return "If the user agrees to a download of several GB, run the same command again with `" + installEditorOption +
+func installOfferAction(editor string, goos string) string {
+	action := "If the user agrees to a download of several GB, run the same command again with `" + installEditorOption +
 		"`: it installs " + editor + " and goes on."
+	if goos == "windows" {
+		action += " After the download Windows usually asks for permission to install it, so tell the user to be at the machine and to confirm."
+	}
+	return action
 }
 
 // withInstallOffer adds to an error about a missing version what the command can do about it itself.

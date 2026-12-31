@@ -1,14 +1,14 @@
 // Package editorsetup installs a Unity Editor that is missing on this machine: it downloads the Editor from Unity and
 // puts it where Unity Hub keeps its Editors, so that the Hub and everything that looks there finds it.
+//
+// The way is the same on macOS and Windows up to the checked package. Then a packaging takes over: on macOS the package
+// is unpacked here (unpacking.go), and on Windows it is an installer that does the rest itself (installing.go).
 package editorsetup
 
 import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
 	"time"
 
@@ -29,16 +29,19 @@ const (
 
 // IsSupported reports whether Install works on this operating system.
 func IsSupported() bool {
-	return runtime.GOOS == "darwin"
+	return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
 }
 
 // Install installs the Editor of version, or the newest one with long-term support when version is empty, and returns
-// the version it installed. Only the Editor itself is installed; Unity Hub can add modules to it afterwards. It needs no
-// password as long as the user may write to the folder of Unity Hub's Editors.
+// the version it installed. Only the Editor itself is installed. On macOS it needs no password as long as the user may
+// write to the folder of Unity Hub's Editors, and the Hub can add modules to the Editor afterwards. On Windows the user has
+// to confirm a dialog unless this process has administrator rights, and the Hub can add modules only when the user may
+// write to that folder.
 //
 // What it does takes minutes, and report gets a line about each step. When it is interrupted or the network fails, what
-// was downloaded stays, and the next call for that version goes on from there; the error says so. An Editor is in its
-// place only when it is complete. It is there after an error only when the message says so: then just the cleanup failed.
+// was downloaded stays, and the next call for that version goes on from there; the error says so. An Editor that is not
+// complete is not in its place, or on Windows editorinstall does not find it. After an error a complete one is there only
+// when the message says so: then just the cleanup failed, or the interruption came too late to stop the installer.
 func Install(ctx context.Context, version string, report func(string)) (string, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {
@@ -47,10 +50,26 @@ func Install(ctx context.Context, version string, report func(string)) (string, 
 	return thisMachine(folder).install(ctx, version, report)
 }
 
+// Find returns the executable of the installed Editor of version, as editorinstall.Find does. What installing that Editor
+// has left is of no use from then on, and is deleted.
+func Find(version string) (string, error) {
+	executablePath, err := editorinstall.Find(version)
+	if err != nil {
+		return "", err
+	}
+	if folder, err := editorinstall.FolderForNewEditors(); err == nil {
+		thisMachine(folder).deleteLeftovers(version)
+	}
+	return executablePath, nil
+}
+
 // setup is what an installation needs from the machine and from Unity's servers.
 type setup struct {
 	// folder is where the Editors are, each in a folder named after its version.
-	folder            string
+	folder string
+	// folderForDownload returns where the files for a version are kept until its Editor is complete.
+	folderForDownload func(version string) (string, error)
+	packaging         packaging
 	architecture      string
 	releaseServiceURL string
 	client            *http.Client
@@ -59,8 +78,20 @@ type setup struct {
 	freeBytes         func(folder string) (int64, error)
 	// checkSigner returns an error unless Unity signed the package: errNotSignedByUnity, or why that is not known.
 	checkSigner func(ctx context.Context, packagePath string) error
-	// unpack writes the files of the package into a folder that does not exist yet.
-	unpack func(ctx context.Context, packagePath string, folder string) error
+}
+
+// packaging is how Unity delivers the Editors for one operating system.
+type packaging struct {
+	// platform and packageType are the words of the release service.
+	platform    string
+	packageType string
+	fileName    string
+	// executable is where an Editor's folder has its executable.
+	executable string
+	// put brings the Editor in the checked package to its place.
+	put func(ctx context.Context, place place, wanted release, report func(string)) error
+	// isAtWork reports whether an installer that an earlier command started from the package is still running.
+	isAtWork func(packagePath string) bool
 }
 
 func thisMachine(folder string) setup {
@@ -68,8 +99,14 @@ func thisMachine(folder string) setup {
 	if runtime.GOARCH == "amd64" {
 		architecture = "X86_64"
 	}
+	packaging, checkSigner := (&unpacking{unpack: unpackPackage}).packaging(), checkMacSigner
+	if runtime.GOOS == "windows" {
+		packaging, checkSigner = (&installing{run: runInstaller, isAtWork: isRunning}).packaging(), checkWindowsSigner
+	}
 	return setup{
 		folder:            folder,
+		folderForDownload: editorinstall.FolderForDownload,
+		packaging:         packaging,
 		architecture:      architecture,
 		releaseServiceURL: releaseServiceURL,
 		client:            &http.Client{},
@@ -77,7 +114,6 @@ func thisMachine(folder string) setup {
 		reconnectPause:    reconnectPause,
 		freeBytes:         freeBytes,
 		checkSigner:       checkSigner,
-		unpack:            unpackPackage,
 	}
 }
 
@@ -95,7 +131,7 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 	// Another program can have installed it while this one was asking.
 	if !place.isTaken() {
 		if err := s.fill(ctx, place, wanted, report); err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil && !isInterruption(err) {
 				err = interruptedError(wanted.version, ctx.Err())
 			}
 			return "", place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
@@ -120,36 +156,34 @@ func (s setup) fill(ctx context.Context, place place, wanted release, report fun
 		return err
 	}
 	report("Checking the download...")
-	if err := s.checkPackage(ctx, wanted, place.packagePath()); err != nil {
-		return err
-	}
-	report("Unpacking Unity " + wanted.version + "...")
-	editor, err := s.unpackEditor(ctx, place)
+	// Why it stays open: what is started with administrator rights has to be the file that was checked, and on Windows
+	// nobody can change or replace a file that is opened this way.
+	file, err := openUnchangeable(place.packagePath())
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(editor, modulesFileName), wanted.modules, 0o644); err != nil {
-		return err
+	defer func() { _ = file.Close() }()
+	if err := s.checkPackage(ctx, wanted, place.packagePath()); err != nil {
+		_ = file.Close()
+		return deleteUseless(place.packagePath(), err)
 	}
-	return os.Rename(editor, place.target)
+	return s.packaging.put(ctx, place, wanted, report)
 }
 
-// checkSigner asks macOS who signed the package.
-func checkSigner(ctx context.Context, packagePath string) error {
-	output, err := runPkgutil(ctx, "--check-signature", packagePath)
-	return signerError(output, err)
-}
-
-func unpackPackage(ctx context.Context, packagePath string, folder string) error {
-	output, err := runPkgutil(ctx, "--expand-full", packagePath, folder)
-	return commandError(output, err)
-}
-
-// runPkgutil runs the program macOS has for installer packages, and returns what it wrote.
-func runPkgutil(ctx context.Context, args ...string) (string, error) {
-	command := exec.CommandContext(ctx, "/usr/sbin/pkgutil", args...)
-	// Why: a program that pkgutil has started could keep the output open after pkgutil was ended.
-	command.WaitDelay = outputPatience
-	output, err := command.CombinedOutput()
-	return string(output), err
+// deleteLeftovers deletes what an installation of the Editor of version has left, once that Editor is complete. It does
+// nothing while the installation goes on, and nothing about files it cannot delete: they can only be in the way of space.
+func (s setup) deleteLeftovers(version string) {
+	folder, err := s.folderForDownload(version)
+	if err != nil || !folderNamePattern.MatchString(version) || !exists(folder) {
+		return
+	}
+	place, err := s.takePlace(version)
+	if err != nil {
+		return
+	}
+	if !place.isTaken() {
+		place.release()
+		return
+	}
+	_ = place.clear()
 }

@@ -48,6 +48,7 @@ func findRequestedEditor(
 			requested:      requestedVersion != "",
 			revision:       readUnityEditorRevision(projectRoot, version),
 			searchedPaths:  notFound.SearchedPaths,
+			isUnfinished:   notFound.IsUnfinished,
 			hasOfficialCLI: editorinstall.HasOfficialCLI(),
 		}
 	}

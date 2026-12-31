@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 const (
@@ -224,26 +226,30 @@ func gigabytes(bytes int64) string {
 	return fmt.Sprintf("%.1f GB", float64(bytes)/1e9)
 }
 
-// checkPackage returns an error unless the file at path is what Unity offered, and deletes a file that is not. A file
-// that could not be checked stays.
+// checkPackage returns an error unless the file at path is what Unity offered.
 func (s setup) checkPackage(ctx context.Context, wanted release, path string) error {
 	isWhole, err := hasIntegrity(ctx, path, wanted.integrity)
 	if err != nil {
 		return err
 	}
 	if !isWhole {
-		return deletePackage(path, damagedError(wanted.version))
+		return damagedError(wanted.version)
 	}
 	err = s.checkSigner(ctx, path)
 	if errors.Is(err, errNotSignedByUnity) {
-		return deletePackage(path, foreignPackageError(wanted.version, err))
+		return foreignPackageError(wanted.version, err)
 	}
 	return err
 }
 
-// deletePackage deletes the file at path, and returns reason with what became of the file.
-func deletePackage(path string, reason Error) error {
-	if err := os.Remove(path); err != nil {
+// deleteUseless deletes the package at path if err says that it is of no use, and returns err with what became of it. A
+// package that could not be checked stays.
+func deleteUseless(path string, err error) error {
+	var reason Error
+	if !errors.As(err, &reason) || !reason.isPackageUseless {
+		return err
+	}
+	if err := heldfile.RemoveAll(path); err != nil {
 		reason.message += fmt.Sprintf(" It could not be deleted: %v", err)
 		reason.actions = append([]string{deleteAction(path)}, reason.actions...)
 		// The next attempt would find the same file again.

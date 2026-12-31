@@ -79,7 +79,7 @@ type offeredModule struct {
 
 // findRelease asks Unity for the release of version, or for the newest one with long-term support when it is empty.
 func (s setup) findRelease(ctx context.Context, version string) (release, error) {
-	query := url.Values{"platform": {"MAC_OS"}, "architecture": {s.architecture}}
+	query := url.Values{"platform": {s.packaging.platform}, "architecture": {s.architecture}}
 	if version == "" {
 		query.Set("stream", "LTS")
 		query.Set("order", "RELEASE_DATE_DESC")
@@ -138,7 +138,7 @@ func (s setup) askReleaseService(ctx context.Context, query url.Values) ([]offer
 // packageOf returns the installer package of a release for this machine. The result is false when it has none.
 func (s setup) packageOf(offered offeredRelease) (release, bool, error) {
 	for _, download := range offered.Downloads {
-		if download.Architecture != s.architecture || download.Type != "PKG" {
+		if download.Architecture != s.architecture || download.Type != s.packaging.packageType {
 			continue
 		}
 		address, err := url.Parse(download.URL)

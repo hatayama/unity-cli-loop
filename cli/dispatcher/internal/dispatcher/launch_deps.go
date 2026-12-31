@@ -9,7 +9,6 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
-	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorsetup"
 )
 
@@ -76,7 +75,7 @@ func defaultLaunchDeps() launchDeps {
 		focusUnityProcess:                   unityprocess.FocusUnityProcess,
 		killUnityProcess:                    killUnityProcess,
 		requestUnityQuit:                    requestUnityQuit,
-		resolveUnityExecutablePath:          editorinstall.Find,
+		resolveUnityExecutablePath:          editorsetup.Find,
 		installEditor:                       editorsetup.Install,
 		canInstallEditor:                    editorsetup.IsSupported(),
 		waitForUnityProcessExit:             waitForUnityProcessExit,

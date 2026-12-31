@@ -23,13 +23,15 @@ import (
 )
 
 const (
-	wantedVersion = "6000.3.5f1"
-	plentyOfSpace = int64(1) << 50
+	wantedVersion  = "6000.3.5f1"
+	plentyOfSpace  = int64(1) << 50
+	macPackageName = "Unity.pkg"
 )
 
 // fakeUnity stands in for Unity's servers and for the machine an Editor is installed on.
 type fakeUnity struct {
-	setup setup
+	setup     setup
+	unpacking *unpacking
 	// packageContent is the package of every version.
 	packageContent []byte
 	offered        []map[string]any
@@ -65,22 +67,25 @@ func newFakeUnity(t *testing.T) *fakeUnity {
 	})
 	server := httptest.NewTLSServer(mux)
 	t.Cleanup(server.Close)
+	// Why the brackets: they mean something in a search pattern, and the user is free to choose such a folder.
+	folder := filepath.Join(t.TempDir(), "Hub [1]", "Editor")
+	unity.unpacking = &unpacking{unpack: func(_ context.Context, packagePath string, folder string) error {
+		content, err := os.ReadFile(packagePath)
+		if err != nil {
+			return err
+		}
+		return writeFile(filepath.Join(folder, "Unity.pkg.tmp", "Payload", "Unity", macExecutable), content)
+	}}
 	unity.setup = setup{
-		// Why the brackets: they mean something in a search pattern, and the user is free to choose such a folder.
-		folder:            filepath.Join(t.TempDir(), "Hub [1]", "Editor"),
+		folder:            folder,
+		folderForDownload: func(version string) (string, error) { return filepath.Join(folder, ".uloop-install-"+version), nil },
+		packaging:         unity.unpacking.packaging(),
 		architecture:      "ARM64",
 		releaseServiceURL: server.URL + "/releases",
 		client:            server.Client(),
 		silenceLimit:      10 * time.Second,
 		freeBytes:         func(string) (int64, error) { return plentyOfSpace, nil },
 		checkSigner:       func(context.Context, string) error { return nil },
-		unpack: func(_ context.Context, packagePath string, folder string) error {
-			content, err := os.ReadFile(packagePath)
-			if err != nil {
-				return err
-			}
-			return writeFile(filepath.Join(folder, "Unity.pkg.tmp", "Payload", "Unity", executableInEditor), content)
-		},
 	}
 	unity.offer("6000.3.5f10", wantedVersion)
 	return unity
@@ -94,7 +99,7 @@ func (unity *fakeUnity) offer(versions ...string) {
 	for _, version := range versions {
 		download := func(architecture string, address string) map[string]any {
 			return map[string]any{
-				"url": address, "type": "PKG", "architecture": architecture,
+				"url": address, "type": unity.setup.packaging.packageType, "architecture": architecture,
 				"integrity":     "md5-" + base64.StdEncoding.EncodeToString(sum[:]),
 				"downloadSize":  map[string]any{"value": len(unity.packageContent)},
 				"installedSize": map[string]any{"value": 5_000_000},
@@ -113,7 +118,8 @@ func (unity *fakeUnity) install(ctx context.Context, version string) (string, er
 }
 
 func (unity *fakeUnity) stagingFolder() string {
-	return filepath.Join(unity.setup.folder, stagingFolderPrefix+wantedVersion)
+	folder, _ := unity.setup.folderForDownload(wantedVersion)
+	return folder
 }
 
 func writeFile(path string, content []byte) error {
@@ -142,7 +148,7 @@ func (unity *fakeUnity) assertInstalled(t *testing.T, version string) {
 	if names := namesIn(t, unity.setup.folder); !slices.Equal(names, []string{version}) {
 		t.Fatalf("the folder of the Editors has %q, want only %s", names, version)
 	}
-	content, err := os.ReadFile(filepath.Join(unity.setup.folder, version, executableInEditor))
+	content, err := os.ReadFile(filepath.Join(unity.setup.folder, version, unity.setup.packaging.executable))
 	if err != nil || !bytes.Equal(content, unity.packageContent) {
 		t.Fatalf("the Editor is not what Unity sent (%d bytes, %v)", len(content), err)
 	}
@@ -163,7 +169,7 @@ func TestInstallPutsTheEditorWhereTheHubKeepsIt(t *testing.T) {
 		t.Fatalf("got %q, %v", version, err)
 	}
 	unity.assertInstalled(t, wantedVersion)
-	if query := unity.queries[0]; !strings.Contains(query, "version="+wantedVersion) || !strings.Contains(query, "architecture=ARM64") {
+	if query := unity.queries[0]; !strings.Contains(query, "version="+wantedVersion) || !strings.Contains(query, "architecture=ARM64") || !strings.Contains(query, "platform=MAC_OS") {
 		t.Fatalf("asked for %q", query)
 	}
 	if text := strings.Join(unity.reports, "\n"); !strings.Contains(text, "50% of 0.0 GB") || len(unity.reports) > progressSteps+5 {
@@ -216,7 +222,7 @@ func TestInstallBeginsAnewWhenADownloadIsTooLong(t *testing.T) {
 	// Verifies that a file which is longer than the package is not taken for a part of it.
 	unity := newFakeUnity(t)
 	tooLong := append([]byte("something else"), unity.packageContent...)
-	if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), tooLong); err != nil {
+	if err := writeFile(filepath.Join(unity.stagingFolder(), macPackageName), tooLong); err != nil {
 		t.Fatal(err)
 	}
 
@@ -287,7 +293,7 @@ func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
 		writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
 		_, _ = writer.Write(unity.packageContent[:half])
 		_ = http.NewResponseController(writer).Flush()
-		for request.Context().Err() == nil && fileSize(filepath.Join(unity.stagingFolder(), packageFileName)) < int64(half) {
+		for request.Context().Err() == nil && fileSize(filepath.Join(unity.stagingFolder(), macPackageName)) < int64(half) {
 			time.Sleep(time.Millisecond)
 		}
 		cancel()
@@ -343,8 +349,8 @@ func TestInstallEndsWhenItIsInterruptedWhileUnpacking(t *testing.T) {
 	unity := newFakeUnity(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	unpack := unity.setup.unpack
-	unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+	unpack := unity.unpacking.unpack
+	unity.unpacking.unpack = func(ctx context.Context, packagePath string, folder string) error {
 		cancel()
 		return errors.Join(unpack(ctx, packagePath, folder), errors.New("signal: killed"))
 	}
@@ -354,10 +360,10 @@ func TestInstallEndsWhenItIsInterruptedWhileUnpacking(t *testing.T) {
 	if failure := asCLIError(t, err); failure.ErrorCode != "INTERRUPTED" {
 		t.Fatalf("got %+v", failure)
 	}
-	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, []string{packageFileName, lockFileName}) {
+	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, []string{macPackageName, lockFileName}) {
 		t.Fatalf("left %q", names)
 	}
-	unity.setup.unpack = unpack
+	unity.unpacking.unpack = unpack
 	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -473,8 +479,8 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		},
 		"package that cannot be unpacked": {
 			change: func(_ *testing.T, unity *fakeUnity) {
-				unpack := unity.setup.unpack
-				unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+				unpack := unity.unpacking.unpack
+				unity.unpacking.unpack = func(ctx context.Context, packagePath string, folder string) error {
 					return errors.Join(unpack(ctx, packagePath, folder), broken)
 				}
 			},
@@ -482,7 +488,7 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		},
 		"package without an Editor": {
 			change: func(_ *testing.T, unity *fakeUnity) {
-				unity.setup.unpack = func(_ context.Context, _ string, folder string) error {
+				unity.unpacking.unpack = func(_ context.Context, _ string, folder string) error {
 					return writeFile(filepath.Join(folder, "Unity.pkg.tmp", "Payload", "readme"), nil)
 				}
 			},
@@ -497,7 +503,7 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		},
 		"full disk and a download that had not begun": {
 			change: func(t *testing.T, unity *fakeUnity) {
-				if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), nil); err != nil {
+				if err := writeFile(filepath.Join(unity.stagingFolder(), macPackageName), nil); err != nil {
 					t.Fatal(err)
 				}
 				unity.setup.freeBytes = func(string) (int64, error) { return 0, nil }
@@ -535,7 +541,7 @@ func (unity *fakeUnity) assertLeft(t *testing.T, failure clierrors.CLIError, wan
 	t.Helper()
 	left := []string{}
 	if wanted {
-		left = []string{packageFileName, lockFileName}
+		left = []string{macPackageName, lockFileName}
 	}
 	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, left) {
 		t.Fatalf("left %q, want %q", names, left)
@@ -550,7 +556,7 @@ func (unity *fakeUnity) assertLeft(t *testing.T, failure clierrors.CLIError, wan
 func TestInstallNeedsLessSpaceForTheRestOfADownload(t *testing.T) {
 	// Verifies that what is downloaded already is not counted again as space that has to be free.
 	unity := newFakeUnity(t)
-	if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), unity.packageContent[:900_000]); err != nil {
+	if err := writeFile(filepath.Join(unity.stagingFolder(), macPackageName), unity.packageContent[:900_000]); err != nil {
 		t.Fatal(err)
 	}
 	unity.setup.freeBytes = func(string) (int64, error) { return 100_000 + 5_000_000 + spareBytes, nil }
@@ -621,16 +627,16 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 			change: func(unity *fakeUnity, protect func() error) {
 				damaged := slices.Clone(unity.packageContent)
 				damaged[7]++
-				unity.setup.freeBytes = func(folder string) (int64, error) {
-					return plentyOfSpace, errors.Join(writeFile(filepath.Join(folder, packageFileName), damaged), protect())
+				unity.setup.freeBytes = func(string) (int64, error) {
+					return plentyOfSpace, errors.Join(writeFile(filepath.Join(unity.stagingFolder(), macPackageName), damaged), protect())
 				}
 			},
 			want: []string{"damaged", "could not be deleted"},
 		},
 		"what the installation needed": {
 			change: func(unity *fakeUnity, protect func() error) {
-				unpack := unity.setup.unpack
-				unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+				unpack := unity.unpacking.unpack
+				unity.unpacking.unpack = func(ctx context.Context, packagePath string, folder string) error {
 					return errors.Join(unpack(ctx, packagePath, folder), protect())
 				}
 			},
@@ -654,7 +660,7 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 			if _, isNamed := failure.Details["DownloadFolder"]; isNamed || !strings.Contains(strings.Join(failure.NextActions, " "), unity.stagingFolder()) {
 				t.Errorf("the reader has to delete the folder, not to go on from it: %+v", failure)
 			}
-			hasEditor := exists(filepath.Join(unity.setup.folder, wantedVersion, executableInEditor))
+			hasEditor := exists(filepath.Join(unity.setup.folder, wantedVersion, macExecutable))
 			if failure.Retryable || hasEditor != testCase.wantEditor {
 				t.Errorf("the Editor is there: %t, and the same command would fail again: %+v", hasEditor, failure)
 			}
@@ -671,8 +677,8 @@ func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
 		wantError string
 		wantLeft  []string
 	}{
-		"Editor":         {file: executableInEditor, wantLeft: []string{}},
-		"something else": {file: "notes.txt", wantError: "cannot be found in it", wantLeft: []string{packageFileName, lockFileName}},
+		"Editor":         {file: macExecutable, wantLeft: []string{}},
+		"something else": {file: "notes.txt", wantError: "cannot be found in it", wantLeft: []string{macPackageName, lockFileName}},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -680,7 +686,7 @@ func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
 			path := filepath.Join(unity.setup.folder, wantedVersion, testCase.file)
 			if err := errors.Join(
 				writeFile(path, []byte("mine")),
-				writeFile(filepath.Join(unity.stagingFolder(), packageFileName), unity.packageContent[:1000]),
+				writeFile(filepath.Join(unity.stagingFolder(), macPackageName), unity.packageContent[:1000]),
 				writeFile(filepath.Join(unity.stagingFolder(), unpackedFolderName, "half"), nil),
 			); err != nil {
 				t.Fatal(err)
@@ -704,7 +710,7 @@ func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
 func TestInstallDoesNotDisturbAnotherOne(t *testing.T) {
 	// Verifies that a second installation of the same version stops at once and leaves the download of the first alone.
 	unity := newFakeUnity(t)
-	download := filepath.Join(unity.stagingFolder(), packageFileName)
+	download := filepath.Join(unity.stagingFolder(), macPackageName)
 	if err := writeFile(download, []byte("first")); err != nil {
 		t.Fatal(err)
 	}

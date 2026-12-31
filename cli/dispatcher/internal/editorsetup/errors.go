@@ -20,8 +20,8 @@ const (
 	unityHubAction    = "Ask the user to install it with Unity Hub (https://unity.com/download)."
 )
 
-// Error reports that an Editor was not installed. Nothing of it is where Editors are looked for, unless the message says
-// that it is installed and only the cleanup failed.
+// Error reports that an Editor was not installed. No complete one is where Editors are looked for, unless the message says
+// that it is installed and only the cleanup failed, or that the installer goes on.
 type Error struct {
 	message string
 	actions []string
@@ -75,6 +75,11 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 				"Delete that folder only when this Unity is not wanted any more.", err.leftDownloadOf))
 	}
 	return result
+}
+
+func isInterruption(err error) bool {
+	var failure Error
+	return errors.As(err, &failure) && failure.isInterruption
 }
 
 func interruptedError(version string, cause error) Error {
@@ -154,7 +159,7 @@ func noEditorInPackageError(version string) Error {
 
 func folderError(folder string, cause error) Error {
 	return Error{
-		message: fmt.Sprintf("Cannot write to %s, where Unity Hub keeps its Editors.", folder),
+		message: fmt.Sprintf("Cannot write to %s, which the installation needs.", folder),
 		actions: []string{"Ask the user to install it with Unity Hub (https://unity.com/download), which can ask for a password, or to choose a folder of their own in the Hub's settings."},
 		cause:   cause,
 	}
@@ -174,6 +179,40 @@ func busyError(version string, cause error) Error {
 		actions:   []string{"Wait until it is done, then run the same command again."},
 		isPassing: true,
 		cause:     cause,
+	}
+}
+
+func installerAtWorkError(version string) Error {
+	return Error{
+		message:   fmt.Sprintf("Unity's installer, which an earlier command started, is still installing %s.", editorName(version)),
+		actions:   []string{"Wait a few minutes, then run the same command again: it goes on with the installed Editor."},
+		isPassing: true,
+	}
+}
+
+func installerGoesOnError(version string, cause error) Error {
+	return Error{
+		message:        fmt.Sprintf("The command was interrupted, but Unity's installer goes on without it and installs %s.", editorName(version)),
+		actions:        []string{"Wait a few minutes, then run the same command again: it goes on with the installed Editor."},
+		isInterruption: true,
+		// Once the installer is done, nobody needs the package any more.
+		isPackageUseless: true,
+		cause:            cause,
+	}
+}
+
+func notConfirmedError(version string) Error {
+	return Error{
+		message: fmt.Sprintf("Windows did not let Unity's installer install %s: the dialog that asks for permission was declined, or closed without an answer.", editorName(version)),
+		actions: []string{"Ask the user to be at the machine and to confirm the dialog, which names Unity as the publisher. Then run the same command again: the dialog comes up soon after its start."},
+	}
+}
+
+func installerFailedError(version string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("Unity's installer ended without having installed %s.", editorName(version)),
+		actions: []string{"Run the same command again. If the installer fails once more: " + "ask the user to install it with Unity Hub (https://unity.com/download)."},
+		cause:   cause,
 	}
 }
 
@@ -207,8 +246,8 @@ var (
 	unityTeamPattern = regexp.MustCompile(`\((?:9QW8UQUTAA|BVPN9UFA9B)\)`)
 )
 
-// signerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
-func signerError(output string, runErr error) error {
+// macSignerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
+func macSignerError(output string, runErr error) error {
 	var ended *exec.ExitError
 	if runErr != nil && (!errors.As(runErr, &ended) || !ended.Exited()) {
 		// macOS was not asked at all, or did not get to an answer.

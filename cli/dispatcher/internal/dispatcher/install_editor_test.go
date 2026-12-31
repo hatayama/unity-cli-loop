@@ -229,7 +229,7 @@ func TestAMissingEditorIsOfferedOnlyWhereItCanBeInstalled(t *testing.T) {
 	// Verifies what the error says about the option for both commands: it is offered where it works and was not given, it
 	// is refused where it was given and does not work, and nobody hears of it otherwise.
 	const offer = "If the user agrees to a download of several GB, run the same command again with `--install-editor`"
-	const refusal = "`--install-editor` works only on macOS"
+	const refusal = "`--install-editor` works only on macOS and Windows"
 	cases := map[string]struct {
 		canInstall  bool
 		version     string
@@ -268,6 +268,43 @@ func TestAMissingEditorIsOfferedOnlyWhereItCanBeInstalled(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTheOfferSaysWhenTheUserIsNeeded(t *testing.T) {
+	// Verifies that the reader learns before the download of the dialog that only a person can confirm, and only on the
+	// system that shows one.
+	for goos, want := range map[string]bool{"windows": true, "darwin": false} {
+		if action := installOfferAction("Unity "+testEditorVersion, goos); strings.Contains(action, "confirm") != want {
+			t.Errorf("%s: %q", goos, action)
+		}
+	}
+}
+
+func TestLaunchTellsAnUnfinishedEditorFromAMissingOne(t *testing.T) {
+	// Verifies that an Editor whose installer has not finished is not started, that the reader is told to wait first, and
+	// that the option installs it all the same.
+	projectRoot := createVersionedLaunchTestProject(t)
+	deps := isolatedLaunchTestDeps(t)
+	starts := countEditorStarts(t, &deps)
+	shelf := &editorShelf{}
+	shelf.put(t, &deps)
+	resolve := deps.resolveUnityExecutablePath
+	deps.resolveUnityExecutablePath = func(version string) (string, error) {
+		if len(shelf.installed) == 0 {
+			return "", editorinstall.NotFoundError{Version: version, IsUnfinished: true}
+		}
+		return resolve(version)
+	}
+
+	failure := launchInTest(projectRoot, deps).failure(t)
+
+	if failure.ErrorCode != errorCodeUnityEditorNotInstalled || !strings.Contains(failure.Message, "not completely installed") ||
+		!strings.Contains(failure.NextActions[0], "wait a few minutes") || !strings.Contains(failure.NextActions[1], "--install-editor") {
+		t.Fatalf("got %+v", failure)
+	}
+	if call := launchInTest(projectRoot, deps, "--install-editor"); call.code != 0 || *starts != 1 {
+		t.Fatalf("code %d, %d starts\n%s", call.code, *starts, call.stderr)
 	}
 }
 

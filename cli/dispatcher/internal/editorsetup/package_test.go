@@ -105,7 +105,7 @@ func TestHasIntegrity(t *testing.T) {
 	}
 }
 
-func TestSignerError(t *testing.T) {
+func TestMacSignerError(t *testing.T) {
 	// Verifies that only a package Unity signed is accepted, going by what macOS says about it, and that it is nobody's
 	// fault when macOS says nothing.
 	refusal := exec.Command(os.Args[0], "-no-such-flag").Run()
@@ -132,7 +132,7 @@ func TestSignerError(t *testing.T) {
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := signerError(testCase.output, testCase.runErr)
+			err := macSignerError(testCase.output, testCase.runErr)
 			if (err == nil) != testCase.isFine || errors.Is(err, errNotSignedByUnity) == (testCase.isFine || testCase.isUnknown) {
 				t.Fatalf("got %v", err)
 			}
@@ -148,10 +148,12 @@ func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 	}
 	machine := thisMachine(t.TempDir())
 	files := t.TempDir()
-	if err := writeFile(filepath.Join(files, "Unity", executableInEditor), []byte("editor")); err != nil {
+	if err := writeFile(filepath.Join(files, "Unity", macExecutable), []byte("editor")); err != nil {
 		t.Fatal(err)
 	}
-	place := place{version: wantedVersion, staging: machine.folder}
+	place := place{
+		version: wantedVersion, target: filepath.Join(machine.folder, wantedVersion), staging: t.TempDir(), packaging: machine.packaging,
+	}
 	component := filepath.Join(t.TempDir(), "Unity.pkg.tmp")
 	for _, command := range [][]string{
 		{"/usr/bin/pkgbuild", "--root", files, "--identifier", "com.example.editor", "--install-location", "/Applications/Unity", component},
@@ -162,12 +164,11 @@ func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 		}
 	}
 
-	folder, err := machine.unpackEditor(context.Background(), place)
-	if err != nil {
+	if err := machine.packaging.put(context.Background(), place, release{version: wantedVersion}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 
-	if content, err := os.ReadFile(filepath.Join(folder, executableInEditor)); err != nil || string(content) != "editor" {
+	if content, err := os.ReadFile(filepath.Join(place.target, macExecutable)); err != nil || string(content) != "editor" {
 		t.Fatalf("got %q, %v", content, err)
 	}
 	if err := machine.checkSigner(context.Background(), place.packagePath()); err == nil || !strings.Contains(err.Error(), "no signature") {
@@ -175,32 +176,35 @@ func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 	}
 }
 
-func TestThisMachineBlamesNobodyWithoutTheProgramOfMacOS(t *testing.T) {
-	// Verifies that a machine which cannot look at a package says so, instead of calling the package a foreign one.
-	if runtime.GOOS == "darwin" {
-		t.Skip("macOS has the program")
+func TestThisMachineBlamesNobodyWithoutTheProgramForAPackage(t *testing.T) {
+	// Verifies that a machine which cannot look at a package says so, instead of calling the package a foreign one, and
+	// does not claim to have installed it.
+	t.Setenv("PATH", "")
+	path := filepath.Join(t.TempDir(), "package")
+	if runtime.GOOS != "darwin" {
+		if err := checkMacSigner(context.Background(), path); err == nil || errors.Is(err, errNotSignedByUnity) {
+			t.Errorf("the signature of a package for macOS: %v", err)
+		}
+		if err := unpackPackage(context.Background(), path, path+" unpacked"); err == nil {
+			t.Error("unpacked a package without the program for it")
+		}
 	}
-	machine := thisMachine(t.TempDir())
-	path := filepath.Join(machine.folder, packageFileName)
-
-	if err := machine.checkSigner(context.Background(), path); err == nil || errors.Is(err, errNotSignedByUnity) {
-		t.Errorf("the signature: %v", err)
+	if err := checkWindowsSigner(context.Background(), path); err == nil || errors.Is(err, errNotSignedByUnity) {
+		t.Errorf("the signature of a package for Windows: %v", err)
 	}
-	if err := machine.unpack(context.Background(), path, filepath.Join(machine.folder, unpackedFolderName)); err == nil {
-		t.Error("unpacked a package without the program for it")
+	if err := runInstaller(context.Background(), path, "", false); err == nil {
+		t.Error("ran an installer that does not exist")
 	}
 }
 
 func TestThisMachineKnowsItsFreeSpace(t *testing.T) {
 	// Verifies the question to the operating system that a fake answers in the other tests.
-	if runtime.GOOS == "windows" {
-		t.Skip("Editors are not installed on Windows")
-	}
-	machine := thisMachine(t.TempDir())
-	if free, err := machine.freeBytes(machine.folder); err != nil || free <= 0 {
+	folder := t.TempDir()
+	if free, err := freeBytes(folder); err != nil || free <= 0 {
 		t.Errorf("got %d, %v", free, err)
 	}
-	if _, err := machine.freeBytes(filepath.Join(machine.folder, "missing")); err == nil {
-		t.Error("a folder that does not exist has free space")
+	// On Windows the folder of the Editors is asked for before the installer makes it.
+	if free, err := freeBytes(filepath.Join(folder, "missing")); (err == nil) != (runtime.GOOS == "windows") || err == nil && free <= 0 {
+		t.Errorf("a folder that does not exist: %d, %v", free, err)
 	}
 }

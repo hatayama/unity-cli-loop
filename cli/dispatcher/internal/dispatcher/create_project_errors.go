@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"fmt"
+	"runtime"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -25,7 +26,7 @@ func (err noUnityEditorInstalledError) ToCLIError(context clierrors.ErrorContext
 	actions := []string{hub, again}
 	switch {
 	case err.offer == installOffered:
-		actions = []string{installOfferAction("the newest Unity with long-term support"), "Or " + lowerFirst(hub) + " " + again}
+		actions = []string{installOfferAction("the newest Unity with long-term support", runtime.GOOS), "Or " + lowerFirst(hub) + " " + again}
 	case err.hasOfficialCLI:
 		actions = []string{"Run `unity install lts` (a download of several GB).", again}
 	}
