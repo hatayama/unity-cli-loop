@@ -101,8 +101,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: copies made from artifacts of earlier domains are deleted from both reference caches,
-        /// including a copy whose artifact directory is already gone and a temporary file a copy was
-        /// being written through.
+        /// including a copy whose artifact directory is already gone, a temporary file a copy was being
+        /// written through, and both as earlier versions named them.
         /// </summary>
         [Test]
         public void Sweep_DeletesArtifactCopiesOfEarlierSessionsFromBothCaches()
@@ -113,7 +113,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string exposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(earlierArtifactId));
             string temporaryCopy = CreateCacheFile(
                 PublicizedRoot,
-                ArtifactCopyName(earlierArtifactId) + ".tmp");
+                ArtifactCopyName(earlierArtifactId) + HotReloadCacheFile.TemporarySuffix);
+            string earlierVersionsName =
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + earlierArtifactId + "-" + NewId() + ".dll";
+            string earlierVersionsCopy = CreateCacheFile(PublicizedRoot, earlierVersionsName);
+            string earlierVersionsTemporaryCopy = CreateCacheFile(ExposedRoot, earlierVersionsName + ".tmp-" + NewId());
             string orphanCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(NewId()));
 
             CreateSweeper().Sweep();
@@ -121,6 +125,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(File.Exists(publicizedCopy), Is.False);
             Assert.That(File.Exists(exposedCopy), Is.False);
             Assert.That(File.Exists(temporaryCopy), Is.False);
+            Assert.That(File.Exists(earlierVersionsCopy), Is.False);
+            Assert.That(File.Exists(earlierVersionsTemporaryCopy), Is.False);
             Assert.That(File.Exists(orphanCopy), Is.False);
         }
 
@@ -311,7 +317,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private string ArtifactCopyName(string artifactId)
         {
-            return HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + artifactId + "-" + NewId() + ".dll";
+            return HotReloadReferenceCopyName.Create(
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + artifactId,
+                Guid.NewGuid());
         }
 
         private string NewId()
