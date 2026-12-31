@@ -33,8 +33,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentException("The project root must be an absolute path.", nameof(projectRoot));
             }
 
-            // Why the id's own shape only: any other name can never be a session directory, so the
-            // caller passed something that is not the id its artifacts are kept under.
+            // Why the id's own shape only: any other name is not the id this version keeps its artifacts
+            // under, and a longer one makes their paths longer than Windows takes.
             if (!HotReloadIntroducedTypeSessionId.IsSessionId(currentSessionId))
             {
                 throw new ArgumentException(
@@ -85,7 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // case is the current session's directory on a case-insensitive file system.
         private bool IsEarlierSessionDirectory(string directoryName)
         {
-            return HotReloadIntroducedTypeSessionId.IsSessionId(directoryName)
+            return HotReloadIntroducedTypeSessionId.NamesSessionDirectory(directoryName)
                 && !string.Equals(directoryName, _currentSessionId, StringComparison.OrdinalIgnoreCase);
         }
 

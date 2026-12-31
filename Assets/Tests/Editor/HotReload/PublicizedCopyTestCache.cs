@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -40,16 +39,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 return;
             }
 
-            foreach (string candidatePath in Directory.GetFiles(outputDirectory, assemblyName + "-*.dll"))
+            foreach (string candidatePath in Directory.GetFiles(
+                outputDirectory,
+                HotReloadReferenceCopyName.SearchPattern(assemblyName)))
             {
-                string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(candidatePath);
-                if (fileNameWithoutExtension.Length <= assemblyName.Length + 1)
-                {
-                    continue;
-                }
-
-                string mvidCandidate = fileNameWithoutExtension.Substring(assemblyName.Length + 1);
-                if (Guid.TryParseExact(mvidCandidate, "N", out Guid _))
+                if (HotReloadReferenceCopyName.IsCopyOf(assemblyName, candidatePath))
                 {
                     File.Delete(candidatePath);
                 }

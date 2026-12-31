@@ -393,7 +393,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             TestDelegate mention = () => index.MentionsAny(CrossDll(), CalledKeys());
 
             Assert.That(mention, Throws.Exception);
-            Assert.That(Directory.GetFiles(_persistenceDirectory, "*.tmp-*"), Is.Empty);
+            Assert.That(Directory.GetFiles(_persistenceDirectory, "*.tmp*"), Is.Empty);
             Assert.That(index.LoadCount, Is.EqualTo(1));
         }
 

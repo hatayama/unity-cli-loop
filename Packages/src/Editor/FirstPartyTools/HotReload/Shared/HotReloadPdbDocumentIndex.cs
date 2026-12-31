@@ -425,25 +425,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .Append(document.Url).Append('\n');
             }
 
-            // Why a temp file and a move: a reader in another domain never sees a half-written list.
-            string tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
-            try
-            {
-                File.WriteAllText(tempPath, text.ToString(), new UTF8Encoding(false));
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-
-                File.Move(tempPath, path);
-            }
-            finally
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
-            }
+            HotReloadCacheFile.Write(
+                path,
+                temporaryPath => File.WriteAllText(temporaryPath, text.ToString(), new UTF8Encoding(false)));
         }
 
         private static FileStamp ReadStamp(string fullDllPath, string pdbPath, string moduleVersionId)

@@ -180,7 +180,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Action<TypeDefinition> rewriteType)
         {
             string assemblyName = assemblyDefinition.Name.Name;
-            string mvid = assemblyDefinition.MainModule.Mvid.ToString("N");
             string outputDirectory = ResolveOutputDirectory(outputRelativeDirectory);
             lock (CopyWriteGate)
             {
@@ -188,7 +187,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 string outputDllPath = Path.Combine(
                     outputDirectory,
-                    assemblyName + "-" + mvid + HotReloadConstants.CompiledAssemblyExtension);
+                    HotReloadReferenceCopyName.Create(assemblyName, assemblyDefinition.MainModule.Mvid));
                 if (File.Exists(outputDllPath) && new FileInfo(outputDllPath).Length > 0)
                 {
                     return outputDllPath;
@@ -223,23 +222,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 long rewriteMs = watch.ElapsedMilliseconds;
                 watch.Restart();
-                // Write to a temp path then Move so a thrown Write cannot leave a 0-byte final cache.
-                // Why one fixed name: the gate lets one writer in at a time and a leftover file is
-                // written over, while a GUID would make the longest path here 32 characters longer
-                // on Windows, which refuses a path of 260 characters or more.
-                string tempDllPath = outputDllPath + ".tmp";
-                try
-                {
-                    assemblyDefinition.Write(tempDllPath);
-                    File.Move(tempDllPath, outputDllPath);
-                }
-                finally
-                {
-                    if (File.Exists(tempDllPath))
-                    {
-                        File.Delete(tempDllPath);
-                    }
-                }
+                // A Write that throws must not leave a 0-byte copy.
+                HotReloadCacheFile.Write(outputDllPath, assemblyDefinition.Write);
 
                 // Only on a miss: a copy written is the cold cost of a rebuilt assembly.
                 VibeLogger.LogInfo(
@@ -255,7 +239,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string assemblyName,
             string currentOutputDllPath)
         {
-            string searchPattern = assemblyName + "-*" + HotReloadConstants.CompiledAssemblyExtension;
+            string searchPattern = HotReloadReferenceCopyName.SearchPattern(assemblyName);
             string currentOutputFullPath = Path.GetFullPath(currentOutputDllPath);
             foreach (string candidatePath in Directory.GetFiles(outputDirectory, searchPattern))
             {
@@ -269,16 +253,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // The glob is a prefix match, so hyphenated siblings such as
                 // Assembly-CSharp-Editor-<mvid>.dll also match Assembly-CSharp-*.dll.
-                // Only delete when the suffix after "<assemblyName>-" is exactly an Mvid in "N"
-                // format — never a longer sibling assembly name.
-                string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(candidatePath);
-                if (fileNameWithoutExtension.Length <= assemblyName.Length + 1)
-                {
-                    continue;
-                }
-
-                string mvidCandidate = fileNameWithoutExtension.Substring(assemblyName.Length + 1);
-                if (!Guid.TryParseExact(mvidCandidate, "N", out Guid _))
+                if (!HotReloadReferenceCopyName.IsCopyOf(assemblyName, candidatePath))
                 {
                     continue;
                 }

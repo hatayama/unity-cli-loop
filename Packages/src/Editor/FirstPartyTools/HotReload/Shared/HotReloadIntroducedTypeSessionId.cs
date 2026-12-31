@@ -8,49 +8,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class HotReloadIntroducedTypeSessionId
     {
-        private const string GuidFormat = "N";
-
-        // Why not a whole GUID: Windows refuses a path of 260 characters or more, and the paths below
-        // this directory already hold an artifact's GUID twice. Why this is enough: the id only has to
-        // differ from the few directories that earlier domains left, and even below an id used twice
-        // every artifact has a GUID of its own.
-        private const int IdLength = 8;
+        // Why not a whole GUID: the paths below this directory already hold an artifact's GUID twice.
+        // Why this is enough: the id only has to differ from the few directories that earlier domains
+        // left, and even below an id used twice every artifact has a GUID of its own.
+        private const int DigitCount = 8;
 
         internal static string Create()
         {
-            return Guid.NewGuid().ToString(GuidFormat).Substring(0, IdLength);
+            return HotReloadShortGuid.Shorten(Guid.NewGuid(), DigitCount);
         }
 
         /// <summary>
-        /// Whether the name is one <see cref="Create"/> gives, in either letter case, or the whole GUID
-        /// that earlier versions named the directory with.
+        /// Whether the name is one <see cref="Create"/> gives, in either letter case.
         /// </summary>
         internal static bool IsSessionId(string name)
         {
-            if (string.IsNullOrEmpty(name))
-            {
-                return false;
-            }
-
-            return IsShortId(name) || Guid.TryParseExact(name, GuidFormat, out Guid _);
+            return !string.IsNullOrEmpty(name) && HotReloadShortGuid.IsShortened(name, DigitCount);
         }
 
-        private static bool IsShortId(string name)
+        /// <summary>
+        /// Whether a directory of this name holds the artifacts of a session: one of this version, or
+        /// one of an earlier version, which named the directory with a whole GUID.
+        /// </summary>
+        internal static bool NamesSessionDirectory(string name)
         {
-            if (name.Length != IdLength)
-            {
-                return false;
-            }
-
-            foreach (char character in name)
-            {
-                if (!Uri.IsHexDigit(character))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return IsSessionId(name) || HotReloadShortGuid.IsWhole(name);
         }
     }
 }

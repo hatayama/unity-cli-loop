@@ -518,7 +518,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             TestDelegate find = () => Find(_index, dllPath, FixtureProjectRelativePath, out HotReloadPdbDocument _);
 
             Assert.That(find, Throws.Exception);
-            Assert.That(Directory.GetFiles(_persistenceDirectory, "*.tmp-*"), Is.Empty);
+            Assert.That(Directory.GetFiles(_persistenceDirectory, "*.tmp*"), Is.Empty);
             Assert.That(_index.LoadCount, Is.EqualTo(1));
 
             Directory.Delete(persistedPath);

@@ -243,8 +243,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a current session id of any other shape is rejected, since no session directory can
-        /// have such a name.
+        /// What: a current session id of any other shape is rejected, since this version names no
+        /// session directory that way. A whole GUID, which earlier versions used, is one of them.
         /// </summary>
         [Test]
         public void Constructor_RejectsAnIdThatNamesNoSession()
@@ -253,6 +253,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, string.Empty));
             Assert.Throws<ArgumentException>(
                 () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, "compiler-tests"));
+            Assert.Throws<ArgumentException>(
+                () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, NewId()));
+        }
+
+        /// <summary>
+        /// What: the sweep that runs when a domain starts, with the session id this domain keeps its own
+        /// artifacts under, deletes what an earlier domain left.
+        /// </summary>
+        [Test]
+        public void SweepArtifactsOfEarlierDomains_DeletesAnEarlierSessionWithTheIdOfThisDomain()
+        {
+            string earlierSession = Path.GetDirectoryName(
+                CreateArtifactDirectory(HotReloadIntroducedTypeSessionId.Create(), NewId()));
+
+            HotReloadIntroducedTypePreparation.SweepArtifactsOfEarlierDomains(_projectRoot);
+
+            Assert.That(Directory.Exists(earlierSession), Is.False);
         }
 
         /// <summary>

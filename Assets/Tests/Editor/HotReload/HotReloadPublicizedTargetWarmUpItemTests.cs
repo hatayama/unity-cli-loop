@@ -174,8 +174,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return Path.Combine(
                 ProjectRoot(),
                 HotReloadConstants.PublicizedRefsRelativeDirectory,
-                TestAssemblyName + "-" + HotReloadAssemblyMvid.Read(TestAssemblyDllPath())
-                    + HotReloadConstants.CompiledAssemblyExtension);
+                HotReloadReferenceCopyName.Create(
+                    TestAssemblyName,
+                    Guid.Parse(HotReloadAssemblyMvid.Read(TestAssemblyDllPath()))));
         }
 
         private static HotReloadWarmUpContext ContextFor(string assemblyName)
