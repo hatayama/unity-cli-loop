@@ -4,6 +4,8 @@ using System.Text;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -55,7 +57,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static string DirectoryNamed(string projectRoot, string assemblyDirectoryName)
         {
-            return HotReloadFileSystemPath.GetFileSystemPathWithRoom(
+            return EditorFileSystemPath.GetFileSystemPathWithRoom(
                 Path.Combine(Root(projectRoot), assemblyDirectoryName),
                 LongestPathBelowAssemblyDirectory);
         }

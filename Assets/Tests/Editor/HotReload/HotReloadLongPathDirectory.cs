@@ -1,6 +1,7 @@
 using System.IO;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -14,7 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal static void DeleteIfExists(string directory)
         {
-            string path = HotReloadFileSystemPath.GetFileSystemPathWithRoom(directory, LongEnoughForThePrefix);
+            string path = EditorFileSystemPath.GetFileSystemPathWithRoom(directory, LongEnoughForThePrefix);
             if (Directory.Exists(path))
             {
                 Directory.Delete(path, recursive: true);

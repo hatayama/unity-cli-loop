@@ -788,7 +788,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new string('c', 80),
                 "LongPath.cs");
             string absoluteSourcePath = Path.Combine(root, sourceRelativePath);
-            string fileSystemSourcePath = HotReloadFileSystemPath.GetFileSystemPath(absoluteSourcePath);
+            string fileSystemSourcePath = EditorFileSystemPath.GetFileSystemPath(absoluteSourcePath);
             string snapshotDirectory = Path.Combine(root, "snapshot");
             const string sourceText = "internal static class LongPathFixture { }\n";
 

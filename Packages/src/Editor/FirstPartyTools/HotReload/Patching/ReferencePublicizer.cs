@@ -260,7 +260,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // Why not the listed path: a copy an earlier version named is longer than one of this
                 // version, so in a project that was moved it can be too long to be deleted that way.
-                File.Delete(HotReloadFileSystemPath.GetFileSystemPath(candidatePath));
+                File.Delete(EditorFileSystemPath.GetFileSystemPath(candidatePath));
             }
         }
 

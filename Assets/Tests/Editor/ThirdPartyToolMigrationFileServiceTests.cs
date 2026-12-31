@@ -13,8 +13,7 @@ using UnityEngine.TestTools;
 
 using io.github.hatayama.UnityCliLoop.Domain;
 using io.github.hatayama.UnityCliLoop.Infrastructure;
-
-using static io.github.hatayama.UnityCliLoop.Infrastructure.ThirdPartyToolMigrationFileServiceConstants;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
@@ -23,6 +22,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public sealed class ThirdPartyToolMigrationFileServiceTests
     {
+        private const int WindowsLegacyMaxPathLength = 260;
+
         [Test]
         public void ThirdPartyToolMigrationPreview_WhenInputFilePathsMutate_KeepsSnapshot()
         {
@@ -6109,18 +6110,7 @@ public sealed class ScreenshotResponse : UnityCliLoopToolResponse
         {
             Assert.That(path, Is.Not.Empty);
 
-            string fullPath = Path.GetFullPath(path);
-            if (fullPath.StartsWith(WindowsExtendedLengthPathPrefix, StringComparison.Ordinal))
-            {
-                return fullPath;
-            }
-
-            if (fullPath.StartsWith(WindowsUncPathPrefix, StringComparison.Ordinal))
-            {
-                return WindowsExtendedLengthUncPathPrefix + fullPath.Substring(WindowsUncPathPrefix.Length);
-            }
-
-            return WindowsExtendedLengthPathPrefix + fullPath;
+            return EditorFileSystemPath.GetFileSystemPathWithRoom(path, WindowsLegacyMaxPathLength);
         }
 
         private sealed class RecordingMigrationProgress : IProgress<ThirdPartyToolMigrationProgress>

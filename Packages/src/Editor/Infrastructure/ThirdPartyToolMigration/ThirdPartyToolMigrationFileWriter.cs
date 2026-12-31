@@ -5,6 +5,8 @@ using System.Text;
 using System.Threading.Tasks;
 using Debug = UnityEngine.Debug;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.Infrastructure
 {
     /// <summary>
@@ -268,7 +270,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            return File.ReadAllText(GetFileSystemPath(filePath));
+            return File.ReadAllText(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
 
         internal static Encoding DetectEncodingFromBom(string filePath)
@@ -276,7 +278,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
             byte[] bom = new byte[4];
-            int readCount = ReadBomPrefix(GetFileSystemPath(filePath), bom);
+            int readCount = ReadBomPrefix(EditorFileSystemPath.GetFileSystemPath(filePath), bom);
             return EncodingFromBomPrefix(bom, readCount);
         }
 
@@ -353,28 +355,28 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Debug.Assert(content != null, "content must not be null");
             Debug.Assert(encoding != null, "encoding must not be null");
 
-            File.WriteAllText(GetFileSystemPath(filePath), content, encoding);
+            File.WriteAllText(EditorFileSystemPath.GetFileSystemPath(filePath), content, encoding);
         }
 
         internal static IEnumerable<string> ReadLines(string filePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            return File.ReadLines(GetFileSystemPath(filePath));
+            return File.ReadLines(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
 
         internal static bool Exists(string filePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            return File.Exists(GetFileSystemPath(filePath));
+            return File.Exists(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
 
         internal static long GetLength(string filePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            FileInfo fileInfo = new(GetFileSystemPath(filePath));
+            FileInfo fileInfo = new(EditorFileSystemPath.GetFileSystemPath(filePath));
             return fileInfo.Length;
         }
 
@@ -382,14 +384,14 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            return File.GetLastWriteTimeUtc(GetFileSystemPath(filePath));
+            return File.GetLastWriteTimeUtc(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
 
         internal static FileStream OpenRead(string filePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            return File.OpenRead(GetFileSystemPath(filePath));
+            return File.OpenRead(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
 
         internal static void Move(string sourceFilePath, string destinationFilePath)
@@ -399,7 +401,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 !string.IsNullOrEmpty(destinationFilePath),
                 "destinationFilePath must not be null or empty");
 
-            File.Move(GetFileSystemPath(sourceFilePath), GetFileSystemPath(destinationFilePath));
+            File.Move(EditorFileSystemPath.GetFileSystemPath(sourceFilePath), EditorFileSystemPath.GetFileSystemPath(destinationFilePath));
         }
 
         internal static void Replace(
@@ -416,43 +418,16 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                 "destinationBackupFilePath must not be null or empty");
 
             File.Replace(
-                GetFileSystemPath(sourceFilePath),
-                GetFileSystemPath(destinationFilePath),
-                GetFileSystemPath(destinationBackupFilePath));
+                EditorFileSystemPath.GetFileSystemPath(sourceFilePath),
+                EditorFileSystemPath.GetFileSystemPath(destinationFilePath),
+                EditorFileSystemPath.GetFileSystemPath(destinationBackupFilePath));
         }
 
         internal static void Delete(string filePath)
         {
             Debug.Assert(!string.IsNullOrEmpty(filePath), "filePath must not be null or empty");
 
-            File.Delete(GetFileSystemPath(filePath));
-        }
-
-        private static string GetFileSystemPath(string path)
-        {
-            Debug.Assert(!string.IsNullOrEmpty(path), "path must not be null or empty");
-
-            string fullPath = Path.GetFullPath(path);
-            if (Path.DirectorySeparatorChar != '\\' ||
-                fullPath.Length < ThirdPartyToolMigrationFileServiceConstants.WindowsLegacyMaxPathLength ||
-                fullPath.StartsWith(
-                    ThirdPartyToolMigrationFileServiceConstants.WindowsExtendedLengthPathPrefix,
-                    StringComparison.Ordinal))
-            {
-                return fullPath;
-            }
-
-            // Windows Mono still needs the extended-length prefix for file IO beyond legacy MAX_PATH.
-            if (fullPath.StartsWith(
-                    ThirdPartyToolMigrationFileServiceConstants.WindowsUncPathPrefix,
-                    StringComparison.Ordinal))
-            {
-                return ThirdPartyToolMigrationFileServiceConstants.WindowsExtendedLengthUncPathPrefix +
-                    fullPath.Substring(
-                        ThirdPartyToolMigrationFileServiceConstants.WindowsUncPathPrefix.Length);
-            }
-
-            return ThirdPartyToolMigrationFileServiceConstants.WindowsExtendedLengthPathPrefix + fullPath;
+            File.Delete(EditorFileSystemPath.GetFileSystemPath(filePath));
         }
     }
 }

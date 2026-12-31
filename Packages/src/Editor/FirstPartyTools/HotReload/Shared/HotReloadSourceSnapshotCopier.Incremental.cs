@@ -4,6 +4,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     // Builds an assembly's new snapshot from the previous build's: it moves the previous directory to
@@ -122,7 +124,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             System.Diagnostics.Stopwatch statWatch = System.Diagnostics.Stopwatch.StartNew();
             string absoluteSourcePath = Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar));
-            FileInfo source = new FileInfo(HotReloadFileSystemPath.GetFileSystemPath(absoluteSourcePath));
+            FileInfo source = new FileInfo(EditorFileSystemPath.GetFileSystemPath(absoluteSourcePath));
             bool unchanged = source.Exists
                 && source.Length == length
                 && source.LastWriteTimeUtc.Ticks == lastWriteTimeUtcTicks;

@@ -69,7 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             string normalizedRelativePath = projectRelativeSourcePath.Replace('\\', '/');
             string absoluteSourcePath = Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar));
-            string fileSystemSourcePath = HotReloadFileSystemPath.GetFileSystemPath(absoluteSourcePath);
+            string fileSystemSourcePath = EditorFileSystemPath.GetFileSystemPath(absoluteSourcePath);
             System.Diagnostics.Stopwatch statWatch = System.Diagnostics.Stopwatch.StartNew();
             FileInfo sourceBefore = new FileInfo(fileSystemSourcePath);
             bool sourceExists = sourceBefore.Exists;

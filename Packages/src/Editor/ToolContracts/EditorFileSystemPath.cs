@@ -1,17 +1,15 @@
-// Intentionally duplicated from
-// Packages/src/Editor/Infrastructure/ThirdPartyToolMigration/ThirdPartyToolMigrationFileWriter.cs.
-// The source method is private in another assembly; duplicating these few lines is less coupling
-// than adding an asmdef reference and InternalsVisibleTo. A follow-up PR can centralize the helper.
 using System;
 using System.IO;
 using Debug = UnityEngine.Debug;
 
-namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
+namespace io.github.hatayama.UnityCliLoop.ToolContracts
 {
     /// <summary>
-    /// Routes hot-reload file IO through Windows extended-length paths when needed.
+    /// Gives the path to use for file IO in the Editor: on Windows a path that reaches the legacy
+    /// MAX_PATH gets the extended-length prefix, which Unity's Mono needs even when long paths are
+    /// enabled in the system. Give the plain path to other programs and to anything that compares it.
     /// </summary>
-    internal static class HotReloadFileSystemPath
+    internal static class EditorFileSystemPath
     {
         private const int WindowsLegacyMaxPathLength = 260;
         private const string WindowsExtendedLengthPathPrefix = @"\\?\";

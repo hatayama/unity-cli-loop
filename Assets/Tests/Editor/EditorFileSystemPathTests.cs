@@ -3,14 +3,14 @@ using System.IO;
 
 using NUnit.Framework;
 
-using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
-namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 {
     /// <summary>
-    /// EditMode coverage for hot-reload filesystem path normalization.
+    /// Covers when a path gets the prefix that file IO beyond the legacy MAX_PATH needs on Windows.
     /// </summary>
-    public class HotReloadFileSystemPathTests
+    public class EditorFileSystemPathTests
     {
         /// <summary>
         /// What: a short absolute Windows path remains unchanged.
@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string path = Path.GetFullPath("short.cs");
             Assert.That(path.Length, Is.LessThan(260), "Test path must remain below legacy MAX_PATH.");
 
-            Assert.That(HotReloadFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
         }
 
         /// <summary>
@@ -47,7 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new string('a', Math.Max(1, 260 - basePath.Length));
             Assert.That(path.Length, Is.GreaterThanOrEqualTo(260));
 
-            Assert.That(HotReloadFileSystemPath.GetFileSystemPath(path), Is.EqualTo(@"\\?\" + path));
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(@"\\?\" + path));
         }
 
         /// <summary>
@@ -66,7 +66,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             const string directory = @"C:\project";
 
-            string path = HotReloadFileSystemPath.GetFileSystemPathWithRoom(directory, longestPathLength - directory.Length);
+            string path = EditorFileSystemPath.GetFileSystemPathWithRoom(directory, longestPathLength - directory.Length);
 
             Assert.That(path, Is.EqualTo(prefixed ? @"\\?\" + directory : directory));
         }
@@ -86,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string path = @"\\server\share\" + new string('a', 260);
             string expected = @"\\?\UNC\" + path.Substring(2);
 
-            Assert.That(HotReloadFileSystemPath.GetFileSystemPath(path), Is.EqualTo(expected));
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(expected));
         }
 
         /// <summary>
@@ -103,7 +103,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             string path = @"\\?\C:\" + new string('a', 260);
 
-            Assert.That(HotReloadFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
         }
 
         /// <summary>
@@ -120,7 +120,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             string path = "/" + new string('a', 300);
 
-            Assert.That(HotReloadFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
         }
     }
 }
