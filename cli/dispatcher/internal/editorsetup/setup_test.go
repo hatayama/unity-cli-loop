@@ -254,7 +254,7 @@ func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
 	_, err := unity.install(ctx, wantedVersion)
 
 	failure := asCLIError(t, err)
-	if failure.ErrorCode != "INTERRUPTED" || failure.Details["DownloadFolder"] != unity.stagingFolder() {
+	if failure.ErrorCode != "INTERRUPTED" || !failure.SafeToRetry || failure.Details["DownloadFolder"] != unity.stagingFolder() {
 		t.Fatalf("got %+v", failure)
 	}
 	if names := namesIn(t, unity.setup.folder); !slices.Equal(names, []string{filepath.Base(unity.stagingFolder())}) {

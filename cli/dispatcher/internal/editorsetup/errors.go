@@ -59,6 +59,8 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 	}
 	if err.isInterruption {
 		result = clierrors.ClassifyError(err.cause, context)
+		// Why, unlike for other commands: the next attempt goes on from what this one left.
+		result.SafeToRetry = true
 	}
 	result.Message = err.message
 	result.NextActions = err.actions
