@@ -25,9 +25,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string InternalsVisibleToAttributeFullName =
             "System.Runtime.CompilerServices.InternalsVisibleToAttribute";
 
-        // Room for a separator, an assembly name and its extension.
-        private const int RoomForReferenceFileName = 128;
-
         // Why one gate for every rewritten copy: two writers of the same copy both miss the cache,
         // and the later File.Move throws because the earlier one already put the file there. A run
         // never overlaps the warm-up, which it waits for, but a test run starts while the warm-up
@@ -342,11 +339,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return resolver;
         }
 
-        // Why with room: the resolver looks for a dll by appending its name to the directory.
+        // Why not the directory as given: the resolver looks for a dll by appending its name to it.
         private static void AddSearchDirectory(DefaultAssemblyResolver resolver, string directory)
         {
-            resolver.AddSearchDirectory(
-                EditorFileSystemPath.GetFileSystemPathWithRoom(directory, RoomForReferenceFileName));
+            resolver.AddSearchDirectory(EditorFileSystemPath.GetSearchedDirectoryPath(directory));
         }
 
         private static void ExposeInternalsOfType(TypeDefinition type)

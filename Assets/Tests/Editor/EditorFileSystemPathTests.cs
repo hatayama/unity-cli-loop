@@ -72,6 +72,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a path that needs no prefix is given back as it is, also when its drive is left out.
+        /// </summary>
+        [TestCase(@"\folder\file.cs")]
+        [TestCase(@"folder\file.cs")]
+        [TestCase(@"C:\folder\file.cs")]
+        public void GetFileSystemPath_ShortWindowsPath_ReturnsUnchangedPath(string path)
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+            {
+                Assert.Pass("Windows extended-length path handling applies only on Windows.");
+                return;
+            }
+
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(path));
+        }
+
+        /// <summary>
+        /// What: a directory that is searched gets the prefix whatever its length, because the names below
+        /// it are not known yet.
+        /// </summary>
+        [Test]
+        public void GetSearchedDirectoryPath_ShortWindowsDirectory_ReturnsExtendedLengthPath()
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+            {
+                Assert.Pass("Windows extended-length path handling applies only on Windows.");
+                return;
+            }
+
+            Assert.That(EditorFileSystemPath.GetSearchedDirectoryPath(@"C:\folder"), Is.EqualTo(@"\\?\C:\folder"));
+        }
+
+        /// <summary>
         /// What: a rooted Windows path that leaves its drive out is measured with the drive, which makes it
         /// two characters longer.
         /// </summary>

@@ -58,6 +58,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
         }
 
         /// <summary>
+        /// What: a dll at a long path that a caller adds is in the reference set, and one that does not
+        /// exist is not.
+        /// </summary>
+        [Test]
+        public void BuildReferenceSet_LongPath_KeepsTheReferenceThatExists()
+        {
+            string reference = Path.Combine(_directory, "LibraryOfAPackage.dll");
+            string missingReference = Path.Combine(_directory, "MissingLibraryOfAPackage.dll");
+            File.WriteAllText(EditorFileSystemPath.GetFileSystemPath(reference), "dll");
+
+            List<string> references = DynamicReferenceSetBuilder.BuildReferenceSet(
+                new List<string> { missingReference, reference },
+                null,
+                null);
+
+            Assert.That(references, Does.Contain(reference));
+            Assert.That(references, Does.Not.Contain(missingReference));
+        }
+
+        /// <summary>
         /// What: a dll at a long path stays among the references, as the path the compiler takes.
         /// </summary>
         [Test]

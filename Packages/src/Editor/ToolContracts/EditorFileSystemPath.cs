@@ -19,10 +19,6 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         // Windows takes a new directory only when a file with an 8.3 name still fits below it.
         private const int RoomForShortFileName = 12;
 
-        // What a listing appends to its directory: a search pattern, or the name of an entry. The longest
-        // ones are the copies of references, which are named by an assembly and a part of a build id.
-        private const int RoomForListedName = 128;
-
         /// <summary>
         /// Returns the path to use for a file, or for a directory that is only read or listed: the
         /// path as given when it needs no prefix.
@@ -38,6 +34,16 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         internal static string GetNewDirectoryPath(string path)
         {
             return GetFileSystemPathWithRoom(path, RoomForShortFileName);
+        }
+
+        /// <summary>
+        /// Returns the path to use for a directory that is listed or searched, so that every entry below
+        /// it can be reached by appending to it, however long its name is.
+        /// </summary>
+        internal static string GetSearchedDirectoryPath(string path)
+        {
+            // Why room for a whole path: how long the entries are is only known after the search.
+            return GetFileSystemPathWithRoom(path, WindowsLegacyMaxPathLength);
         }
 
         /// <summary>
@@ -65,7 +71,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             if (fullPath.Length + appendedLength < WindowsLegacyMaxPathLength ||
                 fullPath.StartsWith(WindowsExtendedLengthPathPrefix, StringComparison.Ordinal))
             {
-                return fullPath;
+                return path;
             }
 
             // Windows Mono still needs the extended-length prefix for file IO beyond legacy MAX_PATH.
@@ -87,7 +93,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             Debug.Assert(!string.IsNullOrEmpty(searchPattern), "searchPattern must not be null or empty");
 
             string[] paths = Directory.GetFiles(
-                GetFileSystemPathWithRoom(directory, RoomForListedName),
+                GetSearchedDirectoryPath(directory),
                 searchPattern,
                 SearchOption.TopDirectoryOnly);
             for (int index = 0; index < paths.Length; index++)
@@ -106,8 +112,7 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         {
             Debug.Assert(!string.IsNullOrEmpty(searchPattern), "searchPattern must not be null or empty");
 
-            // Why always with the prefix: how long the paths below get is only known after the listing.
-            string listedDirectory = GetFileSystemPathWithRoom(directory, WindowsLegacyMaxPathLength);
+            string listedDirectory = GetSearchedDirectoryPath(directory);
             string[] paths = Directory.GetFiles(listedDirectory, searchPattern, SearchOption.AllDirectories);
             for (int index = 0; index < paths.Length; index++)
             {
