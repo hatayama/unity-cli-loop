@@ -27,6 +27,8 @@ type createProjectOptions struct {
 	// template is "3d", "2d", or a path as it was typed.
 	template string
 	batch    bool
+	// installEditor is true when a missing Editor is to be installed.
+	installEditor bool
 }
 
 func parseCreateProjectOptions(args []string, globalProjectPath string) (createProjectOptions, error) {
@@ -68,6 +70,9 @@ func applyCreateProjectArgument(options *createProjectOptions, args []string, in
 	switch {
 	case arg == launchBatchOption:
 		options.batch = true
+		return index, nil
+	case arg == installEditorOption:
+		options.installEditor = true
 		return index, nil
 	case name == createProjectEditorVersionOption:
 		value, consumed, err := readCreateProjectOptionValue(arg, args, index)
@@ -121,6 +126,8 @@ func printCreateProjectHelp(stdout io.Writer) {
 		"",
 		"Options:",
 		"  --editor-version <version>  Use this installed Unity Editor (default: the newest installed release)",
+		"  --install-editor            Download and install the Editor when it is missing, which takes several GB; without",
+		"                              --editor-version and without any Editor, the newest with long-term support (macOS only)",
 		"  --template <3d|2d|path>     Start from the Editor's empty 3D or 2D project, or from a template file or folder",
 		"                              (default: 3d)",
 		"  --batch                     Start Unity without a window, as `uloop launch --batch` does",

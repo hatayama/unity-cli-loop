@@ -10,10 +10,12 @@ import (
 // noUnityEditorInstalledError reports that there is no Editor that could make a project.
 type noUnityEditorInstalledError struct {
 	hasOfficialCLI bool
+	// offer is what the command can do about it itself.
+	offer installOffer
 }
 
 func (err noUnityEditorInstalledError) Error() string {
-	return "No Unity Editor is installed in a place Unity Hub knows."
+	return "No Unity Editor is installed in a place Unity Hub knows." + err.offer.refusal()
 }
 
 func (err noUnityEditorInstalledError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
@@ -22,13 +24,17 @@ func (err noUnityEditorInstalledError) ToCLIError(context clierrors.ErrorContext
 	if err.hasOfficialCLI {
 		install = "Run `unity install lts` (a download of several GB)."
 	}
+	actions := []string{install, "Then run the same command again."}
+	if err.offer == installOffered {
+		actions = []string{installOfferAction("the newest Unity with long-term support")}
+	}
 	return clierrors.CLIError{
 		ErrorCode:   errorCodeUnityEditorNotInstalled,
 		Phase:       clierrors.ErrorPhaseExecution,
 		Message:     err.Error(),
 		SafeToRetry: true,
 		Command:     context.Command,
-		NextActions: []string{install, "Then run the same command again."},
+		NextActions: actions,
 	}
 }
 

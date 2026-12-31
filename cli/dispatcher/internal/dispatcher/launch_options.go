@@ -27,7 +27,7 @@ func applyLaunchOption(options *launchOptions, args []string, index int) (int, e
 	return applyLaunchProjectPathArgument(options, arg, index)
 }
 
-// applyLaunchBooleanFlag handles restart/quit/delete-recovery/batch. Why a separate
+// applyLaunchBooleanFlag handles the options without a value. Why a separate
 // helper: those flags share "set a bool and keep the current index" behavior,
 // and leaving them in applyLaunchOption kept the switch above the cyclop limit.
 func applyLaunchBooleanFlag(options *launchOptions, arg string, index int) (int, bool, error) {
@@ -43,6 +43,9 @@ func applyLaunchBooleanFlag(options *launchOptions, arg string, index int) (int,
 		return index, true, nil
 	case "--batch":
 		options.batch = true
+		return index, true, nil
+	case installEditorOption:
+		options.installEditor = true
 		return index, true, nil
 	default:
 		return index, false, nil
@@ -185,6 +188,7 @@ func printLaunchHelp(stdout io.Writer) {
 	clicore.WriteLine(stdout, "      --batch            Start the Editor in batch mode: no window. A running GUI Editor needs --restart")
 	clicore.WriteLine(stdout, "      --editor-version <version>")
 	clicore.WriteLine(stdout, "                          Use this Unity Editor version instead of ProjectVersion.txt")
+	clicore.WriteLine(stdout, "      --install-editor   Download and install the Editor when it is missing: several GB (macOS only)")
 	clicore.WriteLine(stdout, "  -p, --platform <name>  Pass Unity -buildTarget when launching")
 	clicore.WriteLine(stdout, "      --log-file <path>  Write this Editor's log to <path> instead of the log every Editor shares")
 	clicore.WriteLine(stdout, "      --max-depth <n>    Max directory depth when auto-searching for the project (default: 3, -1 = unlimited)")

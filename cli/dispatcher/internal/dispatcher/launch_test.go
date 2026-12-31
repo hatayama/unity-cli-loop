@@ -1749,6 +1749,11 @@ func isolatedLaunchTestDeps(t *testing.T) launchDeps {
 		return nil
 	}
 	deps.resolveUnityExecutablePath = func(string) (string, error) { return fakeUnityExecutablePath(t), nil }
+	deps.canInstallEditor = true
+	deps.installEditor = func(_ context.Context, version string, _ func(string)) (string, error) {
+		t.Fatalf("unexpected installation of Unity %q", version)
+		return "", nil
+	}
 	deps.waitForUnityProcessExit = func(context.Context, string, int, time.Duration, time.Duration) error { return nil }
 	deps.waitForUnityStartupMarker = func(context.Context, string, time.Duration, time.Duration) error { return nil }
 	deps.waitForFreshUnityLockfile = func(context.Context, string, time.Time, time.Duration, time.Duration) error { return nil }

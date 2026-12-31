@@ -113,7 +113,7 @@ func runCreateProject(
 	stderr io.Writer,
 	deps dispatcherRunDeps,
 ) int {
-	plan, err := planCreateProject(ctx, options, deps)
+	plan, err := planCreateProject(ctx, options, stdout, stderr, deps)
 	if err != nil {
 		return writeCreateProjectError(stderr, err)
 	}
@@ -142,11 +142,14 @@ func runCreateProject(
 	return writeCreateProjectResponse(stdout, stderr, plan, launched, skillCount)
 }
 
-// planCreateProject settles which Editor, template and package version the project gets. Why all of it comes first:
-// making a project takes a while, and what would stop a later step should not leave half a project behind.
+// planCreateProject settles which Editor, template and package version the project gets, and installs the Editor when
+// that is wanted. Why all of it comes first: making a project takes a while, and what would stop a later step should not
+// leave half a project behind. For the same reason an Editor is installed only after everything else has been checked.
 func planCreateProject(
 	ctx context.Context,
 	options createProjectOptions,
+	stdout io.Writer,
+	stderr io.Writer,
 	deps dispatcherRunDeps,
 ) (createProjectPlan, error) {
 	if !options.batch && deps.launch.lacksXDisplay() {
@@ -155,23 +158,66 @@ func planCreateProject(
 	if err := projectcreate.CheckFolder(options.folder); err != nil {
 		return createProjectPlan{}, err
 	}
+	templatePath, err := findGivenTemplate(options.template)
+	if err != nil {
+		return createProjectPlan{}, err
+	}
 	editor, err := findCreateProjectEditor(options, deps)
+	missingVersion, isInstallable := installableVersion(err)
+	isInstallable = isInstallable && options.installEditor && deps.launch.canInstallEditor
+	if err != nil && !isInstallable {
+		return createProjectPlan{}, err
+	}
+	packageVersion, err := findCreateProjectPackage(ctx, deps.createProject)
 	if err != nil {
 		return createProjectPlan{}, err
 	}
-	plan := createProjectPlan{folder: options.folder, editor: editor, batch: options.batch}
-	plan.templatePath, plan.templateName, err = findCreateProjectTemplate(options.template, editor, deps.createProject)
-	if err != nil {
-		return createProjectPlan{}, err
+	if isInstallable {
+		editor, err = installCreateProjectEditor(ctx, missingVersion, options, stdout, stderr, deps)
+		if err != nil {
+			return createProjectPlan{}, err
+		}
 	}
-	plan.packageVersion, err = deps.createProject.latestPackageVersion(ctx)
+	plan := createProjectPlan{
+		folder: options.folder, editor: editor, batch: options.batch, packageVersion: packageVersion,
+		templatePath: templatePath, templateName: templatePath,
+	}
+	if templatePath == "" {
+		plan.templatePath, plan.templateName, err = findEditorTemplate(options.template, editor, deps.createProject)
+	}
+	return plan, err
+}
+
+func findCreateProjectPackage(ctx context.Context, deps createProjectDeps) (string, error) {
+	version, err := deps.latestPackageVersion(ctx)
 	if ctx.Err() != nil {
-		return createProjectPlan{}, ctx.Err()
+		return "", ctx.Err()
 	}
 	if err != nil {
-		return createProjectPlan{}, createProjectRegistryError{cause: err}
+		return "", createProjectRegistryError{cause: err}
 	}
-	return plan, nil
+	return version, nil
+}
+
+// installCreateProjectEditor installs the missing Editor and returns it.
+func installCreateProjectEditor(
+	ctx context.Context,
+	version string,
+	options createProjectOptions,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps dispatcherRunDeps,
+) (requestedEditor, error) {
+	// Why before: the project could not be finished with such an Editor.
+	if version != "" && !supportsUloopPackage(version) {
+		return requestedEditor{}, unsupportedUnityVersionError(version)
+	}
+	installed, err := installMissingEditor(ctx, version, stdout, stderr, deps.launch)
+	if err != nil {
+		return requestedEditor{}, err
+	}
+	options.editorVersion = installed
+	return findCreateProjectEditor(options, deps)
 }
 
 func findCreateProjectEditor(options createProjectOptions, deps dispatcherRunDeps) (requestedEditor, error) {
@@ -179,13 +225,16 @@ func findCreateProjectEditor(options createProjectOptions, deps dispatcherRunDep
 	if options.editorVersion != "" {
 		found, err := findRequestedEditor(options.folder, options.editorVersion, deps.launch.resolveUnityExecutablePath)
 		if err != nil {
-			return requestedEditor{}, withNewestInstalledEditor(err, deps.createProject)
+			return requestedEditor{}, withNewestInstalledEditor(withInstallOffer(err, newInstallOffer(options.installEditor, deps.launch)), deps.createProject)
 		}
 		editor = found
 	} else {
 		newest, isInstalled := deps.createProject.findNewestEditor()
 		if !isInstalled {
-			return requestedEditor{}, noUnityEditorInstalledError{hasOfficialCLI: editorinstall.HasOfficialCLI()}
+			return requestedEditor{}, noUnityEditorInstalledError{
+				hasOfficialCLI: editorinstall.HasOfficialCLI(),
+				offer:          newInstallOffer(options.installEditor, deps.launch),
+			}
 		}
 		editor = requestedEditor{version: newest.Version, executablePath: newest.ExecutablePath}
 	}
@@ -222,32 +271,32 @@ func supportsUloopPackage(version string) bool {
 	return major > oldestSupportedUnityMajor || (major == oldestSupportedUnityMajor && minor >= oldestSupportedUnityMinor)
 }
 
-// findCreateProjectTemplate returns the path of the wanted template and the name to report it by.
-func findCreateProjectTemplate(
-	wanted string,
-	editor requestedEditor,
-	deps createProjectDeps,
-) (string, string, error) {
+// findGivenTemplate returns the absolute path of a template that is not one of the Editor's own, and "" for one that is.
+func findGivenTemplate(wanted string) (string, error) {
 	dimension := editorinstall.Dimension(wanted)
 	if dimension == editorinstall.Empty3D || dimension == editorinstall.Empty2D {
-		template, isThere := deps.findEmptyTemplate(editor.executablePath, dimension)
-		if !isThere {
-			return "", "", editorWithoutTemplateError(editor.version, wanted)
-		}
-		return template.Path, strings.TrimSpace(template.Name + " " + template.Version), nil
+		return "", nil
 	}
-
 	path, err := filepath.Abs(wanted)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	if _, err := os.Stat(path); err != nil {
-		return "", "", clierrors.InvalidValueArgumentError(createProjectTemplateOption, wanted, createProjectTemplateExpected)
+		return "", clierrors.InvalidValueArgumentError(createProjectTemplateOption, wanted, createProjectTemplateExpected)
 	}
 	if !editorinstall.IsTemplate(path) {
-		return "", "", notATemplateError(path)
+		return "", notATemplateError(path)
 	}
-	return path, path, nil
+	return path, nil
+}
+
+// findEditorTemplate returns the path of the Editor's own empty template and the name to report it by.
+func findEditorTemplate(dimension string, editor requestedEditor, deps createProjectDeps) (string, string, error) {
+	template, isThere := deps.findEmptyTemplate(editor.executablePath, editorinstall.Dimension(dimension))
+	if !isThere {
+		return "", "", editorWithoutTemplateError(editor.version, dimension)
+	}
+	return template.Path, strings.TrimSpace(template.Name + " " + template.Version), nil
 }
 
 func createProjectWithUnity(

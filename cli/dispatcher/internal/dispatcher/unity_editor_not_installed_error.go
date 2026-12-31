@@ -28,13 +28,16 @@ type unityEditorNotInstalledError struct {
 	// newestInstalled is an Editor the command could work with instead, and empty where another version would convert an
 	// existing project.
 	newestInstalled string
+	// offer is what the command can do about it itself.
+	offer installOffer
 }
 
 func (err unityEditorNotInstalledError) Error() string {
+	message := fmt.Sprintf("This project needs Unity %s, which is not installed.", err.version)
 	if err.requested {
-		return fmt.Sprintf("Unity %s, which --editor-version asks for, is not installed.", err.version)
+		message = fmt.Sprintf("Unity %s, which --editor-version asks for, is not installed.", err.version)
 	}
-	return fmt.Sprintf("This project needs Unity %s, which is not installed.", err.version)
+	return message + err.offer.refusal()
 }
 
 func (err unityEditorNotInstalledError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
@@ -70,6 +73,12 @@ func (err unityEditorNotInstalledError) installActions(goos string) []string {
 		return []string{err.correctVersionAction()}
 	}
 
+	if err.offer == installOffered {
+		return []string{
+			installOfferAction("Unity " + err.version),
+			"Or " + lowerFirst(err.unityHubAction(goos)) + " Then run the same command again.",
+		}
+	}
 	steps := []string{
 		err.unityHubAction(goos),
 		fmt.Sprintf("Install the official Unity CLI (https://docs.unity.com/en-us/unity-cli) and run `unity install %s` (a download of several GB).", err.version),
@@ -82,9 +91,13 @@ func (err unityEditorNotInstalledError) installActions(goos string) []string {
 	}
 	return []string{
 		steps[0],
-		"Or " + strings.ToLower(steps[1][:1]) + steps[1][1:],
+		"Or " + lowerFirst(steps[1]),
 		"Then run the same command again.",
 	}
+}
+
+func lowerFirst(sentence string) string {
+	return strings.ToLower(sentence[:1]) + sentence[1:]
 }
 
 func (err unityEditorNotInstalledError) correctVersionAction() string {

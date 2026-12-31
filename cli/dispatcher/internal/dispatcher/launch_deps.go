@@ -10,6 +10,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorsetup"
 )
 
 type launchDeps struct {
@@ -27,10 +28,14 @@ type launchDeps struct {
 	killUnityProcess                    func(int) error
 	requestUnityQuit                    func(context.Context, string) bool
 	resolveUnityExecutablePath          func(string) (string, error)
-	waitForUnityProcessExit             func(context.Context, string, int, time.Duration, time.Duration) error
-	waitForUnityStartupMarker           func(context.Context, string, time.Duration, time.Duration) error
-	waitForFreshUnityLockfile           func(context.Context, string, time.Time, time.Duration, time.Duration) error
-	waitForV2ServerReady                func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
+	// installEditor installs the Editor of a version, or the newest one when it is empty, tells its last argument how far
+	// it is, and returns the version. It works only where canInstallEditor is true.
+	installEditor             func(context.Context, string, func(string)) (string, error)
+	canInstallEditor          bool
+	waitForUnityProcessExit   func(context.Context, string, int, time.Duration, time.Duration) error
+	waitForUnityStartupMarker func(context.Context, string, time.Duration, time.Duration) error
+	waitForFreshUnityLockfile func(context.Context, string, time.Time, time.Duration, time.Duration) error
+	waitForV2ServerReady      func(context.Context, string, string, *clicore.DialogLookout, time.Duration, time.Duration) error
 	// findAwaitedEditor is the lookup from which a readiness wait concludes that the Editor it waits for has exited.
 	findAwaitedEditor    clicore.EditorLookup
 	waitForToolReadiness func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error
@@ -72,6 +77,8 @@ func defaultLaunchDeps() launchDeps {
 		killUnityProcess:                    killUnityProcess,
 		requestUnityQuit:                    requestUnityQuit,
 		resolveUnityExecutablePath:          editorinstall.Find,
+		installEditor:                       editorsetup.Install,
+		canInstallEditor:                    editorsetup.IsSupported(),
 		waitForUnityProcessExit:             waitForUnityProcessExit,
 		waitForUnityStartupMarker:           waitForUnityStartupMarkerOrTimeout,
 		waitForFreshUnityLockfile:           waitForFreshUnityLockfile,

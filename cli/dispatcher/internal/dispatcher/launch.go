@@ -40,6 +40,7 @@ type launchOptions struct {
 	quit           bool
 	deleteRecovery bool
 	batch          bool
+	installEditor  bool
 	editorVersion  string
 	platform       string
 	logFile        string
@@ -126,6 +127,9 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 	var editor requestedEditor
 	if launchStartsEditor(options, runningProcess) {
 		editor, err = prepareLaunchedEditor(options, projectRoot, deps)
+		if version, isInstallable := installableVersion(err); isInstallable && options.installEditor && deps.canInstallEditor {
+			return installEditorAndLaunch(ctx, version, options, projectRoot, stdout, stderr, deps)
+		}
 		if err != nil {
 			clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 			return 1
@@ -162,9 +166,29 @@ func runLaunchWithDeps(ctx context.Context, options launchOptions, startPath str
 func prepareLaunchedEditor(options launchOptions, projectRoot string, deps launchDeps) (requestedEditor, error) {
 	editor, err := findRequestedEditor(projectRoot, options.editorVersion, deps.resolveUnityExecutablePath)
 	if err != nil {
-		return requestedEditor{}, err
+		return requestedEditor{}, withInstallOffer(err, newInstallOffer(options.installEditor, deps))
 	}
 	return editor, prepareLaunchLogFile(options.logFile)
+}
+
+// installEditorAndLaunch installs the missing Editor and launches the project with it. Why from the beginning: an
+// installation takes minutes, and by then the project can have been opened or closed.
+func installEditorAndLaunch(
+	ctx context.Context,
+	version string,
+	options launchOptions,
+	projectRoot string,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
+	if _, err := installMissingEditor(ctx, version, stdout, stderr, deps); err != nil {
+		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+		return 1
+	}
+	options.projectPath = projectRoot
+	options.installEditor = false
+	return runLaunchWithDeps(ctx, options, projectRoot, stdout, stderr, deps)
 }
 
 func writeLaunchProjectSearch(stdout io.Writer, options launchOptions, startPath string) {
