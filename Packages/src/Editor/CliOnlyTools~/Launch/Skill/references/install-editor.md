@@ -11,7 +11,7 @@
 
 ## It takes minutes
 
-Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped, or that lost its connection, leaves the download in a hidden folder beside the Editors (`Details.DownloadFolder`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then.
+Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped during the installation, or that lost its connection, leaves the download in a hidden folder beside the Editors (`Details.DownloadFolder`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then. When a command was stopped after the installation, `Message` says that Unity was installed, and the same command does only the rest.
 
 ## Errors
 

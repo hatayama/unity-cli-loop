@@ -536,12 +536,24 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 	cases := map[string]struct {
 		change func(unity *fakeUnity, protect func() error)
 		want   []string
+		// wantEditor is true when the Editor has to be in its place all the same.
+		wantEditor bool
 	}{
 		"package of somebody else": {
 			change: func(unity *fakeUnity, protect func() error) {
 				unity.setup.checkSigner = func(context.Context, string) error { return errors.Join(errNotSignedByUnity, protect()) }
 			},
 			want: []string{"not signed by Unity", "could not be deleted"},
+		},
+		"damaged package": {
+			change: func(unity *fakeUnity, protect func() error) {
+				damaged := slices.Clone(unity.packageContent)
+				damaged[7]++
+				unity.setup.freeBytes = func(folder string) (int64, error) {
+					return plentyOfSpace, errors.Join(writeFile(filepath.Join(folder, packageFileName), damaged), protect())
+				}
+			},
+			want: []string{"damaged", "could not be deleted"},
 		},
 		"what the installation needed": {
 			change: func(unity *fakeUnity, protect func() error) {
@@ -550,7 +562,7 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 					return errors.Join(unpack(ctx, packagePath, folder), protect())
 				}
 			},
-			want: []string{"Unity " + wantedVersion + " is installed", "could not be deleted"},
+			want: []string{"Unity " + wantedVersion + " is installed", "could not be deleted"}, wantEditor: true,
 		},
 	}
 	for name, testCase := range cases {
@@ -569,6 +581,10 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 			}
 			if _, isNamed := failure.Details["DownloadFolder"]; isNamed || !strings.Contains(strings.Join(failure.NextActions, " "), unity.stagingFolder()) {
 				t.Errorf("the reader has to delete the folder, not to go on from it: %+v", failure)
+			}
+			hasEditor := exists(filepath.Join(unity.setup.folder, wantedVersion, executableInEditor))
+			if failure.Retryable || hasEditor != testCase.wantEditor {
+				t.Errorf("the Editor is there: %t, and the same command would fail again: %+v", hasEditor, failure)
 			}
 		})
 	}

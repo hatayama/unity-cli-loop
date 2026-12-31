@@ -72,7 +72,7 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 		result.Details["DownloadFolder"] = err.leftDownloadIn
 		result.NextActions = append(result.NextActions[:len(result.NextActions):len(result.NextActions)],
 			fmt.Sprintf("What was downloaded stays in Details.DownloadFolder, and the same command goes on from there. "+
-				"If you had named no version, add `--editor-version %s`: a newer one may be out by then. "+
+				"If you gave `create-project` no version, add `--editor-version %s`: a newer one may be out by then. "+
 				"Delete that folder only when this Unity is not wanted any more.", err.leftDownloadOf))
 	}
 	return result

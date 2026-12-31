@@ -4,6 +4,7 @@ package editorsetup
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -97,7 +98,7 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 			if ctx.Err() != nil {
 				err = interruptedError(wanted.version, ctx.Err())
 			}
-			return "", place.withLeftDownload(err)
+			return "", place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
 		}
 	}
 	if err := place.clear(); err != nil {

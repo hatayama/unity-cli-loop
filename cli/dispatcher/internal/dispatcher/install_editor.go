@@ -114,6 +114,10 @@ func (err interruptedAfterInstallationError) Error() string {
 	return fmt.Sprintf("Unity %s was installed. The command was interrupted before it did anything with it.", err.version)
 }
 
+func (err interruptedAfterInstallationError) Unwrap() error {
+	return err.cause
+}
+
 func (err interruptedAfterInstallationError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 	interrupted := clierrors.ClassifyError(err.cause, context)
 	interrupted.Message = err.Error()

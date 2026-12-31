@@ -153,7 +153,8 @@ func TestAnInterruptionDuringAnInstallationStopsWhatFollows(t *testing.T) {
 
 			failure := run(interrupted).failure(t)
 
-			if failure.ErrorCode != "INTERRUPTED" || !strings.Contains(failure.Message, "was installed") || strings.Contains(failure.NextActions[0], "uloop status") {
+			if failure.ErrorCode != "INTERRUPTED" || !strings.Contains(failure.Message, "was installed. The command was interrupted before") ||
+				!strings.Contains(failure.NextActions[0], "go on with the installed Editor") {
 				t.Errorf("got %+v", failure)
 			}
 			if *starts != 0 || len(machine.requests) != 0 {

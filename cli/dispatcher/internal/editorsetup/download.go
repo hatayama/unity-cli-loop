@@ -246,6 +246,8 @@ func deletePackage(path string, reason Error) error {
 	if err := os.Remove(path); err != nil {
 		reason.message += fmt.Sprintf(" It could not be deleted: %v", err)
 		reason.actions = append([]string{deleteAction(path)}, reason.actions...)
+		// The next attempt would find the same file again.
+		reason.isPassing = false
 		return reason
 	}
 	reason.message += " It has been deleted."
