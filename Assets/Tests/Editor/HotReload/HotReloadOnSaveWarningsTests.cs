@@ -140,18 +140,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that a warning is said again when it comes back after a reload without it, also when an
-        /// edit of the script had to wait for a compile in that one: it went through the script all the same.
+        /// Verifies that a warning is said again when it comes back after a reload without it, also when that
+        /// one had nothing to apply or left an edit of the script to a compile: it went through the script all
+        /// the same.
         /// </summary>
-        [Test]
-        public void TakeReport_WhenAReloadInBetweenAppliedTheScriptInPart_SaysTheWarningAgain()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TakeReport_WhenAReloadInBetweenWentThroughTheScript_SaysTheWarningAgain(bool isLeftToACompile)
         {
             Assert.That(WarningsAfterSaving(Lasting, Player), Is.EqualTo(new[] { Lasting }));
-            _host.NextRun = new HotReloadOnSaveRun(
-                new[] { HotReloadOnSaveOutcome.NotLiveInPart(Player, "v2", Reason) },
-                Array.Empty<string>(),
-                isEditorNotReady: false);
+            _host.NextRun = RunWithout(isLeftToACompile
+                ? HotReloadOnSaveOutcome.NotLiveInPart(Player, null, Reason)
+                : HotReloadOnSaveOutcome.NothingToApply(Player, null));
             Assert.That(WarningsAfterSaving(null, Player), Is.Empty);
+
+            Assert.That(WarningsAfterSaving(Lasting, Player), Is.EqualTo(new[] { Lasting }));
+            Assert.That(_host.Reloads, Has.Count.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies that a warning is not said again when the reload in between held its script back: such a
+        /// reload cannot tell whether the warning still holds.
+        /// </summary>
+        [Test]
+        public void TakeReport_WhenAReloadInBetweenHeldTheScriptBack_DoesNotRepeatTheWarning()
+        {
+            Assert.That(WarningsAfterSaving(Lasting, Player), Is.EqualTo(new[] { Lasting }));
+            _host.NextRun = RunWithout(
+                HotReloadOnSaveOutcome.HeldBack(Player, null, HotReloadOnSaveFakeHost.HeldBackReason));
+            Assert.That(WarningsAfterSaving(null, Player), Is.Empty);
+
+            Assert.That(WarningsAfterSaving(Lasting, Player), Is.Empty);
+            Assert.That(_host.Reloads, Has.Count.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Verifies that a warning is said again in the next Play Mode: Unity has compiled the scripts since,
+        /// so it is about a new change.
+        /// </summary>
+        [Test]
+        public void TakeReport_InTheNextPlayMode_SaysTheWarningAgain()
+        {
+            Assert.That(WarningsAfterSaving(Lasting, Player), Is.EqualTo(new[] { Lasting }));
+            _host.IsPlaying = false;
+            UpdateFor(0.1);
+            _host.IsPlaying = true;
 
             Assert.That(WarningsAfterSaving(Lasting, Player), Is.EqualTo(new[] { Lasting }));
         }
@@ -274,7 +307,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         // Saves the scripts together, each with content nobody has seen before, and returns what the next
-        // response warns about when the reload has this to say.
+        // response warns about when the reload has this to say. A response with nothing to say has no report.
         private IReadOnlyList<string> WarningsAfterSaving(string warning, params string[] paths)
         {
             _host.NextWarnings = AsList(warning);
@@ -284,7 +317,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             UpdateFor(1);
-            return _onSave.TakeReport(AnyTool).Warnings;
+            return _onSave.TakeReport(AnyTool)?.Warnings ?? Array.Empty<string>();
+        }
+
+        // A reload that says this about its only script and warns about nothing.
+        private static HotReloadOnSaveRun RunWithout(HotReloadOnSaveOutcome outcome)
+        {
+            return new HotReloadOnSaveRun(new[] { outcome }, Array.Empty<string>(), isEditorNotReady: false);
         }
 
         private static string[] AsList(string warning)

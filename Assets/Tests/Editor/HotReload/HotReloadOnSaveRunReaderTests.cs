@@ -225,6 +225,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that such a file gives what waits for a compile in it as the reason, when nothing else
+        /// says why its assembly was refused.
+        /// </summary>
+        [Test]
+        public void Read_WhenOnlyAnEditThatWaitsForACompileSaysWhy_GivesItAsTheReason()
+        {
+            HotReloadOnSaveOutcome outcome = Read(
+                Array.Empty<HotReloadMethodOutcome>(),
+                new HotReloadRunFile(
+                    Player,
+                    "hash",
+                    isChanged: false,
+                    unappliedEdits: new[] { Unapplied },
+                    refusedAssemblyName: "Game")).Outcomes.Single();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadOnSaveOutcomeKind.HeldBack));
+            Assert.That(outcome.Reason, Is.EqualTo(Unapplied));
+        }
+
+        /// <summary>
         /// Verifies that an edit that waits for a compile makes its file not live with the text of the
         /// run as the reason, which is then no warning besides.
         /// </summary>

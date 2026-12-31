@@ -459,11 +459,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that --revert-all settles what a refused reload was to take off: a later save of the
-        /// script in which there is nothing to apply is not said to be live for it.
+        /// Verifies that --revert-all, and the end of Play Mode with its compile, each settle what a refused
+        /// reload was to take off: a later save of the script in which there is nothing to apply is not said
+        /// to be live for it.
         /// </summary>
-        [Test]
-        public void RecordRevertAll_AfterAScriptTakenBackWasRefused_SettlesItsChange()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TakeReport_WhenWhatARefusedReloadWasToTakeOffIsSettled_DoesNotNameTheScript(bool isPlayModeLeft)
         {
             _host.Save(Player, "v1");
             UpdateFor(1);
@@ -471,7 +473,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _host.UndoReloadedEdit(Player, HotReloadOnSaveFakeHost.CompiledContent);
             UpdateFor(1);
 
-            _onSave.RecordRevertAll();
+            if (isPlayModeLeft)
+            {
+                _host.IsPlaying = false;
+                UpdateFor(0.1);
+                _host.IsPlaying = true;
+            }
+            else
+            {
+                _onSave.RecordRevertAll();
+            }
+
             _host.NextRun = new HotReloadOnSaveRun(
                 new[] { HotReloadOnSaveOutcome.NothingToApply(Player, "with a comment") },
                 Array.Empty<string>(),
@@ -526,20 +538,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies that a script nobody has saved, which a requested reload refused together with a saved
         /// one, does not count as an edit that was taken back when the next look does not name it: the saved
-        /// one would then be tried again by itself, which nobody asked for. That it was saved in an earlier
-        /// Play Mode does not matter.
+        /// one would then be tried again by itself, which nobody asked for. That it was saved before does not
+        /// matter, in an earlier Play Mode or in this one: that edit is gone since.
         /// </summary>
-        [TestCase(false)]
-        [TestCase(true)]
-        public void RecordRequestedReload_WhenAScriptNobodySavedIsRefusedToo_LeavesTheSavedOneAtThat(bool wasSavedEarlier)
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void RecordRequestedReload_WhenAScriptNobodySavedIsRefusedToo_LeavesTheSavedOneAtThat(
+            bool wasSavedBefore,
+            bool isPlayModeLeftSince)
         {
-            if (wasSavedEarlier)
+            if (wasSavedBefore)
             {
                 _host.Save(Enemy, "v1");
                 UpdateFor(1);
-                _host.IsPlaying = false;
-                UpdateFor(0.1);
+                _host.IsPlaying = !isPlayModeLeftSince;
                 _host.RemoveFromLooks(Enemy);
+                UpdateFor(1);
                 _host.Reloads.Clear();
                 _host.IsPlaying = true;
             }
