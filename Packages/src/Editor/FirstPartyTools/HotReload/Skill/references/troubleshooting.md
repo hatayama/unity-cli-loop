@@ -45,23 +45,28 @@ count: zero hits usually means the calling path never reached the method, which 
 (or compile) can fix — but cached dispatch (a physics message or a pre-bound delegate
 resolved before arming) can bypass the marker, so treat zero hits as inconclusive there
 and use the log-line fallback in [pause-point-interaction.md](pause-point-interaction.md). To chase an early return inside the method, arm a second marker on the
-suspected early-return line. The other known cause is JIT inlining, which the response flags
-with a single aggregated warning listing the at-risk methods: `[AggressiveInlining]` methods
-always, tiny bodies only when the Editor's Code Optimization mode is Release (the default
-Debug mode does not inline them). If `uloop hot-reload --status` shows the method's
-`InvocationCount` increasing, the calls you exercised are reaching the patched body and the
-warning did not apply to them — call sites you have not exercised may still run inlined old
-code. A direct call from an `execute-dynamic-code` snippet always reaches the patched body, so a
-new value there does not prove that compiled project code sees it too. Take both readings while the code is actually being driven — PlayMode running, or your own
-`uloop execute-dynamic-code` invocation for Editor-assembly methods; a count frozen during
-a pause is not evidence either way.
+suspected early-return line. Or read `uloop hot-reload --status`: when the method's
+`InvocationCount` increases, calls are reaching the patched body. Take the reading while the
+code is actually being driven — PlayMode running, or your own `uloop execute-dynamic-code`
+invocation for Editor-assembly methods; a count frozen during a pause is not evidence either way.
+
+The other known cause is a caller that holds a copy of the old body. While the Editor's Code
+Optimization mode is Release (its default), the Mono JIT copies short methods, and long ones
+marked `[AggressiveInlining]`, into their callers. A reload that edits such a method has those
+callers compiled again, so their next call runs the new body. It cannot do that for generic
+callers, `[BurstCompile]` ones, `[MethodImpl(MethodImplOptions.Synchronized)]` ones, and some that
+combine `catch … when` with `finally`. `Warnings` names them (`N callers may keep running the old
+body of …`), and `uloop compile` updates them. A direct call from an `execute-dynamic-code` snippet
+always reaches the patched body, so a new value there does not prove that a named caller sees it.
 
 ## Stack Traces From Patched Methods
 
 A frame printed as `(wrapper dynamic-method) …` never carries a location, and a patched
 method prints as one: its body runs as a dynamic method, so its frame reads
 `(wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.<Type>.<Method>_Patch<n>(…)`,
-and the next frame with `(at <file>:<line>)` is its caller, not the failing statement.
+and the next frame with `(at <file>:<line>)` is its caller, not the failing statement. An
+unedited method prints the same way after a reload had it compiled again as the caller of a short
+method you edited (see above); `uloop compile` brings its lines back.
 Frames from the shim assembly (a type named `<Type>_UloopHotReloadShims_<n>`, a method
 named `<Method>__shim<n>`) do carry the edited file and line. They appear above the
 patched frame, for instance when the patch forwards the body to its shim or the body calls

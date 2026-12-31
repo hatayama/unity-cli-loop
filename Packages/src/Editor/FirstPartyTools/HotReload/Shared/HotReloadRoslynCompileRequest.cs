@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
@@ -10,6 +11,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class HotReloadRoslynCompileRequest
     {
+        // Without it Mono copies short methods of the project into this code, which would go on with
+        // the old body once such a method is edited. Mono only reads this constructor, with the
+        // disabled optimizer as its second argument.
+        private const string InliningOffSource = "[assembly: System.Diagnostics.Debuggable(false, true)]";
+
+        /// <summary>
+        /// The requested sources, followed by the one that keeps Mono from copying the methods this
+        /// code calls into it.
+        /// </summary>
         public IReadOnlyList<HotReloadRoslynCompileSource> Sources { get; }
 
         public string DllPath { get; }
@@ -40,15 +50,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentException("Dll path must not be empty.", nameof(dllPath));
             }
 
-            // The fallback backend is reached through the single-source entry point only, so a
-            // request that allows it and carries several sources could never be honoured as asked.
-            if (allowAssemblyBuilderFallback && sources.Count != 1)
-            {
-                throw new ArgumentException(
-                    "The AssemblyBuilder fallback is only available for a single-source compile.",
-                    nameof(sources));
-            }
-
             Sources = CopySources(sources);
             DllPath = dllPath;
             ReferencePaths = CopyStrings(referencePaths);
@@ -71,6 +72,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 copied.Add(source);
             }
 
+            // Beside the first source, because the compiler takes files of one directory only.
+            copied.Add(new HotReloadRoslynCompileSource(
+                Path.Combine(Path.GetDirectoryName(sources[0].Path), "HotReloadInliningOff.cs"),
+                InliningOffSource));
             return copied.AsReadOnly();
         }
 

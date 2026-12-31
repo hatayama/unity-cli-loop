@@ -364,6 +364,25 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 && string.Equals(declaringType.FullName, reflectionTypeName.Value, StringComparison.Ordinal);
         }
 
+        /// <summary>Whether a live hot-reload patch replaces the compiled body of the method.</summary>
+        internal bool IsPatchActive(MethodBase method)
+        {
+            HotReloadFileGeneration generation = FindGenerationForMethod(method);
+            return generation != null && generation.IsPatchActive(method);
+        }
+
+        /// <summary>Every method with a live hot-reload patch, in no particular order.</summary>
+        internal IReadOnlyList<MethodBase> ListActiveMethods()
+        {
+            List<MethodBase> methods = new List<MethodBase>();
+            foreach (KeyValuePair<string, HotReloadFileGeneration> pair in _generationsByPath)
+            {
+                methods.AddRange(pair.Value.ListActiveMethods());
+            }
+
+            return methods;
+        }
+
         /// <summary>Active patches (method key + source file path), sorted by method key.</summary>
         internal IReadOnlyList<HotReloadActivePatchInfo> DescribeActivePatches()
         {
@@ -610,12 +629,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </remarks>
         internal IReadOnlyList<MethodBase> RevertAll()
         {
-            List<MethodBase> revertedMethods = new List<MethodBase>();
-            foreach (KeyValuePair<string, HotReloadFileGeneration> pair in _generationsByPath)
-            {
-                revertedMethods.AddRange(pair.Value.ListActiveMethods());
-            }
-
+            IReadOnlyList<MethodBase> revertedMethods = ListActiveMethods();
             _generationsByPath.Clear();
             AppliedSources.Clear();
             DisplayedRemovedMembers.Clear();

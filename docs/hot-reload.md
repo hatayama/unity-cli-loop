@@ -552,10 +552,22 @@ Wire details:
   Play Mode, and a compile or domain reload drops them — and execution order relative to
   the target's other components is not guaranteed.
 - In-flight async methods and coroutines keep running the old code until re-entered.
-- Callers whose call sites were JIT-inlined may not observe the detour (`IsLikelyJitInlined`
-  heuristic produces a warning, as with pause points). A direct call from an
-  `execute-dynamic-code` snippet always observes it: snippet assemblies turn the JIT optimizer
-  off with `Debuggable(false, true)`, so Mono inlines nothing into them.
+- In Release code optimization, which is Unity's default, the Mono JIT copies short bodies, and
+  long ones marked `[AggressiveInlining]`, into their callers, through several levels and across
+  assemblies. Such a caller does not observe the detour. `HotReloadInlinedCallers` therefore looks
+  up the loaded callers of a short method when it is patched for the first time and has Harmony
+  recreate them, which makes the JIT compile them again. Harmony marks every method it patches or
+  recreates `NoInlining`, so none of them is copied again afterwards, and a later edit of the same
+  method has nothing to rebuild. The residual limit is a caller Harmony cannot recreate: a generic
+  method or a method of a generic type, Burst code, a `Synchronized` method, and a body Harmony
+  fails to emit, such as `catch … when` followed by `finally`. One warning names those callers.
+  A recreated caller runs as a dynamic method, so its stack frames carry no line until the next
+  compile.
+- Code that hot reload compiles itself (shims and introduced types) and `execute-dynamic-code`
+  snippets never hold such a copy: their assemblies turn the JIT optimizer off with
+  `Debuggable(false, true)`, so Mono inlines nothing into them. A transplanted body does not run
+  in the shim assembly but as a method of the user's type, which the attribute does not cover, so
+  the methods with an active patch are recreated together with the callers above.
 - Pause points on a hot-reload patched method follow the patch instead of being
   rejected: applying a patch re-targets armed markers onto the patched body
   (`RetargetedToHotReloadPatch: true`) and reverting re-targets them back onto the

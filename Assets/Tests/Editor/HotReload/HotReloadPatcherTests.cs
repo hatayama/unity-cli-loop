@@ -55,6 +55,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 _inner.Patch(original, transpiler);
             }
 
+            public void Rebuild(MethodBase original)
+            {
+                _inner.Rebuild(original);
+            }
+
             public void Unpatch(MethodBase original, HarmonyPatchType patchType, string harmonyId)
             {
                 if (RefuseUnpatch)

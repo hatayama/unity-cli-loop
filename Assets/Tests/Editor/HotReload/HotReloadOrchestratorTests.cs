@@ -1274,150 +1274,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: under Debug code optimization, size-only small methods do not emit the
-        /// aggregated inline-risk warning (branch a); Patched Reason stays empty.
+        /// What: a file named twice is patched twice, and each time reports its own
+        /// declaration-drift warning.
         /// </summary>
         [Test]
-        public async Task Run_MultipleSmallPatchedMethods_OmitsInlineRiskWarningInDebug()
-        {
-            Assert.That(
-                CompilationPipeline.codeOptimization,
-                Is.EqualTo(CodeOptimization.Debug),
-                "This regression pins Debug behavior; run under Debug code optimization.");
-
-            string fixturePath = ResolveE2EFixturePath();
-            string editedPath = WriteEditedSource(
-                "MultipleSmallInlineRisk.cs",
-                BuildFixtureSource(
-                    computeWithPrivateMethod:
-                    "public int ComputeWithPrivate(int delta)\n        {\n            return _secret + delta + 100;\n        }",
-                    centerOfCellMethod:
-                    "[MethodImpl(MethodImplOptions.NoInlining)]\n"
-                    + "        public Vector3 CenterOfCell(Vector3Int cell)\n"
-                    + "        {\n"
-                    + "            return new Vector3(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f);\n"
-                    + "        }"));
-
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { fixturePath },
-                editedPath,
-                CancellationToken.None);
-
-            AssertNoFileLevelFailure(result);
-            AssertHasPatched(result, nameof(HotReloadE2EFixture.ComputeWithPrivate));
-            AssertHasPatched(result, nameof(HotReloadE2EFixture.CenterOfCell));
-
-            foreach (HotReloadMethodOutcome outcome in result.Methods)
-            {
-                if (outcome.Kind != HotReloadMethodOutcomeKind.Patched)
-                {
-                    continue;
-                }
-
-                Assert.That(outcome.Reason, Is.Empty, "Patched Reason must not carry per-method inline-risk text.");
-            }
-
-            foreach (string warning in result.Warnings)
-            {
-                Assert.That(
-                    warning.Contains("patched methods had pre-patch bodies"),
-                    Is.False,
-                    "Debug must not emit IL-size inline-risk warnings: " + warning);
-            }
-        }
-
-        /// <summary>
-        /// What: [AggressiveInlining] patched methods still emit exactly one aggregated
-        /// inline-risk warning under Debug, listing every at-risk method.
-        /// </summary>
-        [Test]
-        public async Task Run_MultipleAggressiveInliningMethods_AggregatesInlineRiskWarningOnce()
+        public async Task Run_DuplicateFileInputs_PatchesAndReportsPerInput()
         {
             string fixturePath = ResolveE2EFixturePath();
             string editedPath = WriteEditedSource(
-                "MultipleAggressiveInliningInlineRisk.cs",
-                BuildFixtureSource(
-                    computeWithPrivateMethod:
-                    "public int ComputeWithPrivate(int delta)\n        {\n            return _secret + delta;\n        }",
-                    inlineRiskAlphaMethod:
-                    "[MethodImpl(MethodImplOptions.AggressiveInlining)]\n"
-                    + "        public int InlineRiskAlpha()\n"
-                    + "        {\n"
-                    + "            return 11;\n"
-                    + "        }",
-                    inlineRiskBetaMethod:
-                    "[MethodImpl(MethodImplOptions.AggressiveInlining)]\n"
-                    + "        public int InlineRiskBeta()\n"
-                    + "        {\n"
-                    + "            return 22;\n"
-                    + "        }"));
-
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { fixturePath },
-                editedPath,
-                CancellationToken.None);
-
-            AssertNoFileLevelFailure(result);
-            AssertHasPatched(result, nameof(HotReloadE2EFixture.InlineRiskAlpha));
-            AssertHasPatched(result, nameof(HotReloadE2EFixture.InlineRiskBeta));
-
-            foreach (HotReloadMethodOutcome outcome in result.Methods)
-            {
-                if (outcome.Kind != HotReloadMethodOutcomeKind.Patched)
-                {
-                    continue;
-                }
-
-                Assert.That(outcome.Reason, Is.Empty, "Patched Reason must not carry per-method inline-risk text.");
-            }
-
-            int aggregatedInlineRiskCount = 0;
-            foreach (string warning in result.Warnings)
-            {
-                if (warning.Contains("patched methods had pre-patch bodies")
-                    && warning.Contains(nameof(HotReloadE2EFixture.InlineRiskAlpha))
-                    && warning.Contains(nameof(HotReloadE2EFixture.InlineRiskBeta)))
-                {
-                    aggregatedInlineRiskCount++;
-                }
-            }
-
-            Assert.That(
-                aggregatedInlineRiskCount,
-                Is.EqualTo(1),
-                "Expected exactly one aggregated inline-risk warning listing the at-risk methods.");
-            Assert.That(
-                CountWarningsContaining(result.Warnings, "Edits outside method bodies"),
-                Is.EqualTo(1),
-                "Reconstructed fixture source differs outside method bodies once.");
-            Assert.That(
-                CountWarningsContaining(result.Warnings, "Removed members stay present"),
-                Is.EqualTo(1),
-                "Reconstructed fixture source omits compiled members once.");
-            int staleSignatureCount = CountWarningsContaining(
-                result.Warnings,
-                "Compiled call sites of the removed signature");
-            Assert.That(
-                result.Warnings.Count,
-                Is.EqualTo(3 + staleSignatureCount),
-                "Exactly one inline-risk, one drift, one removed-members warning, plus stale-signature rows.");
-        }
-
-        /// <summary>
-        /// What: duplicate file inputs re-patch the same small method yet Debug emits no
-        /// IL-size inline-risk warning (branch a); declaration-drift warnings still appear twice.
-        /// </summary>
-        [Test]
-        public async Task Run_DuplicateFileInputs_OmitsInlineRiskWarningInDebug()
-        {
-            Assert.That(
-                CompilationPipeline.codeOptimization,
-                Is.EqualTo(CodeOptimization.Debug),
-                "This regression pins Debug behavior; run under Debug code optimization.");
-
-            string fixturePath = ResolveE2EFixturePath();
-            string editedPath = WriteEditedSource(
-                "DuplicateInputInlineRisk.cs",
+                "DuplicateInput.cs",
                 BuildFixtureSource(
                     computeWithPrivateMethod:
                     "public int ComputeWithPrivate(int delta)\n        {\n            return _secret + delta + 100;\n        }"));
@@ -1444,14 +1309,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(computeWithPrivatePatchedOperations, Is.EqualTo(2));
 
-            foreach (string warning in result.Warnings)
-            {
-                Assert.That(
-                    warning.Contains("patched methods had pre-patch bodies"),
-                    Is.False,
-                    "Debug must not emit IL-size inline-risk warnings: " + warning);
-            }
-
             int declarationDriftCount = CountWarningsContaining(
                 result.Warnings,
                 "Edits outside method bodies");
@@ -1459,82 +1316,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 declarationDriftCount,
                 Is.EqualTo(2),
                 "Duplicate file inputs each emit a declaration-drift warning.");
-        }
-
-        /// <summary>
-        /// What: duplicate file inputs re-patch an [AggressiveInlining] method twice yet the
-        /// aggregated warning lists that method once.
-        /// </summary>
-        [Test]
-        public async Task Run_DuplicateFileInputs_ListsEachAtRiskMethodOnceInAggregatedWarning()
-        {
-            string fixturePath = ResolveE2EFixturePath();
-            string editedPath = WriteEditedSource(
-                "DuplicateInputAggressiveInliningInlineRisk.cs",
-                BuildFixtureSource(
-                    computeWithPrivateMethod:
-                    "public int ComputeWithPrivate(int delta)\n        {\n            return _secret + delta;\n        }",
-                    inlineRiskAlphaMethod:
-                    "[MethodImpl(MethodImplOptions.AggressiveInlining)]\n"
-                    + "        public int InlineRiskAlpha()\n"
-                    + "        {\n"
-                    + "            return 11;\n"
-                    + "        }"));
-
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { fixturePath, fixturePath },
-                editedPath,
-                CancellationToken.None);
-
-            AssertNoFileLevelFailure(result);
-            AssertHasPatched(result, nameof(HotReloadE2EFixture.InlineRiskAlpha));
-
-            // Methods and PatchedTotal keep reflecting raw patch operations on purpose:
-            // the duplicated input re-patches every fixture method once per file entry.
-            int inlineRiskAlphaPatchedOperations = 0;
-            foreach (HotReloadMethodOutcome outcome in result.Methods)
-            {
-                if (outcome.Kind == HotReloadMethodOutcomeKind.Patched
-                    && outcome.Method.Contains(nameof(HotReloadE2EFixture.InlineRiskAlpha)))
-                {
-                    inlineRiskAlphaPatchedOperations++;
-                }
-            }
-
-            Assert.That(inlineRiskAlphaPatchedOperations, Is.EqualTo(2));
-
-            Assert.That(
-                CountWarningsContaining(result.Warnings, "Edits outside method bodies"),
-                Is.EqualTo(2),
-                "Duplicate file inputs each emit a declaration-drift warning.");
-            Assert.That(
-                CountWarningsContaining(result.Warnings, "Removed members stay present"),
-                Is.EqualTo(2),
-                "Duplicate file inputs each emit a removed-members warning.");
-            int staleSignatureCount = CountWarningsContaining(
-                result.Warnings,
-                "Compiled call sites of the removed signature");
-            Assert.That(
-                result.Warnings.Count,
-                Is.EqualTo(5 + staleSignatureCount),
-                "One aggregated inline-risk warning plus two drift, two removed-members, and stale-signature rows.");
-
-            string aggregatedWarning = null;
-            foreach (string warning in result.Warnings)
-            {
-                if (warning.Contains("patched methods had pre-patch bodies")
-                    && warning.Contains(nameof(HotReloadE2EFixture.InlineRiskAlpha)))
-                {
-                    aggregatedWarning = warning;
-                    break;
-                }
-            }
-
-            Assert.That(aggregatedWarning, Is.Not.Null, "Expected an aggregated inline-risk warning.");
-            Assert.That(
-                CountOccurrences(aggregatedWarning, nameof(HotReloadE2EFixture.InlineRiskAlpha)),
-                Is.EqualTo(1),
-                "The aggregated warning must list a re-patched method once, not once per patch operation.");
         }
 
         /// <summary>
@@ -8432,11 +8213,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
         }
 
-        private static int CountOccurrences(string text, string token)
-        {
-            return text.Split(new[] { token }, StringSplitOptions.None).Length - 1;
-        }
-
         private static string FormatOutcomes(HotReloadOrchestratorResult result)
         {
             List<string> lines = new List<string>();
@@ -9659,8 +9435,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string centerOfCellMethod = null,
             string callsBaseMethod = null,
             string explicitAccessorsBlock = null,
-            string inlineRiskAlphaMethod = null,
-            string inlineRiskBetaMethod = null,
             string subscribeMethod = null,
             string subscribeWithAnonymousMethod = null,
             string subscribeWithNestedClosureMethod = null)
@@ -9731,18 +9505,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "        public int Counter;\n"
                 + "\n"
                 + "        private int this[int index] => _secret + index;";
-            string inlineRiskAlpha = inlineRiskAlphaMethod ??
-                "[MethodImpl(MethodImplOptions.AggressiveInlining)]\n"
-                + "        public int InlineRiskAlpha()\n"
-                + "        {\n"
-                + "            return 1;\n"
-                + "        }";
-            string inlineRiskBeta = inlineRiskBetaMethod ??
-                "[MethodImpl(MethodImplOptions.AggressiveInlining)]\n"
-                + "        public int InlineRiskBeta()\n"
-                + "        {\n"
-                + "            return 2;\n"
-                + "        }";
 
             return @"using System;
 using System.Collections;
@@ -9830,10 +9592,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         " + sumGrid + @"
 
         " + centerOfCell + @"
-
-        " + inlineRiskAlpha + @"
-
-        " + inlineRiskBeta + @"
 
         public int CountEnumerator(List<int>.Enumerator enumerator)
         {

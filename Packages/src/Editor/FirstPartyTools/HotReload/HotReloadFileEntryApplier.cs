@@ -17,13 +17,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private readonly HotReloadDomain _domain;
         private readonly HotReloadPatcher _patcher;
+        private readonly HotReloadInlinedCallers _inlinedCallers;
 
-        internal HotReloadFileEntryApplier(HotReloadDomain domain, HotReloadPatcher patcher)
+        internal HotReloadFileEntryApplier(
+            HotReloadDomain domain,
+            HotReloadPatcher patcher,
+            HotReloadInlinedCallers inlinedCallers)
         {
             Debug.Assert(domain != null, "domain must not be null.");
             Debug.Assert(patcher != null, "patcher must not be null.");
+            Debug.Assert(inlinedCallers != null, "inlinedCallers must not be null.");
             _domain = domain;
             _patcher = patcher;
+            _inlinedCallers = inlinedCallers;
         }
 
         // Why the resolution is passed in: preflight for the whole group runs before any file
@@ -61,14 +67,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 file.AddedFieldInitializers,
                 file.AddedFieldDeclarations);
             file.Sinks.Warnings.AddRange(staleAddedFieldWarnings);
-            List<string> inlineRiskMethodLabels = new List<string>();
             List<string> unforwardedUnityMessageLabels = new List<string>();
             int patchedCount = ApplyResolvedEntries(
                 resolution.ResolvedEntries,
                 fileEntries,
                 file,
                 context.AssemblyName,
-                inlineRiskMethodLabels,
                 unforwardedUnityMessageLabels);
 
             return FinishFileResult(
@@ -76,7 +80,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 file,
                 patchedCount,
                 applied: true,
-                inlineRiskMethodLabels,
                 unforwardedUnityMessageLabels);
         }
 
@@ -240,7 +243,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 warnings: sinks.Warnings,
                 patchedCount: 0,
                 suppressedPausePointIds: sinks.SuppressedPausePointIds,
-                inlineRiskMethodLabels: new List<string>(),
                 unchangedMethodCount: file.UnchangedMethodCount,
                 retargetedPausePointIds: sinks.RetargetedPausePointIds,
                 addedFieldNames: file.ClearedAddedFieldNames,
@@ -273,7 +275,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             HotReloadGroupFile file,
             int patchedCount,
             bool applied,
-            List<string> inlineRiskMethodLabels = null,
             List<string> unforwardedUnityMessageLabels = null)
         {
             HotReloadFileSinks sinks = file.Sinks;
@@ -300,7 +301,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 warnings: sinks.Warnings,
                 patchedCount: patchedCount,
                 suppressedPausePointIds: sinks.SuppressedPausePointIds,
-                inlineRiskMethodLabels: inlineRiskMethodLabels ?? new List<string>(),
                 unforwardedUnityMessageLabels:
                     unforwardedUnityMessageLabels ?? new List<string>(),
                 unchangedMethodCount: file.UnchangedMethodCount,
@@ -321,7 +321,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             TransformWorkerEntryDto[] entriesToPatch,
             HotReloadGroupFile file,
             string assemblyName,
-            List<string> inlineRiskMethodLabels,
             List<string> unforwardedUnityMessageLabels)
         {
             HotReloadFileSinks sinks = file.Sinks;
@@ -334,7 +333,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadMethodOutcome outcome = ApplyResolvedEntry(
                     resolvedEntries[index],
                     file.ProjectRelativePath,
-                    inlineRiskMethodLabels,
                     unforwardedUnityMessageLabels,
                     sinks.SuppressedPausePointIds,
                     sinks.RetargetedPausePointIds);
@@ -412,7 +410,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private HotReloadMethodOutcome ApplyResolvedEntry(
             HotReloadEntryResolution.ResolvedEntry resolved,
             string projectRelativePath,
-            List<string> inlineRiskMethodLabels,
             List<string> unforwardedUnityMessageLabels,
             List<string> suppressedPausePointIds,
             List<string> retargetedPausePointIds)
@@ -467,12 +464,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 suppressedPausePointIds,
                 retargetedPausePointIds);
 
-            // Inline risk is flagged per method but reported as one aggregated warning so
-            // Warnings stay readable when many tiny methods are patched together.
-            if (patchResult.InlineRiskDetected)
-            {
-                inlineRiskMethodLabels.Add(resolved.MethodLabel);
-            }
+            _inlinedCallers.NotePatched(resolved.OriginalMethod);
 
             return HotReloadMethodOutcome.Patched(
                 resolved.MethodLabel,

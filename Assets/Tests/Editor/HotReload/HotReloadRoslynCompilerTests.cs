@@ -41,7 +41,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that every requested source is written, and written before the backend runs.
+        /// Verifies that every requested source is written before the backend runs, together with
+        /// the one that switches inlining off.
         /// </summary>
         [Test]
         public async Task CompileAsync_PathsResolved_WritesEverySourceBeforeBackend()
@@ -55,10 +56,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(outcome.PathsResolved, Is.True);
             Assert.That(outcome.BackendResult, Is.Not.Null);
-            Assert.That(environment.WrittenSources, Has.Count.EqualTo(2));
+            Assert.That(environment.WrittenSources, Has.Count.EqualTo(3));
             Assert.That(environment.WrittenSources[0], Is.EqualTo("source0.cs|// source 0"));
             Assert.That(environment.WrittenSources[1], Is.EqualTo("source1.cs|// source 1"));
-            Assert.That(environment.WrittenSourceCountAtCompile, Is.EqualTo(2));
+            Assert.That(environment.WrittenSources[2], Does.EndWith("|[assembly: System.Diagnostics.Debuggable(false, true)]"));
+            Assert.That(environment.WrittenSourceCountAtCompile, Is.EqualTo(3));
         }
 
         /// <summary>
@@ -75,16 +77,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 CancellationToken.None);
 
             Assert.That(environment.ObservedFallbackAllowed, Is.True);
-        }
-
-        /// <summary>
-        /// Verifies that a multi-source request cannot ask for the single-source-only fallback.
-        /// </summary>
-        [Test]
-        public void CompileRequest_FallbackWithSeveralSources_IsRejected()
-        {
-            Assert.Throws<ArgumentException>(
-                () => CreateRequest(sourceCount: 2, allowAssemblyBuilderFallback: true));
         }
 
         /// <summary>
@@ -131,8 +123,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies that several sources compile into one assembly through the multi-source entry
-        /// point that refuses the fallback.
+        /// Verifies that several sources compile into one assembly.
         /// </summary>
         [Test]
         public async Task CompileAsync_ProductionSeveralSources_ProducesOneAssembly()
