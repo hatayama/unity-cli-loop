@@ -18,4 +18,4 @@ Progress goes to stdout, or to the terminal when there is one. If your shell end
 | Error | What it means |
 |---|---|
 | `UNITY_EDITOR_NOT_INSTALLED` | The option was not given, this is not macOS, or the version is not a whole one such as `6000.0.1f1`. `NextActions` says what to do |
-| `UNITY_EDITOR_INSTALL_FAILED` | No Editor was installed, and none was stopped. `Message` says what failed and `NextActions` what to do. `Retryable: true` means that the same command can work a moment later |
+| `UNITY_EDITOR_INSTALL_FAILED` | `Message` says what failed and `NextActions` what to do. No running Editor was stopped, and no Editor was installed, unless `Message` says that only the cleanup failed. `Retryable: true` means that the same command can work a moment later |

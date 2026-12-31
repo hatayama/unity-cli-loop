@@ -423,6 +423,15 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 			},
 			want: "not enough space",
 		},
+		"full disk and a download that had not begun": {
+			change: func(t *testing.T, unity *fakeUnity) {
+				if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), nil); err != nil {
+					t.Fatal(err)
+				}
+				unity.setup.freeBytes = func(string) (int64, error) { return 0, nil }
+			},
+			want: "not enough space",
+		},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -441,20 +450,28 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 			if !failure.Retryable && strings.Contains(failure.NextActions[0], "network") {
 				t.Fatalf("waiting for the network does not help here: %+v", failure)
 			}
-			left := []string{}
-			if testCase.wantDownload {
-				left = []string{packageFileName, lockFileName}
-			}
-			if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, left) {
-				t.Fatalf("left %q, want %q", names, left)
-			}
-			if _, isNamed := failure.Details["DownloadFolder"]; isNamed != testCase.wantDownload {
-				t.Fatalf("the error does not match what is left: %+v", failure)
-			}
+			unity.assertLeft(t, failure, testCase.wantDownload)
 			if _, err := os.Stat(filepath.Join(unity.setup.folder, wantedVersion)); !os.IsNotExist(err) {
 				t.Fatalf("an Editor seems to be installed: %v", err)
 			}
 		})
+	}
+}
+
+// assertLeft checks that a download stays only when wanted is true, and that the error says so and how to go on with it.
+func (unity *fakeUnity) assertLeft(t *testing.T, failure clierrors.CLIError, wanted bool) {
+	t.Helper()
+	left := []string{}
+	if wanted {
+		left = []string{packageFileName, lockFileName}
+	}
+	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, left) {
+		t.Fatalf("left %q, want %q", names, left)
+	}
+	_, isNamed := failure.Details["DownloadFolder"]
+	saysHow := strings.Contains(strings.Join(failure.NextActions, " "), "--editor-version "+wantedVersion)
+	if isNamed != wanted || saysHow != wanted {
+		t.Fatalf("the error does not match what is left: %+v", failure)
 	}
 }
 
@@ -512,21 +529,72 @@ func TestInstallDeletesOnlyItsOwnFiles(t *testing.T) {
 	}
 }
 
+func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
+	// Verifies what the caller learns when files cannot be deleted: that a package of somebody else is still there, which
+	// no later attempt should go on from, and that an Editor is installed although gigabytes stay beside it.
+	skipWithoutPermissions(t)
+	cases := map[string]struct {
+		change func(unity *fakeUnity, protect func() error)
+		want   []string
+	}{
+		"package of somebody else": {
+			change: func(unity *fakeUnity, protect func() error) {
+				unity.setup.checkSigner = func(context.Context, string) error { return errors.Join(errNotSignedByUnity, protect()) }
+			},
+			want: []string{"not signed by Unity", "could not be deleted"},
+		},
+		"what the installation needed": {
+			change: func(unity *fakeUnity, protect func() error) {
+				unpack := unity.setup.unpack
+				unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+					return errors.Join(unpack(ctx, packagePath, folder), protect())
+				}
+			},
+			want: []string{"Unity " + wantedVersion + " is installed", "could not be deleted"},
+		},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			unity := newFakeUnity(t)
+			testCase.change(unity, func() error { return os.Chmod(unity.stagingFolder(), 0o555) })
+			t.Cleanup(func() { _ = os.Chmod(unity.stagingFolder(), 0o755) })
+
+			_, err := unity.install(context.Background(), wantedVersion)
+
+			failure := asCLIError(t, err)
+			for _, want := range testCase.want {
+				if !strings.Contains(failure.Message, want) {
+					t.Errorf("the message lacks %q: %+v", want, failure)
+				}
+			}
+			if _, isNamed := failure.Details["DownloadFolder"]; isNamed || !strings.Contains(strings.Join(failure.NextActions, " "), unity.stagingFolder()) {
+				t.Errorf("the reader has to delete the folder, not to go on from it: %+v", failure)
+			}
+		})
+	}
+}
+
 func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
-	// Verifies that nothing is downloaded over an Editor that another uloop has just installed, nor over a folder of that
-	// name with something else in it, and that both stay as they are.
+	// Verifies that nothing is downloaded over an Editor that another program has installed, nor over a folder of that
+	// name with something else in it, and that both stay as they are. An earlier download is of no use once the Editor is
+	// there, and unpacked files never are.
 	cases := map[string]struct {
 		file      string
 		wantError string
+		wantLeft  []string
 	}{
-		"Editor":         {file: executableInEditor},
-		"something else": {file: "notes.txt", wantError: "is not in it"},
+		"Editor":         {file: executableInEditor, wantLeft: []string{}},
+		"something else": {file: "notes.txt", wantError: "cannot be found in it", wantLeft: []string{packageFileName, lockFileName}},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			unity := newFakeUnity(t)
 			path := filepath.Join(unity.setup.folder, wantedVersion, testCase.file)
-			if err := writeFile(path, []byte("mine")); err != nil {
+			if err := errors.Join(
+				writeFile(path, []byte("mine")),
+				writeFile(filepath.Join(unity.stagingFolder(), packageFileName), unity.packageContent[:1000]),
+				writeFile(filepath.Join(unity.stagingFolder(), unpackedFolderName, "half"), nil),
+			); err != nil {
 				t.Fatal(err)
 			}
 
@@ -538,8 +606,8 @@ func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
 			if content, err := os.ReadFile(path); err != nil || string(content) != "mine" {
 				t.Fatalf("got %q, %v", content, err)
 			}
-			if len(unity.ranges) != 0 || len(namesIn(t, unity.setup.folder)) != 1 {
-				t.Fatalf("downloaded %q, and the folder has %q", unity.ranges, namesIn(t, unity.setup.folder))
+			if left := namesIn(t, unity.stagingFolder()); len(unity.ranges) != 0 || !slices.Equal(left, testCase.wantLeft) {
+				t.Fatalf("downloaded %q and left %q", unity.ranges, left)
 			}
 		})
 	}
@@ -584,7 +652,7 @@ func TestInstallDoesNotTakeAFolderItCannotReadForAnEditor(t *testing.T) {
 
 	_, err := unity.install(context.Background(), wantedVersion)
 
-	if failure := asCLIError(t, err); !strings.Contains(failure.Message, target) {
+	if failure := asCLIError(t, err); !strings.Contains(failure.Message, target) || !strings.Contains(failure.NextActions[0], "may read it") {
 		t.Fatalf("got %+v", failure)
 	}
 }

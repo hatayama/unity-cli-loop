@@ -3,9 +3,11 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/ui"
 )
 
@@ -95,6 +97,27 @@ func installMissingEditor(
 	}
 	spinner.Stop()
 	clicore.WriteFormat(stdout, "Installed Unity %s\n", installed)
-	// Why: an interruption can come too late to stop the installation, and still has to stop what follows it.
-	return installed, ctx.Err()
+	if ctx.Err() != nil {
+		return "", interruptedAfterInstallationError{version: installed, cause: ctx.Err()}
+	}
+	return installed, nil
+}
+
+// interruptedAfterInstallationError reports an interruption that came too late to stop the installation of an Editor, but
+// in time to stop what was to follow.
+type interruptedAfterInstallationError struct {
+	version string
+	cause   error
+}
+
+func (err interruptedAfterInstallationError) Error() string {
+	return fmt.Sprintf("Unity %s was installed. The command was interrupted before it did anything with it.", err.version)
+}
+
+func (err interruptedAfterInstallationError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
+	interrupted := clierrors.ClassifyError(err.cause, context)
+	interrupted.Message = err.Error()
+	interrupted.SafeToRetry = true
+	interrupted.NextActions = []string{"Run the same command again to go on with the installed Editor."}
+	return interrupted
 }

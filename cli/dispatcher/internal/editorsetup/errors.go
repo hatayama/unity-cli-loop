@@ -21,7 +21,8 @@ const (
 	unityHubAction    = "Ask the user to install it with Unity Hub (https://unity.com/download)."
 )
 
-// Error reports that an Editor was not installed. Nothing of it is where Editors are looked for.
+// Error reports that an Editor was not installed. Nothing of it is where Editors are looked for, unless the message says
+// that it is installed and only the cleanup failed.
 type Error struct {
 	message string
 	actions []string
@@ -29,8 +30,12 @@ type Error struct {
 	isPassing bool
 	// isInterruption is true when the caller stopped the command.
 	isInterruption bool
+	// isPackageUseless is true when no later attempt can go on from what was downloaded.
+	isPackageUseless bool
 	// leftDownloadIn is the folder with a download that the next attempt goes on from, and empty when there is none.
+	// leftDownloadOf is its version.
 	leftDownloadIn string
+	leftDownloadOf string
 	cause          error
 }
 
@@ -64,7 +69,9 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 	if err.leftDownloadIn != "" {
 		result.Details["DownloadFolder"] = err.leftDownloadIn
 		result.NextActions = append(result.NextActions[:len(result.NextActions):len(result.NextActions)],
-			"What was downloaded stays in Details.DownloadFolder, and the same command goes on from there. Delete that folder only when Unity is not wanted any more.")
+			fmt.Sprintf("What was downloaded stays in Details.DownloadFolder, and the same command goes on from there. "+
+				"If you had named no version, add `--editor-version %s`: a newer one may be out by then. "+
+				"Delete that folder only when this Unity is not wanted any more.", err.leftDownloadOf))
 	}
 	return result
 }
@@ -80,8 +87,8 @@ func interruptedError(version string, cause error) Error {
 
 func releaseServiceError(version string, cause error) Error {
 	return Error{
-		message:   fmt.Sprintf("Unity's release service did not say where to download %s.", editorName(version)),
-		actions:   []string{"Run the same command again when the network is available."},
+		message:   fmt.Sprintf("Unity's release service gave no usable answer about %s.", editorName(version)),
+		actions:   []string{"Details.Cause says why. Run the same command again a moment later, when the network is available."},
 		isPassing: true,
 		cause:     cause,
 	}
@@ -109,18 +116,32 @@ func downloadError(version string, cause error) Error {
 
 func damagedError(version string) Error {
 	return Error{
-		message:   fmt.Sprintf("The download of %s was damaged and has been deleted.", editorName(version)),
-		actions:   []string{sameCommandAction},
-		isPassing: true,
+		message:          fmt.Sprintf("The download of %s was damaged.", editorName(version)),
+		actions:          []string{sameCommandAction},
+		isPassing:        true,
+		isPackageUseless: true,
 	}
 }
 
 func foreignPackageError(version string, cause error) Error {
 	return Error{
-		message: fmt.Sprintf("The download of %s is not signed by Unity and has been deleted.", editorName(version)),
-		actions: []string{unityHubAction, "Something between this machine and Unity's servers may have replaced the file. Tell the user."},
+		message:          fmt.Sprintf("The download of %s is not signed by Unity.", editorName(version)),
+		actions:          []string{unityHubAction, "Something between this machine and Unity's servers may have replaced the file. Tell the user."},
+		isPackageUseless: true,
+		cause:            cause,
+	}
+}
+
+func leftoverError(version string, folder string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("%s is installed, but the files its installation needed could not be deleted.", editorName(version)),
+		actions: []string{deleteAction(folder), "Then run the same command again: it goes on with the installed Editor."},
 		cause:   cause,
 	}
+}
+
+func deleteAction(path string) string {
+	return fmt.Sprintf("Delete %s, which takes several GB.", path)
 }
 
 func noEditorInPackageError(version string) Error {
@@ -140,8 +161,9 @@ func folderError(folder string, cause error) Error {
 
 func targetInUseError(version string, target string) Error {
 	return Error{
-		message: fmt.Sprintf("%s exists, but %s is not in it.", target, editorName(version)),
-		actions: []string{"Look at what is in that folder, and delete it if it is what an unfinished installation left. Then run the same command again."},
+		message: fmt.Sprintf("%s exists, but %s cannot be found in it.", target, editorName(version)),
+		actions: []string{"Look at what is in that folder and whether the user may read it. Delete it only if it is what an unfinished installation left. " +
+			"Then run the same command again."},
 	}
 }
 

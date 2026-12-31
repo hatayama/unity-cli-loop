@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -122,21 +121,45 @@ func TestLaunchDeletesTheRecoveryFolderOnlyBeforeAnInstallation(t *testing.T) {
 }
 
 func TestAnInterruptionDuringAnInstallationStopsWhatFollows(t *testing.T) {
-	// Verifies that Unity is not started when the caller stopped the command too late to stop the installation itself.
-	deps := isolatedLaunchTestDeps(t)
-	(&editorShelf{}).put(t, &deps)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	install := deps.installEditor
-	deps.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
-		cancel()
+	// Verifies for both commands that nothing follows when the caller stopped the command too late to stop the
+	// installation itself, and that the error says what has been done.
+	machine := newCreateProjectMachine(t)
+	starts := countEditorStarts(t, &machine.deps.launch)
+	(&editorShelf{}).put(t, &machine.deps.launch)
+	ctx := context.Background()
+	install := machine.deps.launch.installEditor
+	stop := func() {}
+	machine.deps.launch.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
+		stop()
 		return install(ctx, version, report)
 	}
+	projectRoot := createVersionedLaunchTestProject(t)
+	commands := map[string]func(context.Context) createProjectCall{
+		"launch": func(ctx context.Context) createProjectCall {
+			var stdout, stderr bytes.Buffer
+			_, code := tryHandleLaunchRequestWithDeps(
+				ctx, []string{clicore.LaunchCommandName, projectRoot, "--install-editor"}, projectRoot, "", &stdout, &stderr, machine.deps.launch)
+			return createProjectCall{code: code, stdout: stdout.String(), stderr: stderr.String()}
+		},
+		"create-project": func(ctx context.Context) createProjectCall {
+			return machine.runUntil(ctx, filepath.Join(t.TempDir(), "game"), "--editor-version", testEditorVersion, "--install-editor")
+		},
+	}
+	for name, run := range commands {
+		t.Run(name, func(t *testing.T) {
+			interrupted, cancel := context.WithCancel(ctx)
+			defer cancel()
+			stop = cancel
 
-	_, err := installMissingEditor(ctx, projectTestEditorVersion, io.Discard, io.Discard, deps)
+			failure := run(interrupted).failure(t)
 
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("got %v", err)
+			if failure.ErrorCode != "INTERRUPTED" || !strings.Contains(failure.Message, "was installed") || strings.Contains(failure.NextActions[0], "uloop status") {
+				t.Errorf("got %+v", failure)
+			}
+			if *starts != 0 || len(machine.requests) != 0 {
+				t.Errorf("%d starts, %d projects", *starts, len(machine.requests))
+			}
+		})
 	}
 }
 

@@ -241,11 +241,14 @@ func (s setup) checkPackage(ctx context.Context, wanted release, path string) er
 	return err
 }
 
-// deletePackage returns reason, which says that the file at path has been deleted, unless that failed.
+// deletePackage deletes the file at path, and returns reason with what became of the file.
 func deletePackage(path string, reason Error) error {
 	if err := os.Remove(path); err != nil {
-		return err
+		reason.message += fmt.Sprintf(" It could not be deleted: %v", err)
+		reason.actions = append([]string{deleteAction(path)}, reason.actions...)
+		return reason
 	}
+	reason.message += " It has been deleted."
 	return reason
 }
 

@@ -63,6 +63,7 @@ func (s setup) takePlace(version string) (place, error) {
 
 // release gives the place back, and leaves nothing beside it but a download that is worth keeping.
 func (p place) release() {
+	_ = p.dropUnpacked()
 	if fileSize(p.packagePath()) == 0 {
 		_ = p.clear()
 	}
@@ -101,8 +102,9 @@ func (p place) withLeftDownload(err error) error {
 	if !errors.As(err, &failure) {
 		failure = otherError(p.version, err)
 	}
-	if fileSize(p.packagePath()) > 0 {
+	if fileSize(p.packagePath()) > 0 && !failure.isPackageUseless {
 		failure.leftDownloadIn = p.staging
+		failure.leftDownloadOf = p.version
 	}
 	return failure
 }

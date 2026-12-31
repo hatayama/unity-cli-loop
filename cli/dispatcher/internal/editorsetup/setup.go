@@ -4,8 +4,6 @@ package editorsetup
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -39,7 +37,7 @@ func IsSupported() bool {
 //
 // What it does takes minutes, and report gets a line about each step. When it is interrupted or the network fails, what
 // was downloaded stays, and the next call for that version goes on from there; the error says so. An Editor is in its
-// place only when it is complete.
+// place only when it is complete. It is there after an error only when the message says so: then just the cleanup failed.
 func Install(ctx context.Context, version string, report func(string)) (string, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {
@@ -93,19 +91,17 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 		return "", err
 	}
 	defer place.release()
-	if place.isTaken() {
-		// Another uloop has installed it while this one was asking.
-		return wanted.version, nil
-	}
-	if err := s.fill(ctx, place, wanted, report); err != nil {
-		if ctx.Err() != nil {
-			err = interruptedError(wanted.version, ctx.Err())
+	// Another program can have installed it while this one was asking.
+	if !place.isTaken() {
+		if err := s.fill(ctx, place, wanted, report); err != nil {
+			if ctx.Err() != nil {
+				err = interruptedError(wanted.version, ctx.Err())
+			}
+			return "", place.withLeftDownload(err)
 		}
-		return "", place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
 	}
 	if err := place.clear(); err != nil {
-		// Why no error: the Editor is installed, and only the user can do something about the rest.
-		report(fmt.Sprintf("%s is not needed any more, but could not be deleted: %v", place.staging, err))
+		return "", leftoverError(wanted.version, place.staging, err)
 	}
 	return wanted.version, nil
 }

@@ -117,6 +117,11 @@ func TestSignerError(t *testing.T) {
 		"broken signature":  {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: refusal},
 		"not asked":         {runErr: errors.New("operation not permitted"), isUnknown: true},
 	}
+	if runtime.GOOS != "windows" {
+		stopped := cases["not asked"]
+		stopped.runErr = exec.Command("/bin/sh", "-c", "kill -9 $$").Run()
+		cases["stopped by a signal"] = stopped
+	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			err := signerError(testCase.output, testCase.runErr)
