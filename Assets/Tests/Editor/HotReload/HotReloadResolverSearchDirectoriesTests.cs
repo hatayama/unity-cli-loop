@@ -298,7 +298,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string parent = Path.Combine(_tempRoot, new string('d', 130), new string('e', 130));
             Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(parent));
             string movedDirectory = Path.Combine(parent, Path.GetFileName(directory));
-            Directory.Move(directory, EditorFileSystemPath.GetNewDirectoryPath(movedDirectory));
+            // Why the prefix on both: Mono takes a path with it and one without it for different volumes.
+            Directory.Move(
+                EditorFileSystemPath.GetSearchedDirectoryPath(directory),
+                EditorFileSystemPath.GetSearchedDirectoryPath(movedDirectory));
             return movedDirectory;
         }
 
