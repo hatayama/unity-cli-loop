@@ -187,6 +187,10 @@ func TestCreateRefusesAFolderInUse(t *testing.T) {
 			if checkErr := CheckFolder(target); !errors.As(checkErr, &refused) {
 				t.Fatalf("CheckFolder says %v", checkErr)
 			}
+			action := refused.ToCLIError(clierrors.ErrorContext{}).NextActions[0]
+			if mentionsDeleting := strings.Contains(action, "delete"); mentionsDeleting != (name != "file") {
+				t.Fatalf("the action does not fit a %s: %q", name, action)
+			}
 		})
 	}
 	if names := namesIn(t, inUse); !slices.Equal(names, []string{"Assets"}) {

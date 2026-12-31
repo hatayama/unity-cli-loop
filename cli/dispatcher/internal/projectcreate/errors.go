@@ -35,13 +35,17 @@ func (err FolderInUseError) Error() string {
 }
 
 func (err FolderInUseError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
+	action := "Pass another folder, or delete from this one what an unfinished attempt left there. Nothing was changed."
+	if err.Entry == "" {
+		action = "Pass another path. Nothing was changed."
+	}
 	return clierrors.CLIError{
 		ErrorCode:   errorCodeProjectFolderInUse,
 		Phase:       clierrors.ErrorPhaseArgumentParsing,
 		Message:     err.Error(),
 		SafeToRetry: true,
 		Command:     context.Command,
-		NextActions: []string{"Pass another folder, or delete from this one what an unfinished attempt left there. Nothing was changed."},
+		NextActions: []string{action},
 		Details:     map[string]any{"Folder": err.Folder},
 	}
 }
