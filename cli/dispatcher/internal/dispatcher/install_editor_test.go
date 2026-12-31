@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -98,6 +99,47 @@ func TestLaunchLooksAgainForTheEditorAfterAnInstallation(t *testing.T) {
 	}
 }
 
+func TestLaunchDeletesTheRecoveryFolderOnlyBeforeAnInstallation(t *testing.T) {
+	// Verifies that recovery files which Unity writes during the minutes of an installation survive --delete-recovery.
+	projectRoot := createVersionedLaunchTestProject(t)
+	deps := isolatedLaunchTestDeps(t)
+	countEditorStarts(t, &deps)
+	(&editorShelf{}).put(t, &deps)
+	folder := filepath.Join(projectRoot, "Assets", "_Recovery")
+	writeVerifyProjectFile(t, filepath.Join(folder, "old.unity"), "")
+	install := deps.installEditor
+	deps.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
+		writeVerifyProjectFile(t, filepath.Join(folder, "new.unity"), "")
+		return install(ctx, version, report)
+	}
+
+	call := launchInTest(projectRoot, deps, "--delete-recovery", "--install-editor")
+
+	left, err := filepath.Glob(filepath.Join(folder, "*"))
+	if err != nil || call.code != 0 || len(left) != 1 || filepath.Base(left[0]) != "new.unity" {
+		t.Fatalf("code %d, left %q, %v\n%s", call.code, left, err, call.stderr)
+	}
+}
+
+func TestAnInterruptionDuringAnInstallationStopsWhatFollows(t *testing.T) {
+	// Verifies that Unity is not started when the caller stopped the command too late to stop the installation itself.
+	deps := isolatedLaunchTestDeps(t)
+	(&editorShelf{}).put(t, &deps)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	install := deps.installEditor
+	deps.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
+		cancel()
+		return install(ctx, version, report)
+	}
+
+	_, err := installMissingEditor(ctx, projectTestEditorVersion, io.Discard, io.Discard, deps)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestLaunchInstallsNothingItDoesNotNeed(t *testing.T) {
 	// Verifies that the option downloads nothing when the Editor is installed, when the project is open already, and when
 	// Unity is only to be quit.
@@ -135,6 +177,10 @@ func TestLaunchKeepsTheRunningEditorWhenAnInstallationFails(t *testing.T) {
 	deps := isolatedLaunchTestDeps(t)
 	starts := countEditorStarts(t, &deps)
 	(&editorShelf{failure: errors.New("disk full")}).put(t, &deps)
+	deps.requestUnityQuit = func(context.Context, string) bool {
+		t.Fatal("asked the running Editor to quit")
+		return false
+	}
 	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
 		return &clicore.UnityProcess{Pid: 333}, nil
 	}
@@ -149,7 +195,7 @@ func TestLaunchKeepsTheRunningEditorWhenAnInstallationFails(t *testing.T) {
 func TestAMissingEditorIsOfferedOnlyWhereItCanBeInstalled(t *testing.T) {
 	// Verifies what the error says about the option for both commands: it is offered where it works and was not given, it
 	// is refused where it was given and does not work, and nobody hears of it otherwise.
-	const offer = "Run the same command again with `--install-editor`"
+	const offer = "If the user agrees to a download of several GB, run the same command again with `--install-editor`"
 	const refusal = "`--install-editor` works only on macOS"
 	cases := map[string]struct {
 		canInstall  bool
@@ -189,6 +235,32 @@ func TestAMissingEditorIsOfferedOnlyWhereItCanBeInstalled(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCreateProjectOffersNoInstallationThatWouldNotHelp(t *testing.T) {
+	// Verifies that a missing version the uloop package does not support is refused for that reason: the project could
+	// not be finished after its installation either.
+	machine := newCreateProjectMachine(t)
+	machine.deps.launch.resolveUnityExecutablePath = noEditorInstalled
+
+	failure := machine.run(filepath.Join(t.TempDir(), "game"), "--editor-version", "2021.3.1f1").failure(t)
+
+	if failure.ErrorCode != clierrors.ErrorCodeInvalidArgument || strings.Contains(strings.Join(failure.NextActions, " "), "--install-editor") {
+		t.Fatalf("got %+v", failure)
+	}
+}
+
+func TestCreateProjectWithoutAnyEditorNamesEveryWay(t *testing.T) {
+	// Verifies that a machine without any Editor is offered the installation first and Unity Hub as well, for a user who
+	// does not agree to the download.
+	machine := newCreateProjectMachine(t)
+	machine.deps.createProject.findNewestEditor = func() (editorinstall.Editor, bool) { return editorinstall.Editor{}, false }
+
+	failure := machine.run(filepath.Join(t.TempDir(), "game")).failure(t)
+
+	if len(failure.NextActions) != 2 || !strings.Contains(failure.NextActions[0], "--install-editor") || !strings.Contains(failure.NextActions[1], "Unity Hub") {
+		t.Fatalf("got %+v", failure)
 	}
 }
 

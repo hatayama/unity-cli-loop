@@ -30,9 +30,10 @@ var errSilence = errors.New("the download server stopped sending")
 func (s setup) download(ctx context.Context, wanted release, path string, report func(string)) error {
 	progress := newProgress(wanted, report)
 	fruitless := 0
+	// Why the most ever and not the size before: a server that always begins anew could go up and down for ever.
+	most := usableBytes(path, wanted)
 	for {
-		before := fileSize(path)
-		if before == wanted.downloadBytes {
+		if fileSize(path) == wanted.downloadBytes {
 			return nil
 		}
 		err := s.downloadRest(ctx, wanted, path, progress)
@@ -46,8 +47,8 @@ func (s setup) download(ctx context.Context, wanted release, path string, report
 			return downloadError(wanted.version, err)
 		}
 		fruitless++
-		if fileSize(path) > before {
-			fruitless = 0
+		if have := usableBytes(path, wanted); have > most {
+			most, fruitless = have, 0
 		}
 		if fruitless == fruitlessAttemptLimit {
 			return downloadError(wanted.version, err)
@@ -72,10 +73,7 @@ func (s setup) downloadRest(ctx context.Context, wanted release, path string, pr
 
 // appendRest is downloadRest without a limit for its patience. It calls onBytes whenever the server has sent something.
 func (s setup) appendRest(ctx context.Context, wanted release, path string, progress *progress, onBytes func()) error {
-	have := fileSize(path)
-	if have > wanted.downloadBytes {
-		have = 0
-	}
+	have := usableBytes(path, wanted)
 	response, err := s.ask(ctx, wanted.address, have)
 	if err != nil {
 		return err
@@ -164,6 +162,14 @@ func pause(ctx context.Context, duration time.Duration) {
 	}
 }
 
+// usableBytes returns how much of the package is at path. A file that is longer than the package is not a part of it.
+func usableBytes(path string, wanted release) int64 {
+	if size := fileSize(path); size <= wanted.downloadBytes {
+		return size
+	}
+	return 0
+}
+
 func fileSize(path string) int64 {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -218,22 +224,29 @@ func gigabytes(bytes int64) string {
 	return fmt.Sprintf("%.1f GB", float64(bytes)/1e9)
 }
 
-// checkPackage returns an error unless the file at path is what Unity offered, and deletes a file that is not.
+// checkPackage returns an error unless the file at path is what Unity offered, and deletes a file that is not. A file
+// that could not be checked stays.
 func (s setup) checkPackage(ctx context.Context, wanted release, path string) error {
 	isWhole, err := hasIntegrity(ctx, path, wanted.integrity)
 	if err != nil {
 		return err
 	}
 	if !isWhole {
-		return errors.Join(os.Remove(path), damagedError(wanted.version))
+		return deletePackage(path, damagedError(wanted.version))
 	}
-	if err := s.checkSigner(ctx, path); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return errors.Join(os.Remove(path), foreignPackageError(wanted.version, err))
+	err = s.checkSigner(ctx, path)
+	if errors.Is(err, errNotSignedByUnity) {
+		return deletePackage(path, foreignPackageError(wanted.version, err))
 	}
-	return nil
+	return err
+}
+
+// deletePackage returns reason, which says that the file at path has been deleted, unless that failed.
+func deletePackage(path string, reason Error) error {
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	return reason
 }
 
 // hasIntegrity reports whether the file at path has the hash in integrity. A hash of a kind it does not know counts as

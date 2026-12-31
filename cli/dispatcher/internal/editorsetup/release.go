@@ -142,8 +142,10 @@ func (s setup) packageOf(offered offeredRelease) (release, bool, error) {
 			continue
 		}
 		address, err := url.Parse(download.URL)
-		if err != nil || address.Scheme != "https" || download.DownloadSize.Value <= 0 {
-			return release{}, false, releaseServiceError(offered.Version, fmt.Errorf("the release service gave no usable address: %q", download.URL))
+		isUsable := err == nil && address.Scheme == "https" && download.DownloadSize.Value > 0 && download.InstalledSize.Value > 0
+		if !isUsable {
+			return release{}, false, releaseServiceError(offered.Version,
+				fmt.Errorf("the release service gave no usable address or no sizes: %q", download.URL))
 		}
 		modules, err := hubModules(download.Modules)
 		if err != nil {

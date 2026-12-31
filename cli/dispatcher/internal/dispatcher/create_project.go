@@ -182,10 +182,14 @@ func planCreateProject(
 		folder: options.folder, editor: editor, batch: options.batch, packageVersion: packageVersion,
 		templatePath: templatePath, templateName: templatePath,
 	}
-	if templatePath == "" {
-		plan.templatePath, plan.templateName, err = findEditorTemplate(options.template, editor, deps.createProject)
+	if templatePath != "" {
+		return plan, nil
 	}
-	return plan, err
+	plan.templatePath, plan.templateName, err = findEditorTemplate(options.template, editor, deps.createProject)
+	if err != nil {
+		return createProjectPlan{}, err
+	}
+	return plan, nil
 }
 
 func findCreateProjectPackage(ctx context.Context, deps createProjectDeps) (string, error) {
@@ -208,10 +212,6 @@ func installCreateProjectEditor(
 	stderr io.Writer,
 	deps dispatcherRunDeps,
 ) (requestedEditor, error) {
-	// Why before: the project could not be finished with such an Editor.
-	if version != "" && !supportsUloopPackage(version) {
-		return requestedEditor{}, unsupportedUnityVersionError(version)
-	}
 	installed, err := installMissingEditor(ctx, version, stdout, stderr, deps.launch)
 	if err != nil {
 		return requestedEditor{}, err
@@ -221,6 +221,10 @@ func installCreateProjectEditor(
 }
 
 func findCreateProjectEditor(options createProjectOptions, deps dispatcherRunDeps) (requestedEditor, error) {
+	// Why before looking for it: the project could not be finished with such an Editor after its installation either.
+	if wholeUnityVersionPattern.MatchString(options.editorVersion) && !supportsUloopPackage(options.editorVersion) {
+		return requestedEditor{}, unsupportedUnityVersionError(options.editorVersion)
+	}
 	editor := requestedEditor{}
 	if options.editorVersion != "" {
 		found, err := findRequestedEditor(options.folder, options.editorVersion, deps.launch.resolveUnityExecutablePath)

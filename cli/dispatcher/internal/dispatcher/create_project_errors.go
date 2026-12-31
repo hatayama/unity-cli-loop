@@ -19,14 +19,15 @@ func (err noUnityEditorInstalledError) Error() string {
 }
 
 func (err noUnityEditorInstalledError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
-	install := fmt.Sprintf("Ask the user to install Unity %d.%d or newer with Unity Hub (https://unity.com/download).",
+	const again = "Then run the same command again."
+	hub := fmt.Sprintf("Ask the user to install Unity %d.%d or newer with Unity Hub (https://unity.com/download).",
 		oldestSupportedUnityMajor, oldestSupportedUnityMinor)
-	if err.hasOfficialCLI {
-		install = "Run `unity install lts` (a download of several GB)."
-	}
-	actions := []string{install, "Then run the same command again."}
-	if err.offer == installOffered {
-		actions = []string{installOfferAction("the newest Unity with long-term support")}
+	actions := []string{hub, again}
+	switch {
+	case err.offer == installOffered:
+		actions = []string{installOfferAction("the newest Unity with long-term support"), "Or " + lowerFirst(hub) + " " + again}
+	case err.hasOfficialCLI:
+		actions = []string{"Run `unity install lts` (a download of several GB).", again}
 	}
 	return clierrors.CLIError{
 		ErrorCode:   errorCodeUnityEditorNotInstalled,

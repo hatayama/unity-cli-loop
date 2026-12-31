@@ -5,6 +5,7 @@ package editorsetup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -57,7 +58,7 @@ type setup struct {
 	silenceLimit      time.Duration
 	reconnectPause    time.Duration
 	freeBytes         func(folder string) (int64, error)
-	// checkSigner returns an error unless Unity signed the package.
+	// checkSigner returns an error unless Unity signed the package: errNotSignedByUnity, or why that is not known.
 	checkSigner func(ctx context.Context, packagePath string) error
 	// unpack writes the files of the package into a folder that does not exist yet.
 	unpack func(ctx context.Context, packagePath string, folder string) error
@@ -102,11 +103,19 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 		}
 		return "", place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
 	}
-	return wanted.version, place.clear()
+	if err := place.clear(); err != nil {
+		// Why no error: the Editor is installed, and only the user can do something about the rest.
+		report(fmt.Sprintf("%s is not needed any more, but could not be deleted: %v", place.staging, err))
+	}
+	return wanted.version, nil
 }
 
 // fill downloads the release, and moves its files to their place once all of them are there.
 func (s setup) fill(ctx context.Context, place place, wanted release, report func(string)) error {
+	// Why first: an attempt that was killed can have left files, and they take the space that is looked for next.
+	if err := place.dropUnpacked(); err != nil {
+		return err
+	}
 	if err := s.checkSpace(place, wanted); err != nil {
 		return err
 	}

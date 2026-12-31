@@ -99,22 +99,28 @@ func TestHasIntegrity(t *testing.T) {
 }
 
 func TestSignerError(t *testing.T) {
-	// Verifies that only a package Unity signed is accepted, going by what macOS says about it.
+	// Verifies that only a package Unity signed is accepted, going by what macOS says about it, and that it is nobody's
+	// fault when macOS says nothing.
+	refusal := exec.Command(os.Args[0], "-no-such-flag").Run()
 	const chain = "\n   Certificate Chain:\n    1. Developer ID Installer: "
 	cases := map[string]struct {
 		output string
 		runErr error
 		isFine bool
+		// isUnknown is true when macOS could not be asked.
+		isUnknown bool
 	}{
 		"Unity":             {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Unity Technologies SF (9QW8UQUTAA)", isFine: true},
 		"another developer": {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Somebody Else (ABCDE12345)"},
 		"self-made":         {output: "Status: signed by untrusted certificate" + chain + "Unity Technologies SF (9QW8UQUTAA)"},
-		"no signature":      {output: "Status: no signature", runErr: errors.New("exit status 1")},
-		"broken signature":  {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: errors.New("exit status 1")},
+		"no signature":      {output: "Status: no signature", runErr: refusal},
+		"broken signature":  {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: refusal},
+		"not asked":         {runErr: errors.New("operation not permitted"), isUnknown: true},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			if err := signerError(testCase.output, testCase.runErr); (err == nil) != testCase.isFine {
+			err := signerError(testCase.output, testCase.runErr)
+			if (err == nil) != testCase.isFine || errors.Is(err, errNotSignedByUnity) == (testCase.isFine || testCase.isUnknown) {
 				t.Fatalf("got %v", err)
 			}
 		})

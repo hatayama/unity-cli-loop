@@ -44,7 +44,11 @@ type fakeUnity struct {
 
 func newFakeUnity(t *testing.T) *fakeUnity {
 	t.Helper()
-	unity := &fakeUnity{packageContent: bytes.Repeat([]byte("0123456789"), 100_000)}
+	unity := &fakeUnity{}
+	// Why no part of it is like another: a piece at the wrong place has to show.
+	for line := range 100_000 {
+		unity.packageContent = fmt.Appendf(unity.packageContent, "%09d\n", line)
+	}
 	unity.serve = func(writer http.ResponseWriter, request *http.Request) {
 		http.ServeContent(writer, request, "", time.Time{}, bytes.NewReader(unity.packageContent))
 	}
@@ -62,7 +66,8 @@ func newFakeUnity(t *testing.T) *fakeUnity {
 	server := httptest.NewTLSServer(mux)
 	t.Cleanup(server.Close)
 	unity.setup = setup{
-		folder:            filepath.Join(t.TempDir(), "Hub", "Editor"),
+		// Why the brackets: they mean something in a search pattern, and the user is free to choose such a folder.
+		folder:            filepath.Join(t.TempDir(), "Hub [1]", "Editor"),
 		architecture:      "ARM64",
 		releaseServiceURL: server.URL + "/releases",
 		client:            server.Client(),
@@ -93,7 +98,7 @@ func (unity *fakeUnity) offer(versions ...string) {
 				"integrity":     "md5-" + base64.StdEncoding.EncodeToString(sum[:]),
 				"downloadSize":  map[string]any{"value": len(unity.packageContent)},
 				"installedSize": map[string]any{"value": 5_000_000},
-				"modules":       []any{},
+				"modules":       []any{map[string]any{"id": "ios", "name": "iOS Build Support"}},
 			}
 		}
 		unity.offered = append(unity.offered, map[string]any{
@@ -141,8 +146,9 @@ func (unity *fakeUnity) assertInstalled(t *testing.T, version string) {
 	if err != nil || !bytes.Equal(content, unity.packageContent) {
 		t.Fatalf("the Editor is not what Unity sent (%d bytes, %v)", len(content), err)
 	}
-	if _, err := os.Stat(filepath.Join(unity.setup.folder, version, "modules.json")); err != nil {
-		t.Fatalf("Unity Hub could add no modules: %v", err)
+	modules, err := os.ReadFile(filepath.Join(unity.setup.folder, version, "modules.json"))
+	if err != nil || !strings.Contains(string(modules), "iOS Build Support") {
+		t.Fatalf("Unity Hub could add no modules: %q, %v", modules, err)
 	}
 }
 
@@ -238,7 +244,7 @@ func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
 		writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
 		_, _ = writer.Write(unity.packageContent[:half])
 		_ = http.NewResponseController(writer).Flush()
-		for fileSize(filepath.Join(unity.stagingFolder(), packageFileName)) < int64(half) {
+		for request.Context().Err() == nil && fileSize(filepath.Join(unity.stagingFolder(), packageFileName)) < int64(half) {
 			time.Sleep(time.Millisecond)
 		}
 		cancel()
@@ -360,9 +366,38 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		},
 		"package of somebody else": {
 			change: func(_ *testing.T, unity *fakeUnity) {
-				unity.setup.checkSigner = func(context.Context, string) error { return broken }
+				unity.setup.checkSigner = func(context.Context, string) error { return errNotSignedByUnity }
 			},
 			want: "not signed by Unity",
+		},
+		"signature that cannot be checked": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.setup.checkSigner = func(context.Context, string) error { return broken }
+			},
+			want: "was not installed", wantDownload: true,
+		},
+		"server that begins anew and never ends": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				whole := unity.serve
+				unity.serve = func(writer http.ResponseWriter, request *http.Request) {
+					request.Header.Del("Range")
+					if len(unity.ranges) > 20 {
+						whole(writer, request)
+						return
+					}
+					writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
+					_, _ = writer.Write(unity.packageContent[:1000*(1+len(unity.ranges)%2)])
+					_ = http.NewResponseController(writer).Flush()
+					panic(http.ErrAbortHandler)
+				}
+			},
+			want: "download of Unity " + wantedVersion + " failed", wantPassing: true, wantDownload: true,
+		},
+		"unknown size of the Editor": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				delete(unity.offered[1]["downloads"].([]any)[1].(map[string]any), "installedSize")
+			},
+			want: "release service", wantPassing: true,
 		},
 		"package that cannot be unpacked": {
 			change: func(_ *testing.T, unity *fakeUnity) {
@@ -403,6 +438,9 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 			if failure.Retryable != testCase.wantPassing || len(failure.NextActions) == 0 {
 				t.Fatalf("got %+v, want retryable %t and something to do", failure, testCase.wantPassing)
 			}
+			if !failure.Retryable && strings.Contains(failure.NextActions[0], "network") {
+				t.Fatalf("waiting for the network does not help here: %+v", failure)
+			}
 			left := []string{}
 			if testCase.wantDownload {
 				left = []string{packageFileName, lockFileName}
@@ -433,6 +471,45 @@ func TestInstallNeedsLessSpaceForTheRestOfADownload(t *testing.T) {
 	}
 
 	unity.assertInstalled(t, wantedVersion)
+}
+
+func TestInstallCountsNoSpaceThatAKilledAttemptTakes(t *testing.T) {
+	// Verifies that files an attempt had unpacked before it was killed are deleted before the free space is looked at:
+	// the user should not have to make room for what this command deletes itself.
+	unity := newFakeUnity(t)
+	left := filepath.Join(unity.stagingFolder(), unpackedFolderName, "half")
+	if err := writeFile(left, nil); err != nil {
+		t.Fatal(err)
+	}
+	unity.setup.freeBytes = func(string) (int64, error) {
+		if exists(left) {
+			return 0, nil
+		}
+		return plentyOfSpace, nil
+	}
+
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	unity.assertInstalled(t, wantedVersion)
+}
+
+func TestInstallDeletesOnlyItsOwnFiles(t *testing.T) {
+	// Verifies that a file somebody else has put into the folder of an unfinished download survives, and that nothing of
+	// the installation stays beside it.
+	unity := newFakeUnity(t)
+	if err := writeFile(filepath.Join(unity.stagingFolder(), "notes.txt"), []byte("mine")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, []string{"notes.txt"}) {
+		t.Fatalf("left %q", names)
+	}
 }
 
 func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
@@ -494,11 +571,35 @@ func TestInstallDoesNotDisturbAnotherOne(t *testing.T) {
 	}
 }
 
-func TestInstallSaysWhenTheFolderIsNotTheUsers(t *testing.T) {
-	// Verifies that a folder only an administrator may write to leads to Unity Hub, which can ask for a password.
+func TestInstallDoesNotTakeAFolderItCannotReadForAnEditor(t *testing.T) {
+	// Verifies that a folder of the version that this user may not look into is an error, and not an Editor that is
+	// installed already.
+	skipWithoutPermissions(t)
+	unity := newFakeUnity(t)
+	target := filepath.Join(unity.setup.folder, wantedVersion)
+	if err := errors.Join(os.MkdirAll(target, 0o755), os.Chmod(target, 0)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(target, 0o755) })
+
+	_, err := unity.install(context.Background(), wantedVersion)
+
+	if failure := asCLIError(t, err); !strings.Contains(failure.Message, target) {
+		t.Fatalf("got %+v", failure)
+	}
+}
+
+// skipWithoutPermissions skips a test that needs a folder this user is kept out of.
+func skipWithoutPermissions(t *testing.T) {
+	t.Helper()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("the permissions of a folder do not stop this user")
 	}
+}
+
+func TestInstallSaysWhenTheFolderIsNotTheUsers(t *testing.T) {
+	// Verifies that a folder only an administrator may write to leads to Unity Hub, which can ask for a password.
+	skipWithoutPermissions(t)
 	unity := newFakeUnity(t)
 	parent := filepath.Dir(unity.setup.folder)
 	if err := os.MkdirAll(parent, 0o555); err != nil {

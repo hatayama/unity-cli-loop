@@ -42,8 +42,10 @@ func (offer installOffer) refusal() string {
 	return " `" + installEditorOption + "` works only on macOS so far."
 }
 
+// installOfferAction leaves the decision to the user, because a download of that size can cost money or take long.
 func installOfferAction(editor string) string {
-	return "Run the same command again with `" + installEditorOption + "`: it downloads " + editor + " (several GB), installs it, and goes on."
+	return "If the user agrees to a download of several GB, run the same command again with `" + installEditorOption +
+		"`: it installs " + editor + " and goes on."
 }
 
 // withInstallOffer adds to an error about a missing Editor what the command can do about it itself.
@@ -93,5 +95,6 @@ func installMissingEditor(
 	}
 	spinner.Stop()
 	clicore.WriteFormat(stdout, "Installed Unity %s\n", installed)
-	return installed, nil
+	// Why: an interruption can come too late to stop the installation, and still has to stop what follows it.
+	return installed, ctx.Err()
 }

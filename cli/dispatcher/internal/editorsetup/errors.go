@@ -3,6 +3,7 @@ package editorsetup
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -16,6 +17,7 @@ const (
 	shownOutputLength = 1000
 
 	sameCommandAction = "Run the same command again."
+	solveCauseAction  = "Solve what Details.Cause says, then run the same command again."
 	unityHubAction    = "Ask the user to install it with Unity Hub (https://unity.com/download)."
 )
 
@@ -93,12 +95,16 @@ func notOfferedError(version string) Error {
 }
 
 func downloadError(version string, cause error) Error {
-	return Error{
+	failure := Error{
 		message:   fmt.Sprintf("The download of %s failed.", editorName(version)),
-		actions:   []string{"Run the same command again when the network is available. Details.Cause says what went wrong."},
+		actions:   []string{solveCauseAction},
 		isPassing: isWorthRetrying(cause),
 		cause:     cause,
 	}
+	if failure.isPassing {
+		failure.actions = []string{"Run the same command again when the network is available. Details.Cause says what went wrong."}
+	}
+	return failure
 }
 
 func damagedError(version string) Error {
@@ -159,7 +165,7 @@ func spaceError(version string, folder string, needed int64, free int64) Error {
 func otherError(version string, cause error) Error {
 	return Error{
 		message: fmt.Sprintf("%s was not installed. Details.Cause says why.", editorName(version)),
-		actions: []string{"Solve what Details.Cause says, then run the same command again."},
+		actions: []string{solveCauseAction},
 		cause:   cause,
 	}
 }
@@ -171,10 +177,17 @@ func editorName(version string) string {
 	return "Unity " + version
 }
 
+var errNotSignedByUnity = errors.New("the signature is not Unity's")
+
 // signerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
 func signerError(output string, runErr error) error {
+	var ended *exec.ExitError
+	if runErr != nil && (!errors.As(runErr, &ended) || !ended.Exited()) {
+		// macOS was not asked at all, or did not get to an answer.
+		return commandError(output, runErr)
+	}
 	if runErr != nil || strings.Contains(output, "untrusted") || !strings.Contains(output, "("+unityTeamID+")") {
-		return commandError(output, errors.Join(errors.New("the signature is not Unity's"), runErr))
+		return commandError(output, errors.Join(errNotSignedByUnity, runErr))
 	}
 	return nil
 }

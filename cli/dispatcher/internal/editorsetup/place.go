@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/filelock"
 )
@@ -61,15 +63,22 @@ func (s setup) takePlace(version string) (place, error) {
 
 // release gives the place back, and leaves nothing beside it but a download that is worth keeping.
 func (p place) release() {
-	if !exists(p.packagePath()) {
-		_ = os.RemoveAll(p.staging)
+	if fileSize(p.packagePath()) == 0 {
+		_ = p.clear()
 	}
 	_ = p.lock.Close()
 }
 
 // clear deletes everything that was needed to put the Editor together.
 func (p place) clear() error {
-	return os.RemoveAll(p.staging)
+	for _, name := range []string{unpackedFolderName, packageFileName, lockFileName} {
+		if err := os.RemoveAll(filepath.Join(p.staging, name)); err != nil {
+			return err
+		}
+	}
+	// Why the error does not count: the folder stays when somebody else has put a file into it.
+	_ = os.Remove(p.staging)
+	return nil
 }
 
 // dropUnpacked deletes what was unpacked, which no later attempt can use.
@@ -92,7 +101,7 @@ func (p place) withLeftDownload(err error) error {
 	if !errors.As(err, &failure) {
 		failure = otherError(p.version, err)
 	}
-	if exists(p.packagePath()) {
+	if fileSize(p.packagePath()) > 0 {
 		failure.leftDownloadIn = p.staging
 	}
 	return failure
@@ -112,29 +121,23 @@ func (s setup) checkSpace(place place, wanted release) error {
 
 // unpackEditor unpacks the package and returns the folder that has the Editor in it.
 func (s setup) unpackEditor(ctx context.Context, place place) (string, error) {
-	// An attempt that was killed can have left some.
-	if err := place.dropUnpacked(); err != nil {
-		return "", err
-	}
 	unpacked := filepath.Join(place.staging, unpackedFolderName)
 	if err := s.unpack(ctx, place.packagePath(), unpacked); err != nil {
 		return "", err
 	}
-	editors, err := filepath.Glob(filepath.Join(unpacked, "*", "Payload", "*", executableInEditor))
+	// Why not with the whole path: the user's folders can have characters that mean something in a pattern.
+	editors, err := fs.Glob(os.DirFS(unpacked), path.Join("*", "Payload", "*", filepath.ToSlash(executableInEditor)))
 	if err != nil {
 		return "", err
 	}
 	if len(editors) != 1 {
 		return "", noEditorInPackageError(place.version)
 	}
-	folder := editors[0]
-	for range 4 {
-		folder = filepath.Dir(folder)
-	}
-	return folder, nil
+	folder := strings.TrimSuffix(editors[0], filepath.ToSlash(executableInEditor))
+	return filepath.Join(unpacked, filepath.FromSlash(folder)), nil
 }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)
-	return !errors.Is(err, fs.ErrNotExist)
+	return err == nil
 }

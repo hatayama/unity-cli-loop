@@ -188,6 +188,8 @@ func installEditorAndLaunch(
 	}
 	options.projectPath = projectRoot
 	options.installEditor = false
+	// Why: the folder has been deleted, and what is in it now was written since then.
+	options.deleteRecovery = false
 	return runLaunchWithDeps(ctx, options, projectRoot, stdout, stderr, deps)
 }
 

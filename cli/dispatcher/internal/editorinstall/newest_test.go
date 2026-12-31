@@ -133,7 +133,9 @@ func TestFolderForNewEditorsIsWhereTheHubInstallsTo(t *testing.T) {
 			if chosenErr != nil || chosen != paths.chosenFolder {
 				t.Errorf("got %q, %v, want the chosen folder %q", chosen, chosenErr, paths.chosenFolder)
 			}
-			if usualErr != nil || usual == "" || !strings.HasPrefix(paths.defaultEditor, usual) {
+			// Why cut: the folder is the one right above the version, not any folder further up.
+			inside, isInside := strings.CutPrefix(paths.defaultEditor, usual)
+			if usualErr != nil || !isInside || !strings.HasPrefix(strings.TrimLeft(inside, `/\`), testVersion) {
 				t.Errorf("got %q, %v, want the default folder with %q", usual, usualErr, paths.defaultEditor)
 			}
 		})
