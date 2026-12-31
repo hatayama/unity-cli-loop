@@ -7,6 +7,8 @@ using UnityEngine;
 
 using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -154,7 +156,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             // Why look for one on disk: the source paths are the project-relative paths joined to
             // the project root, so a package outside the project may list sources that are not there.
-            int index = Array.FindIndex(AssemblySourcePaths, File.Exists);
+            int index = Array.FindIndex(
+                AssemblySourcePaths,
+                path => File.Exists(EditorFileSystemPath.GetFileSystemPath(path)));
             if (index < 0)
             {
                 return null;

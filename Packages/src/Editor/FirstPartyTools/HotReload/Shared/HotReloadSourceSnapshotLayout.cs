@@ -37,7 +37,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static string ImmutableMarkerPath(string projectRoot, string assemblyName)
         {
-            return Path.Combine(Root(projectRoot), assemblyName + ImmutableMarkerExtension);
+            return EditorFileSystemPath.GetFileSystemPath(
+                Path.Combine(Root(projectRoot), assemblyName + ImmutableMarkerExtension));
         }
 
         internal static string AssemblyDirectoryName(string assemblyName, string mvid)

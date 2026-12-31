@@ -8,7 +8,8 @@ using io.github.hatayama.UnityCliLoop.ToolContracts;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Serializes source batches for the shared worker and one-shot Roslyn processes.
+    /// Serializes source batches for the shared worker and one-shot Roslyn processes. The paths
+    /// inside the files stay as they are: those processes take long paths without a prefix.
     /// </summary>
     internal static class RoslynCompilerRequestFileWriter
     {
@@ -31,7 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             AddDefines(lines, defineSymbols);
             AddReferences(lines, references);
             lines.Add(QuotePath(sourcePath));
-            File.WriteAllLines(responseFilePath, lines);
+            File.WriteAllLines(EditorFileSystemPath.GetFileSystemPath(responseFilePath), lines);
         }
 
         internal static void WriteMultipleSourcesCompilerResponseFile(
@@ -45,13 +46,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ValidateSourcePaths(sourcePaths);
             WriteCompilerResponseFile(responseFilePath, sourcePaths[0], dllPath, references, defineSymbols, allowUnsafeCode, emitDebugCode);
-            List<string> lines = new List<string>(File.ReadAllLines(responseFilePath));
+            List<string> lines = new List<string>(File.ReadAllLines(EditorFileSystemPath.GetFileSystemPath(responseFilePath)));
             for (int index = 1; index < sourcePaths.Count; index++)
             {
                 lines.Add(QuotePath(sourcePaths[index]));
             }
 
-            File.WriteAllLines(responseFilePath, lines);
+            File.WriteAllLines(EditorFileSystemPath.GetFileSystemPath(responseFilePath), lines);
         }
 
         internal static void WriteWorkerRequestFile(
@@ -72,7 +73,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             };
             AddWorkerDefines(lines, defineSymbols);
             AddWorkerReferences(lines, references);
-            File.WriteAllLines(Path.GetFullPath(requestFilePath), lines);
+            File.WriteAllLines(EditorFileSystemPath.GetFileSystemPath(requestFilePath), lines);
         }
 
         internal static void WriteMultipleSourcesWorkerRequestFile(
@@ -86,14 +87,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             ValidateSourcePaths(sourcePaths);
             WriteWorkerRequestFile(requestFilePath, sourcePaths[0], dllPath, references, defineSymbols, allowUnsafeCode, emitDebugCode);
-            List<string> lines = new List<string>(File.ReadAllLines(requestFilePath));
+            List<string> lines = new List<string>(File.ReadAllLines(EditorFileSystemPath.GetFileSystemPath(requestFilePath)));
             for (int index = 1; index < sourcePaths.Count; index++)
             {
                 string fullPath = Path.GetFullPath(sourcePaths[index]);
                 lines.Add("source-base64:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(fullPath)));
             }
 
-            File.WriteAllLines(requestFilePath, lines);
+            File.WriteAllLines(EditorFileSystemPath.GetFileSystemPath(requestFilePath), lines);
         }
 
         internal static void ValidateSourcePaths(IReadOnlyList<string> sourcePaths)

@@ -47,7 +47,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (string reference in referencePaths)
             {
-                if (string.IsNullOrEmpty(reference) || !File.Exists(reference))
+                if (string.IsNullOrEmpty(reference)
+                    || !File.Exists(EditorFileSystemPath.GetFileSystemPath(reference)))
                 {
                     continue;
                 }
@@ -188,7 +189,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 string outputDllPath = Path.Combine(
                     outputDirectory,
                     HotReloadReferenceCopyName.Create(assemblyName, assemblyDefinition.MainModule.Mvid));
-                if (File.Exists(outputDllPath) && new FileInfo(outputDllPath).Length > 0)
+                string outputFileSystemPath = EditorFileSystemPath.GetFileSystemPath(outputDllPath);
+                if (File.Exists(outputFileSystemPath) && new FileInfo(outputFileSystemPath).Length > 0)
                 {
                     return outputDllPath;
                 }
@@ -196,9 +198,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why: older versions wrote the publicized DLL in place; a failed Write could leave
                 // a 0-byte file that File.Exists alone treated as a valid cache hit. Delete it so
                 // this call regenerates instead of poisoning later shim compiles.
-                if (File.Exists(outputDllPath))
+                if (File.Exists(outputFileSystemPath))
                 {
-                    File.Delete(outputDllPath);
+                    File.Delete(outputFileSystemPath);
                 }
 
                 // An Mvid change means the assembly already reloaded; no in-flight compile can still

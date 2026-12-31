@@ -3,6 +3,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -25,16 +27,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(!string.IsNullOrEmpty(path), "path must not be null or empty.");
             Debug.Assert(writeTo != null, "writeTo must not be null.");
 
-            string temporaryPath = path + TemporarySuffix;
+            string fileSystemPath = EditorFileSystemPath.GetFileSystemPathWithRoom(path, TemporarySuffix.Length);
+            string temporaryPath = fileSystemPath + TemporarySuffix;
             try
             {
                 writeTo(temporaryPath);
-                if (File.Exists(path))
+                if (File.Exists(fileSystemPath))
                 {
-                    File.Delete(path);
+                    File.Delete(fileSystemPath);
                 }
 
-                File.Move(temporaryPath, path);
+                File.Move(temporaryPath, fileSystemPath);
             }
             finally
             {

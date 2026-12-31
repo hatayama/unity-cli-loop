@@ -7,6 +7,8 @@ using UnityEditor;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -38,11 +40,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int index = 0; index < paths.Count; index++)
             {
                 string boundaryPath = paths[index];
-                string absolutePath = Path.Combine(projectRoot, boundaryPath);
+                string absolutePath = EditorFileSystemPath.GetFileSystemPath(Path.Combine(projectRoot, boundaryPath));
                 TextAsset imported = AssetDatabase.LoadAssetAtPath<TextAsset>(boundaryPath);
                 byte[] diskBytes = File.Exists(absolutePath) ? File.ReadAllBytes(absolutePath) : null;
                 byte[] importedBytes = imported?.bytes;
-                string diskGuid = ReadMetaGuid(absolutePath + ".meta");
+                string diskGuid = ReadMetaGuid(EditorFileSystemPath.GetFileSystemPath(
+                    Path.Combine(projectRoot, boundaryPath + ".meta")));
                 string importedGuid = AssetDatabase.AssetPathToGUID(boundaryPath);
                 string captureFailure = TryCreateBoundary(
                     boundaryPath,

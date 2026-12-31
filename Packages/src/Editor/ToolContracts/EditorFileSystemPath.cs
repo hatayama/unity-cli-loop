@@ -16,9 +16,24 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         private const string WindowsExtendedLengthUncPathPrefix = @"\\?\UNC\";
         private const string WindowsUncPathPrefix = @"\\";
 
+        // Windows takes a new directory only when a file with an 8.3 name still fits below it.
+        private const int RoomForShortFileName = 12;
+
+        /// <summary>
+        /// Returns the path to use for a file, or for a directory that is only read or listed: the
+        /// path as given when it needs no prefix.
+        /// </summary>
         internal static string GetFileSystemPath(string path)
         {
             return GetFileSystemPathWithRoom(path, 0);
+        }
+
+        /// <summary>
+        /// Returns the path to use for a directory that is created.
+        /// </summary>
+        internal static string GetNewDirectoryPath(string path)
+        {
+            return GetFileSystemPathWithRoom(path, RoomForShortFileName);
         }
 
         /// <summary>
@@ -34,9 +49,16 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             Debug.Assert(!string.IsNullOrEmpty(path), "path must not be null or empty");
             Debug.Assert(appendedLength >= 0, "appendedLength must not be negative");
 
-            string fullPath = Path.GetFullPath(path);
+            // Why before the full path: a scan asks for thousands of sources, and nearly every one is
+            // a short rooted path, which resolving cannot make longer.
             if (Path.DirectorySeparatorChar != '\\' ||
-                fullPath.Length + appendedLength < WindowsLegacyMaxPathLength ||
+                (Path.IsPathRooted(path) && path.Length + appendedLength < WindowsLegacyMaxPathLength))
+            {
+                return path;
+            }
+
+            string fullPath = Path.GetFullPath(path);
+            if (fullPath.Length + appendedLength < WindowsLegacyMaxPathLength ||
                 fullPath.StartsWith(WindowsExtendedLengthPathPrefix, StringComparison.Ordinal))
             {
                 return fullPath;

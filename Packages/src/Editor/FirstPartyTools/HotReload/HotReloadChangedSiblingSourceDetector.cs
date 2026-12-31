@@ -7,6 +7,8 @@ using UnityEditor.Compilation;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -177,7 +179,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            FileInfo source = new FileInfo(sourcePath);
+            FileInfo source = new FileInfo(EditorFileSystemPath.GetFileSystemPath(sourcePath));
             if (!source.Exists)
             {
                 return false;
@@ -277,8 +279,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why not ToAbsoluteProjectPath: FileInfo resolves the full path itself, so resolving it
             // first did the same work twice for every source of the assembly.
-            FileInfo source = new FileInfo(
-                Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+            FileInfo source = new FileInfo(EditorFileSystemPath.GetFileSystemPath(
+                Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar))));
             if (!source.Exists)
             {
                 return null;

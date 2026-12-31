@@ -4,6 +4,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>Why a file of the assembly comes back into a reload it was not passed to.</summary>
@@ -301,13 +303,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             string workerSourcePath = resolveWorkerSourcePath(path);
-            if (string.IsNullOrEmpty(workerSourcePath) || !File.Exists(workerSourcePath))
+            if (string.IsNullOrEmpty(workerSourcePath)
+                || !File.Exists(EditorFileSystemPath.GetFileSystemPath(workerSourcePath)))
             {
                 return;
             }
 
             string probeHash = new HotReloadSourceContentHasher().ComputeContentHash(
-                File.ReadAllBytes(workerSourcePath));
+                File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(workerSourcePath)));
             for (int index = 0; index < expectedHashes.Count; index++)
             {
                 if (string.Equals(probeHash, expectedHashes[index].Hash, StringComparison.Ordinal))

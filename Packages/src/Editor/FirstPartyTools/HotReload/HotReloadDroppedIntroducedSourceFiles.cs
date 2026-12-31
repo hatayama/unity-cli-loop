@@ -3,6 +3,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -31,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     Path.Combine(
                         projectRoot,
                         recordedPaths[index].Replace('/', Path.DirectorySeparatorChar)));
-                if (File.Exists(absolutePath))
+                if (File.Exists(EditorFileSystemPath.GetFileSystemPath(absolutePath)))
                 {
                     existingPaths.Add(recordedPaths[index]);
                 }

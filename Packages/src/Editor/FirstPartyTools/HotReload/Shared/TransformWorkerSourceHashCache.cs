@@ -4,6 +4,8 @@ using System.IO;
 
 using Debug = UnityEngine.Debug;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -44,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SourceStamp[] stamps = new SourceStamp[sourcePaths.Count];
             for (int index = 0; index < stamps.Length; index++)
             {
-                FileInfo file = new FileInfo(sourcePaths[index]);
+                FileInfo file = new FileInfo(EditorFileSystemPath.GetFileSystemPath(sourcePaths[index]));
                 stamps[index] = new SourceStamp(sourcePaths[index], file.Length, file.LastWriteTimeUtc);
             }
 

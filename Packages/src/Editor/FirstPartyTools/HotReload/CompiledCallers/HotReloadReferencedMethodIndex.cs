@@ -10,6 +10,8 @@ using UnityEngine;
 
 using DllFingerprint = io.github.hatayama.UnityCliLoop.FirstPartyTools.HotReloadCompiledCallSiteCache.DllFingerprint;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -157,12 +159,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // by hand must not answer with part of a set, because a missing key would skip a caller.
         private static HashSet<string> TryReadPersistedSet(string path, DllFingerprint fingerprint)
         {
-            if (!File.Exists(path))
+            string fileSystemPath = EditorFileSystemPath.GetFileSystemPath(path);
+            if (!File.Exists(fileSystemPath))
             {
                 return null;
             }
 
-            string[] lines = File.ReadAllText(path, Encoding.UTF8).Split('\n');
+            string[] lines = File.ReadAllText(fileSystemPath, Encoding.UTF8).Split('\n');
             for (int index = 0; index < lines.Length; index++)
             {
                 lines[index] = lines[index].TrimEnd('\r');
