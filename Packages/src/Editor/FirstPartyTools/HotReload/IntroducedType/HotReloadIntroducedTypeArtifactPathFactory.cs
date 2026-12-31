@@ -21,7 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public HotReloadIntroducedTypeArtifactPaths Create()
         {
-            string artifactId = Guid.NewGuid().ToString("N");
+            string artifactId = HotReloadIntroducedTypeArtifactId.Create();
             string directory = Path.Combine(
                 projectRoot,
                 HotReloadConstants.IntroducedTypeArtifactsRelativeDirectory,

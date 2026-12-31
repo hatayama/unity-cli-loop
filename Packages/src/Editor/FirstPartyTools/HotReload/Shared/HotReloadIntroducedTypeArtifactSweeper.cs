@@ -11,9 +11,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class HotReloadIntroducedTypeArtifactSweeper
     {
-        private const string GuidFormat = "N";
-        private const int ArtifactIdLength = 32;
         private const char ArtifactCopyNameSeparator = '-';
+
+        // Room for the longest path an earlier version wrote below a session's directory: an artifact's
+        // directory and a file whose name holds two whole GUIDs.
+        private const int LongestPathBelowSessionDirectory = 160;
 
         private readonly string _projectRoot;
         private readonly string _currentSessionId;
@@ -45,7 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _projectRoot = projectRoot;
             _currentSessionId = currentSessionId;
             _deleteDirectory = deleteDirectory ?? DeleteDirectoryRecursively;
-            _deleteFile = deleteFile ?? File.Delete;
+            _deleteFile = deleteFile ?? DeleteFile;
         }
 
         /// <summary>
@@ -110,23 +112,26 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why read the id at a fixed offset: a copy is named <assembly name>-<Mvid>.dll, a temporary
-        // file it is written through appends a suffix, and the assembly name is the prefix
-        // followed by the 32-digit artifact id.
+        // Why the text up to the first separator: a copy is named <assembly name>-<Mvid>.dll, a
+        // temporary file it is written through appends a suffix, and the assembly name is the prefix
+        // followed by the artifact id, which holds no separator.
         private static bool TryReadArtifactId(string fileName, out string artifactId)
         {
             artifactId = null;
             string prefix = HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix;
-            int separatorIndex = prefix.Length + ArtifactIdLength;
-            if (fileName.Length <= separatorIndex
-                || !fileName.StartsWith(prefix, StringComparison.Ordinal)
-                || fileName[separatorIndex] != ArtifactCopyNameSeparator)
+            if (!fileName.StartsWith(prefix, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            string candidate = fileName.Substring(prefix.Length, ArtifactIdLength);
-            if (!Guid.TryParseExact(candidate, GuidFormat, out Guid _))
+            int separatorIndex = fileName.IndexOf(ArtifactCopyNameSeparator, prefix.Length);
+            if (separatorIndex < 0)
+            {
+                return false;
+            }
+
+            string candidate = fileName.Substring(prefix.Length, separatorIndex - prefix.Length);
+            if (!HotReloadIntroducedTypeArtifactId.IsArtifactId(candidate))
             {
                 return false;
             }
@@ -187,7 +192,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void DeleteDirectoryRecursively(string path)
         {
-            Directory.Delete(path, recursive: true);
+            Directory.Delete(
+                EditorFileSystemPath.GetFileSystemPathWithRoom(path, LongestPathBelowSessionDirectory),
+                recursive: true);
+        }
+
+        private static void DeleteFile(string path)
+        {
+            File.Delete(EditorFileSystemPath.GetFileSystemPath(path));
         }
     }
 }

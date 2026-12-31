@@ -109,18 +109,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Sweep_DeletesArtifactCopiesOfEarlierSessionsFromBothCaches()
         {
-            string earlierArtifactId = NewId();
-            CreateArtifactDirectory(NewId(), earlierArtifactId);
+            string earlierArtifactId = HotReloadIntroducedTypeArtifactId.Create();
+            CreateArtifactDirectory(HotReloadIntroducedTypeSessionId.Create(), earlierArtifactId);
             string publicizedCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(earlierArtifactId));
             string exposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(earlierArtifactId));
             string temporaryCopy = CreateCacheFile(
                 PublicizedRoot,
                 ArtifactCopyName(earlierArtifactId) + HotReloadCacheFile.TemporarySuffix);
             string earlierVersionsName =
-                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + earlierArtifactId + "-" + NewId() + ".dll";
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + NewId() + "-" + NewId() + ".dll";
             string earlierVersionsCopy = CreateCacheFile(PublicizedRoot, earlierVersionsName);
+            string wholeGuidArtifactCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(NewId()));
             string earlierVersionsTemporaryCopy = CreateCacheFile(ExposedRoot, earlierVersionsName + ".tmp-" + NewId());
-            string orphanCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(NewId()));
+            string orphanCopy = CreateCacheFile(
+                ExposedRoot,
+                ArtifactCopyName(HotReloadIntroducedTypeArtifactId.Create()));
 
             CreateSweeper().Sweep();
 
@@ -128,6 +131,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(File.Exists(exposedCopy), Is.False);
             Assert.That(File.Exists(temporaryCopy), Is.False);
             Assert.That(File.Exists(earlierVersionsCopy), Is.False);
+            Assert.That(File.Exists(wholeGuidArtifactCopy), Is.False);
             Assert.That(File.Exists(earlierVersionsTemporaryCopy), Is.False);
             Assert.That(File.Exists(orphanCopy), Is.False);
         }
@@ -139,17 +143,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Sweep_KeepsCopiesOfCurrentArtifactsAndOfOtherAssemblies()
         {
-            string currentArtifactId = NewId();
+            string currentArtifactId = HotReloadIntroducedTypeArtifactId.Create();
             CreateArtifactDirectory(_currentSessionId, currentArtifactId);
             string currentCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(currentArtifactId));
             string currentExposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(currentArtifactId));
             string otherAssemblyCopy = CreateCacheFile(PublicizedRoot, "Assembly-CSharp-" + NewId() + ".dll");
             string nonHexIdentifier = CreateCacheFile(
                 PublicizedRoot,
-                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + new string('z', 32) + "-" + NewId() + ".dll");
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + new string('z', 16) + "-" + NewId() + ".dll");
             string missingSeparator = CreateCacheFile(
                 ExposedRoot,
-                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + NewId() + ".dll");
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix
+                    + HotReloadIntroducedTypeArtifactId.Create() + ".dll");
 
             CreateSweeper().Sweep();
 

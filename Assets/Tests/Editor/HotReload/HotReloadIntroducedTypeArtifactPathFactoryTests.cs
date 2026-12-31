@@ -11,8 +11,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public class HotReloadIntroducedTypeArtifactPathFactoryTests
     {
-        // Leaves a project path of 119 characters below the 260 a Windows path may have.
-        private const int LongestLengthBelowTheProjectRoot = 140;
+        // Leaves a project path of 150 characters below the 260 a Windows path may have.
+        private const int LongestLengthBelowTheProjectRoot = 109;
 
         /// <summary>
         /// Verifies that separate preparation attempts receive different assembly names and retain
@@ -36,31 +36,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies every file of a batch that declares several types, the compiler's request file
-        /// included, stays short below the project root, because Windows refuses a path of 260
-        /// characters or more.
+        /// Verifies the paths of the assembly, which code outside the compile opens too, stay short below
+        /// the project root, because Windows refuses a path of 260 characters or more.
         /// </summary>
         [Test]
-        public void Create_BatchOfSeveralTypes_KeepsEveryPathShortBelowTheProjectRoot()
+        public void Create_KeepsTheAssemblysPathsShortBelowTheProjectRoot()
         {
             const string projectRoot = "project";
             HotReloadIntroducedTypeArtifactPaths paths = new HotReloadIntroducedTypeArtifactPathFactory(
                 projectRoot,
                 HotReloadIntroducedTypeSessionId.Create()).Create();
-            string lastSourcePath = paths.CreateSourcePath(99);
 
-            string[] writtenPaths =
-            {
-                paths.DllPath,
-                paths.PdbPath,
-                lastSourcePath,
-                RoslynCompilerRequestFileWriter.CreateRequestFilePath(lastSourcePath, ".worker", isMultipleSources: true)
-            };
-
-            foreach (string path in writtenPaths)
-            {
-                Assert.That(path.Length - projectRoot.Length, Is.LessThanOrEqualTo(LongestLengthBelowTheProjectRoot), path);
-            }
+            Assert.That(paths.DllPath.Length - projectRoot.Length, Is.LessThanOrEqualTo(LongestLengthBelowTheProjectRoot), paths.DllPath);
+            Assert.That(paths.PdbPath.Length - projectRoot.Length, Is.LessThanOrEqualTo(LongestLengthBelowTheProjectRoot), paths.PdbPath);
         }
 
         /// <summary>
