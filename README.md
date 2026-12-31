@@ -100,7 +100,7 @@ Bold marks where a tool does better than the other.
 | Save Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` | Call `ProfilerDriver` (recording) and `MemoryProfiler.TakeSnapshot` (snapshots) through `execute-dynamic-code` |
 | Read scenes and prefabs | `scene get_hierarchy`: a whole scene, or the tree under a GameObject or a prefab asset, with a depth limit | `get-hierarchy`: start from a GameObject, **the current selection**, or a prefab asset, limit the depth, and leave out inactive objects. `find-game-objects` searches by name, tag, component, and more, and returns the field values of the components |
 | Edit scenes and assets | Dedicated commands (`gameobject`, `component`, `prefab`, `material`, `animation`, and more), so **there is no C# to write**. `job batch` runs several edits together and undoes all of them if one fails, but it has no loops or conditions | `execute-dynamic-code`: edits in C#, so **one run covers edits with loops and conditions too**. With `--undoable`, the open scenes go back to how they were when the code fails |
-| Create a project | `unity projects create`: choose the Editor version and the template; it adds the Pipeline package too. **The same command can install a missing Editor and its modules, create the remote repository, and link the project to Unity Cloud** | `create-project`: choose the Editor version and the template; it adds the uloop package and a `.gitignore`, and starts Unity. **It waits until the Editor can take commands, and installs the agent skills**. On macOS, `--install-editor` installs a missing Editor too, without its modules |
+| Create a project | `unity projects create`: choose the Editor version and the template; it adds the Pipeline package too. **The same command can install a missing Editor and its modules, create the remote repository, and link the project to Unity Cloud** | `create-project`: choose the Editor version and the template; it adds the uloop package and a `.gitignore`, and starts Unity. **It waits until the Editor can take commands, and installs the agent skills**. On macOS and Windows, `--install-editor` installs a missing Editor too, without its modules |
 | Add a package | `package add <name> --confirm true`. `--wait` waits until the package is added | Edit `Packages/manifest.json` and run `compile`: it loads the packages before it compiles, and when they cannot be loaded, it returns the reason |
 
 ## Where the official Unity CLI leads
@@ -242,7 +242,7 @@ For a new project, one more command does the rest. It creates the project, insta
 uloop create-project my-game
 ```
 
-The project is a 3D one, made with the newest Unity you have installed. Pass `--template 2d` for 2D, or `--editor-version <version>` for another Unity version. On macOS, add `--install-editor` to install Unity too when it is missing. The skills go into `.claude` and `.agents`.
+The project is a 3D one, made with the newest Unity you have installed. Pass `--template 2d` for 2D, or `--editor-version <version>` for another Unity version. On macOS and Windows, add `--install-editor` to install Unity too when it is missing. The skills go into `.claude` and `.agents`.
 
 For a project you already have, go on with step 2.
 
@@ -392,7 +392,7 @@ uloop create-project my-game
 # Launch Unity project with correct version
 uloop launch
 
-# On macOS, install the project's Unity version first when it is missing, then launch
+# On macOS and Windows, install the project's Unity version first when it is missing, then launch
 uloop launch --install-editor
 
 # Launch with build target (Android, iOS, StandaloneOSX, etc.)

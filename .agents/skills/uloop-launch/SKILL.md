@@ -25,7 +25,7 @@ uloop launch [project-path] [options]
 | `-q, --quit` | flag | Quit an existing Unity process for the project without launching |
 | `--batch` | flag | Start the Editor in batch mode: no window, so launch does not focus it at startup. The one exception is a V2 Editor, which is focused once because its server start needs it. Commands still work through the same IPC. A running batch Editor is reused; a running GUI Editor is not reused, so add `--restart` to replace it with a batch one |
 | `--editor-version <version>` | string | Use this Unity Editor version instead of ProjectVersion.txt |
-| `--install-editor` | flag | macOS only. Download (several GB) and install the Editor when it is missing, then launch. Ask the user first: [references/install-editor.md](references/install-editor.md) |
+| `--install-editor` | flag | macOS and Windows. Download (several GB) and install the Editor when it is missing, then launch. Ask the user first: [references/install-editor.md](references/install-editor.md) |
 | `-p, --platform <P>` | string | Build target (e.g., StandaloneOSX, Android, iOS) |
 | `--log-file <path>` | string | Write this Editor's log to `<path>` instead of the log every Editor shares. A relative path starts from the current directory |
 | `--max-depth <N>` | number | Search depth when project-path is omitted (default: 3, -1 for unlimited) |
