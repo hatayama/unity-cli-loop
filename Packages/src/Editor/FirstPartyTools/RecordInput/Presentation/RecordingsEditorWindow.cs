@@ -14,9 +14,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     public class RecordingsEditorWindow : EditorWindow
     {
-        private const string UXML_RELATIVE_PATH = "Editor/Presentation/Recordings/RecordingsEditorWindow.uxml";
-        private const string USS_RELATIVE_PATH = "Editor/Presentation/Recordings/RecordingsEditorWindow.uss";
-
         private Button _recordButton;
         private Button _replayButton;
         private Button _openFolderButton;
@@ -45,15 +42,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private void CreateGUI()
         {
-            string uxmlPath = $"{UnityCliLoopConstants.PackageAssetPath}/{UXML_RELATIVE_PATH}";
-            VisualTreeAsset uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxmlPath);
-            Debug.Assert(uxml != null, "UXML not found at " + uxmlPath);
-            uxml.CloneTree(rootVisualElement);
-
-            string ussPath = $"{UnityCliLoopConstants.PackageAssetPath}/{USS_RELATIVE_PATH}";
-            StyleSheet uss = AssetDatabase.LoadAssetAtPath<StyleSheet>(ussPath);
-            Debug.Assert(uss != null, "USS not found at " + ussPath);
-            rootVisualElement.styleSheets.Add(uss);
+            EditorWindowLayout.AddTo(rootVisualElement, EditorWindowLayoutFile.Recordings);
 
             QueryElements();
             BindEvents();

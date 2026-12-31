@@ -1340,8 +1340,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
 
         private static string[] ReadPresentationAssetPaths()
         {
-            string presentationRoot = Path.Combine(UnityCliLoopPathResolver.GetProjectRoot(), "Packages", "src", "Editor", "Presentation");
-            return Directory.GetFiles(presentationRoot, "*", SearchOption.AllDirectories)
+            string editorRoot = Path.Combine(UnityCliLoopPathResolver.GetProjectRoot(), "Packages", "src", "Editor");
+            return new[] { "Presentation", "UI" }
+                .SelectMany(folder => Directory.GetFiles(Path.Combine(editorRoot, folder), "*", SearchOption.AllDirectories))
                 .Where(path => path.EndsWith(".cs", StringComparison.Ordinal)
                     || path.EndsWith(".uxml", StringComparison.Ordinal)
                     || path.EndsWith(".uss", StringComparison.Ordinal))

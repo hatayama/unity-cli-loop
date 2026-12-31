@@ -14,8 +14,6 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     /// </summary>
     internal sealed class ThirdPartyToolMigrationWizardView
     {
-        private const string USS_RELATIVE_PATH = "Editor/Presentation/Setup/SetupWizardWindow.uss";
-
         private readonly TextField _migrationStatusTextField;
         private readonly ProgressBar _migrationProgressBar;
         private readonly VisualElement _migrationButtonRow;
@@ -80,10 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
             Debug.Assert(toggleMigrationSkill != null, "toggleMigrationSkill must not be null");
             Debug.Assert(close != null, "close must not be null");
 
-            string ussPath = $"{UnityCliLoopConstants.PackageAssetPath}/{USS_RELATIVE_PATH}";
-            StyleSheet styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(ussPath);
-            Debug.Assert(styleSheet != null, $"USS not found at {ussPath}");
-            root.styleSheets.Add(styleSheet);
+            EditorWindowLayout.AddStyleTo(root, EditorWindowLayoutFile.Setup);
 
             ScrollView mainScrollView = CreateMainScrollView(root);
             VisualElement content = CreateCSharpMigrationSection(mainScrollView);
