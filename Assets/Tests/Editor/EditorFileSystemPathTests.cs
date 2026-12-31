@@ -117,6 +117,37 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a listing of everything below a short directory also gives the files whose paths are
+        /// beyond legacy MAX_PATH, and every path starts with the directory as given.
+        /// </summary>
+        [Test]
+        public void ListFilesBelow_ShortDirectoryWithLongEntries_GivesEveryMatchBelowTheDirectoryAsGiven()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "uloop-test-" + Guid.NewGuid().ToString("N"));
+            string longDirectory = Path.Combine(root, new string('d', 100), new string('e', 100), new string('f', 60));
+            string createdDirectory = EditorFileSystemPath.GetNewDirectoryPath(longDirectory);
+            Directory.CreateDirectory(createdDirectory);
+            try
+            {
+                File.WriteAllText(Path.Combine(root, "listed.txt"), string.Empty);
+                File.WriteAllText(Path.Combine(createdDirectory, "listed.txt"), string.Empty);
+                File.WriteAllText(Path.Combine(createdDirectory, "other.cs"), string.Empty);
+
+                Assert.That(
+                    EditorFileSystemPath.ListFilesBelow(root, "*.txt"),
+                    Is.EquivalentTo(new[]
+                    {
+                        Path.Combine(root, "listed.txt"),
+                        Path.Combine(longDirectory, "listed.txt")
+                    }));
+            }
+            finally
+            {
+                Directory.Delete(EditorFileSystemPath.GetFileSystemPathWithRoom(root, 300), recursive: true);
+            }
+        }
+
+        /// <summary>
         /// What: a long Windows UNC path is converted to the extended-length UNC form.
         /// </summary>
         [Test]

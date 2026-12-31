@@ -36,9 +36,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             foreach (string temporaryRoot in _temporaryRoots)
             {
-                if (Directory.Exists(temporaryRoot))
+                // Why with room: a test may have written files at paths Windows only takes with a prefix.
+                string fileSystemPath = EditorFileSystemPath.GetFileSystemPathWithRoom(temporaryRoot, 300);
+                if (Directory.Exists(fileSystemPath))
                 {
-                    Directory.Delete(temporaryRoot, true);
+                    Directory.Delete(fileSystemPath, true);
                 }
             }
         }
@@ -516,6 +518,63 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             Assert.That(internalToolNames, Does.Contain("cli-only-skill"));
         }
 
+        /// <summary>
+        /// What: the internal skill scan reads skills whose files lie at paths of 260 characters and more,
+        /// in the CLI-only folder as well as in a package, as in an installed package of a project with a
+        /// long path.
+        /// </summary>
+        [Test]
+        public void CollectInternalSkillToolNames_WhenSkillPathsAreLong_ReadsThem()
+        {
+            string temporaryRoot = CreateTemporaryProjectRoot();
+            string packageRoot = Path.Combine(temporaryRoot, "Packages", "com.example.fake");
+            WriteSkillFileAtLongPath(
+                Path.Combine(packageRoot, "Editor"),
+                "---\nname: uloop-package-skill\ninternal: true\n---\n");
+            string cliOnlySkillSourceRoot = CreateTemporaryProjectRoot();
+            WriteSkillFileAtLongPath(
+                cliOnlySkillSourceRoot,
+                "---\nname: uloop-cli-only-skill\ninternal: true\n---\n");
+            SkillSourceScanContext context = new SkillSourceScanContext(
+                temporaryRoot,
+                cliOnlySkillSourceRoot,
+                searchesCliOnlySkillSourceRoot: true,
+                UnityEngine.Application.platform);
+
+            HashSet<string> internalToolNames = SkillSourceRootEnumerator.CollectInternalSkillToolNames(context);
+
+            Assert.That(internalToolNames, Is.EquivalentTo(new[] { "package-skill", "cli-only-skill" }));
+        }
+
+        /// <summary>
+        /// What: a skill at a path of 260 characters and more is offered for installation with every file
+        /// beside its SKILL.md, named relative to the skill.
+        /// </summary>
+        [Test]
+        public void GetSkillSourceInfos_WhenSkillPathIsLong_CollectsEveryFile()
+        {
+            string temporaryRoot = CreateTemporaryProjectRoot();
+            string skillDirectory = WriteSkillFileAtLongPath(
+                Path.Combine(temporaryRoot, "Packages", "com.example.fake", "Editor"),
+                "---\nname: uloop-long-path-skill\n---\n");
+            string referencesDirectory = Path.Combine(skillDirectory, "references");
+            Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(referencesDirectory));
+            File.WriteAllText(
+                EditorFileSystemPath.GetFileSystemPath(Path.Combine(referencesDirectory, "detail.md")),
+                "detail");
+
+            SkillInstallLayout.SkillSourceInfo skill = SkillInstallLayout.GetSkillSourceInfos(temporaryRoot)
+                .Single(source => source.Name == "uloop-long-path-skill");
+
+            Assert.That(
+                skill.SkillFiles.Keys,
+                Is.EquivalentTo(new[]
+                {
+                    SkillInstallLayout.SkillFileName,
+                    Path.Combine("references", "detail.md")
+                }));
+        }
+
         // Tests that user-facing tool catalogs omit tools backed by internal skills.
         [Test]
         public void GetToolSettingsCatalogForProjectRoot_WhenSkillIsInternal_HidesToolFromUserFacingLists()
@@ -602,6 +661,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         {
             Directory.CreateDirectory(skillDir);
             File.WriteAllText(Path.Combine(skillDir, SkillInstallLayout.SkillFileName), content);
+        }
+
+        // Returns the skill's directory, which alone is longer than Windows takes without a prefix.
+        private static string WriteSkillFileAtLongPath(string root, string content)
+        {
+            string skillDirectory = Path.Combine(root, new string('d', 130), new string('e', 130), "Skill");
+            Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(skillDirectory));
+            File.WriteAllText(
+                EditorFileSystemPath.GetFileSystemPath(
+                    Path.Combine(skillDirectory, SkillInstallLayout.SkillFileName)),
+                content);
+            return skillDirectory;
         }
 
         private static void CreateFakeSourceSkill(

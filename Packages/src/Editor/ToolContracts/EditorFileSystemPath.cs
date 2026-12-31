@@ -98,6 +98,25 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             return paths;
         }
 
+        /// <summary>
+        /// Lists the files that match the pattern in a directory and in every directory below it. The
+        /// paths given back start with the directory as given, without a prefix.
+        /// </summary>
+        internal static string[] ListFilesBelow(string directory, string searchPattern)
+        {
+            Debug.Assert(!string.IsNullOrEmpty(searchPattern), "searchPattern must not be null or empty");
+
+            // Why always with the prefix: how long the paths below get is only known after the listing.
+            string listedDirectory = GetFileSystemPathWithRoom(directory, WindowsLegacyMaxPathLength);
+            string[] paths = Directory.GetFiles(listedDirectory, searchPattern, SearchOption.AllDirectories);
+            for (int index = 0; index < paths.Length; index++)
+            {
+                paths[index] = directory + paths[index].Substring(listedDirectory.Length);
+            }
+
+            return paths;
+        }
+
         // Why not Path.IsPathRooted: it also accepts "\\folder" and "C:folder", which get longer when the
         // current drive or directory is filled in.
         private static bool NamesDriveOrShare(string path)
