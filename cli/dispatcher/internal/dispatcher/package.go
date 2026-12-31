@@ -13,6 +13,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/product"
 	"github.com/hatayama/unity-cli-loop/common/project"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 const packageVersionFlagName = "version"
@@ -351,7 +352,7 @@ func writePackageManifestAtomically(manifestPath string, content []byte) error {
 	if err := os.WriteFile(temporaryPath, content, 0o644); err != nil {
 		return err
 	}
-	if err := os.Rename(temporaryPath, manifestPath); err != nil {
+	if err := heldfile.Retry(func() error { return os.Rename(temporaryPath, manifestPath) }); err != nil {
 		_ = os.Remove(temporaryPath)
 		return err
 	}

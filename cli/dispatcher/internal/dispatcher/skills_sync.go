@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/hatayama/unity-cli-loop/common/skillscan"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 // Suffixes appended (before the random digits os.CreateTemp and os.MkdirTemp
@@ -49,7 +50,7 @@ func syncSkillDirectory(sourceDir string, destinationDir string) error {
 func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if _, err := os.Stat(destinationDir); err != nil {
 		if os.IsNotExist(err) {
-			return os.Rename(sourceDir, destinationDir)
+			return renameSkillDirectory(sourceDir, destinationDir)
 		}
 		return err
 	}
@@ -62,16 +63,22 @@ func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if err := os.Remove(backupDir); err != nil {
 		return err
 	}
-	if err := os.Rename(destinationDir, backupDir); err != nil {
+	if err := renameSkillDirectory(destinationDir, backupDir); err != nil {
 		return err
 	}
-	if err := os.Rename(sourceDir, destinationDir); err != nil {
-		if restoreErr := os.Rename(backupDir, destinationDir); restoreErr != nil {
+	if err := renameSkillDirectory(sourceDir, destinationDir); err != nil {
+		if restoreErr := renameSkillDirectory(backupDir, destinationDir); restoreErr != nil {
 			return fmt.Errorf("replace skill directory failed: %w; restore failed: %v", err, restoreErr)
 		}
 		return err
 	}
 	return os.RemoveAll(backupDir)
+}
+
+// renameSkillDirectory renames a folder whose files may have been written just now, which a virus scanner on Windows then
+// has open for a moment.
+func renameSkillDirectory(from string, to string) error {
+	return heldfile.Retry(func() error { return os.Rename(from, to) })
 }
 
 func copySkillDirectory(sourceDir string, destinationDir string) error {

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 // preparedFolder is the folder of a new project, and what was in it before.
@@ -64,7 +66,8 @@ func (folder preparedFolder) clearFailedAttempt() leftovers {
 		if slices.Contains(folder.before, name) {
 			continue
 		}
-		if isDisposable(name) && os.RemoveAll(filepath.Join(folder.path, name)) == nil {
+		path := filepath.Join(folder.path, name)
+		if isDisposable(name) && heldfile.Retry(func() error { return os.RemoveAll(path) }) == nil {
 			continue
 		}
 		left.names = append(left.names, name)

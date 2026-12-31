@@ -82,7 +82,7 @@ func migrateLegacyManagedSkills(baseDir string, skills []skillDefinition) error 
 		if err := os.MkdirAll(filepath.Dir(managedDir), 0o755); err != nil {
 			return err
 		}
-		if err := os.Rename(legacyDir, managedDir); err != nil {
+		if err := renameSkillDirectory(legacyDir, managedDir); err != nil {
 			return err
 		}
 	}

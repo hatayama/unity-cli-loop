@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 const (
@@ -90,19 +91,19 @@ func Create(ctx context.Context, request Request) error {
 	}
 	folder, err := prepareFolder(request.Folder)
 	if err != nil {
-		_ = os.Remove(logPath)
+		removeLogFile(logPath)
 		return err
 	}
 	startedAt := time.Now()
 	runErr := runToItsEnd(ctx, request.NewCommand(request.EditorPath, unityArgs(request, logPath)), request.EndEditor)
 	if ctx.Err() != nil {
-		_ = os.Remove(logPath)
+		removeLogFile(logPath)
 		return InterruptedError{left: folder.clearFailedAttempt(), cause: ctx.Err()}
 	}
 	if runErr != nil || !hasProject(request.Folder) {
 		return newUnityFailedError(folder.clearFailedAttempt(), logPath, startedAt, runErr)
 	}
-	_ = os.Remove(logPath)
+	removeLogFile(logPath)
 	return nil
 }
 
@@ -114,6 +115,12 @@ func newLogFile() (string, error) {
 		return "", err
 	}
 	return file.Name(), file.Close()
+}
+
+// removeLogFile deletes the log. Why a failure is not reported: the file is in nobody's way, and the project is not
+// affected.
+func removeLogFile(path string) {
+	_ = heldfile.Retry(func() error { return os.Remove(path) })
 }
 
 func unityArgs(request Request, logPath string) []string {
