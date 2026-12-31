@@ -215,8 +215,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string mvid = HotReloadAssemblyMvid.Read(candidate.DllPath);
             stats.MvidTicks += mvidWatch.Elapsed.Ticks;
             string assemblySnapshotDirectory = HotReloadSourceSnapshotLayout.AssemblyDirectory(projectRoot, assembly.Name, mvid);
-            if (!Directory.Exists(assemblySnapshotDirectory))
+            if (!IsComplete(assemblySnapshotDirectory, assembly.SourceAssetPaths.Count))
             {
+                if (Directory.Exists(assemblySnapshotDirectory))
+                {
+                    Directory.Delete(assemblySnapshotDirectory, recursive: true);
+                }
+
                 HotReloadSnapshotSourceCheck check = new HotReloadSnapshotSourceCheck(
                     inputs.CompileStart.SuspectWritesFrom(dll.MtimeTicks),
                     candidate.DllPath,

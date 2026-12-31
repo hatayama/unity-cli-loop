@@ -27,6 +27,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string SourceRelativePath = "Assets/Fixture.cs";
         private static readonly DateTime CompileStartUtc = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
+        // What this version ends a stamp with.
+        private const string StampEnd = ",2";
+
         private string _projectRoot;
         private string _snapshotRoot;
 
@@ -91,39 +94,65 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// Verifies an existing directory for the current MVID is kept as is, older snapshots are left alone, and
-        /// only the stamp is rewritten.
+        /// Verifies a complete snapshot of the current MVID is kept as is, older snapshots are left alone,
+        /// and only the stamp is rewritten.
         /// </summary>
         [Test]
-        public void CaptureAssemblies_WhenMvidDirectoryExists_KeepsSnapshotsAndWritesStamp()
+        public void CaptureAssemblies_WhenTheSnapshotIsComplete_KeepsSnapshotsAndWritesStamp()
         {
             string dllPath = PlantCompiledAssembly("Fixture");
             string mvid = HotReloadAssemblyMvid.Read(dllPath);
-            string currentDirectory = Path.Combine(_snapshotRoot, "Fixture-" + mvid);
-            Directory.CreateDirectory(currentDirectory);
+            string currentDirectory = PlantSnapshotWithManifestOf("Fixture", mvid, SourceRelativePath);
             string staleDirectory = Path.Combine(_snapshotRoot, "Fixture-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staleDirectory);
 
             Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(SourceRelativePath));
 
-            Assert.That(Directory.GetFiles(currentDirectory), Is.Empty);
+            Assert.That(File.Exists(SnapshotSourcePath("Fixture", mvid)), Is.False, "nothing was captured");
+            Assert.That(Directory.Exists(currentDirectory), Is.True);
             Assert.That(Directory.Exists(staleDirectory), Is.True);
             Assert.That(File.ReadAllText(StampPath("Fixture")), Is.EqualTo(ExpectedStamp(dllPath, mvid)));
         }
 
         /// <summary>
-        /// Verifies a stamp that is malformed, or records another mtime or length (older or newer than
-        /// the DLL's), does not short-circuit the capture: the sources are captured again and the stamp
+        /// Verifies a snapshot without a copy of every source, behind the stamp an earlier version wrote
+        /// for it, is captured anew although the assembly has not been compiled since, and that the next
+        /// capture leaves it alone.
+        /// </summary>
+        [Test]
+        public void CaptureAssemblies_WhenAnEarlierVersionLeftSourcesOut_CapturesOnceMore()
+        {
+            string dllPath = PlantCompiledAssembly("Fixture");
+            string mvid = HotReloadAssemblyMvid.Read(dllPath);
+            PlantSnapshotWithManifestOf("Fixture", mvid);
+            File.WriteAllText(StampPath("Fixture"), DllStampText(mvid, dllPath, 0).Replace(StampEnd, string.Empty));
+
+            HotReloadSnapshotCaptureStats first =
+                Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(SourceRelativePath));
+            HotReloadSnapshotCaptureStats second =
+                Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(SourceRelativePath));
+
+            Assert.That(File.Exists(SnapshotSourcePath("Fixture", mvid)), Is.True);
+            Assert.That(first.AssembliesCaptured, Is.EqualTo(1));
+            Assert.That(second.AssembliesCaptured, Is.EqualTo(0));
+            Assert.That(second.AssembliesUnchanged, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies a stamp that is malformed, has the form of an earlier version, or records another mtime
+        /// or length (older or newer than the DLL's), does not short-circuit the capture: the sources are captured again and the stamp
         /// is rewritten.
         /// </summary>
         [TestCase("{mvid},{mtime}")]
-        [TestCase(",{mtime},{length}")]
-        [TestCase("{mvid},not-a-number,{length}")]
-        [TestCase("{mvid},{mtime},not-a-number")]
-        [TestCase("{mvid},{mtime+1},{length}")]
-        [TestCase("{mvid},{mtime},{length+1}")]
-        [TestCase("{mvid},{mtime-1},{length}")]
-        [TestCase("{mvid},{mtime},{length-1}")]
+        [TestCase("{mvid},{mtime},{length}")]
+        [TestCase("{mvid},{mtime},{length},1")]
+        [TestCase(",{mtime},{length},2")]
+        [TestCase("{mvid},not-a-number,{length},2")]
+        [TestCase("{mvid},{mtime},not-a-number,2")]
+        [TestCase("{mvid},{mtime+1},{length},2")]
+        [TestCase("{mvid},{mtime},{length+1},2")]
+        [TestCase("{mvid},{mtime-1},{length},2")]
+        [TestCase("{mvid},{mtime},{length-1},2")]
         public void CaptureAssemblies_WhenStampIsMalformedOrDiffers_CapturesAgain(string stampTemplate)
         {
             string dllPath = PlantCompiledAssembly("Fixture");
@@ -627,7 +656,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private static string DllStampText(string tag, string dllPath, long mtimeOffsetTicks)
         {
             FileInfo dllInfo = new FileInfo(dllPath);
-            return tag + "," + (dllInfo.LastWriteTimeUtc.Ticks + mtimeOffsetTicks) + "," + dllInfo.Length;
+            return tag + "," + (dllInfo.LastWriteTimeUtc.Ticks + mtimeOffsetTicks) + "," + dllInfo.Length + StampEnd;
+        }
+
+        // A published snapshot directory whose manifest names the given sources, without their copies.
+        private string PlantSnapshotWithManifestOf(string assemblyName, string mvid, params string[] sources)
+        {
+            string directory = HotReloadSourceSnapshotLayout.AssemblyDirectory(_projectRoot, assemblyName, mvid);
+            Directory.CreateDirectory(directory);
+            HotReloadSourceStampManifest.Write(
+                directory,
+                Array.ConvertAll(
+                    sources,
+                    source => HotReloadSourceStampManifest.FormatLine(
+                        HotReloadSourceSnapshotLayout.SourceFileName(source), 0, 0, false)));
+            return directory;
         }
 
         private string SnapshotSourcePath(string assemblyName, string mvid)
@@ -644,8 +687,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static string ExpectedStamp(string dllPath, string mvid)
         {
-            FileInfo dllInfo = new FileInfo(dllPath);
-            return mvid + "," + dllInfo.LastWriteTimeUtc.Ticks + "," + dllInfo.Length;
+            return DllStampText(mvid, dllPath, 0);
         }
     }
 }
