@@ -270,10 +270,10 @@ func TestInstallLooksAtBothDisksOnWindows(t *testing.T) {
 	}
 }
 
-func TestFindTidiesUpAfterAnInstallation(t *testing.T) {
-	// Verifies with the real places of this system that an Editor in the folder chosen in Unity Hub is found, and that a
-	// download which was left for it goes away, while one for a version that is not installed stays.
-	const version, missingVersion = "2022.3.987f1", "2022.3.988f1"
+// useOwnFolders gives the test a home folder of its own, in which the user has chosen another folder for the Editors in
+// Unity Hub. It returns that folder, and a function that returns the folder for the download of a version.
+func useOwnFolders(t *testing.T) (string, func(version string) string) {
+	t.Helper()
 	home, editors := t.TempDir(), t.TempDir()
 	for _, name := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", nativepath.CacheDirEnvName} {
 		t.Setenv(name, home)
@@ -289,22 +289,33 @@ func TestFindTidiesUpAfterAnInstallation(t *testing.T) {
 	if err := writeFile(filepath.Join(configRoot, "UnityHub", "secondaryInstallPath.json"), chosenFolder); err != nil {
 		t.Fatal(err)
 	}
+	return editors, func(version string) string {
+		folder, err := editorinstall.FolderForDownload(version)
+		// Why checked: whatever goes wrong here, a test must not write to the folder of the real Editors.
+		if err != nil || !strings.HasPrefix(folder, editors) && !strings.HasPrefix(folder, home) {
+			t.Fatalf("got the folder %s, %v", folder, err)
+		}
+		return folder
+	}
+}
+
+func TestFindTidiesUpAfterAnInstallation(t *testing.T) {
+	// Verifies with the real places of this system that an Editor in the folder chosen in Unity Hub is found, and that a
+	// download which was left for it goes away, while one for a version that is not installed stays.
+	const version, missingVersion = "2022.3.987f1", "2022.3.988f1"
+	editors, folderForDownload := useOwnFolders(t)
 	executable := map[string]string{
 		"darwin": macExecutable, "windows": windowsExecutable, "linux": filepath.Join("Editor", "Unity"),
 	}[runtime.GOOS]
 	want := filepath.Join(editors, version, executable)
 	// Why the one of macOS as well: on Linux nothing is installed, and the package goes on as on macOS there.
 	files := map[string]string{want: "", filepath.Join(editors, version, macExecutable): ""}
-	left := map[string]string{}
+	packageName := macPackageName
+	if runtime.GOOS == "windows" {
+		packageName = windowsPackageName
+	}
 	for _, leftVersion := range []string{version, missingVersion} {
-		if left[leftVersion], err = editorinstall.FolderForDownload(leftVersion); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.HasPrefix(left[leftVersion], editors) && !strings.HasPrefix(left[leftVersion], home) {
-			t.Fatalf("this test would write to the real folder %s", left[leftVersion])
-		}
-		files[filepath.Join(left[leftVersion], macPackageName)] = "part"
-		files[filepath.Join(left[leftVersion], windowsPackageName)] = "part"
+		files[filepath.Join(folderForDownload(leftVersion), packageName)] = "part"
 	}
 	for path, content := range files {
 		if err := writeFile(path, []byte(content)); err != nil {
@@ -318,13 +329,9 @@ func TestFindTidiesUpAfterAnInstallation(t *testing.T) {
 	if err != nil || found != want || missingErr == nil {
 		t.Fatalf("found %q, %v, and for the missing one %v", found, err, missingErr)
 	}
-	packageName := macPackageName
-	if runtime.GOOS == "windows" {
-		packageName = windowsPackageName
-	}
 	for leftVersion, wantStays := range map[string]bool{version: false, missingVersion: true} {
-		if _, err := os.Stat(filepath.Join(left[leftVersion], packageName)); (err == nil) != wantStays {
-			t.Errorf("the download for %s is there: %t, want %t", leftVersion, err == nil, wantStays)
+		if stays := exists(folderForDownload(leftVersion)); stays != wantStays {
+			t.Errorf("the download for %s is there: %t, want %t", leftVersion, stays, wantStays)
 		}
 	}
 }
