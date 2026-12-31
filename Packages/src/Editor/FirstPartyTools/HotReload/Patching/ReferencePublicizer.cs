@@ -224,7 +224,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 long rewriteMs = watch.ElapsedMilliseconds;
                 watch.Restart();
                 // Write to a temp path then Move so a thrown Write cannot leave a 0-byte final cache.
-                string tempDllPath = outputDllPath + ".tmp-" + Guid.NewGuid().ToString("N");
+                // Why one fixed name: the gate lets one writer in at a time and a leftover file is
+                // written over, while a GUID would make the longest path here 32 characters longer
+                // on Windows, which refuses a path of 260 characters or more.
+                string tempDllPath = outputDllPath + ".tmp";
                 try
                 {
                     assemblyDefinition.Write(tempDllPath);

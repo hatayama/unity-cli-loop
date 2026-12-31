@@ -17,7 +17,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private readonly string _projectRoot;
         private readonly string _currentSessionId;
-        private readonly Guid _currentSessionGuid;
         private readonly Action<string> _deleteDirectory;
         private readonly Action<string> _deleteFile;
 
@@ -34,24 +33,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentException("The project root must be an absolute path.", nameof(projectRoot));
             }
 
-            // Why a GUID only: session directories are told apart by parsing their names as GUIDs,
-            // so an id of any other shape would make the current session look like an earlier one.
-            if (!Guid.TryParseExact(currentSessionId, GuidFormat, out Guid currentSessionGuid))
+            // Why the id's own shape only: any other name can never be a session directory, so the
+            // caller passed something that is not the id its artifacts are kept under.
+            if (!HotReloadIntroducedTypeSessionId.IsSessionId(currentSessionId))
             {
                 throw new ArgumentException(
-                    "The current session id must be a GUID in \"N\" format.",
+                    "The current session id must be one that HotReloadIntroducedTypeSessionId gives.",
                     nameof(currentSessionId));
             }
 
             _projectRoot = projectRoot;
             _currentSessionId = currentSessionId;
-            _currentSessionGuid = currentSessionGuid;
             _deleteDirectory = deleteDirectory ?? DeleteDirectoryRecursively;
             _deleteFile = deleteFile ?? File.Delete;
         }
 
         /// <summary>
-        /// Deletes every session directory named by a GUID other than the current session's, then
+        /// Deletes every session directory other than the current session's, then
         /// every reference-cache copy of an artifact the current session does not hold.
         /// </summary>
         public void Sweep()
@@ -83,12 +81,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why compare parsed GUIDs: a name that differs from the current session id only in case
-        // is the current session's directory on a case-insensitive file system.
+        // Why the letter case is ignored: a name that differs from the current session id only in
+        // case is the current session's directory on a case-insensitive file system.
         private bool IsEarlierSessionDirectory(string directoryName)
         {
-            return Guid.TryParseExact(directoryName, GuidFormat, out Guid sessionGuid)
-                && sessionGuid != _currentSessionGuid;
+            return HotReloadIntroducedTypeSessionId.IsSessionId(directoryName)
+                && !string.Equals(directoryName, _currentSessionId, StringComparison.OrdinalIgnoreCase);
         }
 
         private void DeleteCopiesOfEarlierArtifacts(string cacheDirectory, string currentSessionDirectory)
@@ -113,7 +111,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         // Why read the id at a fixed offset: a copy is named <assembly name>-<Mvid>.dll, a temporary
-        // file it is written through appends .tmp-<GUID>, and the assembly name is the prefix
+        // file it is written through appends a suffix, and the assembly name is the prefix
         // followed by the 32-digit artifact id.
         private static bool TryReadArtifactId(string fileName, out string artifactId)
         {

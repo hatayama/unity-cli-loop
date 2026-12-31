@@ -17,7 +17,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         // The artifact directory has to stay unique per domain, or a second reload would emit over
         // the assembly files a loaded artifact of this domain still maps.
-        private static readonly string SessionId = Guid.NewGuid().ToString("N");
+        private static readonly string SessionId = HotReloadIntroducedTypeSessionId.Create();
 
         /// <summary>
         /// Deletes the artifacts that earlier domains left and the reference-cache copies made from

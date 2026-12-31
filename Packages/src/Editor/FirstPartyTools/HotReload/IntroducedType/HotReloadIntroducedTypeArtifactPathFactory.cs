@@ -81,7 +81,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentOutOfRangeException(nameof(ordinal));
             }
 
-            return Path.Combine(DirectoryPath, AssemblyName + "_source_" + ordinal + ".cs");
+            // Why without the assembly name: Windows refuses a path of 260 characters or more, the
+            // batch's directory already keeps its files apart from every other batch's, and the
+            // compiler's request file appends another GUID to this name.
+            return Path.Combine(DirectoryPath, "source_" + ordinal + ".cs");
         }
     }
 }
