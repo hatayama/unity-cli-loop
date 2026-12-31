@@ -27,8 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
             string packageRoot = Path.Combine(UnityCliLoopPathResolver.GetProjectRoot(), "Packages", "src");
             string installedPackage = new string('r', LongestSupportedProjectRootLength) +
                 "/Library/PackageCache/" + UnityCliLoopConstants.PACKAGE_NAME + "@123456789abc/";
-            string[] limitedFiles = Directory.GetFiles(packageRoot, "*", SearchOption.AllDirectories)
-                .Where(path => LimitedFileNameEndings.Any(ending => path.EndsWith(ending, StringComparison.Ordinal)))
+            string[] limitedFiles = EditorFileSystemPath.ListFilesBelow(packageRoot, "*")
+                .Where(path => LimitedFileNameEndings.Any(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)))
                 .Select(path => path.Substring(packageRoot.Length + 1).Replace('\\', '/'))
                 .ToArray();
 

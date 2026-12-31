@@ -1,5 +1,9 @@
 using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
 using io.github.hatayama.UnityCliLoop.ToolContracts;
@@ -11,19 +15,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
     /// </summary>
     public class EditorWindowLayoutTests
     {
-        [Test]
-        public void AddTo_ForEveryLayout_AddsItsElementsAndItsStyle()
+        [TestCase("Settings", "configuration-foldout")]
+        [TestCase("Server", "toggle-server-button")]
+        [TestCase("Setup", "nodejs-warning")]
+        [TestCase("Skills", "skills-setup-panel")]
+        [TestCase("Recordings", "record-button")]
+        public void AddTo_WhenGivenALayout_AddsTheElementsAndTheStyleOfThatLayout(string name, string elementName)
         {
-            // Tests that no window is left without a layout or a style that Unity can load.
-            foreach (EditorWindowLayoutFile file in Enum.GetValues(typeof(EditorWindowLayoutFile)))
-            {
-                VisualElement root = new VisualElement();
+            // Tests that each window gets its own layout, with an element it looks for, and its own style.
+            VisualElement root = new VisualElement();
 
-                EditorWindowLayout.AddTo(root, file);
+            EditorWindowLayout.AddTo(root, Enum.Parse<EditorWindowLayoutFile>(name));
 
-                Assert.That(root.childCount, Is.GreaterThan(0), file.ToString());
-                Assert.That(root.styleSheets.count, Is.EqualTo(1), file.ToString());
-            }
+            Assert.That(root.Q<VisualElement>(elementName), Is.Not.Null);
+            Assert.That(root.styleSheets.count, Is.EqualTo(1));
+            Assert.That(AssetDatabase.GetAssetPath(root.styleSheets[0]), Does.EndWith("/" + name + ".uss"));
         }
 
         [Test]
@@ -68,15 +74,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         [Test]
-        public void AddStyleTo_WhenUnityHasNotImportedTheLayoutBesideTheStyle_NamesTheLayout()
+        public void AddStyleTo_WhenUnityHasNotImportedTheStyle_ReportsTheFileAndLeavesTheWindowUsable()
         {
-            // Tests that a style is not trusted alone: one that Unity could not read loads without its rules.
+            // Tests that a window that builds its elements in code goes on without a style.
             VisualElement root = new VisualElement();
+            LogAssert.Expect(LogType.Error, new Regex("Editor/UI/-1\\.uss"));
 
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-                () => EditorWindowLayout.AddStyleTo(root, (EditorWindowLayoutFile)(-1)));
+            EditorWindowLayout.AddStyleTo(root, (EditorWindowLayoutFile)(-1));
 
-            Assert.That(exception.Message, Does.Contain("Editor/UI/-1.uxml"));
             Assert.That(root.styleSheets.count, Is.EqualTo(0));
         }
     }
