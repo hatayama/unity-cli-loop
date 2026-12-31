@@ -69,7 +69,7 @@ Repository source:
 - https://github.com/pardeike/Harmony
 
 Full provenance (checksums and rebuild steps) is recorded in
-`Packages/src/Editor/Harmony/README.md`.
+`Packages/src/Editor/FirstPartyTools/PausePoint/Plugins/README.md`.
 
 ## Lib.Harmony MIT License
 

@@ -5,9 +5,6 @@
 under `Packages/src/Editor/FirstPartyTools/ExecuteDynamicCode/Plugins/CodeAnalysis/`
 (see PR #1364 in this repository's history for that precedent).
 
-It lies near the package root because Unity on Windows opens it after every
-domain reload and logs an error when its full path has 260 characters or more.
-
 ## Source
 
 - NuGet package: `Lib.Harmony`
