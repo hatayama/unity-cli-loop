@@ -137,6 +137,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// Verifies that a method that goes on with an earlier body for want of what another script held is
+        /// warned about, except when the reload was made without a refused script: that one is named as not
+        /// live then, which says it all.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReloadAsync_WhenAMethodNeedsWhatAnotherScriptHeld_WarnsUnlessAScriptIsLeftOut(bool isAnyLeftOut)
+        {
+            HotReloadOrchestratorResult result = new HotReloadOrchestratorResult(
+                new[]
+                {
+                    HotReloadMethodOutcome.Skipped("Enemy.Attack()", "Calls what is gone.", Enemy)
+                        .WithWorkerReason(HotReloadWorkerReasonFacts.From(
+                            new TransformWorkerReasonDto { code = HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall }))
+                        .KeepingEarlierBody()
+                },
+                Array.Empty<string>(),
+                patchedTotal: 0,
+                activePatchTotal: 1,
+                reappliedSiblingPaths: new[] { Enemy },
+                activePatchSiblingPaths: new[] { Enemy },
+                files: new[]
+                {
+                    new HotReloadRunFile(Player, "a", isChanged: true),
+                    new HotReloadRunFile(Enemy, "b", isChanged: false)
+                });
+
+            using (HotReloadServicesTestScope.BeginWithOrchestrator(
+                new HotReloadStubOrchestrator((files, ct) => Task.FromResult(result))))
+            {
+                // The real run does so before anything else, and the paths of its rows are read with it.
+                HotReloadCompositionRoot.Services.PackageRootCapture.CaptureCurrent();
+
+                Task<HotReloadOnSaveRun> reload = _host.ReloadAsync(
+                    new[] { HotReloadSavedSource.Changed(Player, "a", 1) },
+                    leftOut: isAnyLeftOut ? new[] { Broken } : Array.Empty<string>());
+
+                Assert.That(reload.Status, Is.EqualTo(TaskStatus.RanToCompletion), reload.Exception?.ToString());
+                Assert.That(
+                    reload.Result.Warnings.Any(warning => warning.StartsWith("Enemy.Attack(): ", StringComparison.Ordinal)),
+                    Is.EqualTo(!isAnyLeftOut));
+            }
+        }
+
+        /// <summary>
         /// Verifies that a reload that breaks down fails as a task, for the module to report, and
         /// does not leave the Editor held at full speed.
         /// </summary>
