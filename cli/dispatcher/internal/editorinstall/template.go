@@ -22,6 +22,8 @@ const (
 const (
 	templateArchiveExtension = ".tgz"
 	templatePackageFile      = "package/package.json"
+	// templateProjectFolder holds the files of the project. Only a template has it; the rest is as in any package.
+	templateProjectFolder = "package/ProjectData~/"
 	// templatePackageMaxBytes is far above what the file has, which is a few hundred bytes.
 	templatePackageMaxBytes = 1 << 20
 )
@@ -103,24 +105,34 @@ func (m machine) readTemplate(archivePath string) (Template, bool) {
 		return Template{}, false
 	}
 	files := tar.NewReader(uncompressed)
-	for {
+	var description *templateDescription
+	hasProject := false
+	// Why it stops at the second of the two: the archives have thousands of files.
+	for description == nil || !hasProject {
 		header, err := files.Next()
 		if err != nil {
 			return Template{}, false
 		}
-		if path.Clean(header.Name) != templatePackageFile {
+		name := path.Clean(header.Name)
+		if strings.HasPrefix(name, templateProjectFolder) {
+			hasProject = true
+		}
+		if name != templatePackageFile {
 			continue
 		}
-		var description struct {
-			Name        string `json:"name"`
-			DisplayName string `json:"displayName"`
-			Version     string `json:"version"`
-		}
-		if err := json.NewDecoder(io.LimitReader(files, templatePackageMaxBytes)).Decode(&description); err != nil {
+		description = &templateDescription{}
+		if err := json.NewDecoder(io.LimitReader(files, templatePackageMaxBytes)).Decode(description); err != nil {
 			return Template{}, false
 		}
-		return Template{
-			Path: archivePath, Name: description.Name, DisplayName: description.DisplayName, Version: description.Version,
-		}, true
 	}
+	return Template{
+		Path: archivePath, Name: description.Name, DisplayName: description.DisplayName, Version: description.Version,
+	}, true
+}
+
+// templateDescription is the part of a template's package.json that says which template it is.
+type templateDescription struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+	Version     string `json:"version"`
 }

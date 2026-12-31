@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -250,37 +251,68 @@ func TestCreateFailsWhenUnityFailsAfterItMadeTheProject(t *testing.T) {
 		t.Fatalf("got %v, want a UnityFailedError with the log", err)
 	}
 	shown := failed.ToCLIError(clierrors.ErrorContext{Command: "create-project"})
-	if last := shown.NextActions[len(shown.NextActions)-1]; !strings.Contains(last, "Delete "+folder) {
+	if last := shown.NextActions[len(shown.NextActions)-1]; !strings.HasSuffix(last, ": Packages, ProjectSettings") {
 		t.Fatalf("the last action %q does not say what is in the way of a second attempt", last)
 	}
 }
 
 func TestCreateNeverAsksToDeleteWhatWasThereBefore(t *testing.T) {
-	// Verifies that after an attempt in a repository only what Unity made is to be deleted, by name: the folder itself
-	// holds the history of the repository.
-	useTemporaryLogFolder(t)
-	folder := t.TempDir()
-	writeFile(t, filepath.Join(folder, ".git", "HEAD"), "")
-	writeFile(t, filepath.Join(folder, "README.md"), "")
-
-	err := Create(cancelledOnceUnityHasStarted(folder), requestFor(folder, "hangs"))
-
-	shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
-	advice := strings.Join(shown.NextActions, "\n")
-	if !strings.Contains(advice, "Delete Assets in "+folder) || strings.Contains(advice, "README") || strings.Contains(advice, ".git") {
-		t.Fatalf("next actions %q", shown.NextActions)
+	// Verifies that after an attempt in a folder that was there before only what Unity made is to be deleted, by name, and
+	// that the rest is untouched: the folder can be a repository with its history, or the current folder of the caller.
+	attempts := map[string]struct {
+		behavior string
+		made     []string
+	}{
+		"interrupted": {"hangs", []string{"Assets"}},
+		"failed":      {"fails at the end", []string{"Packages", "ProjectSettings"}},
 	}
-	if left := namesIn(t, folder); !slices.Equal(left, []string{".git", "Assets", "README.md"}) {
-		t.Fatalf("the folder holds %q", left)
+	folders := map[string][]string{
+		"empty folder":              {},
+		"repository":                {".git", "README.md"},
+		"repository with an ignore": {".git", ".gitignore", "README.md"},
+	}
+	for attemptName, attempt := range attempts {
+		for folderName, before := range folders {
+			t.Run(attemptName+" in "+folderName, func(t *testing.T) {
+				useTemporaryLogFolder(t)
+				folder := t.TempDir()
+				for _, name := range before {
+					writeFile(t, filepath.Join(folder, name), "mine")
+				}
+
+				err := Create(cancelledOnceUnityHasStarted(folder), requestFor(folder, attempt.behavior))
+
+				shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
+				advice := shown.NextActions[len(shown.NextActions)-1]
+				if !strings.HasSuffix(advice, ": "+strings.Join(attempt.made, ", ")) {
+					t.Fatalf("the last action is %q", advice)
+				}
+				want := slices.Sorted(slices.Values(append(slices.Clone(before), attempt.made...)))
+				if left := namesIn(t, folder); !slices.Equal(left, want) {
+					t.Fatalf("the folder holds %q, want %q", left, want)
+				}
+				for _, name := range before {
+					if content := readFile(t, filepath.Join(folder, name)); content != "mine" {
+						t.Fatalf("%s was changed to %q", name, content)
+					}
+				}
+			})
+		}
 	}
 }
 
 func TestCreateStartsNoUnityWhereItCannotWrite(t *testing.T) {
-	// Verifies that a place where no folder can be made is noticed before Unity is started.
-	useTemporaryLogFolder(t)
-	file := filepath.Join(t.TempDir(), "file")
-	writeFile(t, file, "")
-	request := requestFor(filepath.Join(file, "game"), "creates")
+	// Verifies that a place where nothing can be written is noticed before Unity is started, and that no log stays.
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder cannot be closed to this user with file permissions")
+	}
+	logs := useTemporaryLogFolder(t)
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+	request := requestFor(filepath.Join(parent, "game"), "creates")
 	request.NewCommand = func(string, []string) *exec.Cmd {
 		t.Error("Unity was started")
 		return exec.Command(os.Args[0], "-test.run=^$")
@@ -288,6 +320,25 @@ func TestCreateStartsNoUnityWhereItCannotWrite(t *testing.T) {
 
 	if err := Create(context.Background(), request); err == nil {
 		t.Fatal("no error")
+	}
+	if left := namesIn(t, logs); len(left) != 0 {
+		t.Fatalf("the log was left behind: %q", left)
+	}
+}
+
+func TestCreateLeavesNothingWhenItCannotEvenStart(t *testing.T) {
+	// Verifies that a failure before Unity is started leaves the folder as it was, so without a new ignore file.
+	folder := t.TempDir()
+	missing := filepath.Join(folder, "missing")
+	for _, variable := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(variable, missing)
+	}
+
+	if err := Create(context.Background(), requestFor(folder, "creates")); err == nil {
+		t.Fatal("no error")
+	}
+	if left := namesIn(t, folder); len(left) != 0 {
+		t.Fatalf("%q was left behind", left)
 	}
 }
 
@@ -333,7 +384,7 @@ func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
 		t.Fatalf("the log was left behind: %q", left)
 	}
 	shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
-	if shown.ErrorCode != "INTERRUPTED" || !strings.Contains(strings.Join(shown.NextActions, "\n"), "Delete "+folder) {
+	if shown.ErrorCode != "INTERRUPTED" || !strings.HasSuffix(shown.NextActions[0], ": Assets") {
 		t.Fatalf("got %+v", shown)
 	}
 }

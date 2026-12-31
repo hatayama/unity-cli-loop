@@ -2,6 +2,7 @@ package editorinstall
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,8 @@ func folderListing(files map[string]string) func(string) []string {
 			seen[name] = true
 			names = append(names, name)
 		}
+		// Why sorted: the map gives them in another order each time, and a test should fail each time or never.
+		slices.Sort(names)
 		return names
 	}
 }

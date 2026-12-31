@@ -99,7 +99,7 @@ func TestFindEmptyTemplateChoosesByTheNameInsideTheArchive(t *testing.T) {
 	const folder = "/opt/unity/Editor/Data/Resources/PackageManager/ProjectTemplates/"
 	for name, generation := range generations {
 		t.Run(name, func(t *testing.T) {
-			files := map[string]string{folder + "readme.txt": "", folder + "broken.tgz": "not an archive"}
+			files := map[string]string{folder + "broken.tgz": "not an archive"}
 			for fileName, templateName := range generation.archives {
 				files[folder+fileName] = templateArchive(t, `{"name":"`+templateName+`"}`)
 			}

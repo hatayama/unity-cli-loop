@@ -23,6 +23,7 @@ import (
 const (
 	newestTestEditorVersion = "6000.7.0f1"
 	newestTestPackage       = "3.99.0"
+	testCompileSkill        = "---\nname: uloop-compile\ndescription: Compile\n---\n"
 )
 
 // createProjectMachine stands in for the machine create-project runs on: its Editors, Unity itself, and OpenUPM.
@@ -55,7 +56,7 @@ func newCreateProjectMachine(t *testing.T) *createProjectMachine {
 			t.Fatal(err)
 		}
 		machine.packageAtLaunch = status.dependencyVersion
-		writeTestSkill(t, projectRoot, "Packages/src/Editor/FirstPartyTools/Compile/Skill", "---\nname: uloop-compile\ndescription: Compile\n---\n")
+		writeTestSkill(t, projectRoot, "Packages/src/Editor/FirstPartyTools/Compile/Skill", testCompileSkill)
 		return nil
 	}
 	machine.deps.createProject = createProjectDeps{
@@ -186,7 +187,7 @@ func TestCreateProjectTakesATemplateFromAPath(t *testing.T) {
 	// Verifies that a template of the user's own is taken as a file or as a folder, from a path below the current one.
 	current := t.TempDir()
 	t.Chdir(current)
-	writeTemplateArchive(t, filepath.Join(current, "mine.tgz"))
+	writeArchive(t, filepath.Join(current, "mine.tgz"), "package/package.json", "package/ProjectData~/Packages/manifest.json")
 	writeVerifyProjectFile(t, filepath.Join(current, "unpacked", "package.json"), `{"name":"com.example.template"}`)
 	writeVerifyProjectFile(t, filepath.Join(current, "unpacked", "ProjectData~", "Packages", "manifest.json"), "{}")
 	for _, template := range []string{"mine.tgz", "unpacked"} {
@@ -203,15 +204,21 @@ func TestCreateProjectTakesATemplateFromAPath(t *testing.T) {
 	}
 }
 
-func writeTemplateArchive(t *testing.T, path string) {
+// writeArchive packs files of these names the way a package is packed.
+func writeArchive(t *testing.T, path string, names ...string) {
 	t.Helper()
 	var archive bytes.Buffer
 	compressed := gzip.NewWriter(&archive)
 	files := tar.NewWriter(compressed)
 	content := `{"name":"com.example.template"}`
-	headerErr := files.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0o644, Size: int64(len(content))})
-	_, writeErr := files.Write([]byte(content))
-	if err := errors.Join(headerErr, writeErr, files.Close(), compressed.Close()); err != nil {
+	for _, name := range names {
+		headerErr := files.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content))})
+		_, writeErr := files.Write([]byte(content))
+		if err := errors.Join(headerErr, writeErr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(files.Close(), compressed.Close()); err != nil {
 		t.Fatal(err)
 	}
 	writeVerifyProjectFile(t, path, archive.String())
@@ -236,14 +243,28 @@ func TestCreateProjectTakesAPathWithoutADrive(t *testing.T) {
 }
 
 func TestCreateProjectCountsTheSkillsThatAreInstalled(t *testing.T) {
-	// Verifies that the skill of a tool that the project turned off is not in the count, because it is not installed.
-	folder := filepath.Join(t.TempDir(), "game")
-	writeVerifyProjectFile(t, filepath.Join(folder, ".uloop", "settings.tools.json"), `{"disabledTools":["compile"]}`)
+	// Verifies that the skill of a tool that the project turned off is not in the count, because it is not installed, and
+	// that skills which the repository already has are in it, whether they are the same or older.
+	cases := map[string]struct {
+		path    string
+		content string
+		want    int
+	}{
+		"turned off": {".uloop/settings.tools.json", `{"disabledTools":["compile"]}`, 0},
+		"same skill": {".agents/skills/uloop-compile/SKILL.md", testCompileSkill, 1},
+		"older one":  {".agents/skills/uloop-compile/SKILL.md", "---\nname: uloop-compile\ndescription: Old\n---\n", 1},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			folder := filepath.Join(t.TempDir(), "game")
+			writeVerifyProjectFile(t, filepath.Join(folder, filepath.FromSlash(testCase.path)), testCase.content)
 
-	response := newCreateProjectMachine(t).run(folder).response(t)
+			response := newCreateProjectMachine(t).run(folder).response(t)
 
-	if response.SkillCount != 0 {
-		t.Fatalf("the answer counts %d skills", response.SkillCount)
+			if response.SkillCount != testCase.want {
+				t.Fatalf("the answer counts %d skills, want %d", response.SkillCount, testCase.want)
+			}
+		})
 	}
 }
 
@@ -283,6 +304,8 @@ func TestCreateProjectRefusesBeforeAnythingIsMade(t *testing.T) {
 	writeVerifyProjectFile(t, filepath.Join(notATemplate, "package.json"), `{"name":"com.example.package"}`)
 	notAnArchive := filepath.Join(t.TempDir(), "mine.tgz")
 	writeVerifyProjectFile(t, notAnArchive, "")
+	otherPackage := filepath.Join(t.TempDir(), "other.tgz")
+	writeArchive(t, otherPackage, "package/package.json", "package/Editor/Tool.cs")
 	newFolder := filepath.Join(t.TempDir(), "game")
 	cases := map[string]struct {
 		args     []string
@@ -303,8 +326,15 @@ func TestCreateProjectRefusesBeforeAnythingIsMade(t *testing.T) {
 		"file that is no template": {
 			args: []string{newFolder, "--template", notAnArchive}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "not a template",
 		},
-		"empty version":  {args: []string{newFolder, "--editor-version", ""}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--editor-version"},
-		"empty template": {args: []string{newFolder, "--template", " "}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--template"},
+		"package that is no template": {
+			args: []string{newFolder, "--template", otherPackage}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "not a template",
+		},
+		"empty version": {
+			args: []string{newFolder, "--editor-version", ""}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--editor-version requires a value",
+		},
+		"empty template": {
+			args: []string{newFolder, "--template", " "}, wantCode: clierrors.ErrorCodeInvalidArgument, wantText: "--template requires a value",
+		},
 		"window without a display": {
 			args: []string{newFolder},
 			change: func(machine *createProjectMachine) {

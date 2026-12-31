@@ -84,12 +84,13 @@ func Create(ctx context.Context, request Request) error {
 	if err := CheckFolder(request.Folder); err != nil {
 		return err
 	}
-	folder, err := prepareFolder(request.Folder)
+	logPath, err := newLogFile()
 	if err != nil {
 		return err
 	}
-	logPath, err := newLogFile()
+	folder, err := prepareFolder(request.Folder)
 	if err != nil {
+		_ = os.Remove(logPath)
 		return err
 	}
 	startedAt := time.Now()

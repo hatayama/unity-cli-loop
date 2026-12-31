@@ -10,10 +10,6 @@ import (
 	"strings"
 )
 
-// disposableNames are what an attempt leaves without having made anything of a project: Unity's working folders and our
-// own ignore file.
-var disposableNames = []string{"Logs", "Temp", gitignoreFileName}
-
 // preparedFolder is the folder of a new project, and what was in it before.
 type preparedFolder struct {
 	path   string
@@ -30,10 +26,12 @@ func prepareFolder(path string) (preparedFolder, error) {
 	if err != nil {
 		return preparedFolder{}, err
 	}
+	folder := preparedFolder{path: path, before: before}
 	if err := addGitignore(path); err != nil {
+		folder.clearFailedAttempt()
 		return preparedFolder{}, fmt.Errorf("write the .gitignore of the project: %w", err)
 	}
-	return preparedFolder{path: path, before: before}, nil
+	return folder, nil
 }
 
 func namesInFolder(path string) ([]string, error) {
@@ -61,12 +59,12 @@ func addGitignore(folder string) error {
 // the attempt added. Why that stays: it can be most of a project, so deleting it is for the user to decide.
 func (folder preparedFolder) clearFailedAttempt() leftovers {
 	names, _ := namesInFolder(folder.path)
-	left := leftovers{folder: folder.path, besideOthers: len(folder.before) > 0}
+	left := leftovers{folder: folder.path}
 	for _, name := range names {
 		if slices.Contains(folder.before, name) {
 			continue
 		}
-		if slices.Contains(disposableNames, name) && os.RemoveAll(filepath.Join(folder.path, name)) == nil {
+		if isDisposable(name) && os.RemoveAll(filepath.Join(folder.path, name)) == nil {
 			continue
 		}
 		left.names = append(left.names, name)
@@ -74,23 +72,29 @@ func (folder preparedFolder) clearFailedAttempt() leftovers {
 	return left
 }
 
+// isDisposable reports whether what an attempt has added under this name says nothing about a project: it is one of
+// Unity's working folders or our own ignore file.
+func isDisposable(name string) bool {
+	switch name {
+	case "Logs", "Temp", gitignoreFileName:
+		return true
+	default:
+		return false
+	}
+}
+
 // leftovers is what an attempt that made no complete project left in its folder.
 type leftovers struct {
 	folder string
 	names  []string
-	// besideOthers is true when the folder held something before the attempt.
-	besideOthers bool
 }
 
-// nextAttempt says how to try again. Why it names single files and folders where others were there before: the folder
-// can be a repository, and its history would go with it.
+// nextAttempt says how to try again. Why it names single files and folders and never the whole folder: that one can be a
+// repository, whose history would go with it, or the current folder of the caller.
 func (left leftovers) nextAttempt() string {
 	if len(left.names) == 0 {
 		return "Run the same command again."
 	}
-	if left.besideOthers {
-		return "Delete " + strings.Join(left.names, ", ") + " in " + left.folder + ", which the unfinished attempt left there, " +
-			"and run the same command again. Keep everything else in that folder: it was there before."
-	}
-	return "Delete " + left.folder + ", which holds an unfinished project now, and run the same command again."
+	return "Run the same command again after you have deleted what the unfinished attempt left in " + left.folder +
+		", and nothing else there: " + strings.Join(left.names, ", ")
 }
