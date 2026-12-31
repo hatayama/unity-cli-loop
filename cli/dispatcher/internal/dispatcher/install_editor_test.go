@@ -164,6 +164,15 @@ func TestAnInterruptionDuringAnInstallationStopsWhatFollows(t *testing.T) {
 	}
 }
 
+func TestAnInterruptionAfterAnInstallationKeepsItsCause(t *testing.T) {
+	// Verifies that a caller can still tell from the error that the user stopped the command.
+	err := error(interruptedAfterInstallationError{version: testEditorVersion, cause: context.Canceled})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("%v lost its cause", err)
+	}
+}
+
 func TestLaunchInstallsNothingItDoesNotNeed(t *testing.T) {
 	// Verifies that the option downloads nothing when the Editor is installed, when the project is open already, and when
 	// Unity is only to be quit.

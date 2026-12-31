@@ -70,12 +70,15 @@ func (p place) release() {
 	_ = p.lock.Close()
 }
 
-// clear deletes everything that was needed to put the Editor together.
+// clear deletes everything that was needed to put the Editor together, and gives the place back.
 func (p place) clear() error {
-	for _, name := range []string{unpackedFolderName, packageFileName, lockFileName} {
-		if err := os.RemoveAll(filepath.Join(p.staging, name)); err != nil {
-			return err
-		}
+	if err := errors.Join(p.dropUnpacked(), os.RemoveAll(p.packagePath())); err != nil {
+		return err
+	}
+	// Why closed first: Windows deletes no file that is open.
+	_ = p.lock.Close()
+	if err := os.RemoveAll(filepath.Join(p.staging, lockFileName)); err != nil {
+		return err
 	}
 	// Why the error does not count: the folder stays when somebody else has put a file into it.
 	_ = os.Remove(p.staging)

@@ -187,6 +187,49 @@ func TestInstallTakesTheNewestLongTermVersionWhenNoneIsNamed(t *testing.T) {
 	}
 }
 
+func TestInstallSaysWhenThereIsNoNewestVersion(t *testing.T) {
+	// Verifies that the error reads well when no version was named and none is offered.
+	unity := newFakeUnity(t)
+	unity.offer()
+
+	_, err := unity.install(context.Background(), "")
+
+	if failure := asCLIError(t, err); !strings.Contains(failure.Message, "no download of the newest Unity") {
+		t.Fatalf("got %+v", failure)
+	}
+}
+
+func TestInstallStopsBeforeItAsksWhenItIsInterrupted(t *testing.T) {
+	// Verifies the entry of this package with the folder of this machine: a caller who has stopped already gets an
+	// interruption, and neither a download nor an error about the network.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := Install(ctx, wantedVersion, func(string) {})
+
+	if failure := asCLIError(t, err); failure.ErrorCode != "INTERRUPTED" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %+v", failure)
+	}
+}
+
+func TestInstallBeginsAnewWhenADownloadIsTooLong(t *testing.T) {
+	// Verifies that a file which is longer than the package is not taken for a part of it.
+	unity := newFakeUnity(t)
+	tooLong := append([]byte("something else"), unity.packageContent...)
+	if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), tooLong); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	unity.assertInstalled(t, wantedVersion)
+	if !slices.Equal(unity.ranges, []string{""}) {
+		t.Fatalf("asked for %q", unity.ranges)
+	}
+}
+
 func TestInstallGoesOnAfterALostConnection(t *testing.T) {
 	// Verifies that a connection that breaks or falls silent is made again, that only the missing part is asked for, and
 	// that a server which always sends everything is fine too.
@@ -275,6 +318,25 @@ func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
 	}
 }
 
+func TestInstallKeepsADownloadThatWasNotCheckedToTheEnd(t *testing.T) {
+	// Verifies that an interruption while the hash is counted does not make the package a damaged one.
+	unity := newFakeUnity(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	_, err := unity.setup.install(ctx, wantedVersion, func(line string) {
+		if strings.HasPrefix(line, "Checking") {
+			cancel()
+		}
+	})
+
+	failure := asCLIError(t, err)
+	if failure.ErrorCode != "INTERRUPTED" {
+		t.Fatalf("got %+v", failure)
+	}
+	unity.assertLeft(t, failure, true)
+}
+
 func TestInstallEndsWhenItIsInterruptedWhileUnpacking(t *testing.T) {
 	// Verifies that an interruption during the last long step is reported as one, that the unpacked files are deleted and
 	// the finished download is not asked for again.
@@ -331,6 +393,16 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		},
 		"release service in trouble": {
 			change: func(_ *testing.T, unity *fakeUnity) { unity.setup.releaseServiceURL += "/none" }, want: "release service", wantPassing: true,
+		},
+		"release service out of reach": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.setup.releaseServiceURL = "https://127.0.0.1:1/releases" },
+			want:   "release service", wantPassing: true,
+		},
+		"answer that is not about releases": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.setup.releaseServiceURL = strings.Replace(unity.setup.releaseServiceURL, "/releases", "/Unity.pkg", 1)
+			},
+			want: "release service", wantPassing: true,
 		},
 		"address without encryption": {
 			change: func(_ *testing.T, unity *fakeUnity) {

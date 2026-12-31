@@ -34,6 +34,9 @@ func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
 	}, {
 		"id": "language-ja", "name": "日本語", "description": "日本語", "category": "LANGUAGE_PACK", "url": "https://example.com/ja",
 		"downloadSize": {"value": 41}, "installedSize": {"value": 41}
+	}, {
+		"id": "documentation", "name": "Documentation", "description": "Manual", "category": "DOCUMENTATION", "url": "https://example.com/docs.zip",
+		"downloadSize": {"value": 51}, "installedSize": {"value": 52}
 	}]`
 	written := `[{
 		"id": "android", "name": "Android Build Support", "description": "Allows <b>Android</b>", "category": "Platforms",
@@ -53,6 +56,10 @@ func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
 	}, {
 		"id": "language-ja", "name": "日本語", "description": "日本語", "category": "Language packs (Preview)", "downloadUrl": "https://example.com/ja",
 		"downloadSize": 41, "installedSize": 41, "visible": true, "selected": false, "destination": "", "parent": "", "sync": "",
+		"eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false
+	}, {
+		"id": "documentation", "name": "Documentation", "description": "Manual", "category": "Documentation", "downloadUrl": "https://example.com/docs.zip",
+		"downloadSize": 51, "installedSize": 52, "visible": true, "selected": false, "destination": "", "parent": "", "sync": "",
 		"eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false
 	}]`
 	var modules []offeredModule
@@ -134,7 +141,7 @@ func TestSignerError(t *testing.T) {
 
 func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 	// Verifies the programs of macOS that the installation relies on, with a package made here: its files come out where
-	// the Editor is looked for, its missing signature is noticed, and the free space of the disk is known.
+	// the Editor is looked for, and its missing signature is noticed.
 	if runtime.GOOS != "darwin" {
 		t.Skip("only macOS has these packages")
 	}
@@ -165,7 +172,34 @@ func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 	if err := machine.checkSigner(context.Background(), place.packagePath()); err == nil || !strings.Contains(err.Error(), "no signature") {
 		t.Fatalf("a package without a signature: %v", err)
 	}
+}
+
+func TestThisMachineBlamesNobodyWithoutTheProgramOfMacOS(t *testing.T) {
+	// Verifies that a machine which cannot look at a package says so, instead of calling the package a foreign one.
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS has the program")
+	}
+	machine := thisMachine(t.TempDir())
+	path := filepath.Join(machine.folder, packageFileName)
+
+	if err := machine.checkSigner(context.Background(), path); err == nil || errors.Is(err, errNotSignedByUnity) {
+		t.Errorf("the signature: %v", err)
+	}
+	if err := machine.unpack(context.Background(), path, filepath.Join(machine.folder, unpackedFolderName)); err == nil {
+		t.Error("unpacked a package without the program for it")
+	}
+}
+
+func TestThisMachineKnowsItsFreeSpace(t *testing.T) {
+	// Verifies the question to the operating system that a fake answers in the other tests.
+	if runtime.GOOS == "windows" {
+		t.Skip("Editors are not installed on Windows")
+	}
+	machine := thisMachine(t.TempDir())
 	if free, err := machine.freeBytes(machine.folder); err != nil || free <= 0 {
-		t.Fatalf("got %d, %v", free, err)
+		t.Errorf("got %d, %v", free, err)
+	}
+	if _, err := machine.freeBytes(filepath.Join(machine.folder, "missing")); err == nil {
+		t.Error("a folder that does not exist has free space")
 	}
 }

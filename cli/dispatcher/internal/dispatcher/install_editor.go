@@ -50,17 +50,12 @@ func installOfferAction(editor string) string {
 		"`: it installs " + editor + " and goes on."
 }
 
-// withInstallOffer adds to an error about a missing Editor what the command can do about it itself.
+// withInstallOffer adds to an error about a missing version what the command can do about it itself.
 func withInstallOffer(err error, offer installOffer) error {
 	var notInstalled unityEditorNotInstalledError
 	if errors.As(err, &notInstalled) {
 		notInstalled.offer = offer
 		return notInstalled
-	}
-	var noneInstalled noUnityEditorInstalledError
-	if errors.As(err, &noneInstalled) {
-		noneInstalled.offer = offer
-		return noneInstalled
 	}
 	return err
 }
