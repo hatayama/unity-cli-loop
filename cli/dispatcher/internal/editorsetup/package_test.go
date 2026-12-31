@@ -15,7 +15,7 @@ import (
 
 func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
 	// Verifies the list of modules against entries Unity Hub wrote itself: a module of its own, one inside it that the
-	// Hub shows, and one it selects together with its parent.
+	// Hub shows, one it selects together with its parent, and a program that has to be started with arguments.
 	offered := `[{
 		"id": "android", "name": "Android Build Support", "description": "Allows <b>Android</b>", "category": "PLATFORM",
 		"url": "https://example.com/android.pkg", "integrity": "md5-abc==",
@@ -37,6 +37,9 @@ func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
 	}, {
 		"id": "documentation", "name": "Documentation", "description": "Manual", "category": "DOCUMENTATION", "url": "https://example.com/docs.zip",
 		"downloadSize": {"value": 51}, "installedSize": {"value": 52}
+	}, {
+		"id": "visualstudio", "name": "Visual Studio", "description": "", "category": "PLUGIN", "url": "https://example.com/vs.exe",
+		"cmd": "\"{FILENAME}\" --add \"Workload\" --wait", "downloadSize": {"value": 61}, "installedSize": {"value": 62}
 	}]`
 	written := `[{
 		"id": "android", "name": "Android Build Support", "description": "Allows <b>Android</b>", "category": "Platforms",
@@ -61,6 +64,10 @@ func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
 		"id": "documentation", "name": "Documentation", "description": "Manual", "category": "Documentation", "downloadUrl": "https://example.com/docs.zip",
 		"downloadSize": 51, "installedSize": 52, "visible": true, "selected": false, "destination": "", "parent": "", "sync": "",
 		"eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false
+	}, {
+		"id": "visualstudio", "name": "Visual Studio", "description": "", "category": "Dev tools", "downloadUrl": "https://example.com/vs.exe",
+		"cmd": "--add \"Workload\" --wait", "downloadSize": 61, "installedSize": 62, "visible": true, "selected": false, "destination": "",
+		"parent": "", "sync": "", "eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false
 	}]`
 	var modules []offeredModule
 	if err := json.Unmarshal([]byte(offered), &modules); err != nil {

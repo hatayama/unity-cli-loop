@@ -1,13 +1,11 @@
 package editorsetup
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -99,37 +97,6 @@ func canWriteTo(folder string) bool {
 	}
 	probe, err := os.MkdirTemp(folder, ".uloop-")
 	return err == nil && os.Remove(probe) == nil
-}
-
-// signatureScript writes what Windows says about the signature of a file: the status, who signed it, and an explanation.
-// Why in base64: Windows PowerShell writes other characters than ASCII in the code page of the console.
-const signatureScript = `$ErrorActionPreference = 'Stop'
-$signature = Get-AuthenticodeSignature -LiteralPath $env:ULOOP_PACKAGE
-$signer = ''
-if ($null -ne $signature.SignerCertificate) { $signer = $signature.SignerCertificate.GetNameInfo('SimpleName', $false) }
-$answers = @([string]$signature.Status, [string]$signer, [string]$signature.StatusMessage)
-$encoded = $answers | ForEach-Object { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($_)) }
-Write-Output ($encoded -join '|')`
-
-// checkWindowsSigner asks Windows who signed the installer.
-func checkWindowsSigner(ctx context.Context, packagePath string) error {
-	command := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", signatureScript)
-	command.Env = []string{"ULOOP_PACKAGE=" + packagePath}
-	for _, variable := range os.Environ() {
-		// Why without it: in a newer PowerShell it names modules that Windows PowerShell cannot load, and the command for
-		// signatures is in one of them.
-		if name, _, _ := strings.Cut(variable, "="); !strings.EqualFold(name, "PSModulePath") {
-			command.Env = append(command.Env, variable)
-		}
-	}
-	command.WaitDelay = outputPatience
-	var problems bytes.Buffer
-	command.Stderr = &problems
-	answer, err := command.Output()
-	if err != nil {
-		return commandError(string(answer)+problems.String(), err)
-	}
-	return windowsSignerError(string(answer))
 }
 
 // windowsSignerError returns an error unless answer, which is what signatureScript wrote, names Unity as the signer.

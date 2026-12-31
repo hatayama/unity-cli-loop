@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
 )
@@ -65,7 +66,9 @@ type offeredModule struct {
 	Hidden        bool        `json:"hidden"`
 	PreSelected   bool        `json:"preSelected"`
 	Destination   string      `json:"destination"`
-	Rename        struct {
+	// Command is how to start a module that is a program of its own.
+	Command string `json:"cmd"`
+	Rename  struct {
 		From string `json:"from"`
 		To   string `json:"to"`
 	} `json:"extractedPathRename"`
@@ -184,6 +187,7 @@ type hubModule struct {
 	RenameFrom    string `json:"renameFrom"`
 	Preselected   bool   `json:"preselected"`
 	Checksum      string `json:"checksum,omitempty"`
+	Arguments     string `json:"cmd,omitempty"`
 }
 
 // hubModules returns the content of modules.json for the modules of a release, none of them installed.
@@ -215,6 +219,8 @@ func appendHubModules(list []hubModule, offered []offeredModule, parent string) 
 			RenameFrom:    module.Rename.From,
 			Preselected:   module.PreSelected,
 			Checksum:      module.Integrity,
+			// The Hub puts the program in front itself.
+			Arguments: strings.TrimPrefix(module.Command, `"{FILENAME}" `),
 		}
 		if module.Hidden {
 			// The Hub does not show such a module, and selects it together with this one.
@@ -237,7 +243,7 @@ func hubCategory(category string) string {
 		return "Language packs (Preview)"
 	case "DOCUMENTATION":
 		return "Documentation"
-	case "DEV_TOOL":
+	case "DEV_TOOL", "PLUGIN":
 		return "Dev tools"
 	default:
 		return category

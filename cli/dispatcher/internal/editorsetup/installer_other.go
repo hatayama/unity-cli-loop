@@ -13,6 +13,11 @@ func runInstaller(context.Context, string, string, bool) error {
 	return errors.ErrUnsupported
 }
 
+// checkWindowsSigner is needed only there as well. No other system can check these signatures.
+func checkWindowsSigner(context.Context, string) error {
+	return errors.ErrUnsupported
+}
+
 func isRunning(string) bool {
 	return false
 }
