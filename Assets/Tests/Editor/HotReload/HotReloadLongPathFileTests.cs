@@ -201,6 +201,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(boundaries, Is.Null);
         }
 
+        /// <summary>
+        /// What: the assembly of an introduced type at a long path gets its publicized copy, so a later
+        /// edit that uses the type can be compiled against it.
+        /// </summary>
+        [Test]
+        public void IntroducedTypeAssembly_LongPath_IsReferencedByItsPublicizedCopy()
+        {
+            using InternalsExposureTestImage image = new InternalsExposureTestImage();
+            string assemblyName = image.Definition.Name.Name;
+            string imageDirectory = Path.GetDirectoryName(image.DllPath);
+            string directory = Path.Combine(imageDirectory, new string('d', 130), new string('e', 130));
+            string dllPath = Path.Combine(directory, assemblyName + ".dll");
+            List<string> references = new List<string>();
+            try
+            {
+                Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(directory));
+                File.Copy(image.DllPath, EditorFileSystemPath.GetFileSystemPath(dllPath));
+
+                HotReloadShimReferenceBuilder.AppendPublicizedIntroducedTypeArtifactReferences(
+                    references,
+                    new[] { HotReloadTypeHome.ScriptAssemblies(assemblyName, dllPath) },
+                    new[] { Path.GetDirectoryName(typeof(object).Assembly.Location) });
+
+                Assert.That(references, Has.Count.EqualTo(1));
+                Assert.That(Path.GetFileName(references[0]), Does.StartWith(assemblyName));
+                Assert.That(File.Exists(EditorFileSystemPath.GetFileSystemPath(references[0])), Is.True);
+            }
+            finally
+            {
+                PublicizedCopyTestCache.DeleteCopiesOf(
+                    assemblyName,
+                    HotReloadConstants.PublicizedRefsRelativeDirectory);
+                HotReloadLongPathDirectory.DeleteIfExists(imageDirectory);
+            }
+        }
+
         private string LongPath(string fileName)
         {
             string path = Path.Combine(_directory, fileName);

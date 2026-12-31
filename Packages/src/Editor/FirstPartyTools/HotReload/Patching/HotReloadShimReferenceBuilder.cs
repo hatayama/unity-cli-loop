@@ -144,7 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 resolverSearchDirectories);
             foreach (HotReloadTypeHome artifactHome in artifactHomes)
             {
-                if (artifactHome == null || !File.Exists(artifactHome.DllPath))
+                if (artifactHome == null || !File.Exists(EditorFileSystemPath.GetFileSystemPath(artifactHome.DllPath)))
                 {
                     continue;
                 }

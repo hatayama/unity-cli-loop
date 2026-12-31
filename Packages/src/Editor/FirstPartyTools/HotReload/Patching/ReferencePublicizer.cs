@@ -160,7 +160,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(resolverSearchDirectories != null, "resolverSearchDirectories must not be null.");
 
             string fullSourceDllPath = Path.GetFullPath(home.DllPath);
-            Debug.Assert(File.Exists(fullSourceDllPath), "home.DllPath must point to an existing DLL.");
+            string sourceFileSystemPath = EditorFileSystemPath.GetFileSystemPath(fullSourceDllPath);
+            Debug.Assert(File.Exists(sourceFileSystemPath), "home.DllPath must point to an existing DLL.");
             AssertIsPublicizableSourcePath(fullSourceDllPath);
 
             // InMemory: the source DLL is the currently loaded script assembly; keep no file handle.
@@ -174,7 +175,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 InMemory = true,
                 AssemblyResolver = assemblyResolver
             };
-            using AssemblyDefinition assemblyDefinition = AssemblyDefinition.ReadAssembly(fullSourceDllPath, readerParameters);
+            using AssemblyDefinition assemblyDefinition = AssemblyDefinition.ReadAssembly(sourceFileSystemPath, readerParameters);
             return writeOrReuseCopy(assemblyDefinition);
         }
 
