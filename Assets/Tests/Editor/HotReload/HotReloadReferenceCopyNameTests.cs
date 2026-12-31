@@ -52,11 +52,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// Verifies which listed files count as a copy of the assembly "Fixture": those of this version
-        /// and of earlier ones, and none of an assembly whose name only starts the same.
+        /// and of earlier ones, their temporary files, and none of an assembly whose name only starts the
+        /// same.
         /// </summary>
         [TestCase("Fixture-0123456789abcdef.dll", true)]
         [TestCase("Fixture-0123456789ABCDEF.dll", true)]
         [TestCase("Fixture-0123456789abcdef0123456789abcdef.dll", true)]
+        [TestCase("Fixture-0123456789abcdef.dll.tmp", true)]
+        [TestCase("Fixture-0123456789abcdef0123456789abcdef.dll.tmp-0123456789abcdef0123456789abcdef", true)]
+        [TestCase("Fixture-0123456789abcdef", false)]
+        [TestCase("Fixture-0123456789abcdef.Tools-0123456789abcdef.dll", false)]
+        [TestCase("Fixture-0123456789abcdef.dll.Tools-0123456789abcdef.dll", false)]
         [TestCase("Fixture-.dll", false)]
         [TestCase("Fixture-Sibling.dll", false)]
         [TestCase("Fixture-SiblingAssembly1.dll", false)]

@@ -44,8 +44,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             string name = Path.GetFileName(listedPath);
             string end = name.Substring(Math.Min(name.Length, assemblyName.Length + Separator.Length));
-            // Why the first dot: the extension follows the Mvid, and a temporary file's suffix the extension.
-            string mvid = end.Split('.')[0];
+            int extensionIndex = end.IndexOf(HotReloadConstants.CompiledAssemblyExtension, StringComparison.Ordinal);
+            if (extensionIndex < 0)
+            {
+                return false;
+            }
+
+            // Why what follows is checked too: the name of another assembly can hold an Mvid and an
+            // extension of its own, and its copy ends with neither of the two.
+            string suffix = end.Substring(extensionIndex + HotReloadConstants.CompiledAssemblyExtension.Length);
+            if (suffix.Length > 0 && !suffix.StartsWith(HotReloadCacheFile.TemporarySuffix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string mvid = end.Substring(0, extensionIndex);
             return HotReloadShortGuid.IsShortened(mvid, MvidDigitCount) || HotReloadShortGuid.IsWhole(mvid);
         }
     }
