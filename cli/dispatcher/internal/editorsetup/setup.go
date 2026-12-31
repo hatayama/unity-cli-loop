@@ -42,16 +42,16 @@ type Installed struct {
 	Remark string
 }
 
-// Install installs the Editor of version, or the newest one with long-term support when version is empty. Only the Editor itself is installed. On macOS it needs no password as long as the user may
-// write to the folder of Unity Hub's Editors, and the Hub can add modules to the Editor afterwards. On Windows the user has
-// to confirm a dialog unless this process has administrator rights, and the Hub can add modules only when the user may
-// write to that folder.
+// Install installs the Editor of version, or the newest one with long-term support when version is empty. Only the
+// Editor itself is installed. On macOS it needs no password as long as the user may write to the folder of Unity Hub's
+// Editors, and the Hub can add modules to the Editor afterwards. On Windows the user has to confirm a dialog unless
+// this process has administrator rights, and the Hub can add modules only when the user may write to that folder.
 //
-// What it does takes minutes, and report gets a line about each step, short enough for one line of a terminal. When it is
-// interrupted or the network fails, what was downloaded stays, and the next call for that version goes on from there; the
-// error says so. An Editor that is not complete is not in its place, or on Windows editorinstall does not find it. After an
-// error a complete one is there only when the message says so: then just the cleanup failed, the installer reported a
-// problem at its end, or the interruption came too late to stop it.
+// What it does takes minutes, and report gets a line about each step, short enough for one line of a terminal. When it
+// is interrupted or the network fails, what was downloaded stays, and the next call for that version goes on from
+// there; the error says so. An Editor that is not complete is not in its place, or on Windows editorinstall does not
+// find it. After an error a complete one is there only when the message says so: then just the cleanup failed, the
+// installer reported a problem at its end, or the interruption came too late to stop it.
 func Install(ctx context.Context, version string, report func(string)) (Installed, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {
