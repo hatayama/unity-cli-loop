@@ -27,6 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string SourceRelativePath = "Assets/Fixture.cs";
         private static readonly DateTime CompileStartUtc = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
+        private static readonly DateTime WriteTimeBeforeTheCompile = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
         // What this version ends a stamp with.
         private const string StampEnd = ",2";
 
@@ -120,7 +122,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// Verifies a snapshot that lacks the copy of one source, behind the stamp an earlier version wrote
         /// for it, gets that copy although the assembly has not been compiled since, whether or not the
         /// manifest names the source. The other source has been edited since the compile: its copy, which
-        /// alone still holds what was compiled, and its mark stay. The next capture does nothing.
+        /// alone still holds what was compiled, and its mark stay. An older snapshot goes, as after every
+        /// capture, and the next capture does nothing.
         /// </summary>
         [TestCase(false)]
         [TestCase(true)]
@@ -145,6 +148,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             HotReloadSourceStampManifest.Write(directory, lines);
             File.WriteAllText(StampPath("Fixture"), DllStampText(mvid, dllPath, 0).Replace(StampEnd, string.Empty));
+            Directory.CreateDirectory(Path.Combine(_snapshotRoot, "Fixture-" + Guid.NewGuid().ToString("N")));
 
             HotReloadSnapshotCaptureStats first =
                 Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(keptSource, leftOutSource));
@@ -157,14 +161,79 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 File.ReadAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, leftOutSource)),
                 Is.EqualTo("left out"));
-            Assert.That(manifest.TryGetStamp(leftOutName, out long length, out long _), Is.True);
-            Assert.That(length, Is.EqualTo(8), "the length of the source, not of an earlier line");
+            Assert.That(manifest.TryGetStamp(leftOutName, out long length, out long writeTime), Is.True);
+            Assert.That(length, Is.EqualTo("left out".Length));
+            Assert.That(
+                writeTime,
+                Is.EqualTo(WriteTimeBeforeTheCompile.Ticks),
+                "the write time of the source, not of an earlier line");
+            Assert.That(manifest.IsEditedAfterCompile(leftOutName), Is.False);
             Assert.That(manifest.Count, Is.EqualTo(2));
-            Assert.That(Directory.GetDirectories(_snapshotRoot), Is.EqualTo(new[] { directory }));
+            // Why by name: the test and the capture can spell the same directory differently on Windows.
+            Assert.That(
+                Array.ConvertAll(Directory.GetDirectories(_snapshotRoot), Path.GetFileName),
+                Is.EqualTo(new[] { "Fixture-" + mvid }));
             Assert.That(first.FilesCopied, Is.EqualTo(1));
             Assert.That(first.AssembliesCaptured, Is.EqualTo(1));
             Assert.That(second.AssembliesCaptured, Is.EqualTo(0));
             Assert.That(second.AssembliesUnchanged, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Verifies what the capture before knew is kept when a missing copy is added: the mark of a source
+        /// whose line was already written when that capture was interrupted, although its write time alone
+        /// would not have it checked, and the mark of a copy whose source the PDB no longer lists. What the
+        /// interrupted capture left in its temporary directory is not taken over.
+        /// </summary>
+        [Test]
+        public void CaptureAssemblies_WhenAddingACopyWasInterrupted_KeepsEveryMark()
+        {
+            const string unlistedSource = "Assets/Unlisted.cs";
+            const string interruptedSource = "Assets/Interrupted.cs";
+            string dllPath = PlantCompiledAssembly("Fixture");
+            string mvid = HotReloadAssemblyMvid.Read(dllPath);
+            string directory = HotReloadSourceSnapshotLayout.AssemblyDirectory(_projectRoot, "Fixture", mvid);
+            string temporaryDirectory = directory + HotReloadSourceSnapshotLayout.IncompleteDirectorySuffix;
+            Directory.CreateDirectory(directory);
+            Directory.CreateDirectory(temporaryDirectory);
+            WriteSourceWrittenBeforeTheCompile(interruptedSource, "edited");
+            File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, unlistedSource), "copy");
+            File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(temporaryDirectory, interruptedSource), "older");
+            string unlistedName = HotReloadSourceSnapshotLayout.SourceFileName(unlistedSource);
+            string interruptedName = HotReloadSourceSnapshotLayout.SourceFileName(interruptedSource);
+            HotReloadSourceStampManifest.Write(directory, new[]
+            {
+                HotReloadSourceStampManifest.FormatLine(unlistedName, 4, 1, true),
+                HotReloadSourceStampManifest.FormatLine(interruptedName, 5, 1, true)
+            });
+
+            Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(interruptedSource));
+
+            HotReloadSourceStampManifest manifest = HotReloadSourceStampManifest.Load(directory);
+            Assert.That(manifest.IsEditedAfterCompile(interruptedName), Is.True, "the interrupted source");
+            Assert.That(manifest.IsEditedAfterCompile(unlistedName), Is.True, "the source the PDB does not list");
+            Assert.That(
+                File.ReadAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, interruptedSource)),
+                Is.EqualTo("edited"));
+            Assert.That(Directory.Exists(temporaryDirectory), Is.False);
+        }
+
+        /// <summary>
+        /// Verifies a missing copy is also added to a snapshot without a manifest.
+        /// </summary>
+        [Test]
+        public void CaptureAssemblies_WhenTheSnapshotHasNoManifest_AddsTheMissingCopy()
+        {
+            string dllPath = PlantCompiledAssembly("Fixture");
+            string mvid = HotReloadAssemblyMvid.Read(dllPath);
+            string directory = HotReloadSourceSnapshotLayout.AssemblyDirectory(_projectRoot, "Fixture", mvid);
+            Directory.CreateDirectory(directory);
+            WriteSourceWrittenBeforeTheCompile(SourceRelativePath, "left out");
+
+            Capture(_projectRoot, HotReloadCompileStart.Unknown, ReadsSources(SourceRelativePath));
+
+            Assert.That(File.ReadAllText(SnapshotSourcePath("Fixture", mvid)), Is.EqualTo("left out"));
+            Assert.That(HotReloadSourceStampManifest.Load(directory).Count, Is.EqualTo(1));
         }
 
         /// <summary>
@@ -594,7 +663,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             string path = Path.Combine(_projectRoot, projectRelativePath.Replace('/', Path.DirectorySeparatorChar));
             File.WriteAllBytes(path, System.Text.Encoding.ASCII.GetBytes(text));
-            File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            File.SetLastWriteTimeUtc(path, WriteTimeBeforeTheCompile);
         }
 
         private static string SnapshotFileName()

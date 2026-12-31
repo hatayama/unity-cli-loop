@@ -33,24 +33,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Array.ConvertAll(Directory.GetFiles(assemblySnapshotDirectory), Path.GetFileName),
                 StringComparer.Ordinal);
             List<string> missingSources = new List<string>();
-            List<string> manifestLines = new List<string>(sourceFiles.Count);
-            HotReloadSourceStampManifest manifest = HotReloadSourceStampManifest.Load(assemblySnapshotDirectory);
             foreach (string projectRelativeSourcePath in sourceFiles)
             {
-                string snapshotFileName = HotReloadSourceSnapshotLayout.SourceFileName(projectRelativeSourcePath.Replace('\\', '/'));
-                if (!copyNames.Contains(snapshotFileName))
+                if (!copyNames.Contains(SnapshotFileName(projectRelativeSourcePath)))
                 {
                     missingSources.Add(projectRelativeSourcePath);
-                    continue;
-                }
-
-                if (manifest.TryGetStamp(snapshotFileName, out long length, out long lastWriteTimeUtcTicks))
-                {
-                    manifestLines.Add(HotReloadSourceStampManifest.FormatLine(
-                        snapshotFileName,
-                        length,
-                        lastWriteTimeUtcTicks,
-                        manifest.IsEditedAfterCompile(snapshotFileName)));
                 }
             }
 
@@ -58,6 +45,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 return false;
             }
+
+            HotReloadSourceStampManifest manifest = HotReloadSourceStampManifest.Load(assemblySnapshotDirectory);
+            List<string> manifestLines = KeptLines(copyNames, manifest);
 
             string temporaryDirectory = assemblySnapshotDirectory + HotReloadSourceSnapshotLayout.IncompleteDirectorySuffix;
             if (Directory.Exists(temporaryDirectory))
@@ -69,11 +59,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             SourceCopyTally tally = new SourceCopyTally();
             foreach (string projectRelativeSourcePath in missingSources)
             {
+                // Why the mark of a line without a copy counts: it is left by a run of this method that was
+                // interrupted, and that run may have known when the compile started.
                 SourceCopyOutcome outcome = CopySourceFileByteExact(
                     projectRoot,
                     temporaryDirectory,
                     projectRelativeSourcePath,
                     check,
+                    markedBefore: manifest.IsEditedAfterCompile(SnapshotFileName(projectRelativeSourcePath)),
                     manifestLines,
                     stats);
                 tally.Count(outcome, projectRelativeSourcePath);
@@ -82,6 +75,31 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             PublishMissingCopies(temporaryDirectory, assemblySnapshotDirectory, manifestLines, stats);
             tally.LogAndWarn(assemblyName);
             return true;
+        }
+
+        private static string SnapshotFileName(string projectRelativeSourcePath)
+        {
+            return HotReloadSourceSnapshotLayout.SourceFileName(projectRelativeSourcePath.Replace('\\', '/'));
+        }
+
+        // Why every copy and not only those of the listed sources: the list comes from the PDB, which can
+        // leave a source out, and readers still compare that source with its copy.
+        private static List<string> KeptLines(HashSet<string> copyNames, HotReloadSourceStampManifest manifest)
+        {
+            List<string> lines = new List<string>(copyNames.Count);
+            foreach (string copyName in copyNames)
+            {
+                if (manifest.TryGetStamp(copyName, out long length, out long lastWriteTimeUtcTicks))
+                {
+                    lines.Add(HotReloadSourceStampManifest.FormatLine(
+                        copyName,
+                        length,
+                        lastWriteTimeUtcTicks,
+                        manifest.IsEditedAfterCompile(copyName)));
+                }
+            }
+
+            return lines;
         }
 
         // Why the manifest goes first: when this is interrupted, a line without its copy has the source
@@ -96,9 +114,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             System.Diagnostics.Stopwatch publishWatch = System.Diagnostics.Stopwatch.StartNew();
             string[] copyPaths = Directory.GetFiles(temporaryDirectory);
             HotReloadSourceStampManifest.Write(temporaryDirectory, manifestLines);
-            string manifestPath = Path.Combine(assemblySnapshotDirectory, HotReloadConstants.SourceStampManifestFileName);
-            File.Delete(manifestPath);
-            File.Move(Path.Combine(temporaryDirectory, HotReloadConstants.SourceStampManifestFileName), manifestPath);
+            ReplaceManifest(
+                Path.Combine(temporaryDirectory, HotReloadConstants.SourceStampManifestFileName),
+                Path.Combine(assemblySnapshotDirectory, HotReloadConstants.SourceStampManifestFileName));
             foreach (string copyPath in copyPaths)
             {
                 File.Move(copyPath, Path.Combine(assemblySnapshotDirectory, Path.GetFileName(copyPath)));
@@ -106,6 +124,18 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             Directory.Delete(temporaryDirectory, recursive: true);
             stats.PublishTicks += publishWatch.Elapsed.Ticks;
+        }
+
+        // Why in one step: without a manifest every mark of the copies that stay would be lost.
+        private static void ReplaceManifest(string newManifestPath, string manifestPath)
+        {
+            if (File.Exists(manifestPath))
+            {
+                File.Replace(newManifestPath, manifestPath, destinationBackupFileName: null);
+                return;
+            }
+
+            File.Move(newManifestPath, manifestPath);
         }
     }
 }

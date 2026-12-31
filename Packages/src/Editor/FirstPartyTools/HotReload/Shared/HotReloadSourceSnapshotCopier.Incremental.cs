@@ -80,6 +80,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     temporaryDirectory,
                     projectRelativeSourcePath,
                     check,
+                    markedBefore: false,
                     manifestLines,
                     stats);
                 tally.Count(outcome, projectRelativeSourcePath);

@@ -223,24 +223,30 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 documentIndex,
                 inputs.PackageRoots,
                 inputs.PathComparison);
+            // Why the missing copies are asked for only here, when the stamp does not match: a source that can
+            // never be copied must not have the assembly looked through on every domain reload.
+            bool captured = true;
             if (Directory.Exists(assemblySnapshotDirectory))
             {
-                // Why asked only when the stamp does not match: a source that can never be copied must not
-                // have the assembly looked through on every domain reload.
-                if (HotReloadSourceSnapshotCopier.CopyMissingSources(
-                        projectRoot,
-                        assemblySnapshotDirectory,
-                        assembly.SourceAssetPaths,
-                        assembly.Name,
-                        check,
-                        stats))
-                {
-                    stats.AssembliesCaptured++;
-                }
+                captured = HotReloadSourceSnapshotCopier.CopyMissingSources(
+                    projectRoot,
+                    assemblySnapshotDirectory,
+                    assembly.SourceAssetPaths,
+                    assembly.Name,
+                    check,
+                    stats);
             }
             else
             {
                 CaptureNewSnapshot(projectRoot, assemblySnapshotDirectory, assembly, stampPath, check, stats);
+            }
+
+            if (captured)
+            {
+                stats.AssembliesCaptured++;
+                System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
+                DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
+                stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
             }
 
             // Write the stamp even when individual sources were skipped: retrying every domain
@@ -288,11 +294,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     check,
                     stats);
             }
-
-            stats.AssembliesCaptured++;
-            System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
-            DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
-            stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
         }
 
         /// <summary>
