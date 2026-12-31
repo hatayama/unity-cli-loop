@@ -92,35 +92,16 @@ func startProgram(programPath string, arguments string, asAdministrator bool) (w
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	const alreadyInitialized = windows.Errno(windows.S_FALSE)
-	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err == nil || errors.Is(err, alreadyInitialized) {
-		defer windows.CoUninitialize()
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err != nil && !errors.Is(err, alreadyInitialized) {
+		return 0, fmt.Errorf("prepare COM: %w", err)
 	}
+	defer windows.CoUninitialize()
 
-	// Why the folder of Windows: the program would keep the current one, and also loads libraries from there.
-	directory, err := windows.GetSystemDirectory()
+	info, err := newShellExecuteInfo(programPath, arguments, asAdministrator)
 	if err != nil {
 		return 0, err
 	}
-	info := shellExecuteInfo{
-		mask: seeMaskNoCloseProcess | seeMaskNoAsync | seeMaskFlagNoUI,
-		// Why: without the window that the user has in front, the dialog can stay a blinking button in the taskbar.
-		window: windows.GetForegroundWindow(),
-		show:   windows.SW_SHOWNORMAL,
-	}
-	info.size = uint32(unsafe.Sizeof(info))
-	if info.file, err = windows.UTF16PtrFromString(programPath); err != nil {
-		return 0, err
-	}
-	if info.parameters, err = windows.UTF16PtrFromString(arguments); err != nil {
-		return 0, err
-	}
-	if info.directory, err = windows.UTF16PtrFromString(directory); err != nil {
-		return 0, err
-	}
-	if asAdministrator {
-		info.verb = windows.StringToUTF16Ptr("runas")
-	}
-	if isStarted, _, callErr := procShellExecuteEx.Call(uintptr(unsafe.Pointer(&info))); isStarted == 0 {
+	if isStarted, _, callErr := procShellExecuteEx.Call(uintptr(unsafe.Pointer(info))); isStarted == 0 {
 		return 0, callErr
 	}
 	if info.startProcess == 0 {
@@ -129,13 +110,60 @@ func startProgram(programPath string, arguments string, asAdministrator bool) (w
 	return info.startProcess, nil
 }
 
-// isRunning reports whether the program at path is running: Windows lets nobody write to the file of such a program.
+func newShellExecuteInfo(programPath string, arguments string, asAdministrator bool) (*shellExecuteInfo, error) {
+	// Why the folder of Windows: the program would keep the current one, and also loads libraries from there.
+	directory, err := windows.GetSystemDirectory()
+	if err != nil {
+		return nil, err
+	}
+	info := &shellExecuteInfo{
+		mask: seeMaskNoCloseProcess | seeMaskNoAsync | seeMaskFlagNoUI,
+		// Why: without the window that the user has in front, the dialog can stay a blinking button in the taskbar.
+		window: windows.GetForegroundWindow(),
+		show:   windows.SW_SHOWNORMAL,
+	}
+	info.size = uint32(unsafe.Sizeof(*info))
+	if info.file, err = windows.UTF16PtrFromString(programPath); err != nil {
+		return nil, err
+	}
+	if info.parameters, err = windows.UTF16PtrFromString(arguments); err != nil {
+		return nil, err
+	}
+	if info.directory, err = windows.UTF16PtrFromString(directory); err != nil {
+		return nil, err
+	}
+	if asAdministrator {
+		info.verb, err = windows.UTF16PtrFromString("runas")
+	}
+	return info, err
+}
+
+// isRunning reports whether the program at a path is running. Windows lets nobody write to the file of such a program. Why
+// that is not enough: it can refuse the same while another program, such as a virus scanner, only reads the file.
 func isRunning(programPath string) bool {
 	file, err := os.OpenFile(programPath, os.O_WRONLY, 0)
 	if err == nil {
 		_ = file.Close()
 	}
-	return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) && hasProcess(filepath.Base(programPath))
+}
+
+// hasProcess reports whether a program with this file name runs. When Windows does not say, the answer is yes: to wait
+// does less harm than a second installer.
+func hasProcess(name string) bool {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return true
+	}
+	defer func() { _ = windows.CloseHandle(snapshot) }()
+	entry := windows.ProcessEntry32{}
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), name) {
+			return true
+		}
+	}
+	return !errors.Is(err, windows.ERROR_NO_MORE_FILES)
 }
 
 // openUnchangeable opens the file at path so that nobody can write to it, rename it or delete it until it is closed.
@@ -155,7 +183,7 @@ func openUnchangeable(path string) (*os.File, error) {
 // signatureScript writes what Windows says about the signature of a file: the status, who signed it, and an explanation.
 // Why in base64: Windows PowerShell writes other characters than ASCII in the code page of the console.
 const signatureScript = `$ErrorActionPreference = 'Stop'
-$signature = Get-AuthenticodeSignature -LiteralPath $env:ULOOP_PACKAGE
+$signature = Get-AuthenticodeSignature -LiteralPath $env:` + packageVariable + `
 $signer = ''
 if ($null -ne $signature.SignerCertificate) { $signer = $signature.SignerCertificate.GetNameInfo('SimpleName', $false) }
 $answers = @([string]$signature.Status, [string]$signer, [string]$signature.StatusMessage)
@@ -171,14 +199,7 @@ func checkWindowsSigner(ctx context.Context, packagePath string) error {
 	// Why the full path: this program decides which file gets administrator rights, and PATH could lead to another one.
 	program := filepath.Join(directory, "WindowsPowerShell", "v1.0", "powershell.exe")
 	command := exec.CommandContext(ctx, program, "-NoProfile", "-NonInteractive", "-Command", signatureScript)
-	command.Env = []string{"ULOOP_PACKAGE=" + packagePath}
-	for _, variable := range os.Environ() {
-		// Why without it: in a newer PowerShell it names modules that Windows PowerShell cannot load, and the command for
-		// signatures is in one of them.
-		if name, _, _ := strings.Cut(variable, "="); !strings.EqualFold(name, "PSModulePath") {
-			command.Env = append(command.Env, variable)
-		}
-	}
+	command.Env = signatureEnvironment(os.Environ(), packagePath)
 	command.WaitDelay = outputPatience
 	var problems bytes.Buffer
 	command.Stderr = &problems

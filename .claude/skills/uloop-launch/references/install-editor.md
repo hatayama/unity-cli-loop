@@ -18,13 +18,13 @@
 
 ## It takes minutes
 
-Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped during the installation, or that lost its connection, leaves the download in a folder of its own (`Details.DownloadFolder`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then. When a command was stopped after the installation, `Message` says that Unity was installed, and the same command does only the rest.
+Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped during the installation, or that lost its connection, usually leaves the download in a folder of its own (`Details.DownloadFolder`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then. When a command was stopped after the installation, `Message` says that Unity was installed, and the same command does only the rest.
 
-On Windows, Unity's installer goes on when the command is stopped while it works. Wait a few minutes, then run the same command again.
+On Windows, Unity's installer goes on when the command is stopped while it works. `Message` says so, and there is no `Details.DownloadFolder`, because nothing has to be downloaded again. Wait a few minutes, then run the same command again.
 
 ## Errors
 
 | Error | What it means |
 |---|---|
 | `UNITY_EDITOR_NOT_INSTALLED` | The option was not given, this is neither macOS nor Windows, or the version is not a whole one such as `6000.0.1f1`. `Message` says when the Editor is there but not completely installed. `NextActions` says what to do |
-| `UNITY_EDITOR_INSTALL_FAILED` | `Message` says what failed and `NextActions` what to do. No running Editor was stopped, and no complete Editor was installed, unless `Message` says that only the cleanup failed. `Retryable: true` means that the same command can work a moment later |
+| `UNITY_EDITOR_INSTALL_FAILED` | `Message` says what failed and `NextActions` what to do. No running Editor was stopped, and no complete Editor was installed, unless `Message` says that only the cleanup failed or that all files are in their place. `Retryable: true` means that the same command can work a moment later |

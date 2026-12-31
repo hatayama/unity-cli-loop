@@ -207,11 +207,11 @@ func TestThisMachineBlamesNobodyWithoutTheProgramForAPackage(t *testing.T) {
 func TestThisMachineKnowsItsFreeSpace(t *testing.T) {
 	// Verifies the question to the operating system that a fake answers in the other tests.
 	folder := t.TempDir()
-	if free, err := freeBytes(folder); err != nil || free <= 0 {
-		t.Errorf("got %d, %v", free, err)
+	if found, err := diskOf(folder); err != nil || found.freeBytes <= 0 {
+		t.Errorf("got %+v, %v", found, err)
 	}
 	// On Windows the folder of the Editors is asked for before the installer makes it.
-	if free, err := freeBytes(filepath.Join(folder, "missing")); (err == nil) != (runtime.GOOS == "windows") || err == nil && free <= 0 {
-		t.Errorf("a folder that does not exist: %d, %v", free, err)
+	if found, err := diskOf(filepath.Join(folder, "missing")); (err == nil) != (runtime.GOOS == "windows") || err == nil && found.freeBytes <= 0 {
+		t.Errorf("a folder that does not exist: %+v, %v", found, err)
 	}
 }

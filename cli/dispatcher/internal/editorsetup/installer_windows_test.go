@@ -161,6 +161,79 @@ func TestAnInstallerCanStartWhileNobodyCanChangeIt(t *testing.T) {
 	}
 }
 
+func TestInstallLetsNobodyChangeTheInstallerAfterItsCheck(t *testing.T) {
+	// Verifies for the whole installation that the file cannot be written to from the check of its signature until the
+	// installer runs: it can get administrator rights, and has to be the file that was checked.
+	unity, installer := newFakeWindows(t)
+	packagePath := filepath.Join(unity.stagingFolder(), windowsPackageName)
+	moments := []string{}
+	assertProtected := func(moment string) {
+		moments = append(moments, moment)
+		if file, err := os.OpenFile(packagePath, os.O_WRONLY, 0); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			t.Errorf("%s: the file could be changed (%v)", moment, errors.Join(err, file.Close()))
+		}
+	}
+	unity.setup.checkSigner = func(context.Context, string) error {
+		assertProtected("check")
+		return nil
+	}
+	installer.whileRunning = func(string) { assertProtected("installation") }
+
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(moments) != 2 {
+		t.Fatalf("looked only at %q", moments)
+	}
+}
+
+func TestIsRunningIsNotFooledByAReader(t *testing.T) {
+	// Verifies that a file which another program only reads, as a virus scanner does, is not taken for a running program.
+	path := filepath.Join(t.TempDir(), "ReadByAnother.exe")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := openUnchangeable(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+
+	if isRunning(path) {
+		t.Fatal("the file seems to run")
+	}
+}
+
+func TestShellExecuteInfoAsksForAdministratorRightsOnlyWhenTheyAreNeeded(t *testing.T) {
+	// Verifies what Windows is asked to do without doing it: with administrator rights it would show its dialog.
+	for asAdministrator, want := range map[bool]string{true: "runas", false: ""} {
+		info, err := newShellExecuteInfo(`C:\setup.exe`, "/S", asAdministrator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verb := ""
+		if info.verb != nil {
+			verb = windows.UTF16PtrToString(info.verb)
+		}
+		if verb != want {
+			t.Errorf("as administrator %t: got the verb %q, want %q", asAdministrator, verb, want)
+		}
+	}
+}
+
+func TestDiskOfKnowsTheDiskOfAFolderThatDoesNotExist(t *testing.T) {
+	// Verifies that a folder is known to be on the same disk before and after somebody makes it.
+	folder := t.TempDir()
+
+	found, err := diskOf(folder)
+	missing, missingErr := diskOf(filepath.Join(folder, "missing", "Editor"))
+
+	if err != nil || missingErr != nil || found.name == "" || found.name != missing.name {
+		t.Fatalf("got %+v, %v and %+v, %v", found, err, missing, missingErr)
+	}
+}
+
 func TestCheckWindowsSignerKnowsSomebodyElsesSignature(t *testing.T) {
 	// Verifies with a program of Windows that a good signature of somebody else is refused, and that the reader learns
 	// whose it is. PSModulePath is as a newer PowerShell leaves it, with modules Windows PowerShell cannot load.

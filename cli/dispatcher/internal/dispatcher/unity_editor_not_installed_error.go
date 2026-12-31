@@ -9,7 +9,11 @@ import (
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 )
 
-const errorCodeUnityEditorNotInstalled = "UNITY_EDITOR_NOT_INSTALLED"
+const (
+	errorCodeUnityEditorNotInstalled = "UNITY_EDITOR_NOT_INSTALLED"
+	// waitForInstallerAction comes first when an Editor is not completely installed.
+	waitForInstallerAction = "If Unity's installer is still at work, wait a few minutes, then run the same command again."
+)
 
 // wholeUnityVersionPattern matches a complete Unity version and nothing around it. Why it is checked: the version comes
 // from a project file or the command line, and goes into commands the reader of the error may run.
@@ -67,7 +71,7 @@ func (err unityEditorNotInstalledError) ToCLIError(context clierrors.ErrorContex
 func (err unityEditorNotInstalledError) nextActions(goos string) []string {
 	actions := err.installActions(goos)
 	if err.isUnfinished {
-		actions = append([]string{"If Unity's installer is still at work, wait a few minutes, then run the same command again."}, actions...)
+		actions = append([]string{waitForInstallerAction}, actions...)
 	}
 	if err.newestInstalled == "" {
 		return actions

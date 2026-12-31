@@ -21,6 +21,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorsetup"
 )
 
 func TestParseLaunchOptionsSupportsCoreFlags(t *testing.T) {
@@ -1750,9 +1751,9 @@ func isolatedLaunchTestDeps(t *testing.T) launchDeps {
 	}
 	deps.resolveUnityExecutablePath = func(string) (string, error) { return fakeUnityExecutablePath(t), nil }
 	deps.canInstallEditor = true
-	deps.installEditor = func(_ context.Context, version string, _ func(string)) (string, error) {
+	deps.installEditor = func(_ context.Context, version string, _ func(string)) (editorsetup.Installed, error) {
 		t.Fatalf("unexpected installation of Unity %q", version)
-		return "", nil
+		return editorsetup.Installed{}, nil
 	}
 	deps.waitForUnityProcessExit = func(context.Context, string, int, time.Duration, time.Duration) error { return nil }
 	deps.waitForUnityStartupMarker = func(context.Context, string, time.Duration, time.Duration) error { return nil }

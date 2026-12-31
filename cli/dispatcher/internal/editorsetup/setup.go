@@ -8,8 +8,11 @@ package editorsetup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
@@ -32,8 +35,14 @@ func IsSupported() bool {
 	return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
 }
 
-// Install installs the Editor of version, or the newest one with long-term support when version is empty, and returns
-// the version it installed. Only the Editor itself is installed. On macOS it needs no password as long as the user may
+// Installed is an Editor that Install has installed.
+type Installed struct {
+	Version string
+	// Remark is what the user should know about this Editor, and empty when there is nothing to say.
+	Remark string
+}
+
+// Install installs the Editor of version, or the newest one with long-term support when version is empty. Only the Editor itself is installed. On macOS it needs no password as long as the user may
 // write to the folder of Unity Hub's Editors, and the Hub can add modules to the Editor afterwards. On Windows the user has
 // to confirm a dialog unless this process has administrator rights, and the Hub can add modules only when the user may
 // write to that folder.
@@ -41,12 +50,12 @@ func IsSupported() bool {
 // What it does takes minutes, and report gets a line about each step, short enough for one line of a terminal. When it is
 // interrupted or the network fails, what was downloaded stays, and the next call for that version goes on from there; the
 // error says so. An Editor that is not complete is not in its place, or on Windows editorinstall does not find it. After an
-// error a complete one is there only when the message says so: then just the cleanup failed, or the interruption came too
-// late to stop the installer.
-func Install(ctx context.Context, version string, report func(string)) (string, error) {
+// error a complete one is there only when the message says so: then just the cleanup failed, the installer reported a
+// problem at its end, or the interruption came too late to stop it.
+func Install(ctx context.Context, version string, report func(string)) (Installed, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {
-		return "", err
+		return Installed{}, err
 	}
 	return thisMachine(folder).install(ctx, version, report)
 }
@@ -59,7 +68,7 @@ func Find(version string) (string, error) {
 		return "", err
 	}
 	if folder, err := editorinstall.FolderForNewEditors(); err == nil {
-		thisMachine(folder).deleteLeftovers(version)
+		thisMachine(folder).deleteLeftovers(version, executablePath)
 	}
 	return executablePath, nil
 }
@@ -76,7 +85,7 @@ type setup struct {
 	client            *http.Client
 	silenceLimit      time.Duration
 	reconnectPause    time.Duration
-	freeBytes         func(folder string) (int64, error)
+	diskOf            func(folder string) (disk, error)
 	// checkSigner returns an error unless Unity signed the package: errNotSignedByUnity, or why that is not known.
 	checkSigner func(ctx context.Context, packagePath string) error
 }
@@ -113,35 +122,44 @@ func thisMachine(folder string) setup {
 		client:            &http.Client{},
 		silenceLimit:      silenceLimit,
 		reconnectPause:    reconnectPause,
-		freeBytes:         freeBytes,
+		diskOf:            diskOf,
 		checkSigner:       checkSigner,
 	}
 }
 
-func (s setup) install(ctx context.Context, version string, report func(string)) (string, error) {
+func (s setup) install(ctx context.Context, version string, report func(string)) (Installed, error) {
 	report("Asking Unity for the Editor...")
 	wanted, err := s.findRelease(ctx, version)
 	if err != nil {
-		return "", err
+		return Installed{}, err
 	}
-	place, err := s.takePlace(wanted.version)
+	place, err := s.takePlace(wanted.version, filepath.Join(s.folder, wanted.version))
 	if err != nil {
-		return "", err
+		return Installed{}, err
 	}
 	defer place.release()
+	if err := place.checkTarget(); err != nil {
+		return Installed{}, err
+	}
 	// Another program can have installed it while this one was asking.
 	if !place.isTaken() {
 		if err := s.fill(ctx, place, wanted, report); err != nil {
 			if ctx.Err() != nil && !isInterruption(err) {
 				err = interruptedError(wanted.version, ctx.Err())
 			}
-			return "", place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
+			return Installed{}, place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
 		}
 	}
-	if err := place.clear(); err != nil {
-		return "", leftoverError(wanted.version, place.staging, err)
+	installed := Installed{Version: wanted.version}
+	// Why a failure is no error: the folder of the Editor usually belongs to the administrator, and the Editor works
+	// without the list.
+	if err := place.addModules(); err != nil {
+		installed.Remark = fmt.Sprintf("Unity Hub cannot add modules to this Editor, because its list of them could not be written: %v", err)
 	}
-	return wanted.version, nil
+	if err := place.clear(); err != nil {
+		return Installed{}, leftoverError(wanted.version, place.staging, err)
+	}
+	return installed, nil
 }
 
 // fill downloads the release, and moves its files to their place once all of them are there.
@@ -171,20 +189,19 @@ func (s setup) fill(ctx context.Context, place place, wanted release, report fun
 	return s.packaging.put(ctx, place, wanted, report)
 }
 
-// deleteLeftovers deletes what an installation of the Editor of version has left, once that Editor is complete. It does
-// nothing while the installation goes on, and nothing about files it cannot delete: they can only be in the way of space.
-func (s setup) deleteLeftovers(version string) {
+// deleteLeftovers ends an installation of version that was interrupted, now that there is a complete Editor of it with
+// this executable, and deletes what it has left. It does nothing while an installer is at work, and says nothing about
+// files it cannot delete: the next call tries again.
+func (s setup) deleteLeftovers(version string, executable string) {
 	folder, err := s.folderForDownload(version)
 	if err != nil || !folderNamePattern.MatchString(version) || !exists(folder) {
 		return
 	}
-	place, err := s.takePlace(version)
+	place, err := s.takePlace(version, strings.TrimSuffix(executable, string(filepath.Separator)+s.packaging.executable))
 	if err != nil {
 		return
 	}
-	if !place.isTaken() {
-		place.release()
-		return
-	}
+	defer func() { _ = place.lock.Close() }()
+	_ = place.addModules()
 	_ = place.clear()
 }

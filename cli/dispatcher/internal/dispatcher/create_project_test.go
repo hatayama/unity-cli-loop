@@ -60,8 +60,8 @@ func newCreateProjectMachine(t *testing.T) *createProjectMachine {
 		return nil
 	}
 	machine.deps.createProject = createProjectDeps{
-		findNewestEditor: func() (editorinstall.Editor, bool) {
-			return editorinstall.Editor{Version: newestTestEditorVersion, ExecutablePath: "<NEWEST_EDITOR>"}, true
+		findNewestEditor: func() (editorinstall.Editor, error) {
+			return editorinstall.Editor{Version: newestTestEditorVersion, ExecutablePath: "<NEWEST_EDITOR>"}, nil
 		},
 		findEmptyTemplate: func(editorPath string, dimension editorinstall.Dimension) (editorinstall.Template, bool) {
 			return editorinstall.Template{Path: templateOf(editorPath, dimension), Name: "empty." + string(dimension), Version: "1.2.3"}, true
@@ -358,7 +358,7 @@ func TestCreateProjectRefusesBeforeAnythingIsMade(t *testing.T) {
 		"no Editor at all": {
 			args: []string{newFolder},
 			change: func(machine *createProjectMachine) {
-				machine.deps.createProject.findNewestEditor = func() (editorinstall.Editor, bool) { return editorinstall.Editor{}, false }
+				machine.deps.createProject.findNewestEditor = noNewestEditor
 			},
 			wantCode: errorCodeUnityEditorNotInstalled, wantText: "No Unity Editor",
 		},

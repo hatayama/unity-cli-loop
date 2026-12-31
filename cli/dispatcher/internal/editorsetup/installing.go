@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 )
 
 // windowsExecutable is where an Editor's folder has its executable on Windows.
 var windowsExecutable = filepath.Join("Editor", "Unity.exe")
 
-// unitySignerPattern matches the companies of the Unity group, which have changed over the years.
-var unitySignerPattern = regexp.MustCompile(`^Unity Technologies( |$)`)
+// unitySigners are the companies of the Unity group that have signed Editors. The second one did so before 2024.
+var unitySigners = []string{"Unity Technologies SF", "Unity Technologies ApS"}
 
 var (
 	// errInstallerGoesOn means that the caller stopped waiting for an installer that is still at work.
@@ -51,52 +51,55 @@ func (i *installing) packaging() packaging {
 	}
 }
 
-// put has the installer write the Editor to its place. The note is there while the Editor is not complete, also when this
+// put has the installer write the Editor to its place. The note names the Editor while it is not complete, also when this
 // process ends before the installer does.
 func (i *installing) put(ctx context.Context, place place, wanted release, report func(string)) error {
-	if err := os.WriteFile(place.note(), nil, 0o644); err != nil {
+	report("Installing Unity " + wanted.version + ". Confirm the dialog if Windows asks...")
+	needsAdministrator := !canWriteTo(filepath.Dir(place.target))
+	// Why here: from the next step on nobody can stop the installer, and the dialog of Windows would come up for a caller
+	// who has stopped already.
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	report("Installing Unity " + wanted.version + ". Confirm the dialog if Windows asks...")
+	if err := errors.Join(os.WriteFile(place.modulesPath(), wanted.modules, 0o644), place.note().Add(place.target)); err != nil {
+		return err
+	}
 	// Why no quotes: this installer takes everything behind /D= as the folder, spaces and quotes included.
-	runErr := i.run(ctx, place.packagePath(), "/S /D="+place.target, !canWriteTo(filepath.Dir(place.target)))
-	if errors.Is(runErr, errInstallerGoesOn) {
+	runErr := i.run(ctx, place.packagePath(), "/S /D="+place.target, needsAdministrator)
+	switch {
+	case errors.Is(runErr, errInstallerGoesOn):
 		return installerGoesOnError(wanted.version, ctx.Err())
-	}
-	if place.isTaken() {
-		writeModules(place, wanted, report)
+	case place.isTaken() && runErr == nil:
 		return nil
-	}
-	if !exists(place.target) {
-		if err := place.dropNote(); err != nil {
-			return err
-		}
-	}
-	if errors.Is(runErr, errNotConfirmed) {
-		return notConfirmedError(wanted.version)
-	}
-	return installerFailedError(wanted.version, runErr)
-}
-
-// writeModules writes the list of modules that Unity Hub needs to add some. Why a failure is no error: the folder usually
-// belongs to the administrator, and the Editor works without the list.
-func writeModules(place place, wanted release, report func(string)) {
-	if err := os.WriteFile(filepath.Join(place.target, modulesFileName), wanted.modules, 0o644); err != nil {
-		report("Unity Hub cannot add modules to this Editor: no right to write to its folder")
+	case place.isTaken():
+		return installerComplaintError(wanted.version, runErr)
+	case errors.Is(runErr, errNotConfirmed):
+		return errors.Join(notConfirmedError(wanted.version), place.note().DropFinished())
+	default:
+		return errors.Join(installerFailedError(wanted.version, runErr), place.note().DropFinished())
 	}
 }
 
 // canWriteTo reports whether this process may put something into folder, or make the folder when it does not exist.
 func canWriteTo(folder string) bool {
-	for !exists(folder) {
-		parent := filepath.Dir(folder)
-		if parent == folder {
-			return false
-		}
-		folder = parent
-	}
-	probe, err := os.MkdirTemp(folder, ".uloop-")
+	probe, err := os.MkdirTemp(existingParent(folder), ".uloop-")
 	return err == nil && os.Remove(probe) == nil
+}
+
+const packageVariable = "ULOOP_PACKAGE"
+
+// signatureEnvironment is what the program that checks the signature of the package gets as its environment.
+func signatureEnvironment(environment []string, packagePath string) []string {
+	kept := []string{}
+	for _, variable := range environment {
+		// Why without the first one: in a newer PowerShell it names modules that Windows PowerShell cannot load, and the
+		// command for signatures is in one of them. Why without the second: another file would be checked than is started.
+		name, _, _ := strings.Cut(variable, "=")
+		if !strings.EqualFold(name, "PSModulePath") && !strings.EqualFold(name, packageVariable) {
+			kept = append(kept, variable)
+		}
+	}
+	return append(kept, packageVariable+"="+packagePath)
 }
 
 // windowsSignerError returns an error unless answer, which is what signatureScript wrote, names Unity as the signer.
@@ -115,7 +118,7 @@ func windowsSignerError(answer string) error {
 	status, signer, explanation := texts[0], texts[1], texts[2]
 	switch status {
 	case "Valid":
-		if unitySignerPattern.MatchString(signer) {
+		if slices.Contains(unitySigners, signer) {
 			return nil
 		}
 		return fmt.Errorf("%w: it was signed by %q", errNotSignedByUnity, signer)

@@ -98,11 +98,14 @@ func (m machine) find(version string) (string, error) {
 			if slices.Contains(searchedPaths, executable) {
 				continue
 			}
-			if m.isComplete(version, executable) {
+			searchedPaths = append(searchedPaths, executable)
+			if !m.exists(executable) {
+				continue
+			}
+			if !m.isUnfinished(version, executable) {
 				return executable, nil
 			}
-			isUnfinished = isUnfinished || m.exists(executable)
-			searchedPaths = append(searchedPaths, executable)
+			isUnfinished = true
 		}
 	}
 	return "", NotFoundError{Version: version, SearchedPaths: searchedPaths, IsUnfinished: isUnfinished}

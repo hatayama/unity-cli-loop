@@ -2,6 +2,8 @@ package editorinstall
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,56 +15,103 @@ const (
 
 func TestFindDoesNotTakeAnUnfinishedEditorForAnInstalledOne(t *testing.T) {
 	// Verifies that an Editor whose installer uloop has started counts only once the installer's last file is there, that
-	// the error tells it from one that is missing, and that an Editor uloop did not install needs no such file.
+	// the errors tell it from one that is missing, and that an Editor uloop did not install needs no such file.
 	uninstaller := strings.Replace(unfinishedTestEditor, "Unity.exe", "Uninstall.exe", 1)
+	folder := strings.TrimSuffix(unfinishedTestEditor, `\Editor\Unity.exe`)
 	cases := map[string]struct {
-		files          []string
+		files          map[string]string
 		isFound        bool
 		wantUnfinished bool
 	}{
-		"installed by somebody else": {files: []string{unfinishedTestEditor}, isFound: true},
-		"installer at work":          {files: []string{unfinishedTestEditor, unfinishedTestNote}, wantUnfinished: true},
-		"installer just started":     {files: []string{unfinishedTestNote}},
-		"installer done":             {files: []string{unfinishedTestEditor, unfinishedTestNote, uninstaller}, isFound: true},
+		"installed by somebody else": {files: map[string]string{unfinishedTestEditor: ""}, isFound: true},
+		"installer at work":          {files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: folder}, wantUnfinished: true},
+		"another spelling": {
+			files:          map[string]string{unfinishedTestEditor: "", unfinishedTestNote: strings.ToLower(strings.ReplaceAll(folder, `\`, "/")) + "/"},
+			wantUnfinished: true,
+		},
+		"installer just started": {files: map[string]string{unfinishedTestNote: folder}},
+		"installer done":         {files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: folder, uninstaller: ""}, isFound: true},
+		"installer for another folder": {
+			files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: `D:\Editors\2022.3.1f1`}, isFound: true,
+		},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			files := map[string]string{}
-			for _, file := range testCase.files {
-				files[file] = ""
-			}
-			fake := machineWithFolders("windows", files)
+			fake := machineWithFolders("windows", testCase.files)
 
 			found, err := fake.find(testVersion)
-			newest, hasNewest := fake.findNewest()
+			newest, newestErr := fake.findNewest()
 
 			if (err == nil) != testCase.isFound || testCase.isFound && found != unfinishedTestEditor {
 				t.Fatalf("found %q, %v", found, err)
 			}
-			if hasNewest != testCase.isFound || newest.ExecutablePath != found {
-				t.Fatalf("the newest is %+v, %t", newest, hasNewest)
+			if (newestErr == nil) != testCase.isFound || newest.ExecutablePath != found {
+				t.Fatalf("the newest is %+v, %v", newest, newestErr)
 			}
-			var notFound NotFoundError
-			if errors.As(err, &notFound) && notFound.IsUnfinished != testCase.wantUnfinished {
-				t.Fatalf("got %+v", notFound)
+			for _, err := range []error{err, newestErr} {
+				var notFound NotFoundError
+				if errors.As(err, &notFound) && (notFound.IsUnfinished != testCase.wantUnfinished || notFound.IsUnfinished && notFound.Version != testVersion) {
+					t.Fatalf("got %+v", notFound)
+				}
 			}
 		})
 	}
 }
 
 func TestFindGoesOnBehindAnUnfinishedEditor(t *testing.T) {
-	// Verifies that a complete Editor of the version in another place is used while the first one is unfinished.
+	// Verifies that an Editor of the version in another place is used while the first one is unfinished. It was installed
+	// by somebody else, and so nothing says that it is complete.
 	windows := allPlatformPaths()[1]
 
 	found, err := fakeMachine("windows", map[string]string{
-		unfinishedTestEditor: "", unfinishedTestNote: "",
+		unfinishedTestEditor:     "",
+		unfinishedTestNote:       strings.TrimSuffix(unfinishedTestEditor, `\Editor\Unity.exe`),
 		windows.chosenFolderFile: jsonString(windows.chosenFolder),
 		windows.chosenEditor:     "",
-		strings.Replace(windows.chosenEditor, "Unity.exe", "Uninstall.exe", 1): "",
 	}).find(testVersion)
 
 	if err != nil || found != windows.chosenEditor {
 		t.Fatalf("found %q, %v", found, err)
+	}
+}
+
+func TestInstallerNoteRemembersEachEditorUntilItIsComplete(t *testing.T) {
+	// Verifies with real files that the note tells the Editors of one version in several folders apart, that it forgets
+	// those which are complete or gone, and that it goes away with the last one.
+	root := t.TempDir()
+	folderOf := func(name string) string { return filepath.Join(root, name) }
+	executableOf := func(name string) string { return filepath.Join(root, name, "Editor", "Unity.exe") }
+	for _, file := range []string{executableOf("half"), executableOf("whole"), filepath.Join(folderOf("whole"), "Editor", "Uninstall.exe")} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note := NoteIn(root)
+	for _, name := range []string{"half", "whole", "gone", "half"} {
+		if err := note.Add(folderOf(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertNote := func(when string, wantNamed map[string]bool, wantUnfinished map[string]bool) {
+		t.Helper()
+		for _, name := range []string{"half", "whole", "gone", "other"} {
+			if note.Names(executableOf(name)) != wantNamed[name] || note.IsUnfinished(executableOf(name)) != wantUnfinished[name] {
+				t.Errorf("%s, %s: named %t, unfinished %t", when, name, note.Names(executableOf(name)), note.IsUnfinished(executableOf(name)))
+			}
+		}
+	}
+
+	assertNote("all started", map[string]bool{"half": true, "whole": true, "gone": true}, map[string]bool{"half": true, "gone": true})
+	if err := note.DropFinished(); err != nil {
+		t.Fatal(err)
+	}
+	assertNote("after the first look", map[string]bool{"half": true}, map[string]bool{"half": true})
+	if err := errors.Join(os.RemoveAll(folderOf("half")), note.DropFinished(), note.DropFinished()); err != nil {
+		t.Fatal(err)
+	}
+	assertNote("after the last one", nil, nil)
+	if _, err := os.Stat(note.path); !os.IsNotExist(err) {
+		t.Fatalf("the note is still there: %v", err)
 	}
 }
 

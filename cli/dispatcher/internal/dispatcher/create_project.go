@@ -34,7 +34,7 @@ var (
 
 // createProjectDeps is what create-project needs from the machine.
 type createProjectDeps struct {
-	findNewestEditor     func() (editorinstall.Editor, bool)
+	findNewestEditor     func() (editorinstall.Editor, error)
 	findEmptyTemplate    func(string, editorinstall.Dimension) (editorinstall.Template, bool)
 	createProject        func(context.Context, projectcreate.Request) error
 	latestPackageVersion func(context.Context) (string, error)
@@ -233,12 +233,9 @@ func findCreateProjectEditor(options createProjectOptions, deps dispatcherRunDep
 		}
 		editor = found
 	} else {
-		newest, isInstalled := deps.createProject.findNewestEditor()
-		if !isInstalled {
-			return requestedEditor{}, noUnityEditorInstalledError{
-				hasOfficialCLI: editorinstall.HasOfficialCLI(),
-				offer:          newInstallOffer(options.installEditor, deps.launch),
-			}
+		newest, err := deps.createProject.findNewestEditor()
+		if err != nil {
+			return requestedEditor{}, newNoUnityEditorInstalledError(err, newInstallOffer(options.installEditor, deps.launch))
 		}
 		editor = requestedEditor{version: newest.Version, executablePath: newest.ExecutablePath}
 	}
@@ -255,7 +252,7 @@ func withNewestInstalledEditor(err error, deps createProjectDeps) error {
 	if !errors.As(err, &notInstalled) {
 		return err
 	}
-	if newest, isInstalled := deps.findNewestEditor(); isInstalled && supportsUloopPackage(newest.Version) {
+	if newest, findErr := deps.findNewestEditor(); findErr == nil && supportsUloopPackage(newest.Version) {
 		notInstalled.newestInstalled = newest.Version
 	}
 	return notInstalled

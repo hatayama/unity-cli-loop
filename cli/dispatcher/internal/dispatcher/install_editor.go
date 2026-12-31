@@ -64,15 +64,17 @@ func withInstallOffer(err error, offer installOffer) error {
 	return err
 }
 
-// installableVersion returns the version to install when err is about a missing Editor, and "" for the newest one. The
-// result is false when err is about something else, or when there can be no Editor of that version.
+// installableVersion returns the version to install when err is about a missing Editor, and "" for the newest one. An
+// installation that was begun comes before another one. The result is false when err is about something else, or when
+// there can be no Editor of that version.
 func installableVersion(err error) (string, bool) {
 	var notInstalled unityEditorNotInstalledError
 	if errors.As(err, &notInstalled) {
 		return notInstalled.version, wholeUnityVersionPattern.MatchString(notInstalled.version)
 	}
 	var noneInstalled noUnityEditorInstalledError
-	return "", errors.As(err, &noneInstalled)
+	isNoneInstalled := errors.As(err, &noneInstalled)
+	return noneInstalled.unfinishedVersion, isNoneInstalled
 }
 
 // installMissingEditor installs the Editor of version, or the newest one when it is empty, and returns its version.
@@ -95,11 +97,14 @@ func installMissingEditor(
 		return "", err
 	}
 	spinner.Stop()
-	clicore.WriteFormat(stdout, "Installed Unity %s\n", installed)
-	if ctx.Err() != nil {
-		return "", interruptedAfterInstallationError{version: installed, cause: ctx.Err()}
+	clicore.WriteFormat(stdout, "Installed Unity %s\n", installed.Version)
+	if installed.Remark != "" {
+		clicore.WriteLine(stdout, installed.Remark)
 	}
-	return installed, nil
+	if ctx.Err() != nil {
+		return "", interruptedAfterInstallationError{version: installed.Version, cause: ctx.Err()}
+	}
+	return installed.Version, nil
 }
 
 // interruptedAfterInstallationError reports an interruption that came too late to stop the installation of an Editor, but

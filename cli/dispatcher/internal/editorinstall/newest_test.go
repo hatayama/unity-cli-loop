@@ -1,6 +1,7 @@
 package editorinstall
 
 import (
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -59,10 +60,10 @@ func TestFindNewestLooksInEveryPlace(t *testing.T) {
 					files[paths.defaultEditor] = ""
 				}
 
-				got, found := machineWithFolders(paths.goos, files).findNewest()
+				got, err := machineWithFolders(paths.goos, files).findNewest()
 
-				if !found || got.Version != "6000.3.2f1" || got.ExecutablePath != want {
-					t.Fatalf("found=%v %+v, want 6000.3.2f1 at %q", found, got, want)
+				if err != nil || got.Version != "6000.3.2f1" || got.ExecutablePath != want {
+					t.Fatalf("got %+v, %v, want 6000.3.2f1 at %q", got, err, want)
 				}
 			})
 		}
@@ -92,10 +93,10 @@ func TestFindNewestOrdersVersions(t *testing.T) {
 				files["/Applications/Unity/Hub/Editor/"+folder+"/Unity.app/Contents/MacOS/Unity"] = ""
 			}
 
-			got, found := machineWithFolders("darwin", files).findNewest()
+			got, err := machineWithFolders("darwin", files).findNewest()
 
-			if !found || got.Version != testCase.want {
-				t.Fatalf("found=%v version=%q, want %q", found, got.Version, testCase.want)
+			if err != nil || got.Version != testCase.want {
+				t.Fatalf("got %q, %v, want %q", got.Version, err, testCase.want)
 			}
 		})
 	}
@@ -108,17 +109,20 @@ func TestFindNewestPassesOverAFolderWithoutAnEditor(t *testing.T) {
 		"/Applications/Unity/Hub/Editor/2022.3.1f1/Unity.app/Contents/MacOS/Unity": "",
 	}
 
-	got, found := machineWithFolders("darwin", files).findNewest()
+	got, err := machineWithFolders("darwin", files).findNewest()
 
-	if !found || got.Version != testVersion {
-		t.Fatalf("found=%v version=%q, want %q", found, got.Version, testVersion)
+	if err != nil || got.Version != testVersion {
+		t.Fatalf("got %q, %v, want %q", got.Version, err, testVersion)
 	}
 }
 
 func TestFindNewestWithoutAnyEditor(t *testing.T) {
 	// Verifies that a machine without an Editor is told apart from one that has some.
-	if got, found := machineWithFolders("linux", map[string]string{}).findNewest(); found {
-		t.Fatalf("found %+v on a machine without an Editor", got)
+	got, err := machineWithFolders("linux", map[string]string{}).findNewest()
+
+	var notFound NotFoundError
+	if !errors.As(err, &notFound) || notFound.IsUnfinished {
+		t.Fatalf("got %+v, %v on a machine without an Editor", got, err)
 	}
 }
 

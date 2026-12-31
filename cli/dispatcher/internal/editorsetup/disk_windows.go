@@ -3,21 +3,25 @@
 package editorsetup
 
 import (
-	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows"
 )
 
-// freeBytes returns how much this user can still write to the disk of folder.
-func freeBytes(folder string) (int64, error) {
-	// Why not the folder itself: it need not exist yet.
-	disk, err := windows.UTF16PtrFromString(filepath.VolumeName(folder) + `\`)
+// diskOf returns the disk of folder, which need not exist yet. Why not by its letter: a disk can also be mounted in a
+// folder of another one.
+func diskOf(folder string) (disk, error) {
+	path, err := windows.UTF16PtrFromString(existingParent(folder))
 	if err != nil {
-		return 0, err
+		return disk{}, err
+	}
+	name := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(path, &name[0], uint32(len(name))); err != nil {
+		return disk{}, err
 	}
 	var free uint64
-	if err := windows.GetDiskFreeSpaceEx(disk, &free, nil, nil); err != nil {
-		return 0, err
+	if err := windows.GetDiskFreeSpaceEx(path, &free, nil, nil); err != nil {
+		return disk{}, err
 	}
-	return int64(free), nil //nolint:gosec // No disk is that large.
+	return disk{name: strings.ToLower(windows.UTF16ToString(name)), freeBytes: int64(free)}, nil //nolint:gosec // No disk is that large.
 }

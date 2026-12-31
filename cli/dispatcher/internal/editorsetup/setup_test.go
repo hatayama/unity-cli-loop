@@ -40,8 +40,9 @@ type fakeUnity struct {
 	ranges  []string
 	// serve answers a request for the package.
 	serve http.HandlerFunc
-	// reports are the lines the caller got.
+	// reports are the lines the caller got, and remark is what it learned about the Editor at the end.
 	reports []string
+	remark  string
 }
 
 func newFakeUnity(t *testing.T) *fakeUnity {
@@ -57,6 +58,13 @@ func newFakeUnity(t *testing.T) *fakeUnity {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/releases", func(writer http.ResponseWriter, request *http.Request) {
 		unity.queries = append(unity.queries, request.URL.RawQuery)
+		// The real service has these kinds of packages.
+		packageType := map[string]string{"MAC_OS": "PKG", "WINDOWS": "EXE"}[request.URL.Query().Get("platform")]
+		for _, offered := range unity.offered {
+			for _, download := range offered["downloads"].([]any) {
+				download.(map[string]any)["type"] = packageType
+			}
+		}
 		if err := json.NewEncoder(writer).Encode(map[string]any{"results": unity.offered}); err != nil {
 			t.Error(err)
 		}
@@ -84,7 +92,7 @@ func newFakeUnity(t *testing.T) *fakeUnity {
 		releaseServiceURL: server.URL + "/releases",
 		client:            server.Client(),
 		silenceLimit:      10 * time.Second,
-		freeBytes:         func(string) (int64, error) { return plentyOfSpace, nil },
+		diskOf:            oneDiskWith(plentyOfSpace),
 		checkSigner:       func(context.Context, string) error { return nil },
 	}
 	unity.offer("6000.3.5f10", wantedVersion)
@@ -99,7 +107,7 @@ func (unity *fakeUnity) offer(versions ...string) {
 	for _, version := range versions {
 		download := func(architecture string, address string) map[string]any {
 			return map[string]any{
-				"url": address, "type": unity.setup.packaging.packageType, "architecture": architecture,
+				"url": address, "architecture": architecture,
 				"integrity":     "md5-" + base64.StdEncoding.EncodeToString(sum[:]),
 				"downloadSize":  map[string]any{"value": len(unity.packageContent)},
 				"installedSize": map[string]any{"value": 5_000_000},
@@ -114,7 +122,14 @@ func (unity *fakeUnity) offer(versions ...string) {
 }
 
 func (unity *fakeUnity) install(ctx context.Context, version string) (string, error) {
-	return unity.setup.install(ctx, version, func(line string) { unity.reports = append(unity.reports, line) })
+	installed, err := unity.setup.install(ctx, version, func(line string) { unity.reports = append(unity.reports, line) })
+	unity.remark = installed.Remark
+	return installed.Version, err
+}
+
+// oneDiskWith is setup.diskOf for a machine that has a single disk.
+func oneDiskWith(freeBytes int64) func(string) (disk, error) {
+	return func(string) (disk, error) { return disk{freeBytes: freeBytes}, nil }
 }
 
 func (unity *fakeUnity) stagingFolder() string {
@@ -497,7 +512,7 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 		"full disk": {
 			change: func(_ *testing.T, unity *fakeUnity) {
 				needed := int64(len(unity.packageContent)) + 5_000_000 + spareBytes
-				unity.setup.freeBytes = func(string) (int64, error) { return needed - 1, nil }
+				unity.setup.diskOf = oneDiskWith(needed - 1)
 			},
 			want: "not enough space",
 		},
@@ -506,7 +521,7 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 				if err := writeFile(filepath.Join(unity.stagingFolder(), macPackageName), nil); err != nil {
 					t.Fatal(err)
 				}
-				unity.setup.freeBytes = func(string) (int64, error) { return 0, nil }
+				unity.setup.diskOf = oneDiskWith(0)
 			},
 			want: "not enough space",
 		},
@@ -559,7 +574,7 @@ func TestInstallNeedsLessSpaceForTheRestOfADownload(t *testing.T) {
 	if err := writeFile(filepath.Join(unity.stagingFolder(), macPackageName), unity.packageContent[:900_000]); err != nil {
 		t.Fatal(err)
 	}
-	unity.setup.freeBytes = func(string) (int64, error) { return 100_000 + 5_000_000 + spareBytes, nil }
+	unity.setup.diskOf = oneDiskWith(100_000 + 5_000_000 + spareBytes)
 
 	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
 		t.Fatal(err)
@@ -576,11 +591,11 @@ func TestInstallCountsNoSpaceThatAKilledAttemptTakes(t *testing.T) {
 	if err := writeFile(left, nil); err != nil {
 		t.Fatal(err)
 	}
-	unity.setup.freeBytes = func(string) (int64, error) {
+	unity.setup.diskOf = func(string) (disk, error) {
 		if exists(left) {
-			return 0, nil
+			return disk{}, nil
 		}
-		return plentyOfSpace, nil
+		return disk{freeBytes: plentyOfSpace}, nil
 	}
 
 	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
@@ -627,8 +642,8 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 			change: func(unity *fakeUnity, protect func() error) {
 				damaged := slices.Clone(unity.packageContent)
 				damaged[7]++
-				unity.setup.freeBytes = func(string) (int64, error) {
-					return plentyOfSpace, errors.Join(writeFile(filepath.Join(unity.stagingFolder(), macPackageName), damaged), protect())
+				unity.setup.diskOf = func(string) (disk, error) {
+					return disk{freeBytes: plentyOfSpace}, errors.Join(writeFile(filepath.Join(unity.stagingFolder(), macPackageName), damaged), protect())
 				}
 			},
 			want: []string{"damaged", "could not be deleted"},

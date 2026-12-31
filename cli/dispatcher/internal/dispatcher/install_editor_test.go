@@ -12,6 +12,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorsetup"
 )
 
 const projectTestEditorVersion = "2022.3.0f1"
@@ -23,6 +24,8 @@ type editorShelf struct {
 	// newest is what is installed when no version is named.
 	newest  string
 	failure error
+	// remark is what there is to say about each installed Editor.
+	remark string
 	// executable is the path of every Editor on the shelf.
 	executable string
 }
@@ -37,17 +40,22 @@ func (shelf *editorShelf) put(t *testing.T, deps *launchDeps) {
 		}
 		return shelf.executable, nil
 	}
-	deps.installEditor = func(_ context.Context, version string, report func(string)) (string, error) {
+	deps.installEditor = func(_ context.Context, version string, report func(string)) (editorsetup.Installed, error) {
 		if shelf.failure != nil {
-			return "", shelf.failure
+			return editorsetup.Installed{}, shelf.failure
 		}
 		if version == "" {
 			version = shelf.newest
 		}
 		report("Downloading Unity " + version)
 		shelf.installed = append(shelf.installed, version)
-		return version, nil
+		return editorsetup.Installed{Version: version, Remark: shelf.remark}, nil
 	}
+}
+
+// noNewestEditor is createProjectDeps.findNewestEditor on a machine without an Editor.
+func noNewestEditor() (editorinstall.Editor, error) {
+	return editorinstall.Editor{}, editorinstall.NotFoundError{}
 }
 
 func launchInTest(projectRoot string, deps launchDeps, args ...string) createProjectCall {
@@ -58,11 +66,12 @@ func launchInTest(projectRoot string, deps launchDeps, args ...string) createPro
 }
 
 func TestLaunchInstallsAMissingEditorAndStartsIt(t *testing.T) {
-	// Verifies that the version the project needs is installed once and started, and that the reader sees how far it is.
+	// Verifies that the version the project needs is installed once and started, and that the reader sees how far it is and
+	// what there is to say about the Editor.
 	projectRoot := createVersionedLaunchTestProject(t)
 	deps := isolatedLaunchTestDeps(t)
 	starts := countEditorStarts(t, &deps)
-	shelf := &editorShelf{}
+	shelf := &editorShelf{remark: "no modules"}
 	shelf.put(t, &deps)
 
 	call := launchInTest(projectRoot, deps, "--install-editor")
@@ -70,7 +79,7 @@ func TestLaunchInstallsAMissingEditorAndStartsIt(t *testing.T) {
 	if call.code != 0 || *starts != 1 || !slices.Equal(shelf.installed, []string{projectTestEditorVersion}) {
 		t.Fatalf("code %d, %d starts, installed %q\n%s", call.code, *starts, shelf.installed, call.stderr)
 	}
-	for _, line := range []string{"Downloading Unity " + projectTestEditorVersion, "Installed Unity " + projectTestEditorVersion} {
+	for _, line := range []string{"Downloading Unity " + projectTestEditorVersion, "Installed Unity " + projectTestEditorVersion + "\nno modules"} {
 		if !strings.Contains(call.stdout, line+"\n") {
 			t.Fatalf("the output lacks %q:\n%s", line, call.stdout)
 		}
@@ -107,7 +116,7 @@ func TestLaunchDeletesTheRecoveryFolderOnlyBeforeAnInstallation(t *testing.T) {
 	folder := filepath.Join(projectRoot, "Assets", "_Recovery")
 	writeVerifyProjectFile(t, filepath.Join(folder, "old.unity"), "")
 	install := deps.installEditor
-	deps.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
+	deps.installEditor = func(ctx context.Context, version string, report func(string)) (editorsetup.Installed, error) {
 		writeVerifyProjectFile(t, filepath.Join(folder, "new.unity"), "")
 		return install(ctx, version, report)
 	}
@@ -129,7 +138,7 @@ func TestAnInterruptionDuringAnInstallationStopsWhatFollows(t *testing.T) {
 	ctx := context.Background()
 	install := machine.deps.launch.installEditor
 	stop := func() {}
-	machine.deps.launch.installEditor = func(ctx context.Context, version string, report func(string)) (string, error) {
+	machine.deps.launch.installEditor = func(ctx context.Context, version string, report func(string)) (editorsetup.Installed, error) {
 		stop()
 		return install(ctx, version, report)
 	}
@@ -325,12 +334,49 @@ func TestCreateProjectWithoutAnyEditorNamesEveryWay(t *testing.T) {
 	// Verifies that a machine without any Editor is offered the installation first and Unity Hub as well, for a user who
 	// does not agree to the download.
 	machine := newCreateProjectMachine(t)
-	machine.deps.createProject.findNewestEditor = func() (editorinstall.Editor, bool) { return editorinstall.Editor{}, false }
+	machine.deps.createProject.findNewestEditor = noNewestEditor
 
 	failure := machine.run(filepath.Join(t.TempDir(), "game")).failure(t)
 
 	if len(failure.NextActions) != 2 || !strings.Contains(failure.NextActions[0], "--install-editor") || !strings.Contains(failure.NextActions[1], "Unity Hub") {
 		t.Fatalf("got %+v", failure)
+	}
+}
+
+func TestCreateProjectEndsAnInstallationThatWasBegun(t *testing.T) {
+	// Verifies that a machine whose only Editor is not complete is not told that it has none, that the reader learns to
+	// wait first, and that the option installs that Editor and not the newest one. One that is of no use for a project
+	// does not count.
+	cases := map[string]struct {
+		unfinished string
+		want       string
+		wantToSay  bool
+	}{
+		"usable":  {unfinished: testEditorVersion, want: testEditorVersion, wantToSay: true},
+		"too old": {unfinished: "2021.3.1f1", want: "6000.9.1f1"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			machine := newCreateProjectMachine(t)
+			shelf := &editorShelf{newest: "6000.9.1f1"}
+			shelf.put(t, &machine.deps.launch)
+			machine.versions[shelf.executable] = testCase.want
+			machine.deps.createProject.findNewestEditor = func() (editorinstall.Editor, error) {
+				return editorinstall.Editor{}, editorinstall.NotFoundError{Version: testCase.unfinished, IsUnfinished: true}
+			}
+
+			failure := machine.run(filepath.Join(t.TempDir(), "game")).failure(t)
+
+			saysSo := strings.Contains(failure.Message, "Unity "+testCase.unfinished+", is not completely installed") &&
+				strings.Contains(failure.NextActions[0], "wait a few minutes") && strings.Contains(failure.NextActions[1], "installs Unity "+testCase.unfinished)
+			if failure.ErrorCode != errorCodeUnityEditorNotInstalled || saysSo != testCase.wantToSay {
+				t.Fatalf("got %+v", failure)
+			}
+			response := machine.run(filepath.Join(t.TempDir(), "game"), "--install-editor").response(t)
+			if response.EditorVersion != testCase.want || !slices.Equal(shelf.installed, []string{testCase.want}) {
+				t.Fatalf("made a project for %s, installed %q", response.EditorVersion, shelf.installed)
+			}
+		})
 	}
 }
 
@@ -349,7 +395,7 @@ func TestCreateProjectInstallsAMissingEditor(t *testing.T) {
 			machine := newCreateProjectMachine(t)
 			shelf := &editorShelf{newest: "6000.9.1f1"}
 			shelf.put(t, &machine.deps.launch)
-			machine.deps.createProject.findNewestEditor = func() (editorinstall.Editor, bool) { return editorinstall.Editor{}, false }
+			machine.deps.createProject.findNewestEditor = noNewestEditor
 			machine.versions[shelf.executable] = testCase.want
 
 			response := machine.run(append([]string{filepath.Join(t.TempDir(), "game"), "--install-editor"}, testCase.args...)...).response(t)

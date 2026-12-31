@@ -4,11 +4,11 @@ package editorsetup
 
 import "golang.org/x/sys/unix"
 
-// freeBytes returns how much this user can still write to the disk of folder.
-func freeBytes(folder string) (int64, error) {
-	var disk unix.Statfs_t
-	if err := unix.Statfs(folder, &disk); err != nil {
-		return 0, err
+// diskOf returns the disk of folder. Why without a name: a download is always beside the Editors on these systems.
+func diskOf(folder string) (disk, error) {
+	var found unix.Statfs_t
+	if err := unix.Statfs(folder, &found); err != nil {
+		return disk{}, err
 	}
-	return int64(disk.Bavail) * int64(disk.Bsize), nil //nolint:gosec,unconvert // The types differ between systems, and no disk is that large.
+	return disk{freeBytes: int64(found.Bavail) * int64(found.Bsize)}, nil //nolint:gosec,unconvert // The types differ between systems, and no disk is that large.
 }

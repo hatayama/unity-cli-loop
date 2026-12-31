@@ -1,21 +1,39 @@
 package dispatcher
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/editorinstall"
 )
 
 // noUnityEditorInstalledError reports that there is no Editor that could make a project.
 type noUnityEditorInstalledError struct {
-	hasOfficialCLI bool
+	// unfinishedVersion is an Editor that uloop has begun to install, and empty when there is none or when it would be of no
+	// use for a project.
+	unfinishedVersion string
+	hasOfficialCLI    bool
 	// offer is what the command can do about it itself.
 	offer installOffer
 }
 
+// newNoUnityEditorInstalledError takes what the search for the newest Editor returned.
+func newNoUnityEditorInstalledError(findErr error, offer installOffer) noUnityEditorInstalledError {
+	result := noUnityEditorInstalledError{hasOfficialCLI: editorinstall.HasOfficialCLI(), offer: offer}
+	var notFound editorinstall.NotFoundError
+	if errors.As(findErr, &notFound) && notFound.IsUnfinished && supportsUloopPackage(notFound.Version) {
+		result.unfinishedVersion = notFound.Version
+	}
+	return result
+}
+
 func (err noUnityEditorInstalledError) Error() string {
+	if err.unfinishedVersion != "" {
+		return fmt.Sprintf("The only Unity Editor here, Unity %s, is not completely installed.", err.unfinishedVersion) + err.offer.refusal()
+	}
 	return "No Unity Editor is installed in a place Unity Hub knows." + err.offer.refusal()
 }
 
@@ -26,9 +44,16 @@ func (err noUnityEditorInstalledError) ToCLIError(context clierrors.ErrorContext
 	actions := []string{hub, again}
 	switch {
 	case err.offer == installOffered:
-		actions = []string{installOfferAction("the newest Unity with long-term support", runtime.GOOS), "Or " + lowerFirst(hub) + " " + again}
+		editor := "the newest Unity with long-term support"
+		if err.unfinishedVersion != "" {
+			editor = "Unity " + err.unfinishedVersion
+		}
+		actions = []string{installOfferAction(editor, runtime.GOOS), "Or " + lowerFirst(hub) + " " + again}
 	case err.hasOfficialCLI:
 		actions = []string{"Run `unity install lts` (a download of several GB).", again}
+	}
+	if err.unfinishedVersion != "" {
+		actions = append([]string{waitForInstallerAction}, actions...)
 	}
 	return clierrors.CLIError{
 		ErrorCode:   errorCodeUnityEditorNotInstalled,

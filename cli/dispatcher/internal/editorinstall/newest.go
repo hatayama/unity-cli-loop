@@ -1,6 +1,7 @@
 package editorinstall
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,21 +22,28 @@ var installFolderPattern = regexp.MustCompile(`^(\d+\.\d+\.\d+[a-z]\d+(?:[a-z]\d
 var versionPartsPattern = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)(?:[a-z](\d+))?`)
 
 // FindNewest returns the installed Editor with the highest version, from the places Find looks in. An alpha or a beta
-// counts only when no released version is installed. The result is false when there is no Editor at all.
-func FindNewest() (Editor, bool) {
+// counts only when no released version is installed. The error is a NotFoundError when there is no Editor at all. It names
+// a version only when there is one that is not complete.
+func FindNewest() (Editor, error) {
 	return thisMachine().findNewest()
 }
 
-func (m machine) findNewest() (Editor, bool) {
+func (m machine) findNewest() (Editor, error) {
+	unfinished := NotFoundError{}
 	versions := m.installedVersions()
 	slices.SortFunc(versions, func(left string, right string) int { return CompareVersions(right, left) })
 	for _, version := range versions {
 		// Why ask again: a folder can be left without its Editor, and the version alone does not say which place has it.
-		if executablePath, err := m.find(version); err == nil {
-			return Editor{Version: version, ExecutablePath: executablePath}, true
+		executablePath, err := m.find(version)
+		if err == nil {
+			return Editor{Version: version, ExecutablePath: executablePath}, nil
+		}
+		var notFound NotFoundError
+		if errors.As(err, &notFound) && notFound.IsUnfinished && !unfinished.IsUnfinished {
+			unfinished = notFound
 		}
 	}
-	return Editor{}, false
+	return Editor{}, unfinished
 }
 
 // installedVersions returns the versions that seem to be installed, in no order, some of them more than once.

@@ -29,7 +29,7 @@ type launchDeps struct {
 	resolveUnityExecutablePath          func(string) (string, error)
 	// installEditor installs the Editor of a version, or the newest one when it is empty, tells its last argument how far
 	// it is, and returns the version. It works only where canInstallEditor is true.
-	installEditor             func(context.Context, string, func(string)) (string, error)
+	installEditor             func(context.Context, string, func(string)) (editorsetup.Installed, error)
 	canInstallEditor          bool
 	waitForUnityProcessExit   func(context.Context, string, int, time.Duration, time.Duration) error
 	waitForUnityStartupMarker func(context.Context, string, time.Duration, time.Duration) error
