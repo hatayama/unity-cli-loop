@@ -14,19 +14,17 @@ var (
 )
 
 func TestRetryWaitsOnlyForAFileThatIsHeld(t *testing.T) {
-	// Verifies that a refusal because of another program is tried again until it works or the patience ends, and that any
-	// other failure is returned at once.
+	// Verifies that a refusal because of another program is tried again until it works, and that any other failure is
+	// returned at once.
 	cases := map[string]struct {
 		refusals []error
-		patience time.Duration
 		want     error
 		wantRuns int
 	}{
-		"works at once":            {nil, time.Minute, nil, 1},
-		"held for a moment":        {[]error{errHeld, errHeld}, time.Minute, nil, 3},
-		"other failure":            {[]error{errOther}, time.Minute, errOther, 1},
-		"held, then other failure": {[]error{errHeld, errOther}, time.Minute, errOther, 2},
-		"held for too long":        {[]error{errHeld, errHeld}, -time.Second, errHeld, 1},
+		"works at once":            {nil, nil, 1},
+		"held for a moment":        {[]error{errHeld, errHeld}, nil, 3},
+		"other failure":            {[]error{errOther}, errOther, 1},
+		"held, then other failure": {[]error{errHeld, errOther}, errOther, 2},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -39,7 +37,7 @@ func TestRetryWaitsOnlyForAFileThatIsHeld(t *testing.T) {
 				return nil
 			}
 
-			err := retry(operation, func(err error) bool { return errors.Is(err, errHeld) }, testCase.patience, time.Millisecond)
+			err := retry(operation, isTestHeld, time.Minute, time.Millisecond)
 
 			if !errors.Is(err, testCase.want) || runs != testCase.wantRuns {
 				t.Fatalf("got %v after %d runs, want %v after %d", err, runs, testCase.want, testCase.wantRuns)
@@ -48,8 +46,24 @@ func TestRetryWaitsOnlyForAFileThatIsHeld(t *testing.T) {
 	}
 }
 
-func TestRetryOutlastsAnotherProgramWithTheFile(t *testing.T) {
-	// Verifies with real files that a folder can be renamed and a file deleted although something has the file open for a
+func isTestHeld(err error) bool {
+	return errors.Is(err, errHeld)
+}
+
+func TestRetryGivesUpOnAFileThatStaysHeld(t *testing.T) {
+	// Verifies that a refusal without an end is returned when the patience is over, because the same answer can stand for
+	// missing permissions.
+	runs := 0
+
+	err := retry(func() error { runs++; return errHeld }, isTestHeld, 20*time.Millisecond, time.Millisecond)
+
+	if !errors.Is(err, errHeld) || runs < 2 {
+		t.Fatalf("got %v after %d runs", err, runs)
+	}
+}
+
+func TestRenameAndRemoveAllOutlastAnotherProgramWithTheFile(t *testing.T) {
+	// Verifies with real files that a folder can be renamed and deleted although something has a file in it open for a
 	// moment. Only Windows refuses that.
 	parent := t.TempDir()
 	folder := filepath.Join(parent, "new")
@@ -63,13 +77,16 @@ func TestRetryOutlastsAnotherProgramWithTheFile(t *testing.T) {
 	holdForAMoment(t, path)
 	renamed := filepath.Join(parent, "renamed")
 
-	if err := Retry(func() error { return os.Rename(folder, renamed) }); err != nil {
+	if err := Rename(folder, renamed); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
 
 	holdForAMoment(t, filepath.Join(renamed, "file"))
-	if err := Retry(func() error { return os.Remove(filepath.Join(renamed, "file")) }); err != nil {
+	if err := RemoveAll(renamed); err != nil {
 		t.Fatalf("remove: %v", err)
+	}
+	if _, err := os.Stat(renamed); !os.IsNotExist(err) {
+		t.Fatalf("the folder is still there: %v", err)
 	}
 }
 

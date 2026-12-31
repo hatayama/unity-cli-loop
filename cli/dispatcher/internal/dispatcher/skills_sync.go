@@ -50,7 +50,7 @@ func syncSkillDirectory(sourceDir string, destinationDir string) error {
 func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if _, err := os.Stat(destinationDir); err != nil {
 		if os.IsNotExist(err) {
-			return renameSkillDirectory(sourceDir, destinationDir)
+			return heldfile.Rename(sourceDir, destinationDir)
 		}
 		return err
 	}
@@ -63,22 +63,16 @@ func replaceSkillDirectory(sourceDir string, destinationDir string) error {
 	if err := os.Remove(backupDir); err != nil {
 		return err
 	}
-	if err := renameSkillDirectory(destinationDir, backupDir); err != nil {
+	if err := heldfile.Rename(destinationDir, backupDir); err != nil {
 		return err
 	}
-	if err := renameSkillDirectory(sourceDir, destinationDir); err != nil {
-		if restoreErr := renameSkillDirectory(backupDir, destinationDir); restoreErr != nil {
+	if err := heldfile.Rename(sourceDir, destinationDir); err != nil {
+		if restoreErr := heldfile.Rename(backupDir, destinationDir); restoreErr != nil {
 			return fmt.Errorf("replace skill directory failed: %w; restore failed: %v", err, restoreErr)
 		}
 		return err
 	}
-	return os.RemoveAll(backupDir)
-}
-
-// renameSkillDirectory renames a folder whose files may have been written just now, which a virus scanner on Windows then
-// has open for a moment.
-func renameSkillDirectory(from string, to string) error {
-	return heldfile.Retry(func() error { return os.Rename(from, to) })
+	return heldfile.RemoveAll(backupDir)
 }
 
 func copySkillDirectory(sourceDir string, destinationDir string) error {

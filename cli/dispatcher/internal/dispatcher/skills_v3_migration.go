@@ -2,12 +2,12 @@ package dispatcher
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 func runV3MigrationSkillInstall(projectRoot string, skills []skillDefinition, options skillCommandOptions, stdout io.Writer, stderr io.Writer) int {
@@ -76,7 +76,7 @@ func installV3MigrationSkillForTarget(installRoot string, target skillTarget, sk
 			}
 		}
 		alternateDir := getPreferredSkillDir(baseDir, skill.name, !grouped)
-		if err := os.RemoveAll(alternateDir); err != nil {
+		if err := heldfile.RemoveAll(alternateDir); err != nil {
 			return skillInstallResult{}, err
 		}
 		if status == "installed" {

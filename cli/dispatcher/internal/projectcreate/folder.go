@@ -66,8 +66,7 @@ func (folder preparedFolder) clearFailedAttempt() leftovers {
 		if slices.Contains(folder.before, name) {
 			continue
 		}
-		path := filepath.Join(folder.path, name)
-		if isDisposable(name) && heldfile.Retry(func() error { return os.RemoveAll(path) }) == nil {
+		if isDisposable(name) && heldfile.RemoveAll(filepath.Join(folder.path, name)) == nil {
 			continue
 		}
 		left.names = append(left.names, name)

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSyncSkillDirectorySkipsMetaDirectories(t *testing.T) {
@@ -126,6 +127,27 @@ func TestReplaceSkillDirectoryRestoresDestinationWhenReplacementFails(t *testing
 		t.Fatalf("expected the replacement to fail, got %v", err)
 	}
 	assertFileContent(t, filepath.Join(destinationDir, "SKILL.md"), "previous")
+	assertNoSkillSyncDebrisExcept(t, filepath.Dir(destinationDir), "uloop-sample")
+}
+
+func TestSyncSkillDirectoryOutlastsAProgramThatReadsTheSkill(t *testing.T) {
+	// Verifies that a skill is replaced, with nothing left beside it, although something has the old one open for a moment.
+	// Only Windows refuses to move or delete such a file.
+	sourceDir := filepath.Join(t.TempDir(), "source")
+	writeSkillFile(t, sourceDir, "new")
+	destinationDir := filepath.Join(t.TempDir(), "uloop-sample")
+	writeSkillFile(t, destinationDir, "previous")
+	reader, err := os.Open(filepath.Join(destinationDir, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { _ = reader.Close() })
+
+	if err := syncSkillDirectory(sourceDir, destinationDir); err != nil {
+		t.Fatal(err)
+	}
+
+	assertFileContent(t, filepath.Join(destinationDir, "SKILL.md"), "new")
 	assertNoSkillSyncDebrisExcept(t, filepath.Dir(destinationDir), "uloop-sample")
 }
 

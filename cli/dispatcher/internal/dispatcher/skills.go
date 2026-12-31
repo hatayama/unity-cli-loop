@@ -11,6 +11,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/skillscan"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 const (
@@ -425,7 +426,7 @@ func installSkillForTarget(
 		return err
 	}
 	alternateDir := getPreferredSkillDir(baseDir, skill.name, !grouped)
-	if err := os.RemoveAll(alternateDir); err != nil {
+	if err := heldfile.RemoveAll(alternateDir); err != nil {
 		return err
 	}
 	if status == "outdated" {
@@ -457,7 +458,7 @@ func uninstallSkillsForTarget(installRoot string, target skillTarget, skills []s
 			notFound++
 			continue
 		}
-		if err := os.RemoveAll(destinationDir); err != nil {
+		if err := heldfile.RemoveAll(destinationDir); err != nil {
 			return removed, notFound, err
 		}
 		removed++

@@ -251,7 +251,7 @@ func TestCreateFailsWhenUnityFailsAfterItMadeTheProject(t *testing.T) {
 		t.Fatalf("got %v, want a UnityFailedError with the log", err)
 	}
 	shown := failed.ToCLIError(clierrors.ErrorContext{Command: "create-project"})
-	if last := shown.NextActions[len(shown.NextActions)-1]; !strings.HasSuffix(last, ": Packages, ProjectSettings") {
+	if last := shown.NextActions[len(shown.NextActions)-1]; last != deletionAdvice(folder, "Packages", "ProjectSettings") {
 		t.Fatalf("the last action %q does not say what is in the way of a second attempt", last)
 	}
 }
@@ -284,8 +284,11 @@ func TestCreateNeverAsksToDeleteWhatWasThereBefore(t *testing.T) {
 
 				shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
 				advice := shown.NextActions[len(shown.NextActions)-1]
-				if !strings.HasSuffix(advice, ": "+strings.Join(attempt.made, ", ")) {
+				if advice != deletionAdvice(folder, attempt.made...) {
 					t.Fatalf("the last action is %q", advice)
+				}
+				if others := strings.Join(shown.NextActions[:len(shown.NextActions)-1], "\n"); strings.Contains(strings.ToLower(others), "delete") {
+					t.Fatalf("another action is about deleting too: %q", others)
 				}
 				want := slices.Sorted(slices.Values(append(slices.Clone(before), attempt.made...)))
 				if left := namesIn(t, folder); !slices.Equal(left, want) {
@@ -384,9 +387,16 @@ func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
 		t.Fatalf("the log was left behind: %q", left)
 	}
 	shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
-	if shown.ErrorCode != "INTERRUPTED" || !strings.HasSuffix(shown.NextActions[0], ": Assets") {
+	if shown.ErrorCode != "INTERRUPTED" || shown.NextActions[0] != deletionAdvice(folder, "Assets") {
 		t.Fatalf("got %+v", shown)
 	}
+}
+
+// deletionAdvice is the whole sentence about what is in the way of a second attempt. Why all of it is compared: a word
+// more or less can turn it into advice to delete what the user needs.
+func deletionAdvice(folder string, names ...string) string {
+	return "Run the same command again after you have deleted what the unfinished attempt left in " + folder +
+		", and nothing else there: " + strings.Join(names, ", ")
 }
 
 func readFile(t *testing.T, path string) string {

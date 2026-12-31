@@ -352,7 +352,7 @@ func writePackageManifestAtomically(manifestPath string, content []byte) error {
 	if err := os.WriteFile(temporaryPath, content, 0o644); err != nil {
 		return err
 	}
-	if err := heldfile.Retry(func() error { return os.Rename(temporaryPath, manifestPath) }); err != nil {
+	if err := heldfile.Rename(temporaryPath, manifestPath); err != nil {
 		_ = os.Remove(temporaryPath)
 		return err
 	}

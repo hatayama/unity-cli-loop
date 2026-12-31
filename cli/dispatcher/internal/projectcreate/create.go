@@ -49,13 +49,18 @@ type Request struct {
 
 // CheckFolder returns a FolderInUseError when Create would refuse folder, and changes nothing.
 func CheckFolder(folder string) error {
-	entries, err := os.ReadDir(folder)
+	// Why not only read the folder: for a file, Windows answers that the path does not exist.
+	info, err := os.Stat(folder)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if info, statErr := os.Stat(folder); statErr == nil && !info.IsDir() {
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
 		return FolderInUseError{Folder: folder}
 	}
+	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return err
 	}
@@ -120,7 +125,7 @@ func newLogFile() (string, error) {
 // removeLogFile deletes the log. Why a failure is not reported: the file is in nobody's way, and the project is not
 // affected.
 func removeLogFile(path string) {
-	_ = heldfile.Retry(func() error { return os.Remove(path) })
+	_ = heldfile.RemoveAll(path)
 }
 
 func unityArgs(request Request, logPath string) []string {

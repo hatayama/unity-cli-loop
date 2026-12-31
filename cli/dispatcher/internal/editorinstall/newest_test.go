@@ -75,7 +75,7 @@ func TestFindNewestOrdersVersions(t *testing.T) {
 		installed []string
 		want      string
 	}{
-		"patch numbers are numbers":        {[]string{"6000.3.9f1", "6000.3.10f1"}, "6000.3.10f1"},
+		"patch numbers are numbers":        {[]string{"6000.3.9f2", "6000.3.10f1"}, "6000.3.10f1"},
 		"the last number counts too":       {[]string{"2022.3.1f2", "2022.3.1f1"}, "2022.3.1f2"},
 		"major version first":              {[]string{"2022.3.62f3", "6000.0.1f1"}, "6000.0.1f1"},
 		"a beta is passed over":            {[]string{"6000.8.0b4", "6000.7.0f1"}, "6000.7.0f1"},

@@ -32,6 +32,7 @@ import (
 
 	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/skillscan"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/heldfile"
 )
 
 func runSkillsDirInstall(
@@ -343,7 +344,7 @@ func writeSkillFileAtomically(destinationPath string, content []byte) error {
 	if err := tempFile.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tempPath, destinationPath); err != nil {
+	if err := heldfile.Rename(tempPath, destinationPath); err != nil {
 		return err
 	}
 	renamed = true
