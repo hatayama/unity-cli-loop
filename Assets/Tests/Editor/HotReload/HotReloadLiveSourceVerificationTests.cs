@@ -32,10 +32,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_temporaryRoot))
-            {
-                Directory.Delete(_temporaryRoot, recursive: true);
-            }
+            HotReloadLongPathDirectory.DeleteIfExists(_temporaryRoot);
         }
 
         /// <summary>
