@@ -100,7 +100,7 @@ Unity CLI Loopのコアとなるコンセプトは次の3つです。
 | Profiler の記録とメモリスナップショットを残す | `diagnostics profiler_record`、`diagnostics memory_snapshot` | `execute-dynamic-code` で `ProfilerDriver`（記録）と `MemoryProfiler.TakeSnapshot`（スナップショット）を呼ぶ |
 | シーンと Prefab を読む | `scene get_hierarchy`：シーン全体、または GameObject や Prefab アセットを起点にした木を、深さを制限して返す | `get-hierarchy`：GameObject、**選択中のオブジェクト**、Prefab アセットを起点にし、深さを制限し、非アクティブなオブジェクトを除ける。`find-game-objects` は、名前・タグ・コンポーネントなどで探して、コンポーネントのフィールドの値まで返す |
 | シーンやアセットを編集する | 専用のコマンド（`gameobject`、`component`、`prefab`、`material`、`animation` など）があり、**C# を書かなくてよい**。`job batch` は複数の編集をまとめて実行し、途中で失敗したら全部を元に戻す。ただし、繰り返しや条件は書けない | `execute-dynamic-code`：C# で編集するので、**繰り返しや条件のある編集も 1 回で済む**。`--undoable` を付ければ、途中で失敗したときに、開いているシーンを実行前に戻す |
-| プロジェクトを作る | `unity projects create`：Editor のバージョンとテンプレートを選んで作り、Pipeline パッケージも入れる。**足りない Editor とモジュールのインストール、リモートリポジトリの作成、Unity Cloud との紐付けも、同じコマンドでできる** | `create-project`：インストール済みの Editor とテンプレートを選んで作り、uloop のパッケージと `.gitignore` を入れて Unity を起動する。**コマンドを受け付けられるようになるまで待ち、エージェントのスキルも入れる** |
+| プロジェクトを作る | `unity projects create`：Editor のバージョンとテンプレートを選んで作り、Pipeline パッケージも入れる。**足りない Editor とモジュールのインストール、リモートリポジトリの作成、Unity Cloud との紐付けも、同じコマンドでできる** | `create-project`：Editor のバージョンとテンプレートを選んで作り、uloop のパッケージと `.gitignore` を入れて Unity を起動する。**コマンドを受け付けられるようになるまで待ち、エージェントのスキルも入れる**。macOS では、`--install-editor` を付ければ足りない Editor もインストールする（モジュールは入れない） |
 | パッケージを追加する | `package add <名前> --confirm true`。`--wait` を付ければ、追加が終わるまで待つ | `Packages/manifest.json` を書き換えて `compile`：パッケージを読み込んでからコンパイルし、読み込めなかったときはその理由を返す |
 
 ## 公式 Unity CLI が得意なもの
@@ -242,7 +242,7 @@ CLI は使っているあいだ、1 日に 1 回まで新しいリリースを�
 uloop create-project my-game
 ```
 
-インストール済みの一番新しい Unity で、3D のプロジェクトを作ります。`--template 2d` で 2D に、`--editor-version <バージョン>` で別のバージョンの Unity にできます。スキルは `.claude` と `.agents` に入ります。
+インストール済みの一番新しい Unity で、3D のプロジェクトを作ります。`--template 2d` で 2D に、`--editor-version <バージョン>` で別のバージョンの Unity にできます。macOS では、`--install-editor` を付けると、足りない Unity のインストールから始めます。スキルは `.claude` と `.agents` に入ります。
 
 すでにあるプロジェクトに入れるときは、ステップ 2 に進みます。
 
@@ -391,6 +391,9 @@ uloop create-project my-game
 
 # 正しいバージョンでUnityプロジェクトを起動
 uloop launch
+
+# macOSで、プロジェクトのバージョンのUnityがなければ、先にインストールして起動
+uloop launch --install-editor
 
 # ビルドターゲットを指定して起動（Android, iOS, StandaloneOSX など）
 uloop launch -p Android
