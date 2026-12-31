@@ -51,6 +51,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a short Windows directory receives the extended-length prefix as soon as the longest path
+        /// below it reaches legacy MAX_PATH, and not one character earlier.
+        /// </summary>
+        [TestCase(259, false)]
+        [TestCase(260, true)]
+        public void GetFileSystemPathWithRoom_WindowsDirectory_CountsWhatIsAppended(int longestPathLength, bool prefixed)
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+            {
+                Assert.Pass("Windows extended-length path handling applies only on Windows.");
+                return;
+            }
+
+            const string directory = @"C:\project";
+
+            string path = HotReloadFileSystemPath.GetFileSystemPathWithRoom(directory, longestPathLength - directory.Length);
+
+            Assert.That(path, Is.EqualTo(prefixed ? @"\\?\" + directory : directory));
+        }
+
+        /// <summary>
         /// What: a long Windows UNC path is converted to the extended-length UNC form.
         /// </summary>
         [Test]

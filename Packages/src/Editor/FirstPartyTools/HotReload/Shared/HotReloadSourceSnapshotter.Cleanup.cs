@@ -8,23 +8,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     internal static partial class HotReloadSourceSnapshotter
     {
         private static void DeleteStaleSnapshotDirectories(
-            string snapshotRoot,
+            string projectRoot,
             string assemblyName,
             string currentSnapshotDirectory)
         {
-            string currentFullPath = Path.GetFullPath(currentSnapshotDirectory);
+            // Why names and not whole paths: both directories sit in the snapshot root, and a listed
+            // path can be spelled differently from the same directory's path in the layout.
+            string currentDirectoryName = Path.GetFileName(currentSnapshotDirectory);
             string prefix = assemblyName + "-";
+            string snapshotRoot = HotReloadSourceSnapshotLayout.Root(projectRoot);
             foreach (string candidateDirectory in Directory.GetDirectories(snapshotRoot, assemblyName + "-*"))
             {
-                if (string.Equals(
-                        Path.GetFullPath(candidateDirectory),
-                        currentFullPath,
-                        StringComparison.OrdinalIgnoreCase))
+                string directoryName = Path.GetFileName(candidateDirectory);
+                if (string.Equals(directoryName, currentDirectoryName, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                string directoryName = Path.GetFileName(candidateDirectory);
                 if (directoryName.Length <= prefix.Length)
                 {
                     continue;
@@ -50,7 +50,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // Capture and cleanup run serially on the main thread, and cleanup starts only
                 // after the current capture's Move succeeds, so no active .tmp can be removed here.
-                Directory.Delete(candidateDirectory, recursive: true);
+                Directory.Delete(
+                    HotReloadSourceSnapshotLayout.DirectoryNamed(projectRoot, directoryName),
+                    recursive: true);
             }
         }
     }

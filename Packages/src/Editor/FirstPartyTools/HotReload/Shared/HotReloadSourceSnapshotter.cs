@@ -164,7 +164,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            CaptureChangedAssembly(inputs, snapshotRoot, candidate, assembly, dll, stampPath, documentIndex, stats);
+            CaptureChangedAssembly(inputs, candidate, assembly, dll, stampPath, documentIndex, stats);
         }
 
         // The assembly's sources from its PDB, or null when the PDB belongs to another build of the
@@ -201,7 +201,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void CaptureChangedAssembly(
             HotReloadSnapshotCaptureInputs inputs,
-            string snapshotRoot,
             HotReloadCaptureAssemblyCandidate candidate,
             HotReloadCaptureAssembly assembly,
             HotReloadCompiledDllStamp dll,
@@ -257,7 +256,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 stats.AssembliesCaptured++;
                 System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
-                DeleteStaleSnapshotDirectories(snapshotRoot, assembly.Name, assemblySnapshotDirectory);
+                DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
                 stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
             }
 

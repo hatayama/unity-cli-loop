@@ -183,8 +183,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            string snapshotDirectory = Path.Combine(
-                HotReloadSourceSnapshotLayout.Root(projectRoot),
+            string snapshotDirectory = HotReloadSourceSnapshotLayout.DirectoryNamed(
+                projectRoot,
                 assemblySnapshotDirectoryName);
             string snapshotPath = HotReloadSourceSnapshotLayout.SourcePath(snapshotDirectory, projectRelativePath);
             if (!File.Exists(snapshotPath))
@@ -204,8 +204,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string[] sourceFiles,
             IReadOnlyCollection<string> excludedProjectRelativePaths)
         {
-            string snapshotDirectory = Path.Combine(
-                HotReloadSourceSnapshotLayout.Root(projectRoot),
+            string snapshotDirectory = HotReloadSourceSnapshotLayout.DirectoryNamed(
+                projectRoot,
                 assemblySnapshotDirectoryName);
             if (!Directory.Exists(snapshotDirectory))
             {
