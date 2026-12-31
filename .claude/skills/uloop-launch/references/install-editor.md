@@ -1,6 +1,6 @@
 # When the Editor is not installed
 
-`uloop launch --install-editor` installs the Unity version the project needs when it is missing, and then launches. It works on macOS and Windows. `uloop create-project` takes the same option; when no Editor is installed at all and no `--editor-version` is given, it installs the newest version with long-term support.
+`uloop launch --install-editor` installs the Unity version the project needs when it is missing, and then launches. It works on macOS and Windows. `uloop create-project` takes the same option; when no Editor is installed at all and no `--editor-version` is given, it installs the newest version with long-term support, or finishes an installation that was begun on Windows.
 
 - Nothing is downloaded when the Editor is installed already, or when the project is open and `--restart` is not given.
 - The download is about 4 to 5 GB, and the installed Editor about 8 to 10 GB. The command stops before the download when the disk has no room for both.
@@ -22,9 +22,11 @@ Progress goes to stdout, or to the terminal when there is one. If your shell end
 
 On Windows, Unity's installer goes on when the command is stopped while it works. `Message` says so, and there is no `Details.DownloadFolder`, because nothing has to be downloaded again. Wait a few minutes, then run the same command again.
 
+When there is something to know about the new Editor, such as that Unity Hub cannot add modules to it, a line after `Installed Unity <version>` says so. Pass it on to the user.
+
 ## Errors
 
 | Error | What it means |
 |---|---|
 | `UNITY_EDITOR_NOT_INSTALLED` | The option was not given, this is neither macOS nor Windows, or the version is not a whole one such as `6000.0.1f1`. `Message` says when the Editor is there but not completely installed. `NextActions` says what to do |
-| `UNITY_EDITOR_INSTALL_FAILED` | `Message` says what failed and `NextActions` what to do. No running Editor was stopped, and no complete Editor was installed, unless `Message` says that only the cleanup failed or that all files are in their place. `Retryable: true` means that the same command can work a moment later |
+| `UNITY_EDITOR_INSTALL_FAILED` | `Message` says what failed and `NextActions` what to do. No running Editor was stopped, and no complete Editor was installed, unless `Message` says that only the cleanup failed. `Retryable: true` means that the same command can work a moment later |

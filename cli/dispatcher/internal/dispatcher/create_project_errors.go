@@ -32,7 +32,7 @@ func newNoUnityEditorInstalledError(findErr error, offer installOffer) noUnityEd
 
 func (err noUnityEditorInstalledError) Error() string {
 	if err.unfinishedVersion != "" {
-		return fmt.Sprintf("The only Unity Editor here, Unity %s, is not completely installed.", err.unfinishedVersion) + err.offer.refusal()
+		return fmt.Sprintf("No Unity Editor is completely installed. The installation of Unity %s was begun and not finished.", err.unfinishedVersion) + err.offer.refusal()
 	}
 	return "No Unity Editor is installed in a place Unity Hub knows." + err.offer.refusal()
 }

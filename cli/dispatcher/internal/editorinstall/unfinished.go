@@ -1,7 +1,9 @@
 package editorinstall
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 const (
 	installerNoteName    = "installer-started"
 	downloadFolderPrefix = ".uloop-install-"
+	// lastInstalledFileName is the file beside the executable that the installer writes after all others.
+	lastInstalledFileName = "Uninstall.exe"
 )
 
 // FolderForDownload returns the folder in which uloop keeps what it needs to install the Editor of version. It need not
@@ -53,15 +57,18 @@ func (m machine) noteIn(downloadFolder string) InstallerNote {
 
 // Add names one more Editor. It has to be called before the installer starts.
 func (n InstallerNote) Add(editorFolder string) error {
-	if n.Names(n.fileOf(editorFolder, "Unity.exe")) {
-		return nil
+	folders, err := n.folders()
+	if err != nil || contains(folders, editorFolder) {
+		return err
 	}
-	return n.write(append(n.folders(), editorFolder))
+	return n.write(append(folders, editorFolder))
 }
 
-// Names reports whether uloop has started an installer for the Editor with this executable.
+// Names reports whether uloop has started an installer for the Editor with this executable. Why it does so for every
+// Editor when the note cannot be read: to ask for one more file does less harm than to start half an Editor.
 func (n InstallerNote) Names(executable string) bool {
-	return slices.ContainsFunc(n.folders(), func(folder string) bool {
+	folders, err := n.folders()
+	return err != nil || slices.ContainsFunc(folders, func(folder string) bool {
 		return pathKey(n.fileOf(folder, "Unity.exe")) == pathKey(executable)
 	})
 }
@@ -69,47 +76,64 @@ func (n InstallerNote) Names(executable string) bool {
 // IsUnfinished reports whether the note names the Editor with this executable, and its installer has not written its last
 // file yet.
 func (n InstallerNote) IsUnfinished(executable string) bool {
-	return slices.ContainsFunc(n.folders(), func(folder string) bool {
-		return pathKey(n.fileOf(folder, "Unity.exe")) == pathKey(executable) && !n.isComplete(folder)
-	})
+	folder := executable[:strings.LastIndexAny(executable, `\/`)+1]
+	return n.Names(executable) && !n.machine.exists(folder+lastInstalledFileName)
+}
+
+// Unfinished returns the folders of the Editors that are not complete.
+func (n InstallerNote) Unfinished() ([]string, error) {
+	folders, err := n.folders()
+	return slices.DeleteFunc(folders, n.isDone), err
 }
 
 // DropFinished takes the Editors out of the note that are complete or gone, and deletes the note with the last one. It
 // must not be called while an installer runs.
 func (n InstallerNote) DropFinished() error {
-	left := slices.DeleteFunc(n.folders(), func(folder string) bool {
-		return !n.machine.exists(folder) || n.isComplete(folder)
-	})
+	left, err := n.Unfinished()
+	if err != nil {
+		return err
+	}
 	if len(left) == 0 {
 		return os.RemoveAll(n.path)
 	}
 	return n.write(left)
 }
 
-func (n InstallerNote) isComplete(editorFolder string) bool {
-	// The installer writes this file after all others.
-	return n.machine.exists(n.fileOf(editorFolder, "Uninstall.exe"))
+// isDone reports whether nothing is left to say about the Editor in a folder. Why the disk is looked for: while it is not
+// connected, nobody knows.
+func (n InstallerNote) isDone(editorFolder string) bool {
+	isGone := !n.machine.exists(editorFolder) && n.machine.exists(filepath.VolumeName(editorFolder)+string(filepath.Separator))
+	return isGone || n.machine.exists(n.fileOf(editorFolder, lastInstalledFileName))
 }
 
 func (n InstallerNote) fileOf(editorFolder string, name string) string {
 	return nativepath.Join(n.machine.goos, editorFolder, "Editor", name)
 }
 
-func (n InstallerNote) folders() []string {
+func (n InstallerNote) folders() ([]string, error) {
 	file, err := n.machine.open(n.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer func() { _ = file.Close() }()
 	content, err := io.ReadAll(file)
-	if err != nil {
-		return nil
-	}
-	return strings.FieldsFunc(string(content), func(character rune) bool { return character == '\n' })
+	return strings.FieldsFunc(string(content), func(character rune) bool { return character == '\n' }), err
 }
 
+// write replaces the note at once, so that a process that is killed meanwhile does not lose what it said.
 func (n InstallerNote) write(folders []string) error {
-	return os.WriteFile(filepath.Clean(n.path), []byte(strings.Join(folders, "\n")), 0o644)
+	next := n.path + ".new"
+	if err := os.WriteFile(next, []byte(strings.Join(folders, "\n")), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(next, n.path)
+}
+
+func contains(folders []string, wanted string) bool {
+	return slices.ContainsFunc(folders, func(folder string) bool { return pathKey(folder) == pathKey(wanted) })
 }
 
 // pathKey is the same for two spellings of one path on Windows.
@@ -119,6 +143,9 @@ func pathKey(windowsPath string) string {
 
 // isUnfinished reports whether the Editor with executable is one that uloop has begun to install.
 func (m machine) isUnfinished(version string, executable string) bool {
+	if m.goos != "windows" {
+		return false
+	}
 	folder, err := m.folderForDownload(version)
 	return err == nil && m.noteIn(folder).IsUnfinished(executable)
 }

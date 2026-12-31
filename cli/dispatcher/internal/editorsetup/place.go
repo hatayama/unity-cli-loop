@@ -57,7 +57,7 @@ func (s setup) takePlace(version string, target string) (place, error) {
 
 // stagingError says who can do something about a folder for downloads that cannot be written to.
 func (s setup) stagingError(staging string, cause error) error {
-	if filepath.Dir(staging) == s.folder {
+	if filepath.Dir(staging) == filepath.Clean(s.folder) {
 		return folderError(staging, cause)
 	}
 	return cacheError(staging, cause)
@@ -149,11 +149,25 @@ func (p place) withLeftDownload(err error) error {
 	if fileSize(p.packagePath()) > 0 && !failure.isPackageUseless {
 		failure.leftDownloadIn = p.staging
 		failure.leftDownloadOf = p.version
-		if p.note().IsUnfinished(p.executable()) {
-			failure.unfinishedEditor = p.target
-		}
+		return p.withUnfinished(failure)
 	}
 	return failure
+}
+
+// withUnfinished adds to an error that lets the reader delete the folder with the note what else has to go then.
+func (p place) withUnfinished(failure Error) Error {
+	failure.unfinishedEditors = p.unfinishedEditors()
+	failure.noteFolder = p.staging
+	return failure
+}
+
+// unfinishedEditors returns the folders of this version whose installation was not finished, here or elsewhere.
+func (p place) unfinishedEditors() []string {
+	folders, err := p.note().Unfinished()
+	if err != nil {
+		return nil
+	}
+	return folders
 }
 
 func (s setup) checkSpace(place place, wanted release) error {

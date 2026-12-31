@@ -171,7 +171,7 @@ func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
 		}
 	}
 
-	if err := machine.packaging.put(context.Background(), place, release{version: wantedVersion}, func(string) {}); err != nil {
+	if _, err := machine.packaging.put(context.Background(), place, release{version: wantedVersion}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 

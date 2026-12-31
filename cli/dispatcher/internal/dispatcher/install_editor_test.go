@@ -367,7 +367,7 @@ func TestCreateProjectEndsAnInstallationThatWasBegun(t *testing.T) {
 
 			failure := machine.run(filepath.Join(t.TempDir(), "game")).failure(t)
 
-			saysSo := strings.Contains(failure.Message, "Unity "+testCase.unfinished+", is not completely installed") &&
+			saysSo := strings.Contains(failure.Message, "installation of Unity "+testCase.unfinished+" was begun") &&
 				strings.Contains(failure.NextActions[0], "wait a few minutes") && strings.Contains(failure.NextActions[1], "installs Unity "+testCase.unfinished)
 			if failure.ErrorCode != errorCodeUnityEditorNotInstalled || saysSo != testCase.wantToSay {
 				t.Fatalf("got %+v", failure)

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func IsSupported() bool {
 // Installed is an Editor that Install has installed.
 type Installed struct {
 	Version string
-	// Remark is what the user should know about this Editor, and empty when there is nothing to say.
+	// Remark is what the user should know about this Editor, a line for each point, and empty when there is nothing to say.
 	Remark string
 }
 
@@ -50,8 +51,8 @@ type Installed struct {
 // What it does takes minutes, and report gets a line about each step, short enough for one line of a terminal. When it
 // is interrupted or the network fails, what was downloaded stays, and the next call for that version goes on from
 // there; the error says so. An Editor that is not complete is not in its place, or on Windows editorinstall does not
-// find it. After an error a complete one is there only when the message says so: then just the cleanup failed, the
-// installer reported a problem at its end, or the interruption came too late to stop it.
+// find it. After an error a complete one is there only when the message says so: then just the cleanup failed, or
+// the interruption came too late to stop the installer.
 func Install(ctx context.Context, version string, report func(string)) (Installed, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {
@@ -98,8 +99,8 @@ type packaging struct {
 	fileName    string
 	// executable is where an Editor's folder has its executable.
 	executable string
-	// put brings the Editor in the checked package to its place.
-	put func(ctx context.Context, place place, wanted release, report func(string)) error
+	// put brings the Editor in the checked package to its place, and returns what the user should know about it.
+	put func(ctx context.Context, place place, wanted release, report func(string)) (string, error)
 	// isAtWork reports whether an installer that an earlier command started from the package is still running.
 	isAtWork func(packagePath string) bool
 }
@@ -142,49 +143,59 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 		return Installed{}, err
 	}
 	// Another program can have installed it while this one was asking.
+	remarks := []string{}
 	if !place.isTaken() {
-		if err := s.fill(ctx, place, wanted, report); err != nil {
+		remark, err := s.fill(ctx, place, wanted, report)
+		if err != nil {
 			if ctx.Err() != nil && !isInterruption(err) {
 				err = interruptedError(wanted.version, ctx.Err())
 			}
 			return Installed{}, place.withLeftDownload(errors.Join(err, place.dropUnpacked()))
 		}
+		remarks = append(remarks, remark)
 	}
-	installed := Installed{Version: wanted.version}
 	// Why a failure is no error: the folder of the Editor usually belongs to the administrator, and the Editor works
 	// without the list.
 	if err := place.addModules(); err != nil {
-		installed.Remark = fmt.Sprintf("Unity Hub cannot add modules to this Editor, because its list of them could not be written: %v", err)
+		remarks = append(remarks, fmt.Sprintf("Unity Hub cannot add modules to this Editor, because its list of them could not be written: %v", err))
 	}
 	if err := place.clear(); err != nil {
-		return Installed{}, leftoverError(wanted.version, place.staging, err)
+		return Installed{}, place.withUnfinished(leftoverError(wanted.version, place.staging, err))
 	}
-	return installed, nil
+	for _, folder := range place.unfinishedEditors() {
+		remarks = append(remarks, folder+" holds an Editor of this version whose installation was not finished. Delete it to free several GB.")
+	}
+	return Installed{Version: wanted.version, Remark: joinLines(remarks)}, nil
 }
 
-// fill downloads the release, and moves its files to their place once all of them are there.
-func (s setup) fill(ctx context.Context, place place, wanted release, report func(string)) error {
+func joinLines(lines []string) string {
+	return strings.Join(slices.DeleteFunc(lines, func(line string) bool { return line == "" }), "\n")
+}
+
+// fill downloads the release, and moves its files to their place once all of them are there. It returns what
+// packaging.put returns.
+func (s setup) fill(ctx context.Context, place place, wanted release, report func(string)) (string, error) {
 	// Why first: an attempt that was killed can have left files, and they take the space that is looked for next.
 	if err := place.dropUnpacked(); err != nil {
-		return err
+		return "", err
 	}
 	if err := s.checkSpace(place, wanted); err != nil {
-		return err
+		return "", err
 	}
 	if err := s.download(ctx, wanted, place.packagePath(), report); err != nil {
-		return err
+		return "", err
 	}
 	report("Checking the download...")
 	// Why it stays open: what is started with administrator rights has to be the file that was checked, and on Windows
 	// nobody can change or replace a file that is opened this way.
 	file, err := openUnchangeable(place.packagePath())
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = file.Close() }()
 	if err := s.checkPackage(ctx, wanted, place.packagePath()); err != nil {
 		_ = file.Close()
-		return deleteUseless(place.packagePath(), err)
+		return "", deleteUseless(place.packagePath(), err)
 	}
 	return s.packaging.put(ctx, place, wanted, report)
 }

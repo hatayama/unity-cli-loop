@@ -29,16 +29,16 @@ func (u *unpacking) packaging() packaging {
 }
 
 // put unpacks the package beside its place, and moves the Editor there once all of its files are there.
-func (u *unpacking) put(ctx context.Context, place place, wanted release, report func(string)) error {
+func (u *unpacking) put(ctx context.Context, place place, wanted release, report func(string)) (string, error) {
 	report("Unpacking Unity " + wanted.version + "...")
 	editor, err := u.unpackEditor(ctx, place)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(editor, modulesFileName), wanted.modules, 0o644); err != nil {
-		return err
+		return "", err
 	}
-	return os.Rename(editor, place.target)
+	return "", os.Rename(editor, place.target)
 }
 
 // unpackEditor unpacks the package and returns the folder that has the Editor in it.

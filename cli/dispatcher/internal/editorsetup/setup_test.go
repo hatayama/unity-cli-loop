@@ -782,6 +782,8 @@ func TestInstallSaysWhenTheFolderIsNotTheUsers(t *testing.T) {
 	if err := os.MkdirAll(parent, 0o555); err != nil {
 		t.Fatal(err)
 	}
+	// The Hub's settings can have the folder like this.
+	unity.setup.folder += string(filepath.Separator)
 
 	_, err := unity.install(context.Background(), wantedVersion)
 

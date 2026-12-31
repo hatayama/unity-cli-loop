@@ -36,7 +36,7 @@ type NotFoundError struct {
 	Version string
 	// SearchedPaths lists the executables that were looked for, in order.
 	SearchedPaths []string
-	// IsUnfinished is true when there is one that its installer has not finished.
+	// IsUnfinished is true when uloop has begun to install one that is not complete yet.
 	IsUnfinished bool
 }
 
@@ -99,13 +99,14 @@ func (m machine) find(version string) (string, error) {
 				continue
 			}
 			searchedPaths = append(searchedPaths, executable)
-			if !m.exists(executable) {
+			// Why it is asked before the executable is there: the installer writes that one late.
+			if m.isUnfinished(version, executable) {
+				isUnfinished = true
 				continue
 			}
-			if !m.isUnfinished(version, executable) {
+			if m.exists(executable) {
 				return executable, nil
 			}
-			isUnfinished = true
 		}
 	}
 	return "", NotFoundError{Version: version, SearchedPaths: searchedPaths, IsUnfinished: isUnfinished}

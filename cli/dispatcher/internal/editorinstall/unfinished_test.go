@@ -2,8 +2,12 @@ package editorinstall
 
 import (
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,7 +33,7 @@ func TestFindDoesNotTakeAnUnfinishedEditorForAnInstalledOne(t *testing.T) {
 			files:          map[string]string{unfinishedTestEditor: "", unfinishedTestNote: strings.ToLower(strings.ReplaceAll(folder, `\`, "/")) + "/"},
 			wantUnfinished: true,
 		},
-		"installer just started": {files: map[string]string{unfinishedTestNote: folder}},
+		"installer just started": {files: map[string]string{folder + `\Editor\Data\first`: "", unfinishedTestNote: folder}, wantUnfinished: true},
 		"installer done":         {files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: folder, uninstaller: ""}, isFound: true},
 		"installer for another folder": {
 			files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: `D:\Editors\2022.3.1f1`}, isFound: true,
@@ -48,10 +52,13 @@ func TestFindDoesNotTakeAnUnfinishedEditorForAnInstalledOne(t *testing.T) {
 			if (newestErr == nil) != testCase.isFound || newest.ExecutablePath != found {
 				t.Fatalf("the newest is %+v, %v", newest, newestErr)
 			}
+			if testCase.isFound {
+				return
+			}
 			for _, err := range []error{err, newestErr} {
 				var notFound NotFoundError
-				if errors.As(err, &notFound) && (notFound.IsUnfinished != testCase.wantUnfinished || notFound.IsUnfinished && notFound.Version != testVersion) {
-					t.Fatalf("got %+v", notFound)
+				if !errors.As(err, &notFound) || notFound.IsUnfinished != testCase.wantUnfinished || notFound.IsUnfinished && notFound.Version != testVersion {
+					t.Fatalf("got %+v from %v", notFound, err)
 				}
 			}
 		})
@@ -72,6 +79,67 @@ func TestFindGoesOnBehindAnUnfinishedEditor(t *testing.T) {
 
 	if err != nil || found != windows.chosenEditor {
 		t.Fatalf("found %q, %v", found, err)
+	}
+}
+
+func TestFindTrustsNoEditorWhileTheNoteCannotBeRead(t *testing.T) {
+	// Verifies that a note which is there and cannot be read does not make half an Editor look complete, and that it does
+	// not hide one that has all of its files.
+	files := map[string]string{unfinishedTestEditor: ""}
+	fake := fakeMachine("windows", files)
+	open := fake.open
+	fake.open = func(path string) (io.ReadCloser, error) {
+		if path == unfinishedTestNote {
+			return nil, fs.ErrPermission
+		}
+		return open(path)
+	}
+
+	_, err := fake.find(testVersion)
+	files[strings.Replace(unfinishedTestEditor, "Unity.exe", "Uninstall.exe", 1)] = ""
+	found, completeErr := fake.find(testVersion)
+
+	var notFound NotFoundError
+	if !errors.As(err, &notFound) || !notFound.IsUnfinished || completeErr != nil || found != unfinishedTestEditor {
+		t.Fatalf("got %v, and for the complete one %q, %v", err, found, completeErr)
+	}
+}
+
+func TestInstallerNoteKeepsWhatItCannotRead(t *testing.T) {
+	// Verifies that a note whose content is not known is neither changed nor deleted.
+	folder := t.TempDir()
+	// A folder in its place can be opened, but not read.
+	path := filepath.Join(folder, "installer-started")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	note := NoteIn(folder)
+
+	if note.Add("editor") == nil || note.DropFinished() == nil {
+		t.Error("no error")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestInstallerNoteKeepsAnEditorOnADiskThatIsNotConnected(t *testing.T) {
+	// Verifies that an Editor nobody can look at now is not taken for one that is gone: with its disk it comes back.
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows has a letter for each disk")
+	}
+	editor := ""
+	for letter := 'Z'; letter > 'C' && editor == ""; letter-- {
+		if _, err := os.Stat(string(letter) + `:\`); err != nil {
+			editor = string(letter) + `:\Editors\2022.3.1f1`
+		}
+	}
+	note := NoteIn(t.TempDir())
+	if err := errors.Join(note.Add(editor), note.DropFinished()); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := note.Unfinished(); err != nil || !slices.Equal(left, []string{editor}) {
+		t.Fatalf("got %q, %v", left, err)
 	}
 }
 
@@ -110,8 +178,8 @@ func TestInstallerNoteRemembersEachEditorUntilItIsComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNote("after the last one", nil, nil)
-	if _, err := os.Stat(note.path); !os.IsNotExist(err) {
-		t.Fatalf("the note is still there: %v", err)
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
+		t.Fatalf("more is left than the complete Editor: %v, %v", entries, err)
 	}
 }
 

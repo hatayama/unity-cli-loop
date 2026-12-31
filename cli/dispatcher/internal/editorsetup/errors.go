@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
-	"github.com/hatayama/unity-cli-loop/dispatcher/internal/nativepath"
 )
 
 const (
@@ -22,7 +21,7 @@ const (
 )
 
 // Error reports that an Editor was not installed. No complete one is where Editors are looked for, unless the message says
-// that it is installed and only the cleanup failed, that the installer goes on, or that all of its files are there.
+// that it is installed and only the cleanup failed, or that the installer goes on.
 type Error struct {
 	message string
 	actions []string
@@ -36,9 +35,10 @@ type Error struct {
 	// leftDownloadOf is its version.
 	leftDownloadIn string
 	leftDownloadOf string
-	// unfinishedEditor is the folder of an Editor that is not complete, and only the folder with the download says so.
-	unfinishedEditor string
-	cause            error
+	// unfinishedEditors are the folders of Editors that are not complete, and only noteFolder says so.
+	unfinishedEditors []string
+	noteFolder        string
+	cause             error
 }
 
 func (err Error) Error() string {
@@ -77,10 +77,10 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 				"If you gave `create-project` no version, add `--editor-version %s`: a newer one may be out by then. "+
 				"Delete that folder only when this Unity is not wanted any more.", err.leftDownloadOf))
 	}
-	if err.unfinishedEditor != "" {
+	if len(err.unfinishedEditors) > 0 {
 		result.NextActions = append(result.NextActions, fmt.Sprintf(
-			"%s holds an Editor that is not complete, and only Details.DownloadFolder says so. If you delete them, delete that Editor first.",
-			err.unfinishedEditor))
+			"%s holds an Editor that is not complete, and only %s says so. Before you delete the second one, delete the first.",
+			strings.Join(err.unfinishedEditors, " and "), err.noteFolder))
 	}
 	return result
 }
@@ -177,7 +177,7 @@ func folderError(folder string, cause error) Error {
 func cacheError(folder string, cause error) Error {
 	return Error{
 		message: fmt.Sprintf("Cannot write to %s, which the installation needs.", folder),
-		actions: []string{fmt.Sprintf("Details.Cause says why. Make that folder writable, or set %s to a folder the user may write to. Then run the same command again.", nativepath.CacheDirEnvName)},
+		actions: []string{"Details.Cause says why. Make sure that the user may write to that folder, then run the same command again."},
 		cause:   cause,
 	}
 }
@@ -222,17 +222,6 @@ func notConfirmedError(version string) Error {
 	return Error{
 		message: fmt.Sprintf("Windows did not let Unity's installer install %s: the dialog that asks for permission was declined, or closed without an answer.", editorName(version)),
 		actions: []string{"Ask the user to be at the machine and to confirm the dialog, which names Unity as the publisher. Then run the same command again: the dialog comes up soon after its start."},
-	}
-}
-
-// installerComplaintError reports an installer that has written everything and says all the same that it failed.
-func installerComplaintError(version string, cause error) Error {
-	return Error{
-		message: fmt.Sprintf("Unity's installer reported a problem at its end. All files of %s are in their place.", editorName(version)),
-		actions: []string{"Details.Cause says what it reported. Tell the user. Run the same command again to go on with this Editor. " +
-			"If it does not work, ask the user to install it anew with Unity Hub (https://unity.com/download)."},
-		isPackageUseless: true,
-		cause:            cause,
 	}
 }
 

@@ -223,13 +223,13 @@ func TestShellExecuteInfoAsksForAdministratorRightsOnlyWhenTheyAreNeeded(t *test
 }
 
 func TestDiskOfKnowsTheDiskOfAFolderThatDoesNotExist(t *testing.T) {
-	// Verifies that a folder is known to be on the same disk before and after somebody makes it.
+	// Verifies that a folder is known to be on the same disk before and after somebody makes it, and which disk that is.
 	folder := t.TempDir()
 
 	found, err := diskOf(folder)
 	missing, missingErr := diskOf(filepath.Join(folder, "missing", "Editor"))
 
-	if err != nil || missingErr != nil || found.name == "" || found.name != missing.name {
+	if err != nil || missingErr != nil || found.name != strings.ToLower(filepath.VolumeName(folder)+`\`) || found.name != missing.name {
 		t.Fatalf("got %+v, %v and %+v, %v", found, err, missing, missingErr)
 	}
 }

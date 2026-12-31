@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -136,7 +135,7 @@ func TestInstallOnWindowsFailsWithoutACompleteEditor(t *testing.T) {
 				t.Fatalf("there is a note: %t, want %t", hasNote, testCase.wantNote)
 			}
 			// Why it matters: the note is in the folder that the reader may delete.
-			if saysSo := strings.Contains(strings.Join(failure.NextActions, " "), "delete that Editor first"); saysSo != testCase.wantNote {
+			if saysSo := strings.Contains(strings.Join(failure.NextActions, " "), "that is not complete, and only"); saysSo != testCase.wantNote {
 				t.Fatalf("says what else to delete: %t, want %t: %q", saysSo, testCase.wantNote, failure.NextActions)
 			}
 
@@ -167,7 +166,7 @@ func TestInstallOnWindowsKeepsTheNoteWhenTheDownloadIsGone(t *testing.T) {
 
 	_, err := unity.install(context.Background(), wantedVersion)
 
-	if err == nil || !exists(filepath.Join(unity.stagingFolder(), "installer-started")) {
+	if err == nil || !editorinstall.NoteIn(unity.stagingFolder()).IsUnfinished(unity.editorFile("Unity.exe")) {
 		t.Fatalf("got %v and %q", err, namesIn(t, unity.stagingFolder()))
 	}
 }
@@ -179,7 +178,12 @@ func TestInstallCannotStopUnitysInstaller(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	installer.installed, installer.err = []string{"Unity.exe"}, errInstallerGoesOn
-	installer.whileRunning = func(string) { cancel() }
+	installer.whileRunning = func(string) {
+		if !editorinstall.NoteIn(unity.stagingFolder()).IsUnfinished(unity.editorFile("Unity.exe")) {
+			t.Error("another command would start the Editor now")
+		}
+		cancel()
+	}
 
 	_, err := unity.install(ctx, wantedVersion)
 
@@ -231,30 +235,26 @@ func TestInstallOnWindowsStartsNoInstallerForACallerWhoHasStopped(t *testing.T) 
 }
 
 func TestInstallOnWindowsPassesOnWhatTheInstallerComplainsAbout(t *testing.T) {
-	// Verifies that an installer which says it failed is believed although it has written all files, that the reader learns
-	// that they are there, and that the next call goes on with them.
+	// Verifies that an Editor with all of its files is used although the installer says that it failed, that the reader
+	// learns what it said, and that nothing else is different.
 	unity, installer := newFakeWindows(t)
 	installer.err = installerExitError{code: 2}
 
-	_, err := unity.install(context.Background(), wantedVersion)
+	version, err := unity.install(context.Background(), wantedVersion)
 
-	failure := asCLIError(t, err)
-	if !strings.Contains(failure.Message, "are in their place") || !strings.Contains(fmt.Sprint(failure.Details["Cause"]), "exit code 2") {
-		t.Fatalf("got %+v", failure)
-	}
-	if _, isNamed := failure.Details["DownloadFolder"]; isNamed || failure.Retryable {
-		t.Fatalf("nobody needs the download any more: %+v", failure)
-	}
-	if _, err := unity.install(context.Background(), wantedVersion); err != nil || len(installer.starts) != 1 {
-		t.Fatalf("got %v after %d starts", err, len(installer.starts))
+	if err != nil || version != wantedVersion || !strings.Contains(unity.remark, "exit code 2") || strings.Contains(unity.remark, "\n") {
+		t.Fatalf("got %q, %v and the remark %q", version, err, unity.remark)
 	}
 	unity.assertInstalled(t, wantedVersion)
+	if exists(unity.stagingFolder()) {
+		t.Fatalf("left %q", namesIn(t, unity.stagingFolder()))
+	}
 }
 
 func TestInstallOnWindowsRemembersAnIncompleteEditorInAnotherFolder(t *testing.T) {
 	// Verifies that an Editor which was left half installed does not begin to look installed when the same version is
-	// installed to another folder, chosen in Unity Hub since then, and that something else in the new folder is not taken
-	// for what an installation has left there.
+	// installed to another folder, chosen in Unity Hub since then, that the reader learns of it each time something can be
+	// deleted, and that something else in the new folder is not taken for what an installation has left there.
 	unity, installer := newFakeWindows(t)
 	whole := installer.installed
 	installer.installed, installer.err = []string{"Unity.exe"}, installerExitError{code: 2}
@@ -276,8 +276,18 @@ func TestInstallOnWindowsRemembersAnIncompleteEditorInAnotherFolder(t *testing.T
 	if err := os.RemoveAll(filepath.Dir(somethingElse)); err != nil {
 		t.Fatal(err)
 	}
+	halfFolder := filepath.Dir(filepath.Dir(halfEditor))
+	installer.installed, installer.err = nil, errNotConfirmed
+	_, err = unity.install(context.Background(), wantedVersion)
+	if failure := asCLIError(t, err); !strings.Contains(failure.NextActions[len(failure.NextActions)-1], halfFolder+" holds an Editor that is not complete") {
+		t.Fatalf("got %+v", failure)
+	}
+	installer.installed, installer.err = whole, nil
 	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(unity.remark, halfFolder) {
+		t.Fatalf("got the remark %q", unity.remark)
 	}
 
 	unity.assertInstalled(t, wantedVersion)
@@ -300,8 +310,7 @@ func TestInstallOnWindowsSaysWhenItsOwnFolderCannotBeUsed(t *testing.T) {
 	_, err := unity.install(context.Background(), wantedVersion)
 
 	failure := asCLIError(t, err)
-	if actions := strings.Join(failure.NextActions, " "); !strings.Contains(failure.Message, "Cannot write to") ||
-		strings.Contains(actions, "Hub") || !strings.Contains(actions, nativepath.CacheDirEnvName) {
+	if !strings.Contains(failure.Message, "Cannot write to") || strings.Contains(strings.Join(failure.NextActions, " "), "Hub") {
 		t.Fatalf("got %+v", failure)
 	}
 }

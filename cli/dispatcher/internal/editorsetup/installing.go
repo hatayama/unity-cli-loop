@@ -53,30 +53,34 @@ func (i *installing) packaging() packaging {
 
 // put has the installer write the Editor to its place. The note names the Editor while it is not complete, also when this
 // process ends before the installer does.
-func (i *installing) put(ctx context.Context, place place, wanted release, report func(string)) error {
+func (i *installing) put(ctx context.Context, place place, wanted release, report func(string)) (string, error) {
 	report("Installing Unity " + wanted.version + ". Confirm the dialog if Windows asks...")
 	needsAdministrator := !canWriteTo(filepath.Dir(place.target))
 	// Why here: from the next step on nobody can stop the installer, and the dialog of Windows would come up for a caller
 	// who has stopped already.
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
-	if err := errors.Join(os.WriteFile(place.modulesPath(), wanted.modules, 0o644), place.note().Add(place.target)); err != nil {
-		return err
+	if err := os.WriteFile(place.modulesPath(), wanted.modules, 0o644); err != nil {
+		return "", err
+	}
+	if err := place.note().Add(place.target); err != nil {
+		return "", err
 	}
 	// Why no quotes: this installer takes everything behind /D= as the folder, spaces and quotes included.
 	runErr := i.run(ctx, place.packagePath(), "/S /D="+place.target, needsAdministrator)
 	switch {
 	case errors.Is(runErr, errInstallerGoesOn):
-		return installerGoesOnError(wanted.version, ctx.Err())
+		return "", installerGoesOnError(wanted.version, ctx.Err())
 	case place.isTaken() && runErr == nil:
-		return nil
+		return "", nil
 	case place.isTaken():
-		return installerComplaintError(wanted.version, runErr)
+		return fmt.Sprintf("Unity's installer reported a problem at its end, although all files are there: %v. "+
+			"If this Editor does not work, install it anew with Unity Hub (https://unity.com/download).", runErr), nil
 	case errors.Is(runErr, errNotConfirmed):
-		return errors.Join(notConfirmedError(wanted.version), place.note().DropFinished())
+		return "", errors.Join(notConfirmedError(wanted.version), place.note().DropFinished())
 	default:
-		return errors.Join(installerFailedError(wanted.version, runErr), place.note().DropFinished())
+		return "", errors.Join(installerFailedError(wanted.version, runErr), place.note().DropFinished())
 	}
 }
 
