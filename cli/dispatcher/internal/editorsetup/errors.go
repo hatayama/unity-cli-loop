@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -11,8 +12,6 @@ import (
 
 const (
 	errorCodeEditorInstallFailed = "UNITY_EDITOR_INSTALL_FAILED"
-	// unityTeamID is the id Apple gave Unity Technologies as a developer.
-	unityTeamID = "9QW8UQUTAA"
 	// shownOutputLength is how much of the output of a program an error shows, from its end.
 	shownOutputLength = 1000
 
@@ -201,7 +200,12 @@ func editorName(version string) string {
 	return "Unity " + version
 }
 
-var errNotSignedByUnity = errors.New("the signature is not Unity's")
+var (
+	errNotSignedByUnity = errors.New("the signature is not Unity's")
+	// unityTeamPattern matches the ids Apple gave Unity as a developer. The second one signed the Editors before 2024,
+	// when another company of the Unity group published them.
+	unityTeamPattern = regexp.MustCompile(`\((?:9QW8UQUTAA|BVPN9UFA9B)\)`)
+)
 
 // signerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
 func signerError(output string, runErr error) error {
@@ -210,7 +214,7 @@ func signerError(output string, runErr error) error {
 		// macOS was not asked at all, or did not get to an answer.
 		return commandError(output, runErr)
 	}
-	if runErr != nil || strings.Contains(output, "untrusted") || !strings.Contains(output, "("+unityTeamID+")") {
+	if runErr != nil || strings.Contains(output, "untrusted") || !unityTeamPattern.MatchString(output) {
 		return commandError(output, errors.Join(errNotSignedByUnity, runErr))
 	}
 	return nil

@@ -117,12 +117,13 @@ func TestSignerError(t *testing.T) {
 		// isUnknown is true when macOS could not be asked.
 		isUnknown bool
 	}{
-		"Unity":             {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Unity Technologies SF (9QW8UQUTAA)", isFine: true},
-		"another developer": {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Somebody Else (ABCDE12345)"},
-		"self-made":         {output: "Status: signed by untrusted certificate" + chain + "Unity Technologies SF (9QW8UQUTAA)"},
-		"no signature":      {output: "Status: no signature", runErr: refusal},
-		"broken signature":  {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: refusal},
-		"not asked":         {runErr: errors.New("operation not permitted"), isUnknown: true},
+		"Unity":              {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Unity Technologies SF (9QW8UQUTAA)", isFine: true},
+		"Unity, before 2024": {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Unity Technologies ApS (BVPN9UFA9B)", isFine: true},
+		"another developer":  {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Somebody Else (ABCDE12345)"},
+		"self-made":          {output: "Status: signed by untrusted certificate" + chain + "Unity Technologies SF (9QW8UQUTAA)"},
+		"no signature":       {output: "Status: no signature", runErr: refusal},
+		"broken signature":   {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: refusal},
+		"not asked":          {runErr: errors.New("operation not permitted"), isUnknown: true},
 	}
 	if runtime.GOOS != "windows" {
 		stopped := cases["not asked"]
