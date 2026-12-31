@@ -149,10 +149,16 @@ func TestCreateProjectBringsTheProjectToWhereCommandsWork(t *testing.T) {
 			t.Fatalf("the skill is not in %s: %v", agentFolder, err)
 		}
 	}
-	if !response.Success || !response.Ready || response.CurrentProcessId == nil || response.SkillCount != 1 ||
-		response.EditorVersion != newestTestEditorVersion || response.Template != "empty.3d 1.2.3" ||
-		response.PackageVersion != newestTestPackage || filepath.Base(response.ProjectRoot) != "game" {
-		t.Fatalf("answer %+v", response)
+	if response.CurrentProcessId == nil || filepath.Base(response.ProjectRoot) != "game" {
+		t.Fatalf("the answer does not say which Editor has which project: %+v", response)
+	}
+	want := createProjectResponse{
+		Success: true, Ready: true, EditorVersion: newestTestEditorVersion, Template: "empty.3d 1.2.3",
+		PackageVersion: newestTestPackage, SkillCount: 1,
+		ProjectRoot: response.ProjectRoot, CurrentProcessId: response.CurrentProcessId, Message: response.Message,
+	}
+	if response != want {
+		t.Fatalf("answer %+v, want %+v", response, want)
 	}
 }
 
