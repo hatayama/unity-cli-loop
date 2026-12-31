@@ -16,6 +16,7 @@ func TestRunProjectLocalRejectsDispatcherOwnedCommands(t *testing.T) {
 
 	for _, command := range []string{
 		"launch",
+		"create-project",
 		"install",
 		"update",
 		"uninstall",

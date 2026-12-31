@@ -1,0 +1,299 @@
+package projectcreate
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
+)
+
+const fakeUnityVariable = "ULOOP_TEST_FAKE_UNITY"
+
+// TestMain lets the test program stand in for Unity, so that the tests start a real process on every platform.
+func TestMain(m *testing.M) {
+	if behavior := os.Getenv(fakeUnityVariable); behavior != "" {
+		os.Exit(runFakeUnity(behavior, os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func runFakeUnity(behavior string, args []string) int {
+	valueOf := func(option string) string { return args[slices.Index(args, option)+1] }
+	folder := valueOf("-createProject")
+	write := func(path string, content string) {
+		path = filepath.Join(folder, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			panic(err)
+		}
+	}
+	log := func(line string) {
+		if err := os.WriteFile(valueOf("-logFile"), []byte(line+"\n"), 0o644); err != nil {
+			panic(err)
+		}
+	}
+	switch behavior {
+	case "creates":
+		write("ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.1f1\n")
+		write("Packages/manifest.json", "{}")
+		write("Assets/arguments.txt", strings.Join(args, "\n"))
+		return 0
+	case "ends without a project":
+		log("nothing to do")
+		return 0
+	case "has no license":
+		log("No valid Unity Editor license found. Please activate your license.")
+		return 1
+	case "refuses the template":
+		write("Temp/leftover", "")
+		log("Cancelling DisplayDialog: Error Failed to resolve project template")
+		return 1
+	default:
+		write("Assets/started.txt", "")
+		time.Sleep(time.Minute)
+		return 0
+	}
+}
+
+func requestFor(folder string, behavior string) Request {
+	return Request{
+		Folder:     folder,
+		EditorPath: os.Args[0],
+		Template:   filepath.Join("templates", "3d.tgz"),
+		NewCommand: func(editorPath string, args []string) *exec.Cmd {
+			command := exec.Command(editorPath, args...)
+			command.Env = append(os.Environ(), fakeUnityVariable+"="+behavior)
+			return command
+		},
+		EndEditor: endProcess,
+	}
+}
+
+func endProcess(pid int) error {
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	return process.Kill()
+}
+
+// useTemporaryLogFolder makes the logs of the Editor go to a folder of the test, and returns that folder.
+func useTemporaryLogFolder(t *testing.T) string {
+	t.Helper()
+	folder := t.TempDir()
+	for _, variable := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(variable, folder)
+	}
+	return folder
+}
+
+func TestCreateMakesTheProjectAndLeavesNoLog(t *testing.T) {
+	// Verifies that Unity gets the folder and the template, without a window and with an end, that Git is told what to
+	// ignore, and that the log of a run that went well is gone.
+	logs := useTemporaryLogFolder(t)
+	folder := filepath.Join(t.TempDir(), "new parent", "game")
+
+	if err := Create(context.Background(), requestFor(folder, "creates")); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+
+	arguments := strings.Split(readFile(t, filepath.Join(folder, "Assets", "arguments.txt")), "\n")
+	want := []string{"-batchmode", "-quit", "-createProject", folder, "-cloneFromTemplate", filepath.Join("templates", "3d.tgz"), "-logFile"}
+	if !slices.Equal(arguments[:len(want)], want) || slices.Contains(arguments, "-nographics") {
+		t.Fatalf("Unity got %q", arguments)
+	}
+	ignored := strings.Split(readFile(t, filepath.Join(folder, ".gitignore")), "\n")
+	for _, line := range []string{"/[Ll]ibrary/", "/.uloop/*", "*.csproj"} {
+		if !slices.Contains(ignored, line) {
+			t.Fatalf(".gitignore does not have %q:\n%s", line, strings.Join(ignored, "\n"))
+		}
+	}
+	if left := namesIn(t, logs); len(left) != 0 {
+		t.Fatalf("the log was left behind: %q", left)
+	}
+}
+
+func TestCreateRunsWithoutGraphicsWhereThereIsNoDisplay(t *testing.T) {
+	// Verifies that the switch a machine without a display needs reaches Unity.
+	useTemporaryLogFolder(t)
+	folder := filepath.Join(t.TempDir(), "game")
+	request := requestFor(folder, "creates")
+	request.WithoutGraphics = true
+
+	if err := Create(context.Background(), request); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+
+	if arguments := readFile(t, filepath.Join(folder, "Assets", "arguments.txt")); !strings.Contains(arguments, "-nographics") {
+		t.Fatalf("Unity got %q", arguments)
+	}
+}
+
+func TestCreateAcceptsAFolderThatOnlyHoldsAFreshRepository(t *testing.T) {
+	// Verifies that a repository without a project, and what an attempt left that ended before Unity made anything, are
+	// no obstacle, and that the ignore file of the repository stays as it is.
+	useTemporaryLogFolder(t)
+	folder := t.TempDir()
+	for _, name := range []string{".git/HEAD", "README.md", "LICENSE", "Logs/shadercompiler.log", "Temp/leftover"} {
+		writeFile(t, filepath.Join(folder, filepath.FromSlash(name)), "")
+	}
+	writeFile(t, filepath.Join(folder, ".gitignore"), "mine\n")
+
+	if err := Create(context.Background(), requestFor(folder, "creates")); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+
+	if content := readFile(t, filepath.Join(folder, ".gitignore")); content != "mine\n" {
+		t.Fatalf(".gitignore was changed to %q", content)
+	}
+}
+
+func TestCreateRefusesAFolderInUse(t *testing.T) {
+	// Verifies that a folder with other content, and a path that is a file, are refused before Unity is started.
+	useTemporaryLogFolder(t)
+	inUse := t.TempDir()
+	writeFile(t, filepath.Join(inUse, "Assets", "Player.cs"), "")
+	file := filepath.Join(t.TempDir(), "game")
+	writeFile(t, file, "")
+	for name, target := range map[string]string{"folder with a project": inUse, "file": file} {
+		t.Run(name, func(t *testing.T) {
+			err := Create(context.Background(), requestFor(target, "creates"))
+
+			var refused FolderInUseError
+			if !errors.As(err, &refused) || refused.Folder != target {
+				t.Fatalf("got %v, want a FolderInUseError for %s", err, target)
+			}
+			if checkErr := CheckFolder(target); !errors.As(checkErr, &refused) {
+				t.Fatalf("CheckFolder says %v", checkErr)
+			}
+		})
+	}
+	if names := namesIn(t, inUse); !slices.Equal(names, []string{"Assets"}) {
+		t.Fatalf("the folder was changed: %q", names)
+	}
+}
+
+func TestCreateReportsWhatUnitySaid(t *testing.T) {
+	// Verifies that a run without a project is an error whatever Unity's exit code says, that it shows the end of the
+	// log and keeps it, and that a missing license is named with the way to get one.
+	cases := map[string]struct {
+		behavior   string
+		wantLog    string
+		wantAction string
+	}{
+		"exit code 0":     {"ends without a project", "nothing to do", "EditorLog"},
+		"missing license": {"has no license", "No valid Unity Editor license", "sign in to Unity Hub"},
+		"other failure":   {"refuses the template", "Failed to resolve project template", "EditorLog"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			logs := useTemporaryLogFolder(t)
+			folder := filepath.Join(t.TempDir(), "game")
+
+			err := Create(context.Background(), requestFor(folder, testCase.behavior))
+
+			var failed UnityFailedError
+			if !errors.As(err, &failed) {
+				t.Fatalf("got %v, want a UnityFailedError", err)
+			}
+			if filepath.Dir(failed.LogPath) != filepath.Clean(logs) || !strings.Contains(readFile(t, failed.LogPath), testCase.wantLog) {
+				t.Fatalf("the log at %s is not the one Unity wrote", failed.LogPath)
+			}
+			shown := failed.ToCLIError(clierrors.ErrorContext{Command: "create-project"})
+			lines, _ := shown.Details["EditorLogLastLines"].([]string)
+			if !strings.Contains(strings.Join(lines, "\n"), testCase.wantLog) {
+				t.Fatalf("details %v do not show %q", shown.Details, testCase.wantLog)
+			}
+			if !strings.Contains(strings.Join(shown.NextActions, "\n"), testCase.wantAction) {
+				t.Fatalf("next actions %q do not say %q", shown.NextActions, testCase.wantAction)
+			}
+			if checkErr := CheckFolder(folder); checkErr != nil {
+				t.Fatalf("a second attempt would be refused: %v", checkErr)
+			}
+		})
+	}
+}
+
+func TestCreateStopsUnityWhenItIsCancelled(t *testing.T) {
+	// Verifies that a cancelled run ends Unity and comes back at once instead of waiting for it, leaves no log, and says
+	// that the unfinished project is in the way of the next attempt.
+	logs := useTemporaryLogFolder(t)
+	folder := filepath.Join(t.TempDir(), "game")
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for {
+			if _, err := os.Stat(filepath.Join(folder, "Assets", "started.txt")); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	startedAt := time.Now()
+	request := requestFor(folder, "hangs")
+	endedCount := 0
+	request.EndEditor = func(pid int) error {
+		endedCount++
+		return endProcess(pid)
+	}
+
+	err := Create(ctx, request)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed > 30*time.Second {
+		t.Fatalf("it took %s", elapsed)
+	}
+	if endedCount != 1 {
+		t.Fatalf("the Editor was ended %d times the way the caller asked for", endedCount)
+	}
+	if left := namesIn(t, logs); len(left) != 0 {
+		t.Fatalf("the log was left behind: %q", left)
+	}
+	shown := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "create-project"})
+	if shown.ErrorCode != "INTERRUPTED" || !strings.Contains(strings.Join(shown.NextActions, "\n"), "Delete "+folder) {
+		t.Fatalf("got %+v", shown)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
+
+func writeFile(t *testing.T, path string, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func namesIn(t *testing.T, folder string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
