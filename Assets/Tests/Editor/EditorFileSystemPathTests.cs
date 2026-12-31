@@ -72,6 +72,51 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor
         }
 
         /// <summary>
+        /// What: a rooted Windows path that leaves its drive out is measured with the drive, which makes it
+        /// two characters longer.
+        /// </summary>
+        [Test]
+        public void GetFileSystemPath_WindowsPathWithoutDrive_IsMeasuredWithIt()
+        {
+            if (Path.DirectorySeparatorChar != '\\')
+            {
+                Assert.Pass("Windows extended-length path handling applies only on Windows.");
+                return;
+            }
+
+            string path = @"\" + new string('a', 128) + @"\" + new string('b', 129);
+            Assert.That(path.Length, Is.EqualTo(259));
+
+            Assert.That(EditorFileSystemPath.GetFileSystemPath(path), Is.EqualTo(@"\\?\" + Path.GetFullPath(path)));
+        }
+
+        /// <summary>
+        /// What: the files of a directory whose own path is beyond legacy MAX_PATH are listed by the
+        /// pattern, and their paths start with the directory as given.
+        /// </summary>
+        [Test]
+        public void ListFiles_LongDirectory_GivesPathsBelowTheDirectoryAsGiven()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "uloop-test-" + Guid.NewGuid().ToString("N"));
+            string directory = Path.Combine(root, new string('d', 100), new string('e', 100), new string('f', 60));
+            string createdDirectory = EditorFileSystemPath.GetNewDirectoryPath(directory);
+            Directory.CreateDirectory(createdDirectory);
+            try
+            {
+                File.WriteAllText(Path.Combine(createdDirectory, "listed.txt"), string.Empty);
+                File.WriteAllText(Path.Combine(createdDirectory, "other.cs"), string.Empty);
+
+                Assert.That(
+                    EditorFileSystemPath.ListFiles(directory, "*.txt"),
+                    Is.EqualTo(new[] { Path.Combine(directory, "listed.txt") }));
+            }
+            finally
+            {
+                Directory.Delete(EditorFileSystemPath.GetFileSystemPathWithRoom(root, 300), recursive: true);
+            }
+        }
+
+        /// <summary>
         /// What: a long Windows UNC path is converted to the extended-length UNC form.
         /// </summary>
         [Test]

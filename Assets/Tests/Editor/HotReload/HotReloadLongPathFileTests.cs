@@ -61,17 +61,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string[] fileNames = { "TransformWorkerFirstSource.cs", "TransformWorkerSecondSource.cs" };
             string shortDirectory = Path.Combine(_temporaryRoot, "short");
             Directory.CreateDirectory(shortDirectory);
+            string longDirectory = CreateLongDirectory();
             foreach (string fileName in fileNames)
             {
                 File.WriteAllText(Path.Combine(shortDirectory, fileName), "class " + fileName.Length + " {}");
                 File.WriteAllText(
-                    EditorFileSystemPath.GetFileSystemPath(LongPath(fileName)),
+                    EditorFileSystemPath.GetFileSystemPath(Path.Combine(longDirectory, fileName)),
                     "class " + fileName.Length + " {}");
             }
 
-            string[] sourcePaths = TransformWorkerBootstrap.EnumerateWorkerSourceFiles(_directory);
+            string[] sourcePaths = TransformWorkerBootstrap.EnumerateWorkerSourceFiles(longDirectory);
 
-            Assert.That(sourcePaths, Is.EqualTo(Array.ConvertAll(fileNames, LongPath)));
+            Assert.That(sourcePaths, Is.EqualTo(
+                Array.ConvertAll(fileNames, fileName => Path.Combine(longDirectory, fileName))));
             Assert.That(
                 new TransformWorkerSourceHashCache().GetHash(sourcePaths),
                 Is.EqualTo(TransformWorkerBootstrap.HashWorkerSourceFiles(
@@ -79,19 +81,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: two sources at long paths are compiled to an assembly at a long path, which can then be
+        /// What: two sources at long paths, in a directory that does not exist yet and is as long as Windows
+        /// takes a file but not a directory, are compiled to an assembly at a long path, which can then be
         /// found and read, and the compiler's request file is gone afterwards.
         /// </summary>
         [Test]
         public async Task Compile_LongPaths_GivesAnAssemblyThatCanBeRead()
         {
             const string assemblyName = "UloopLongPathCompileFixture";
-            string dllPath = LongPath(assemblyName + ".dll");
+            string directory = Path.Combine(_directory, "artifacts");
+            Assert.That(directory.Length, Is.InRange(248, WindowsLegacyMaxPathLength - 1), "Precondition");
+            string dllPath = Path.Combine(directory, assemblyName + ".dll");
             HotReloadRoslynCompileRequest request = new HotReloadRoslynCompileRequest(
                 new[]
                 {
-                    new HotReloadRoslynCompileSource(LongPath("LongPathCompileFixture_0.cs"), "public class First { }"),
-                    new HotReloadRoslynCompileSource(LongPath("LongPathCompileFixture_1.cs"), "public class Second : First { }")
+                    new HotReloadRoslynCompileSource(Path.Combine(directory, "LongPathCompileFixture_0.cs"), "public class First { }"),
+                    new HotReloadRoslynCompileSource(Path.Combine(directory, "LongPathCompileFixture_1.cs"), "public class Second : First { }")
                 },
                 dllPath,
                 CoreReferencePaths(),
@@ -111,7 +116,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(environment.ReadDefinedTypeNames(dllPath), Is.EquivalentTo(new[] { "First", "Second" }));
             Assert.That(environment.ReadAllBytes(dllPath), Is.Not.Empty);
             Assert.That(
-                Array.ConvertAll(ListFileNames(), Path.GetExtension),
+                Array.ConvertAll(EditorFileSystemPath.ListFiles(directory, "*"), Path.GetExtension),
                 Has.None.EqualTo(".worker").And.None.EqualTo(".rsp"));
         }
 
@@ -148,13 +153,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void CollectResolverSearchDirectories_LongReferencePath_GivesItsDirectory()
         {
-            string reference = LongPath("ReferencedLibraryOfAPackage.dll");
+            string directory = CreateLongDirectory();
+            string reference = Path.Combine(directory, "ReferencedLibraryOfAPackage.dll");
             File.WriteAllText(EditorFileSystemPath.GetFileSystemPath(reference), "dll");
 
             IReadOnlyCollection<string> directories =
                 ReferencePublicizer.CollectResolverSearchDirectories(new[] { reference });
 
-            Assert.That(directories, Is.EqualTo(new[] { _directory }));
+            Assert.That(directories, Is.EqualTo(new[] { directory }));
+        }
+
+        /// <summary>
+        /// What: a referenced dll at a long path is recorded with its stamp and its MVID, by which a later
+        /// domain finds out that it has not been rebuilt.
+        /// </summary>
+        [Test]
+        public void SavedReference_LongPath_HasTheStampAndTheMvidOfTheDll()
+        {
+            string sourceDllPath = typeof(HotReloadLongPathFileTests).Assembly.Location;
+            string reference = Path.Combine(CreateLongDirectory(), "ReferencedLibraryOfAPackage.dll");
+            File.Copy(sourceDllPath, EditorFileSystemPath.GetFileSystemPath(reference));
+
+            HotReloadSavedReference saved = HotReloadSavedReference.Read(reference, _temporaryRoot);
+
+            Assert.That(saved.stamp, Is.Not.Null);
+            Assert.That(saved.stamp.length, Is.EqualTo(new FileInfo(sourceDllPath).Length));
+            Assert.That(saved.mvid, Is.EqualTo(HotReloadAssemblyMvid.Read(sourceDllPath)));
+        }
+
+        /// <summary>
+        /// What: for a new source in a directory with a long path the assembly definition beside it is found:
+        /// the refusal names it as not imported, and does not say that the directory is missing.
+        /// </summary>
+        [Test]
+        public void MembershipBoundaries_LongSourceDirectory_FindTheAssemblyDefinitionThere()
+        {
+            string directory = CreateLongDirectory();
+            string definition = Path.Combine(directory, "Feature.asmdef");
+            File.WriteAllText(EditorFileSystemPath.GetFileSystemPath(definition), "{}");
+
+            string failure = HotReloadNewSourceMembershipBoundaryCollector.TryCapture(
+                _temporaryRoot,
+                Path.GetRelativePath(_temporaryRoot, Path.Combine(directory, "NewSource.cs")),
+                out HotReloadNewSourceMembershipBoundary[] boundaries);
+
+            Assert.That(failure, Does.Contain("Feature.asmdef' changed on disk but is not imported"));
+            Assert.That(boundaries, Is.Null);
         }
 
         private string LongPath(string fileName)
@@ -164,11 +208,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return path;
         }
 
-        private string[] ListFileNames()
+        // A directory whose own path is long, so that every check, listing and file below it needs the prefix.
+        private string CreateLongDirectory()
         {
-            return Array.ConvertAll(
-                Directory.GetFiles(EditorFileSystemPath.GetFileSystemPathWithRoom(_directory, WindowsLegacyMaxPathLength)),
-                Path.GetFileName);
+            string directory = LongPath("LongDirectoryOfAPackage");
+            Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(directory));
+            return directory;
         }
 
         private static string[] CoreReferencePaths()

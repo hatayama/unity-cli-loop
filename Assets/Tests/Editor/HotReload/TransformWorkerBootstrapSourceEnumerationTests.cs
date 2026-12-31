@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -116,7 +117,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: the same sources get another key when the compiler lies elsewhere, so a worker built
-        /// by one Editor is not reused by another one.
+        /// by one Editor is not reused by another one, and a key is short enough to name a directory
+        /// below a long project path on Windows.
         /// </summary>
         [Test]
         public void ComputeCacheKey_ChangesWhenTheCompilerPathsChange()
@@ -134,6 +136,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 CreateDummyCompilerPaths(directoryPath, "second/csc.dll"));
 
             Assert.That(otherCompilerKey, Is.Not.EqualTo(key));
+            Assert.That(key, Does.Match("^[0-9a-f]{32}$"));
         }
 
         /// <summary>
@@ -151,7 +154,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(sourcePaths.Length, Is.GreaterThan(0));
             foreach (string sourcePath in sourcePaths)
             {
-                Assert.That(File.Exists(sourcePath), Is.True, "Worker source missing: " + sourcePath);
+                Assert.That(
+                    File.Exists(EditorFileSystemPath.GetFileSystemPath(sourcePath)),
+                    Is.True,
+                    "Worker source missing: " + sourcePath);
             }
         }
 

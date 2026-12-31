@@ -3,6 +3,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -78,10 +80,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             while (!string.IsNullOrEmpty(directory))
             {
-                if (Directory.Exists(directory))
+                if (Directory.Exists(EditorFileSystemPath.GetFileSystemPath(directory)))
                 {
-                    string[] asmdefFiles =
-                        Directory.GetFiles(directory, "*.asmdef", SearchOption.TopDirectoryOnly);
+                    string[] asmdefFiles = EditorFileSystemPath.ListFiles(directory, "*.asmdef");
                     if (asmdefFiles.Length > 0)
                     {
                         return Path.GetRelativePath(projectRoot, asmdefFiles[0]).Replace('\\', '/');

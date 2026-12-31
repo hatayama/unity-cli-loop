@@ -642,7 +642,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.DynamicCodeToolTests
             string templatePath = SharedRoslynCompilerWorkerProtocol.GetWorkerProgramTemplatePath();
             string programSource = SharedRoslynCompilerWorkerProtocol.CreateProgramSource();
 
-            Assert.That(File.Exists(templatePath), Is.True);
+            Assert.That(File.Exists(EditorFileSystemPath.GetFileSystemPath(templatePath)), Is.True);
             Assert.That(programSource, Does.Contain(SharedRoslynCompilerWorkerProtocol.CompileRequestPathPrefix));
             Assert.That(programSource, Does.Contain(
                 SharedRoslynCompilerWorkerProtocol.SharedCompilerWorkerResultPrefix));

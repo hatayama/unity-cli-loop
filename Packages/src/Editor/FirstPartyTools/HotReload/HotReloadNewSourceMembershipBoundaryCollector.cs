@@ -26,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             string sourceAbsolutePath = Path.Combine(projectRoot, projectRelativePath);
             string sourceDirectory = Path.GetDirectoryName(sourceAbsolutePath);
-            if (string.IsNullOrEmpty(sourceDirectory) || !Directory.Exists(sourceDirectory))
+            if (string.IsNullOrEmpty(sourceDirectory) || !Directory.Exists(EditorFileSystemPath.GetFileSystemPath(sourceDirectory)))
             {
                 boundaries = null;
                 return "The new source membership boundary is not available on disk. Compile the project and retry hot reload.";
@@ -74,8 +74,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string normalizedRoot = Path.GetFullPath(projectRoot);
             while (!string.IsNullOrEmpty(directory))
             {
-                AppendBoundaryPaths(projectRoot, paths, Directory.GetFiles(directory, "*.asmref", SearchOption.TopDirectoryOnly));
-                AppendBoundaryPaths(projectRoot, paths, Directory.GetFiles(directory, "*.asmdef", SearchOption.TopDirectoryOnly));
+                AppendBoundaryPaths(projectRoot, paths, EditorFileSystemPath.ListFiles(directory, "*.asmref"));
+                AppendBoundaryPaths(projectRoot, paths, EditorFileSystemPath.ListFiles(directory, "*.asmdef"));
                 if (string.Equals(Path.GetFullPath(directory), normalizedRoot, PathComparison))
                 {
                     break;

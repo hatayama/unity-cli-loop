@@ -19,6 +19,10 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
         // Windows takes a new directory only when a file with an 8.3 name still fits below it.
         private const int RoomForShortFileName = 12;
 
+        // What a listing appends to its directory: a search pattern, or the name of an entry. The longest
+        // ones are the copies of references, which are named by an assembly and a part of a build id.
+        private const int RoomForListedName = 128;
+
         /// <summary>
         /// Returns the path to use for a file, or for a directory that is only read or listed: the
         /// path as given when it needs no prefix.
@@ -50,9 +54,9 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             Debug.Assert(appendedLength >= 0, "appendedLength must not be negative");
 
             // Why before the full path: a scan asks for thousands of sources, and nearly every one is
-            // a short rooted path, which resolving cannot make longer.
+            // a short path with its drive, which resolving cannot make longer.
             if (Path.DirectorySeparatorChar != '\\' ||
-                (Path.IsPathRooted(path) && path.Length + appendedLength < WindowsLegacyMaxPathLength))
+                (NamesDriveOrShare(path) && path.Length + appendedLength < WindowsLegacyMaxPathLength))
             {
                 return path;
             }
@@ -72,6 +76,39 @@ namespace io.github.hatayama.UnityCliLoop.ToolContracts
             }
 
             return WindowsExtendedLengthPathPrefix + fullPath;
+        }
+
+        /// <summary>
+        /// Lists the files of a directory that match the pattern. The paths given back start with the
+        /// directory as given, without a prefix.
+        /// </summary>
+        internal static string[] ListFiles(string directory, string searchPattern)
+        {
+            Debug.Assert(!string.IsNullOrEmpty(searchPattern), "searchPattern must not be null or empty");
+
+            string[] paths = Directory.GetFiles(
+                GetFileSystemPathWithRoom(directory, RoomForListedName),
+                searchPattern,
+                SearchOption.TopDirectoryOnly);
+            for (int index = 0; index < paths.Length; index++)
+            {
+                paths[index] = Path.Combine(directory, Path.GetFileName(paths[index]));
+            }
+
+            return paths;
+        }
+
+        // Why not Path.IsPathRooted: it also accepts "\\folder" and "C:folder", which get longer when the
+        // current drive or directory is filled in.
+        private static bool NamesDriveOrShare(string path)
+        {
+            bool namesDrive = path.Length > 2 && path[1] == ':' && IsSeparator(path[2]);
+            return namesDrive || (path.Length > 1 && IsSeparator(path[0]) && IsSeparator(path[1]));
+        }
+
+        private static bool IsSeparator(char character)
+        {
+            return character == '\\' || character == '/';
         }
     }
 }

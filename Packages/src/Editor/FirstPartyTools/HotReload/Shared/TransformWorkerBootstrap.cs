@@ -22,9 +22,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class TransformWorkerBootstrap
     {
-        // Room for a separator and a file name; a longer name only has to keep its own path short.
-        private const int LongestWorkerSourceFileNameLength = 100;
-
         // Why not the whole hash: it is a directory's name, and Windows refuses a path of 260
         // characters or more.
         private const int CacheKeyByteCount = 16;
@@ -148,21 +145,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // response file and cache key identical on Windows and macOS.
         internal static string[] EnumerateWorkerSourceFiles(string workerSourceDirectory)
         {
-            string listedDirectory = EditorFileSystemPath.GetFileSystemPathWithRoom(
-                workerSourceDirectory,
-                LongestWorkerSourceFileNameLength);
-            if (!Directory.Exists(listedDirectory))
+            if (!Directory.Exists(EditorFileSystemPath.GetFileSystemPath(workerSourceDirectory)))
             {
                 return Array.Empty<string>();
             }
 
-            string[] sourcePaths = Directory.GetFiles(listedDirectory, "*.cs");
-            for (int index = 0; index < sourcePaths.Length; index++)
-            {
-                // Why joined again: the compiler gets these paths, and it takes a long one as it is.
-                sourcePaths[index] = Path.Combine(workerSourceDirectory, Path.GetFileName(sourcePaths[index]));
-            }
-
+            string[] sourcePaths = EditorFileSystemPath.ListFiles(workerSourceDirectory, "*.cs");
             Array.Sort(sourcePaths, CompareWorkerSourceFileNamesOrdinal);
             return sourcePaths;
         }

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 using Assembly = System.Reflection.Assembly;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -83,7 +86,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (string additionalReference in additionalReferences)
             {
-                if (string.IsNullOrWhiteSpace(additionalReference) || !File.Exists(additionalReference))
+                if (string.IsNullOrWhiteSpace(additionalReference) || !ReferenceExists(additionalReference))
                 {
                     continue;
                 }
@@ -118,7 +121,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             {
                 if (!assemblyLocationsByName.TryGetValue(assemblyName, out string assemblyPath)
                     || string.IsNullOrEmpty(assemblyPath)
-                    || !File.Exists(assemblyPath))
+                    || !ReferenceExists(assemblyPath))
                 {
                     continue;
                 }
@@ -160,7 +163,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                     string assemblyName = assembly.GetName().Name;
                     if (string.IsNullOrEmpty(location)
-                        || !File.Exists(location)
+                        || !ReferenceExists(location)
                         || string.IsNullOrEmpty(assemblyName)
                         || assemblyLocationsByName.ContainsKey(assemblyName))
                     {
@@ -280,13 +283,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (string reference in source)
             {
-                if (string.IsNullOrEmpty(reference) || !File.Exists(reference))
+                if (string.IsNullOrEmpty(reference) || !ReferenceExists(reference))
                 {
                     continue;
                 }
 
                 destination.Add(reference);
             }
+        }
+
+        // Why the reference itself stays as it is: the compiler gets it, and it takes a long path.
+        private static bool ReferenceExists(string referencePath)
+        {
+            return File.Exists(EditorFileSystemPath.GetFileSystemPath(referencePath));
         }
     }
 }

@@ -25,6 +25,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private const string InternalsVisibleToAttributeFullName =
             "System.Runtime.CompilerServices.InternalsVisibleToAttribute";
 
+        // Room for a separator, an assembly name and its extension.
+        private const int RoomForReferenceFileName = 128;
+
         // Why one gate for every rewritten copy: two writers of the same copy both miss the cache,
         // and the later File.Move throws because the earlier one already put the file there. A run
         // never overlaps the warm-up, which it waits for, but a test run starts while the warm-up
@@ -243,7 +246,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             string searchPattern = HotReloadReferenceCopyName.SearchPattern(assemblyName);
             string currentOutputFullPath = Path.GetFullPath(currentOutputDllPath);
-            foreach (string candidatePath in Directory.GetFiles(outputDirectory, searchPattern))
+            foreach (string candidatePath in EditorFileSystemPath.ListFiles(outputDirectory, searchPattern))
             {
                 if (string.Equals(
                         Path.GetFullPath(candidatePath),
@@ -315,19 +318,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(resolverSearchDirectories != null, "resolverSearchDirectories must not be null.");
 
             DefaultAssemblyResolver resolver = new DefaultAssemblyResolver();
-            resolver.AddSearchDirectory(Path.GetDirectoryName(sourceDllPath));
+            AddSearchDirectory(resolver, Path.GetDirectoryName(sourceDllPath));
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            resolver.AddSearchDirectory(CompiledAssemblyLayout.Resolve(projectRoot).CompiledAssembliesDirectory);
+            AddSearchDirectory(resolver, CompiledAssemblyLayout.Resolve(projectRoot).CompiledAssembliesDirectory);
 
             foreach (string searchDirectory in resolverSearchDirectories)
             {
-                if (string.IsNullOrEmpty(searchDirectory) || !Directory.Exists(searchDirectory))
+                if (string.IsNullOrEmpty(searchDirectory) || !Directory.Exists(EditorFileSystemPath.GetFileSystemPath(searchDirectory)))
                 {
                     continue;
                 }
 
-                resolver.AddSearchDirectory(searchDirectory);
+                AddSearchDirectory(resolver, searchDirectory);
             }
 
             // Why not: walk AppDomain assemblies for extra search dirs — Assembly.Load(byte[])
@@ -336,6 +339,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // instead; hardcoding Editor Contents Managed paths fails on Unity 6 layouts.
 
             return resolver;
+        }
+
+        // Why with room: the resolver looks for a dll by appending its name to the directory.
+        private static void AddSearchDirectory(DefaultAssemblyResolver resolver, string directory)
+        {
+            resolver.AddSearchDirectory(
+                EditorFileSystemPath.GetFileSystemPathWithRoom(directory, RoomForReferenceFileName));
         }
 
         private static void ExposeInternalsOfType(TypeDefinition type)
