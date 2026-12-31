@@ -36,14 +36,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// Whether a file that <see cref="SearchPattern"/> listed is a copy of the assembly, one that
-        /// an earlier version named with the whole Mvid included.
+        /// Whether a file whose name starts with the assembly's name and the separator, as every file
+        /// <see cref="SearchPattern"/> lists does, is a copy of the assembly or the temporary file of
+        /// one. A copy an earlier version named with the whole Mvid counts too.
         /// </summary>
         internal static bool IsCopyOf(string assemblyName, string listedPath)
         {
-            // The name starts with the assembly name and the separator, because the pattern does.
-            string name = Path.GetFileNameWithoutExtension(listedPath);
-            string mvid = name.Substring(Math.Min(name.Length, assemblyName.Length + Separator.Length));
+            string name = Path.GetFileName(listedPath);
+            string end = name.Substring(Math.Min(name.Length, assemblyName.Length + Separator.Length));
+            // Why the first dot: the extension follows the Mvid, and a temporary file's suffix the extension.
+            string mvid = end.Split('.')[0];
             return HotReloadShortGuid.IsShortened(mvid, MvidDigitCount) || HotReloadShortGuid.IsWhole(mvid);
         }
     }

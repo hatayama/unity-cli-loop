@@ -148,6 +148,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string currentCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(currentArtifactId));
             string currentExposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(currentArtifactId));
             string otherAssemblyCopy = CreateCacheFile(PublicizedRoot, "Assembly-CSharp-" + NewId() + ".dll");
+            string otherAssemblyWithTheSameStart = CreateCacheFile(
+                PublicizedRoot,
+                ArtifactCopyName(HotReloadIntroducedTypeArtifactId.Create() + "-Tools"));
             string nonHexIdentifier = CreateCacheFile(
                 PublicizedRoot,
                 HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + new string('z', 16) + "-" + NewId() + ".dll");
@@ -161,6 +164,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(File.Exists(currentCopy), Is.True);
             Assert.That(File.Exists(currentExposedCopy), Is.True);
             Assert.That(File.Exists(otherAssemblyCopy), Is.True);
+            Assert.That(File.Exists(otherAssemblyWithTheSameStart), Is.True);
             Assert.That(File.Exists(nonHexIdentifier), Is.True);
             Assert.That(File.Exists(missingSeparator), Is.True);
         }

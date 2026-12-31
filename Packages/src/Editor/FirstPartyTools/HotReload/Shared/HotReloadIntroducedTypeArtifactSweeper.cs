@@ -131,7 +131,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             string candidate = fileName.Substring(prefix.Length, separatorIndex - prefix.Length);
-            if (!HotReloadIntroducedTypeArtifactId.IsArtifactId(candidate))
+            if (!HotReloadIntroducedTypeArtifactId.IsArtifactId(candidate)
+                || !HotReloadReferenceCopyName.IsCopyOf(prefix + candidate, fileName))
             {
                 return false;
             }
