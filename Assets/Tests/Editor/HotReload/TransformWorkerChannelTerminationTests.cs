@@ -64,7 +64,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Terminate_WhenQuitDeclinedAndOsRefusesKillOfLiveProcess_LogsErrorAndDisposes()
         {
-            Win32Exception refusal = new Win32Exception(5);
+            // Why a message of its own: the system words this error in its display language and may end
+            // it with a line break, and neither is what this test is about.
+            Win32Exception refusal = new Win32Exception(5, "kill refused by the system");
             FakeChannel channel = new FakeChannel
             {
                 QuitResult = false,
