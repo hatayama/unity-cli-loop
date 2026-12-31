@@ -199,6 +199,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             WriteSourceWrittenBeforeTheCompile(interruptedSource, "edited");
             File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, unlistedSource), "copy");
             File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(temporaryDirectory, interruptedSource), "older");
+            File.WriteAllText(HotReloadSourceSnapshotLayout.SourcePath(temporaryDirectory, unlistedSource), "older");
             string unlistedName = HotReloadSourceSnapshotLayout.SourceFileName(unlistedSource);
             string interruptedName = HotReloadSourceSnapshotLayout.SourceFileName(interruptedSource);
             HotReloadSourceStampManifest.Write(directory, new[]
@@ -215,6 +216,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 File.ReadAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, interruptedSource)),
                 Is.EqualTo("edited"));
+            Assert.That(
+                File.ReadAllText(HotReloadSourceSnapshotLayout.SourcePath(directory, unlistedSource)),
+                Is.EqualTo("copy"));
             Assert.That(Directory.Exists(temporaryDirectory), Is.False);
         }
 
