@@ -45,15 +45,7 @@ func (err NotFoundError) Error() string {
 // then in the folder Unity Hub was told to use instead, then at the Editors added to Unity Hub by hand, and returns a
 // NotFoundError when none of them has it.
 func Find(version string) (string, error) {
-	return machine{
-		goos:        runtime.GOOS,
-		environment: nativepath.DefaultEnvironment(),
-		open:        func(path string) (io.ReadCloser, error) { return os.Open(path) },
-		exists: func(path string) bool {
-			_, err := os.Stat(path)
-			return err == nil
-		},
-	}.find(version)
+	return thisMachine().find(version)
 }
 
 // machine is what the lookup reads of the computer it runs on, so that the places of every platform can be checked on
@@ -63,6 +55,28 @@ type machine struct {
 	environment nativepath.Environment
 	open        func(string) (io.ReadCloser, error)
 	exists      func(string) bool
+	// list returns the names in a folder, and none for a folder that cannot be read.
+	list func(string) []string
+}
+
+func thisMachine() machine {
+	return machine{
+		goos:        runtime.GOOS,
+		environment: nativepath.DefaultEnvironment(),
+		open:        func(path string) (io.ReadCloser, error) { return os.Open(path) },
+		exists: func(path string) bool {
+			_, err := os.Stat(path)
+			return err == nil
+		},
+		list: func(folder string) []string {
+			entries, _ := os.ReadDir(folder)
+			names := []string{}
+			for _, entry := range entries {
+				names = append(names, entry.Name())
+			}
+			return names
+		},
+	}
 }
 
 func (m machine) find(version string) (string, error) {
@@ -97,11 +111,20 @@ func isFolderName(version string) bool {
 
 // defaultExecutables returns where an Editor of version is when Unity Hub installed it to its default folder.
 func (m machine) defaultExecutables(version string) []string {
+	executables := []string{}
+	for _, folder := range m.defaultFolders() {
+		executables = append(executables, m.executablesInFolder(folder, version)...)
+	}
+	return executables
+}
+
+// defaultFolders returns the folders Unity Hub installs Editors to unless it is told otherwise.
+func (m machine) defaultFolders() []string {
 	switch m.goos {
 	case "darwin":
-		return m.executablesInFolder("/Applications/Unity/Hub/Editor", version)
+		return []string{"/Applications/Unity/Hub/Editor"}
 	case "windows":
-		executables := []string{}
+		folders := []string{}
 		for _, base := range []string{
 			m.environment.Getenv("ProgramFiles"),
 			m.environment.Getenv("ProgramFiles(x86)"),
@@ -109,10 +132,10 @@ func (m machine) defaultExecutables(version string) []string {
 			`C:\Program Files`,
 		} {
 			if base != "" {
-				executables = append(executables, m.executablesInFolder(nativepath.Join(m.goos, base, "Unity", "Hub", "Editor"), version)...)
+				folders = append(folders, nativepath.Join(m.goos, base, "Unity", "Hub", "Editor"))
 			}
 		}
-		return executables
+		return folders
 	default:
 		// An unknown home directory yields no place rather than a relative path that would be resolved against the
 		// caller's working directory.
@@ -120,18 +143,24 @@ func (m machine) defaultExecutables(version string) []string {
 		if err != nil || homeDir == "" {
 			return nil
 		}
-		return m.executablesInFolder(nativepath.Join(m.goos, homeDir, "Unity", "Hub", "Editor"), version)
+		return []string{nativepath.Join(m.goos, homeDir, "Unity", "Hub", "Editor")}
 	}
 }
 
 // chosenFolderExecutables returns where an Editor of version is when Unity Hub installed it to the folder the user chose.
 func (m machine) chosenFolderExecutables(version string) []string {
-	var folder string
-	m.readHubFile(chosenFolderFileName, &folder)
+	folder := m.chosenFolder()
 	if folder == "" {
 		return nil
 	}
 	return m.executablesInFolder(folder, version)
+}
+
+// chosenFolder returns the folder the user told Unity Hub to install Editors to, or "" while the default one is used.
+func (m machine) chosenFolder() string {
+	var folder string
+	m.readHubFile(chosenFolderFileName, &folder)
+	return folder
 }
 
 // executablesInFolder returns where an Editor of version can be in a folder Unity Hub installs Editors to.
@@ -154,6 +183,17 @@ func (m machine) executablesInFolder(folder string, version string) []string {
 
 // handAddedExecutables returns the Editors of version that were added to Unity Hub by hand.
 func (m machine) handAddedExecutables(version string) []string {
+	executables := []string{}
+	for _, editor := range m.handAddedEditors() {
+		if editor.Version == version {
+			executables = append(executables, editor.ExecutablePath)
+		}
+	}
+	return executables
+}
+
+// handAddedEditors returns the Editors that were added to Unity Hub by hand, also those that are gone by now.
+func (m machine) handAddedEditors() []Editor {
 	var list struct {
 		Data []struct {
 			Version string `json:"version"`
@@ -163,7 +203,7 @@ func (m machine) handAddedExecutables(version string) []string {
 	}
 	m.readHubFile(handEditorsFileName, &list)
 
-	executables := []string{}
+	editors := []Editor{}
 	for _, editor := range list.Data {
 		location := firstString(editor.Location)
 		if location == "" {
@@ -172,15 +212,13 @@ func (m machine) handAddedExecutables(version string) []string {
 		executable, versionFile := m.filesOfHandAddedEditor(location)
 		// Why the Editor's own word comes first: Unity Hub keeps the version it found when the Editor was added. An
 		// Editor replaced in place by another version would open the project and convert it, in batch mode without asking.
-		foundVersion := m.builtVersion(versionFile)
-		if foundVersion == "" {
-			foundVersion = editor.Version
+		version := m.builtVersion(versionFile)
+		if version == "" {
+			version = editor.Version
 		}
-		if foundVersion == version {
-			executables = append(executables, executable)
-		}
+		editors = append(editors, Editor{Version: version, ExecutablePath: executable})
 	}
-	return executables
+	return editors
 }
 
 // firstString returns value when it is a string, its first element when it is a list of strings, and otherwise "".
@@ -195,13 +233,11 @@ func firstString(value any) string {
 // filesOfHandAddedEditor returns the executable of the Editor Unity Hub recorded at location, and the file that carries
 // its version. The Hub records the application bundle on macOS and the executable elsewhere.
 func (m machine) filesOfHandAddedEditor(location string) (string, string) {
+	executable := location
 	if m.goos == "darwin" {
-		contents := nativepath.Join(m.goos, location, "Contents")
-		return nativepath.Join(m.goos, contents, "MacOS", "Unity"),
-			nativepath.Join(m.goos, contents, "Resources", builtinResourcesFileName)
+		executable = nativepath.Join(m.goos, location, "Contents", "MacOS", "Unity")
 	}
-	editorFolder := location[:strings.LastIndexAny(location, `\/`)+1]
-	return location, nativepath.Join(m.goos, editorFolder, "Data", "Resources", builtinResourcesFileName)
+	return executable, nativepath.Join(m.goos, m.resourcesFolder(executable), builtinResourcesFileName)
 }
 
 // builtVersion returns the version in the header of an Editor's own resource file, or "" when it cannot be read.
