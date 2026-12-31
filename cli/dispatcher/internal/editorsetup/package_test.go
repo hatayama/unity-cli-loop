@@ -1,0 +1,160 @@
+package editorsetup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestHubModulesAreWhatTheHubWrites(t *testing.T) {
+	// Verifies the list of modules against entries Unity Hub wrote itself: a module of its own, one inside it that the
+	// Hub shows, and one it selects together with its parent.
+	offered := `[{
+		"id": "android", "name": "Android Build Support", "description": "Allows <b>Android</b>", "category": "PLATFORM",
+		"url": "https://example.com/android.pkg", "integrity": "md5-abc==",
+		"downloadSize": {"value": 11}, "installedSize": {"value": 12}, "hidden": false, "preSelected": false,
+		"destination": "{UNITY_PATH}/PlaybackEngines/AndroidPlayer",
+		"subModules": [{
+			"id": "sdk", "name": "SDK", "description": "Tools", "category": "PLATFORM", "url": "https://example.com/sdk.zip", "integrity": "",
+			"downloadSize": {"value": 21}, "installedSize": {"value": 22}, "hidden": false, "preSelected": true, "destination": "{UNITY_PATH}/SDK",
+			"eula": [{"url": "https://example.com/terms", "label": "Terms", "message": "Read them"}],
+			"subModules": [{
+				"id": "build-tools", "name": "Build Tools", "description": "", "category": "PLATFORM", "url": "https://example.com/tools.zip",
+				"downloadSize": {"value": 31}, "installedSize": {"value": 32}, "hidden": true, "destination": "{UNITY_PATH}/SDK/tools",
+				"extractedPathRename": {"from": "{UNITY_PATH}/SDK/tools/android-16", "to": "{UNITY_PATH}/SDK/tools/36.0.0"}
+			}]
+		}]
+	}, {
+		"id": "language-ja", "name": "日本語", "description": "日本語", "category": "LANGUAGE_PACK", "url": "https://example.com/ja",
+		"downloadSize": {"value": 41}, "installedSize": {"value": 41}
+	}]`
+	written := `[{
+		"id": "android", "name": "Android Build Support", "description": "Allows <b>Android</b>", "category": "Platforms",
+		"downloadUrl": "https://example.com/android.pkg", "downloadSize": 11, "installedSize": 12, "visible": true, "selected": false,
+		"destination": "{UNITY_PATH}/PlaybackEngines/AndroidPlayer", "parent": "", "sync": "", "eulaUrl1": "", "eulaLabel1": "",
+		"eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false, "checksum": "md5-abc=="
+	}, {
+		"id": "sdk", "name": "SDK", "description": "Tools", "category": "Platforms", "downloadUrl": "https://example.com/sdk.zip",
+		"downloadSize": 21, "installedSize": 22, "visible": true, "selected": false, "destination": "{UNITY_PATH}/SDK",
+		"parent": "android", "sync": "", "eulaUrl1": "https://example.com/terms", "eulaLabel1": "Terms", "eulaMessage": "Read them",
+		"renameTo": "", "renameFrom": "", "preselected": true
+	}, {
+		"id": "build-tools", "name": "Build Tools", "description": "", "category": "Platforms", "downloadUrl": "https://example.com/tools.zip",
+		"downloadSize": 31, "installedSize": 32, "visible": false, "selected": false, "destination": "{UNITY_PATH}/SDK/tools",
+		"parent": "sdk", "sync": "sdk", "eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "",
+		"renameTo": "{UNITY_PATH}/SDK/tools/36.0.0", "renameFrom": "{UNITY_PATH}/SDK/tools/android-16", "preselected": false
+	}, {
+		"id": "language-ja", "name": "日本語", "description": "日本語", "category": "Language packs (Preview)", "downloadUrl": "https://example.com/ja",
+		"downloadSize": 41, "installedSize": 41, "visible": true, "selected": false, "destination": "", "parent": "", "sync": "",
+		"eulaUrl1": "", "eulaLabel1": "", "eulaMessage": "", "renameTo": "", "renameFrom": "", "preselected": false
+	}]`
+	var modules []offeredModule
+	if err := json.Unmarshal([]byte(offered), &modules); err != nil {
+		t.Fatal(err)
+	}
+
+	content, err := hubModules(modules)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got, want []map[string]any
+	if err := errors.Join(json.Unmarshal(content, &got), json.Unmarshal([]byte(written), &want)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+func TestHasIntegrity(t *testing.T) {
+	// Verifies every kind of hash with the right value and with a wrong one, and that a kind nobody knows yet does not
+	// stand in the way.
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]bool{
+		"md5-mgNkuembtIDdJeHwKEyFVQ==":                        true,
+		"md5-AgNkuembtIDdJeHwKEyFVQ==":                        false,
+		"sha256-7XACtDnprIRfIjV9giusFERzD722AW0+yUMil7nsn3M=": true,
+		"sha256-AAAAAAnprIRfIjV9giusFERzD6ccRbqREXu9PnucM3M=": false,
+		"sha384-AAAA": false,
+		"sha512-AAAA": false,
+		"blake9-AAAA": true,
+		"":            true,
+	}
+	for integrity, want := range cases {
+		if got, err := hasIntegrity(context.Background(), path, integrity); err != nil || got != want {
+			t.Errorf("%q: got %t, %v, want %t", integrity, got, err, want)
+		}
+	}
+}
+
+func TestSignerError(t *testing.T) {
+	// Verifies that only a package Unity signed is accepted, going by what macOS says about it.
+	const chain = "\n   Certificate Chain:\n    1. Developer ID Installer: "
+	cases := map[string]struct {
+		output string
+		runErr error
+		isFine bool
+	}{
+		"Unity":             {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Unity Technologies SF (9QW8UQUTAA)", isFine: true},
+		"another developer": {output: "Status: signed by a developer certificate issued by Apple for distribution" + chain + "Somebody Else (ABCDE12345)"},
+		"self-made":         {output: "Status: signed by untrusted certificate" + chain + "Unity Technologies SF (9QW8UQUTAA)"},
+		"no signature":      {output: "Status: no signature", runErr: errors.New("exit status 1")},
+		"broken signature":  {output: "Status: package is invalid" + chain + "Unity Technologies SF (9QW8UQUTAA)", runErr: errors.New("exit status 1")},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := signerError(testCase.output, testCase.runErr); (err == nil) != testCase.isFine {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestThisMachineUnpacksAPackageAndKnowsWhoSignedIt(t *testing.T) {
+	// Verifies the programs of macOS that the installation relies on, with a package made here: its files come out where
+	// the Editor is looked for, its missing signature is noticed, and the free space of the disk is known.
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS has these packages")
+	}
+	machine := thisMachine(t.TempDir())
+	files := t.TempDir()
+	if err := writeFile(filepath.Join(files, "Unity", executableInEditor), []byte("editor")); err != nil {
+		t.Fatal(err)
+	}
+	place := place{version: wantedVersion, staging: machine.folder}
+	component := filepath.Join(t.TempDir(), "Unity.pkg.tmp")
+	for _, command := range [][]string{
+		{"/usr/bin/pkgbuild", "--root", files, "--identifier", "com.example.editor", "--install-location", "/Applications/Unity", component},
+		{"/usr/bin/productbuild", "--package", component, place.packagePath()},
+	} {
+		if output, err := exec.Command(command[0], command[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, output)
+		}
+	}
+
+	folder, err := machine.unpackEditor(context.Background(), place)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if content, err := os.ReadFile(filepath.Join(folder, executableInEditor)); err != nil || string(content) != "editor" {
+		t.Fatalf("got %q, %v", content, err)
+	}
+	if err := machine.checkSigner(context.Background(), place.packagePath()); err == nil || !strings.Contains(err.Error(), "no signature") {
+		t.Fatalf("a package without a signature: %v", err)
+	}
+	if free, err := machine.freeBytes(machine.folder); err != nil || free <= 0 {
+		t.Fatalf("got %d, %v", free, err)
+	}
+}

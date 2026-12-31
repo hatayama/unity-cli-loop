@@ -1,0 +1,513 @@
+package editorsetup
+
+import (
+	"bytes"
+	"context"
+	"crypto/md5" //nolint:gosec // The hash Unity publishes.
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
+	"github.com/hatayama/unity-cli-loop/dispatcher/internal/filelock"
+)
+
+const (
+	wantedVersion = "6000.3.5f1"
+	plentyOfSpace = int64(1) << 50
+)
+
+// fakeUnity stands in for Unity's servers and for the machine an Editor is installed on.
+type fakeUnity struct {
+	setup setup
+	// packageContent is the package of every version.
+	packageContent []byte
+	offered        []map[string]any
+	// queries are the questions the release service got, and ranges what the download server was asked for.
+	queries []string
+	ranges  []string
+	// serve answers a request for the package.
+	serve http.HandlerFunc
+	// reports are the lines the caller got.
+	reports []string
+}
+
+func newFakeUnity(t *testing.T) *fakeUnity {
+	t.Helper()
+	unity := &fakeUnity{packageContent: bytes.Repeat([]byte("0123456789"), 100_000)}
+	unity.serve = func(writer http.ResponseWriter, request *http.Request) {
+		http.ServeContent(writer, request, "", time.Time{}, bytes.NewReader(unity.packageContent))
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/releases", func(writer http.ResponseWriter, request *http.Request) {
+		unity.queries = append(unity.queries, request.URL.RawQuery)
+		if err := json.NewEncoder(writer).Encode(map[string]any{"results": unity.offered}); err != nil {
+			t.Error(err)
+		}
+	})
+	mux.HandleFunc("/Unity.pkg", func(writer http.ResponseWriter, request *http.Request) {
+		unity.ranges = append(unity.ranges, request.Header.Get("Range"))
+		unity.serve(writer, request)
+	})
+	server := httptest.NewTLSServer(mux)
+	t.Cleanup(server.Close)
+	unity.setup = setup{
+		folder:            filepath.Join(t.TempDir(), "Hub", "Editor"),
+		architecture:      "ARM64",
+		releaseServiceURL: server.URL + "/releases",
+		client:            server.Client(),
+		silenceLimit:      10 * time.Second,
+		freeBytes:         func(string) (int64, error) { return plentyOfSpace, nil },
+		checkSigner:       func(context.Context, string) error { return nil },
+		unpack: func(_ context.Context, packagePath string, folder string) error {
+			content, err := os.ReadFile(packagePath)
+			if err != nil {
+				return err
+			}
+			return writeFile(filepath.Join(folder, "Unity.pkg.tmp", "Payload", "Unity", executableInEditor), content)
+		},
+	}
+	unity.offer("6000.3.5f10", wantedVersion)
+	return unity
+}
+
+// offer sets the versions the release service answers with.
+func (unity *fakeUnity) offer(versions ...string) {
+	address := strings.TrimSuffix(unity.setup.releaseServiceURL, "releases") + "Unity.pkg"
+	sum := md5.Sum(unity.packageContent) //nolint:gosec // The hash Unity publishes.
+	unity.offered = nil
+	for _, version := range versions {
+		download := func(architecture string, address string) map[string]any {
+			return map[string]any{
+				"url": address, "type": "PKG", "architecture": architecture,
+				"integrity":     "md5-" + base64.StdEncoding.EncodeToString(sum[:]),
+				"downloadSize":  map[string]any{"value": len(unity.packageContent)},
+				"installedSize": map[string]any{"value": 5_000_000},
+				"modules":       []any{},
+			}
+		}
+		unity.offered = append(unity.offered, map[string]any{
+			"version":   version,
+			"downloads": []any{download("X86_64", "https://example.invalid/other"), download("ARM64", address)},
+		})
+	}
+}
+
+func (unity *fakeUnity) install(ctx context.Context, version string) (string, error) {
+	return unity.setup.install(ctx, version, func(line string) { unity.reports = append(unity.reports, line) })
+}
+
+func (unity *fakeUnity) stagingFolder() string {
+	return filepath.Join(unity.setup.folder, stagingFolderPrefix+wantedVersion)
+}
+
+func writeFile(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, content, 0o755)
+}
+
+// namesIn returns the names in a folder, and none when it does not exist.
+func namesIn(t *testing.T, folder string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func (unity *fakeUnity) assertInstalled(t *testing.T, version string) {
+	t.Helper()
+	if names := namesIn(t, unity.setup.folder); !slices.Equal(names, []string{version}) {
+		t.Fatalf("the folder of the Editors has %q, want only %s", names, version)
+	}
+	content, err := os.ReadFile(filepath.Join(unity.setup.folder, version, executableInEditor))
+	if err != nil || !bytes.Equal(content, unity.packageContent) {
+		t.Fatalf("the Editor is not what Unity sent (%d bytes, %v)", len(content), err)
+	}
+	if _, err := os.Stat(filepath.Join(unity.setup.folder, version, "modules.json")); err != nil {
+		t.Fatalf("Unity Hub could add no modules: %v", err)
+	}
+}
+
+func TestInstallPutsTheEditorWhereTheHubKeepsIt(t *testing.T) {
+	// Verifies the whole way: exactly the version asked for is installed for this architecture, into a folder that does
+	// not exist yet, nothing else is left there, and the caller can follow the download without being flooded.
+	unity := newFakeUnity(t)
+
+	version, err := unity.install(context.Background(), wantedVersion)
+
+	if err != nil || version != wantedVersion {
+		t.Fatalf("got %q, %v", version, err)
+	}
+	unity.assertInstalled(t, wantedVersion)
+	if query := unity.queries[0]; !strings.Contains(query, "version="+wantedVersion) || !strings.Contains(query, "architecture=ARM64") {
+		t.Fatalf("asked for %q", query)
+	}
+	if text := strings.Join(unity.reports, "\n"); !strings.Contains(text, "50% of 0.0 GB") || len(unity.reports) > progressSteps+5 {
+		t.Fatalf("%d reports:\n%s", len(unity.reports), text)
+	}
+}
+
+func TestInstallTakesTheNewestLongTermVersionWhenNoneIsNamed(t *testing.T) {
+	// Verifies that the highest version wins, not the one released last: older lines get fixes after a newer one is out.
+	unity := newFakeUnity(t)
+	unity.offer("6000.3.31f1", "6000.7.1f1", "6000.7.0f1")
+
+	version, err := unity.install(context.Background(), "")
+
+	if err != nil || version != "6000.7.1f1" {
+		t.Fatalf("got %q, %v", version, err)
+	}
+	unity.assertInstalled(t, "6000.7.1f1")
+	if !strings.Contains(unity.queries[0], "stream=LTS") || strings.Contains(unity.queries[0], "version=") {
+		t.Fatalf("asked for %q", unity.queries[0])
+	}
+}
+
+func TestInstallGoesOnAfterALostConnection(t *testing.T) {
+	// Verifies that a connection that breaks or falls silent is made again, that only the missing part is asked for, and
+	// that a server which always sends everything is fine too.
+	half := 500_000
+	cases := map[string]struct {
+		firstAnswer func(unity *fakeUnity, writer http.ResponseWriter, request *http.Request)
+		ignoreRange bool
+	}{
+		"broken": {firstAnswer: func(*fakeUnity, http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }},
+		"silent": {firstAnswer: func(_ *fakeUnity, _ http.ResponseWriter, request *http.Request) { <-request.Context().Done() }},
+		"broken, server without ranges": {
+			firstAnswer: func(*fakeUnity, http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, ignoreRange: true,
+		},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			unity := newFakeUnity(t)
+			unity.setup.silenceLimit = 500 * time.Millisecond
+			whole := unity.serve
+			unity.serve = func(writer http.ResponseWriter, request *http.Request) {
+				if len(unity.ranges) > 1 {
+					if testCase.ignoreRange {
+						request.Header.Del("Range")
+					}
+					whole(writer, request)
+					return
+				}
+				writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
+				_, _ = writer.Write(unity.packageContent[:half])
+				_ = http.NewResponseController(writer).Flush()
+				testCase.firstAnswer(unity, writer, request)
+			}
+
+			if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+				t.Fatal(err)
+			}
+
+			unity.assertInstalled(t, wantedVersion)
+			if want := []string{"", fmt.Sprintf("bytes=%d-", half)}; !slices.Equal(unity.ranges, want) {
+				t.Fatalf("asked for %q, want %q", unity.ranges, want)
+			}
+		})
+	}
+}
+
+func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
+	// Verifies that a download stopped by the caller stays, that the error says where, and that the next call asks only
+	// for the rest and leaves nothing behind.
+	unity := newFakeUnity(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	half := 500_000
+	whole := unity.serve
+	unity.serve = func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
+		_, _ = writer.Write(unity.packageContent[:half])
+		_ = http.NewResponseController(writer).Flush()
+		for fileSize(filepath.Join(unity.stagingFolder(), packageFileName)) < int64(half) {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		<-request.Context().Done()
+	}
+
+	_, err := unity.install(ctx, wantedVersion)
+
+	failure := asCLIError(t, err)
+	if failure.ErrorCode != "INTERRUPTED" || failure.Details["DownloadFolder"] != unity.stagingFolder() {
+		t.Fatalf("got %+v", failure)
+	}
+	if names := namesIn(t, unity.setup.folder); !slices.Equal(names, []string{filepath.Base(unity.stagingFolder())}) {
+		t.Fatalf("the folder of the Editors has %q", names)
+	}
+
+	unity.serve = whole
+	unity.reports = nil
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+	unity.assertInstalled(t, wantedVersion)
+	if last := unity.ranges[len(unity.ranges)-1]; len(unity.ranges) != 2 || last != fmt.Sprintf("bytes=%d-", half) {
+		t.Fatalf("asked for %q", unity.ranges)
+	}
+	if !strings.Contains(strings.Join(unity.reports, "\n"), "Going on with the download of Unity "+wantedVersion+": 50%") {
+		t.Fatalf("the reader does not learn that the download goes on: %q", unity.reports)
+	}
+}
+
+func TestInstallEndsWhenItIsInterruptedWhileUnpacking(t *testing.T) {
+	// Verifies that an interruption during the last long step is reported as one, that the unpacked files are deleted and
+	// the finished download is not asked for again.
+	unity := newFakeUnity(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	unpack := unity.setup.unpack
+	unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+		cancel()
+		return errors.Join(unpack(ctx, packagePath, folder), errors.New("signal: killed"))
+	}
+
+	_, err := unity.install(ctx, wantedVersion)
+
+	if failure := asCLIError(t, err); failure.ErrorCode != "INTERRUPTED" {
+		t.Fatalf("got %+v", failure)
+	}
+	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, []string{packageFileName, lockFileName}) {
+		t.Fatalf("left %q", names)
+	}
+	unity.setup.unpack = unpack
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+	unity.assertInstalled(t, wantedVersion)
+	if len(unity.ranges) != 1 {
+		t.Fatalf("downloaded again: %q", unity.ranges)
+	}
+}
+
+func asCLIError(t *testing.T, err error) clierrors.CLIError {
+	t.Helper()
+	if err == nil {
+		t.Fatal("no error")
+	}
+	return clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "launch", ProjectRoot: "<PROJECT_ROOT>"})
+}
+
+func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
+	// Verifies for each thing that can go wrong that the error names it and says what to do, that no Editor seems to be
+	// installed, and that only a download the next attempt can use stays.
+	broken := errors.New("broken")
+	cases := map[string]struct {
+		change       func(*testing.T, *fakeUnity)
+		want         string
+		wantPassing  bool
+		wantDownload bool
+	}{
+		"version Unity does not have": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.offer("6000.3.5f10") }, want: "offers no download",
+		},
+		"nothing for this architecture": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.setup.architecture = "RISC_V" }, want: "offers no download",
+		},
+		"release service in trouble": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.setup.releaseServiceURL += "/none" }, want: "release service", wantPassing: true,
+		},
+		"address without encryption": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				download := unity.offered[1]["downloads"].([]any)[1].(map[string]any)
+				download["url"] = "http://example.invalid/Unity.pkg"
+			},
+			want: "release service", wantPassing: true,
+		},
+		"package that is gone": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.serve = http.NotFound }, want: "download of Unity " + wantedVersion + " failed",
+		},
+		"download server in trouble": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.serve = func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusBadGateway) }
+			},
+			want: "download of Unity " + wantedVersion + " failed", wantPassing: true,
+		},
+		"connection that keeps breaking": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.serve = func(writer http.ResponseWriter, request *http.Request) {
+					if len(unity.ranges) == 1 {
+						writer.Header().Set("Content-Length", fmt.Sprint(len(unity.packageContent)))
+						_, _ = writer.Write(unity.packageContent[:1000])
+						_ = http.NewResponseController(writer).Flush()
+					}
+					panic(http.ErrAbortHandler)
+				}
+			},
+			want: "download of Unity " + wantedVersion + " failed", wantPassing: true, wantDownload: true,
+		},
+		"damaged package": {
+			change: func(_ *testing.T, unity *fakeUnity) { unity.packageContent[7]++ }, want: "damaged", wantPassing: true,
+		},
+		"package of somebody else": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.setup.checkSigner = func(context.Context, string) error { return broken }
+			},
+			want: "not signed by Unity",
+		},
+		"package that cannot be unpacked": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unpack := unity.setup.unpack
+				unity.setup.unpack = func(ctx context.Context, packagePath string, folder string) error {
+					return errors.Join(unpack(ctx, packagePath, folder), broken)
+				}
+			},
+			want: "was not installed", wantDownload: true,
+		},
+		"package without an Editor": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.setup.unpack = func(_ context.Context, _ string, folder string) error {
+					return writeFile(filepath.Join(folder, "Unity.pkg.tmp", "Payload", "readme"), nil)
+				}
+			},
+			want: "not laid out as expected", wantDownload: true,
+		},
+		"full disk": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				needed := int64(len(unity.packageContent)) + 5_000_000 + spareBytes
+				unity.setup.freeBytes = func(string) (int64, error) { return needed - 1, nil }
+			},
+			want: "not enough space",
+		},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			unity := newFakeUnity(t)
+			testCase.change(t, unity)
+
+			_, err := unity.install(context.Background(), wantedVersion)
+
+			failure := asCLIError(t, err)
+			if failure.ErrorCode != "UNITY_EDITOR_INSTALL_FAILED" || !strings.Contains(failure.Message, testCase.want) || failure.Command != "launch" {
+				t.Fatalf("got %+v, want something about %q", failure, testCase.want)
+			}
+			if failure.Retryable != testCase.wantPassing || len(failure.NextActions) == 0 {
+				t.Fatalf("got %+v, want retryable %t and something to do", failure, testCase.wantPassing)
+			}
+			left := []string{}
+			if testCase.wantDownload {
+				left = []string{packageFileName, lockFileName}
+			}
+			if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, left) {
+				t.Fatalf("left %q, want %q", names, left)
+			}
+			if _, isNamed := failure.Details["DownloadFolder"]; isNamed != testCase.wantDownload {
+				t.Fatalf("the error does not match what is left: %+v", failure)
+			}
+			if _, err := os.Stat(filepath.Join(unity.setup.folder, wantedVersion)); !os.IsNotExist(err) {
+				t.Fatalf("an Editor seems to be installed: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallNeedsLessSpaceForTheRestOfADownload(t *testing.T) {
+	// Verifies that what is downloaded already is not counted again as space that has to be free.
+	unity := newFakeUnity(t)
+	if err := writeFile(filepath.Join(unity.stagingFolder(), packageFileName), unity.packageContent[:900_000]); err != nil {
+		t.Fatal(err)
+	}
+	unity.setup.freeBytes = func(string) (int64, error) { return 100_000 + 5_000_000 + spareBytes, nil }
+
+	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	unity.assertInstalled(t, wantedVersion)
+}
+
+func TestInstallLeavesWhatIsInItsPlace(t *testing.T) {
+	// Verifies that nothing is downloaded over an Editor that another uloop has just installed, nor over a folder of that
+	// name with something else in it, and that both stay as they are.
+	cases := map[string]struct {
+		file      string
+		wantError string
+	}{
+		"Editor":         {file: executableInEditor},
+		"something else": {file: "notes.txt", wantError: "is not in it"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			unity := newFakeUnity(t)
+			path := filepath.Join(unity.setup.folder, wantedVersion, testCase.file)
+			if err := writeFile(path, []byte("mine")); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err := unity.install(context.Background(), wantedVersion)
+
+			if (err == nil) != (testCase.wantError == "") || err != nil && !strings.Contains(err.Error(), testCase.wantError) {
+				t.Fatalf("got %v", err)
+			}
+			if content, err := os.ReadFile(path); err != nil || string(content) != "mine" {
+				t.Fatalf("got %q, %v", content, err)
+			}
+			if len(unity.ranges) != 0 || len(namesIn(t, unity.setup.folder)) != 1 {
+				t.Fatalf("downloaded %q, and the folder has %q", unity.ranges, namesIn(t, unity.setup.folder))
+			}
+		})
+	}
+}
+
+func TestInstallDoesNotDisturbAnotherOne(t *testing.T) {
+	// Verifies that a second installation of the same version stops at once and leaves the download of the first alone.
+	unity := newFakeUnity(t)
+	download := filepath.Join(unity.stagingFolder(), packageFileName)
+	if err := writeFile(download, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := os.Create(filepath.Join(unity.stagingFolder(), lockFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	if isMine, err := filelock.TryLock(lock); err != nil || !isMine {
+		t.Fatal(err)
+	}
+
+	_, installErr := unity.install(context.Background(), wantedVersion)
+
+	if failure := asCLIError(t, installErr); !strings.Contains(failure.Message, "Another uloop") || !failure.Retryable {
+		t.Fatalf("got %+v", failure)
+	}
+	if content, err := os.ReadFile(download); err != nil || string(content) != "first" {
+		t.Fatalf("got %q, %v", content, err)
+	}
+}
+
+func TestInstallSaysWhenTheFolderIsNotTheUsers(t *testing.T) {
+	// Verifies that a folder only an administrator may write to leads to Unity Hub, which can ask for a password.
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("the permissions of a folder do not stop this user")
+	}
+	unity := newFakeUnity(t)
+	parent := filepath.Dir(unity.setup.folder)
+	if err := os.MkdirAll(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := unity.install(context.Background(), wantedVersion)
+
+	if failure := asCLIError(t, err); !strings.Contains(failure.Message, unity.setup.folder) || !strings.Contains(failure.NextActions[0], "Unity Hub") {
+		t.Fatalf("got %+v", failure)
+	}
+}

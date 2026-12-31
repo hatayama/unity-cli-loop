@@ -121,3 +121,21 @@ func TestFindNewestWithoutAnyEditor(t *testing.T) {
 		t.Fatalf("found %+v on a machine without an Editor", got)
 	}
 }
+
+func TestFolderForNewEditorsIsWhereTheHubInstallsTo(t *testing.T) {
+	// Verifies on every platform that a new Editor goes to the folder the user chose in Unity Hub, and to the default
+	// one while none is chosen.
+	for _, paths := range allPlatformPaths() {
+		t.Run(paths.goos, func(t *testing.T) {
+			chosen, chosenErr := fakeMachine(paths.goos, map[string]string{paths.chosenFolderFile: jsonString(paths.chosenFolder)}).folderForNewEditors()
+			usual, usualErr := fakeMachine(paths.goos, map[string]string{paths.chosenFolderFile: `""`}).folderForNewEditors()
+
+			if chosenErr != nil || chosen != paths.chosenFolder {
+				t.Errorf("got %q, %v, want the chosen folder %q", chosen, chosenErr, paths.chosenFolder)
+			}
+			if usualErr != nil || usual == "" || !strings.HasPrefix(paths.defaultEditor, usual) {
+				t.Errorf("got %q, %v, want the default folder with %q", usual, usualErr, paths.defaultEditor)
+			}
+		})
+	}
+}

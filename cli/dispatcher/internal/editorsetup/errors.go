@@ -1,0 +1,192 @@
+package editorsetup
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
+)
+
+const (
+	errorCodeEditorInstallFailed = "UNITY_EDITOR_INSTALL_FAILED"
+	// unityTeamID is the id Apple gave Unity Technologies as a developer.
+	unityTeamID = "9QW8UQUTAA"
+	// shownOutputLength is how much of the output of a program an error shows, from its end.
+	shownOutputLength = 1000
+
+	sameCommandAction = "Run the same command again."
+	unityHubAction    = "Ask the user to install it with Unity Hub (https://unity.com/download)."
+)
+
+// Error reports that an Editor was not installed. Nothing of it is where Editors are looked for.
+type Error struct {
+	message string
+	actions []string
+	// isPassing is true when the same command can work a moment later without any change.
+	isPassing bool
+	// isInterruption is true when the caller stopped the command.
+	isInterruption bool
+	// leftDownloadIn is the folder with a download that the next attempt goes on from, and empty when there is none.
+	leftDownloadIn string
+	cause          error
+}
+
+func (err Error) Error() string {
+	return err.message
+}
+
+func (err Error) Unwrap() error {
+	return err.cause
+}
+
+// ToCLIError describes the failure and says what to do about it.
+func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
+	result := clierrors.CLIError{
+		ErrorCode:   errorCodeEditorInstallFailed,
+		Phase:       clierrors.ErrorPhaseExecution,
+		Retryable:   err.isPassing,
+		SafeToRetry: true,
+		ProjectRoot: context.ProjectRoot,
+		Command:     context.Command,
+	}
+	if err.isInterruption {
+		result = clierrors.ClassifyError(err.cause, context)
+	}
+	result.Message = err.message
+	result.NextActions = err.actions
+	result.Details = map[string]any{}
+	if err.cause != nil {
+		result.Details["Cause"] = err.cause.Error()
+	}
+	if err.leftDownloadIn != "" {
+		result.Details["DownloadFolder"] = err.leftDownloadIn
+		result.NextActions = append(result.NextActions[:len(result.NextActions):len(result.NextActions)],
+			"What was downloaded stays in Details.DownloadFolder, and the same command goes on from there. Delete that folder only when Unity is not wanted any more.")
+	}
+	return result
+}
+
+func interruptedError(version string, cause error) Error {
+	return Error{
+		message:        fmt.Sprintf("The command was interrupted before %s was installed.", editorName(version)),
+		actions:        []string{"Run the same command again to install it."},
+		isInterruption: true,
+		cause:          cause,
+	}
+}
+
+func releaseServiceError(version string, cause error) Error {
+	return Error{
+		message:   fmt.Sprintf("Unity's release service did not say where to download %s.", editorName(version)),
+		actions:   []string{"Run the same command again when the network is available."},
+		isPassing: true,
+		cause:     cause,
+	}
+}
+
+func notOfferedError(version string) Error {
+	return Error{
+		message: fmt.Sprintf("Unity offers no download of %s for this machine.", editorName(version)),
+		actions: []string{"Check the version. All released ones are at https://unity.com/releases/editor/archive."},
+	}
+}
+
+func downloadError(version string, cause error) Error {
+	return Error{
+		message:   fmt.Sprintf("The download of %s failed.", editorName(version)),
+		actions:   []string{"Run the same command again when the network is available. Details.Cause says what went wrong."},
+		isPassing: isWorthRetrying(cause),
+		cause:     cause,
+	}
+}
+
+func damagedError(version string) Error {
+	return Error{
+		message:   fmt.Sprintf("The download of %s was damaged and has been deleted.", editorName(version)),
+		actions:   []string{sameCommandAction},
+		isPassing: true,
+	}
+}
+
+func foreignPackageError(version string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("The download of %s is not signed by Unity and has been deleted.", editorName(version)),
+		actions: []string{unityHubAction, "Something between this machine and Unity's servers may have replaced the file. Tell the user."},
+		cause:   cause,
+	}
+}
+
+func noEditorInPackageError(version string) Error {
+	return Error{
+		message: fmt.Sprintf("The package of %s is not laid out as expected.", editorName(version)),
+		actions: []string{unityHubAction},
+	}
+}
+
+func folderError(folder string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("Cannot write to %s, where Unity Hub keeps its Editors.", folder),
+		actions: []string{"Ask the user to install it with Unity Hub (https://unity.com/download), which can ask for a password, or to choose a folder of their own in the Hub's settings."},
+		cause:   cause,
+	}
+}
+
+func targetInUseError(version string, target string) Error {
+	return Error{
+		message: fmt.Sprintf("%s exists, but %s is not in it.", target, editorName(version)),
+		actions: []string{"Look at what is in that folder, and delete it if it is what an unfinished installation left. Then run the same command again."},
+	}
+}
+
+func busyError(version string, cause error) Error {
+	return Error{
+		message:   fmt.Sprintf("Another uloop is installing %s right now.", editorName(version)),
+		actions:   []string{"Wait until it is done, then run the same command again."},
+		isPassing: true,
+		cause:     cause,
+	}
+}
+
+func spaceError(version string, folder string, needed int64, free int64) Error {
+	return Error{
+		message: fmt.Sprintf("There is not enough space for %s: the installation needs %s on the disk of %s, and %s are free.",
+			editorName(version), gigabytes(needed), folder, gigabytes(free)),
+		actions: []string{"Ask the user to free some space. Then run the same command again."},
+	}
+}
+
+func otherError(version string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("%s was not installed. Details.Cause says why.", editorName(version)),
+		actions: []string{"Solve what Details.Cause says, then run the same command again."},
+		cause:   cause,
+	}
+}
+
+func editorName(version string) string {
+	if version == "" {
+		return "the newest Unity"
+	}
+	return "Unity " + version
+}
+
+// signerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
+func signerError(output string, runErr error) error {
+	if runErr != nil || strings.Contains(output, "untrusted") || !strings.Contains(output, "("+unityTeamID+")") {
+		return commandError(output, errors.Join(errors.New("the signature is not Unity's"), runErr))
+	}
+	return nil
+}
+
+// commandError adds the end of what a program wrote to the error it ended with.
+func commandError(output string, runErr error) error {
+	if runErr == nil {
+		return nil
+	}
+	output = strings.TrimSpace(output)
+	if len(output) > shownOutputLength {
+		output = output[len(output)-shownOutputLength:]
+	}
+	return fmt.Errorf("%w: %s", runErr, output)
+}

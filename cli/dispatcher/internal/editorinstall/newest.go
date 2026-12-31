@@ -28,7 +28,7 @@ func FindNewest() (Editor, bool) {
 
 func (m machine) findNewest() (Editor, bool) {
 	versions := m.installedVersions()
-	slices.SortFunc(versions, func(left string, right string) int { return compareVersions(right, left) })
+	slices.SortFunc(versions, func(left string, right string) int { return CompareVersions(right, left) })
 	for _, version := range versions {
 		// Why ask again: a folder can be left without its Editor, and the version alone does not say which place has it.
 		if executablePath, err := m.find(version); err == nil {
@@ -57,9 +57,9 @@ func (m machine) installedVersions() []string {
 	return versions
 }
 
-// compareVersions orders two Unity versions, the older one first. Every alpha and beta comes before every released
+// CompareVersions orders two Unity versions, the older one first, as the functions of the package cmp do. Every alpha and beta comes before every released
 // version.
-func compareVersions(left string, right string) int {
+func CompareVersions(left string, right string) int {
 	return slices.Compare(versionOrder(left), versionOrder(right))
 }
 

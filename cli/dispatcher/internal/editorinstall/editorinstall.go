@@ -4,6 +4,7 @@ package editorinstall
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -145,6 +146,21 @@ func (m machine) defaultFolders() []string {
 		}
 		return []string{nativepath.Join(m.goos, homeDir, "Unity", "Hub", "Editor")}
 	}
+}
+
+// FolderForNewEditors returns the folder Unity Hub would install the next Editor to. It need not exist yet.
+func FolderForNewEditors() (string, error) {
+	return thisMachine().folderForNewEditors()
+}
+
+func (m machine) folderForNewEditors() (string, error) {
+	folders := append([]string{m.chosenFolder()}, m.defaultFolders()...)
+	for _, folder := range folders {
+		if folder != "" {
+			return folder, nil
+		}
+	}
+	return "", errors.New("the folder of Unity Hub's Editors is not known on this machine")
 }
 
 // chosenFolderExecutables returns where an Editor of version is when Unity Hub installed it to the folder the user chose.
