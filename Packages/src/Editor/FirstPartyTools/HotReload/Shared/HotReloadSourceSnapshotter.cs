@@ -215,54 +215,32 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string mvid = HotReloadAssemblyMvid.Read(candidate.DllPath);
             stats.MvidTicks += mvidWatch.Elapsed.Ticks;
             string assemblySnapshotDirectory = HotReloadSourceSnapshotLayout.AssemblyDirectory(projectRoot, assembly.Name, mvid);
-            if (!IsComplete(assemblySnapshotDirectory, assembly.SourceAssetPaths.Count))
+            HotReloadSnapshotSourceCheck check = new HotReloadSnapshotSourceCheck(
+                inputs.CompileStart.SuspectWritesFrom(dll.MtimeTicks),
+                candidate.DllPath,
+                candidate.PdbPath,
+                mvid,
+                documentIndex,
+                inputs.PackageRoots,
+                inputs.PathComparison);
+            if (Directory.Exists(assemblySnapshotDirectory))
             {
-                if (Directory.Exists(assemblySnapshotDirectory))
-                {
-                    Directory.Delete(assemblySnapshotDirectory, recursive: true);
-                }
-
-                HotReloadSnapshotSourceCheck check = new HotReloadSnapshotSourceCheck(
-                    inputs.CompileStart.SuspectWritesFrom(dll.MtimeTicks),
-                    candidate.DllPath,
-                    candidate.PdbPath,
-                    mvid,
-                    documentIndex,
-                    inputs.PackageRoots,
-                    inputs.PathComparison);
-                System.Diagnostics.Stopwatch previousWatch = System.Diagnostics.Stopwatch.StartNew();
-                string previousSnapshotDirectory = FindReusablePreviousSnapshotDirectory(
-                    projectRoot,
-                    stampPath,
-                    assembly.Name,
-                    assemblySnapshotDirectory);
-                stats.StampTicks += previousWatch.Elapsed.Ticks;
-                if (previousSnapshotDirectory == null)
-                {
-                    HotReloadSourceSnapshotCopier.CaptureAtomically(
+                // Why asked only when the stamp does not match: a source that can never be copied must not
+                // have the assembly looked through on every domain reload.
+                if (HotReloadSourceSnapshotCopier.CopyMissingSources(
                         projectRoot,
                         assemblySnapshotDirectory,
                         assembly.SourceAssetPaths,
                         assembly.Name,
                         check,
-                        stats);
-                }
-                else
+                        stats))
                 {
-                    HotReloadSourceSnapshotCopier.CaptureIncrementally(
-                        projectRoot,
-                        assemblySnapshotDirectory,
-                        previousSnapshotDirectory,
-                        assembly.SourceAssetPaths,
-                        assembly.Name,
-                        check,
-                        stats);
+                    stats.AssembliesCaptured++;
                 }
-
-                stats.AssembliesCaptured++;
-                System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
-                DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
-                stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
+            }
+            else
+            {
+                CaptureNewSnapshot(projectRoot, assemblySnapshotDirectory, assembly, stampPath, check, stats);
             }
 
             // Write the stamp even when individual sources were skipped: retrying every domain
@@ -272,6 +250,49 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             System.Diagnostics.Stopwatch writeStampWatch = System.Diagnostics.Stopwatch.StartNew();
             WriteStamp(stampPath, mvid, dll.MtimeTicks, dll.ByteLength);
             stats.StampTicks += writeStampWatch.Elapsed.Ticks;
+        }
+
+        private static void CaptureNewSnapshot(
+            string projectRoot,
+            string assemblySnapshotDirectory,
+            HotReloadCaptureAssembly assembly,
+            string stampPath,
+            HotReloadSnapshotSourceCheck check,
+            HotReloadSnapshotCaptureStats stats)
+        {
+            System.Diagnostics.Stopwatch previousWatch = System.Diagnostics.Stopwatch.StartNew();
+            string previousSnapshotDirectory = FindReusablePreviousSnapshotDirectory(
+                projectRoot,
+                stampPath,
+                assembly.Name,
+                assemblySnapshotDirectory);
+            stats.StampTicks += previousWatch.Elapsed.Ticks;
+            if (previousSnapshotDirectory == null)
+            {
+                HotReloadSourceSnapshotCopier.CaptureAtomically(
+                    projectRoot,
+                    assemblySnapshotDirectory,
+                    assembly.SourceAssetPaths,
+                    assembly.Name,
+                    check,
+                    stats);
+            }
+            else
+            {
+                HotReloadSourceSnapshotCopier.CaptureIncrementally(
+                    projectRoot,
+                    assemblySnapshotDirectory,
+                    previousSnapshotDirectory,
+                    assembly.SourceAssetPaths,
+                    assembly.Name,
+                    check,
+                    stats);
+            }
+
+            stats.AssembliesCaptured++;
+            System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
+            DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
+            stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
         }
 
         /// <summary>

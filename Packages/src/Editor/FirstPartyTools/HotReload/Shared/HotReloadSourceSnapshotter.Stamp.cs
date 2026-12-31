@@ -104,14 +104,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return previousSnapshotDirectory;
         }
 
-        // Whether the snapshot has a copy of every source. Asked only when the stamp does not match, so
-        // a source that can never be copied does not have the assembly captured on every domain reload.
-        private static bool IsComplete(string assemblySnapshotDirectory, int sourceCount)
-        {
-            return Directory.Exists(assemblySnapshotDirectory)
-                && HotReloadSourceStampManifest.Load(assemblySnapshotDirectory).Count >= sourceCount;
-        }
-
         private static void WriteStamp(string stampPath, string mvid, long dllMtimeTicks, long dllByteLength)
         {
             File.WriteAllText(stampPath, mvid + "," + dllMtimeTicks + "," + dllByteLength + "," + StampGeneration);
