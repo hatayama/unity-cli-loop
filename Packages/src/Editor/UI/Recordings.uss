@@ -67,11 +67,13 @@
 }
 
 .rec-button--recording {
+    flex-grow: 1;
     background-color: var(--rec-color-record);
     color: white;
 }
 
 .rec-button--replaying {
+    flex-grow: 1;
     background-color: var(--rec-color-replay);
     color: white;
 }
