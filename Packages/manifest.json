@@ -18,7 +18,7 @@
     "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.unityanalytics": "1.0.0",
-    "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.5.4"
+    "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src#v0.8.0"
   },
   "scopedRegistries": [
     {
