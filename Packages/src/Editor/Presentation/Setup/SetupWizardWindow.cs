@@ -17,10 +17,6 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     public class SetupWizardWindow : EditorWindow
     {
         private const string WindowTitle = UnityCliLoopConstants.DISPLAY_NAME + " Setup";
-        private const string UXML_RELATIVE_PATH = "Editor/Presentation/Setup/SetupWizardWindow.uxml";
-        private const string USS_RELATIVE_PATH = "Editor/Presentation/Setup/SetupWizardWindow.uss";
-        private const string SKILLS_PANEL_UXML_RELATIVE_PATH = "Editor/Presentation/Shared/SkillsSetupPanel.uxml";
-        private const string SKILLS_PANEL_USS_RELATIVE_PATH = "Editor/Presentation/Shared/SkillsSetupPanel.uss";
         private const string GITHUB_ICON_RELATIVE_PATH = "Editor/Presentation/Setup/GitHub_Invertocat_White.png";
         internal const bool ForceFlatSkillInstall = true;
         private static IUnityCliLoopEditorSettingsPort RegisteredEditorSettingsPort;
@@ -263,33 +259,11 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 
         private void LoadLayout()
         {
-            string uxmlPath = $"{UnityCliLoopConstants.PackageAssetPath}/{UXML_RELATIVE_PATH}";
-            VisualTreeAsset visualTree = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxmlPath);
-            Debug.Assert(visualTree != null, $"UXML not found at {uxmlPath}");
-            visualTree.CloneTree(rootVisualElement);
+            EditorWindowLayout.AddTo(rootVisualElement, EditorWindowLayoutFile.Setup);
 
-            string ussPath = $"{UnityCliLoopConstants.PackageAssetPath}/{USS_RELATIVE_PATH}";
-            StyleSheet styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(ussPath);
-            Debug.Assert(styleSheet != null, $"USS not found at {ussPath}");
-            rootVisualElement.styleSheets.Add(styleSheet);
-
-            VisualElement skillsPanelPlaceholder =
-                rootVisualElement.Q<VisualElement>("skills-setup-panel-placeholder");
+            VisualElement skillsPanelPlaceholder = rootVisualElement.Q<VisualElement>("skills-setup-panel-placeholder");
             Debug.Assert(skillsPanelPlaceholder != null, "skills-setup-panel-placeholder must not be null");
-
-            string skillsPanelUxmlPath =
-                $"{UnityCliLoopConstants.PackageAssetPath}/{SKILLS_PANEL_UXML_RELATIVE_PATH}";
-            VisualTreeAsset skillsPanelTree =
-                AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(skillsPanelUxmlPath);
-            Debug.Assert(skillsPanelTree != null, $"UXML not found at {skillsPanelUxmlPath}");
-            skillsPanelTree.CloneTree(skillsPanelPlaceholder);
-
-            string skillsPanelUssPath =
-                $"{UnityCliLoopConstants.PackageAssetPath}/{SKILLS_PANEL_USS_RELATIVE_PATH}";
-            StyleSheet skillsPanelStyleSheet =
-                AssetDatabase.LoadAssetAtPath<StyleSheet>(skillsPanelUssPath);
-            Debug.Assert(skillsPanelStyleSheet != null, $"USS not found at {skillsPanelUssPath}");
-            rootVisualElement.styleSheets.Add(skillsPanelStyleSheet);
+            EditorWindowLayout.AddPartTo(rootVisualElement, skillsPanelPlaceholder, EditorWindowLayoutFile.Skills);
         }
 
         private void BindElements()

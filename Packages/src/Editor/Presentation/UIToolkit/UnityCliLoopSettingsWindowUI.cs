@@ -16,10 +16,6 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     /// </summary>
     public class UnityCliLoopSettingsWindowUI : IDisposable
     {
-        private const string UXML_RELATIVE_PATH = "Editor/Presentation/UIToolkit/UnityCliLoopSettingsWindow.uxml";
-        private const string USS_RELATIVE_PATH = "Editor/Presentation/UIToolkit/UnityCliLoopSettingsWindow.uss";
-        private const string SKILLS_PANEL_UXML_RELATIVE_PATH = "Editor/Presentation/Shared/SkillsSetupPanel.uxml";
-        private const string SKILLS_PANEL_USS_RELATIVE_PATH = "Editor/Presentation/Shared/SkillsSetupPanel.uss";
         private const string GITHUB_ICON_RELATIVE_PATH = "Editor/Presentation/Setup/GitHub_Invertocat_White.png";
 
         private readonly VisualElement _root;
@@ -63,53 +59,11 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 
         private void LoadLayout()
         {
-            string uxmlPath = $"{UnityCliLoopConstants.PackageAssetPath}/{UXML_RELATIVE_PATH}";
-            string ussPath = $"{UnityCliLoopConstants.PackageAssetPath}/{USS_RELATIVE_PATH}";
-
-            VisualTreeAsset visualTree = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxmlPath);
-            if (visualTree == null)
-            {
-                Debug.LogError($"Failed to load UXML from: {uxmlPath}");
-                return;
-            }
-
-            visualTree.CloneTree(_root);
-
-            StyleSheet styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(ussPath);
-            if (styleSheet == null)
-            {
-                Debug.LogError($"Failed to load USS from: {ussPath}");
-                return;
-            }
-
-            _root.styleSheets.Add(styleSheet);
+            EditorWindowLayout.AddTo(_root, EditorWindowLayoutFile.Settings);
 
             VisualElement skillsPanelPlaceholder = _root.Q<VisualElement>("skills-setup-panel-placeholder");
             Debug.Assert(skillsPanelPlaceholder != null, "skills-setup-panel-placeholder must not be null");
-
-            string skillsPanelUxmlPath =
-                $"{UnityCliLoopConstants.PackageAssetPath}/{SKILLS_PANEL_UXML_RELATIVE_PATH}";
-            VisualTreeAsset skillsPanelTree =
-                AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(skillsPanelUxmlPath);
-            if (skillsPanelTree == null)
-            {
-                Debug.LogError($"Failed to load UXML from: {skillsPanelUxmlPath}");
-                return;
-            }
-
-            skillsPanelTree.CloneTree(skillsPanelPlaceholder);
-
-            string skillsPanelUssPath =
-                $"{UnityCliLoopConstants.PackageAssetPath}/{SKILLS_PANEL_USS_RELATIVE_PATH}";
-            StyleSheet skillsPanelStyleSheet =
-                AssetDatabase.LoadAssetAtPath<StyleSheet>(skillsPanelUssPath);
-            if (skillsPanelStyleSheet == null)
-            {
-                Debug.LogError($"Failed to load USS from: {skillsPanelUssPath}");
-                return;
-            }
-
-            _root.styleSheets.Add(skillsPanelStyleSheet);
+            EditorWindowLayout.AddPartTo(_root, skillsPanelPlaceholder, EditorWindowLayoutFile.Skills);
         }
 
         private void InitializeSections()

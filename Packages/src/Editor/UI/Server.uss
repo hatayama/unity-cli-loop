@@ -1,7 +1,5 @@
 /* ===========================================
-   ServerEditorWindow Stylesheet
-   Extracted from UnityCliLoopSettingsWindow.uss for the
-   standalone Server window.
+   Server window stylesheet
    =========================================== */
 
 :root {

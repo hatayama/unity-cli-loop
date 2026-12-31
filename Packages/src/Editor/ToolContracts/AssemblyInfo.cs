@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("UnityCLILoop.Presentation")]
 [assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.Common.InputSystem.Editor")]
 [assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.Compile.Editor")]
+[assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.RecordInput.Editor")]
 [assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.Screenshot.Editor")]
 [assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.PausePoint.Editor")]
 [assembly: InternalsVisibleTo("UnityCLILoop.FirstPartyTools.ExecuteDynamicCode.Editor")]

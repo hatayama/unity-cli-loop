@@ -13,8 +13,6 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
     /// </summary>
     public class ServerEditorWindow : EditorWindow
     {
-        private const string UXML_RELATIVE_PATH = "Editor/Presentation/Server/ServerEditorWindow.uxml";
-        private const string USS_RELATIVE_PATH = "Editor/Presentation/Server/ServerEditorWindow.uss";
 
         private ServerStatusSection _serverStatusSection;
         private ServerControlsSection _serverControlsSection;
@@ -63,7 +61,7 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
 
         private void CreateGUI()
         {
-            LoadLayout();
+            EditorWindowLayout.AddTo(rootVisualElement, EditorWindowLayoutFile.Server);
             InitializeSections();
             RefreshUI();
         }
@@ -71,19 +69,6 @@ namespace io.github.hatayama.UnityCliLoop.Presentation
         private void OnFocus()
         {
             RefreshUI();
-        }
-
-        private void LoadLayout()
-        {
-            string uxmlPath = $"{UnityCliLoopConstants.PackageAssetPath}/{UXML_RELATIVE_PATH}";
-            VisualTreeAsset visualTree = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxmlPath);
-            Debug.Assert(visualTree != null, $"UXML not found at {uxmlPath}");
-            visualTree.CloneTree(rootVisualElement);
-
-            string ussPath = $"{UnityCliLoopConstants.PackageAssetPath}/{USS_RELATIVE_PATH}";
-            StyleSheet styleSheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(ussPath);
-            Debug.Assert(styleSheet != null, $"USS not found at {ussPath}");
-            rootVisualElement.styleSheets.Add(styleSheet);
         }
 
         private void InitializeSections()
