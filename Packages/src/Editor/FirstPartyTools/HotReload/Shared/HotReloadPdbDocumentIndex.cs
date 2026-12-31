@@ -10,6 +10,8 @@ using DocumentHashAlgorithm = Mono.Cecil.Cil.DocumentHashAlgorithm;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -273,12 +275,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         private static List<HotReloadPdbDocument> TryReadPersistedList(string path, FileStamp stamp, out bool dropsDocuments)
         {
             dropsDocuments = false;
-            if (!File.Exists(path))
+            string fileSystemPath = EditorFileSystemPath.GetFileSystemPath(path);
+            if (!File.Exists(fileSystemPath))
             {
                 return null;
             }
 
-            string[] lines = File.ReadAllText(path, Encoding.UTF8).Split('\n');
+            string[] lines = File.ReadAllText(fileSystemPath, Encoding.UTF8).Split('\n');
             for (int index = 0; index < lines.Length; index++)
             {
                 lines[index] = lines[index].TrimEnd('\r');
@@ -425,25 +428,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     .Append(document.Url).Append('\n');
             }
 
-            // Why a temp file and a move: a reader in another domain never sees a half-written list.
-            string tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
-            try
-            {
-                File.WriteAllText(tempPath, text.ToString(), new UTF8Encoding(false));
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-
-                File.Move(tempPath, path);
-            }
-            finally
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
-            }
+            HotReloadCacheFile.Write(
+                path,
+                temporaryPath => File.WriteAllText(temporaryPath, text.ToString(), new UTF8Encoding(false)));
         }
 
         private static FileStamp ReadStamp(string fullDllPath, string pdbPath, string moduleVersionId)

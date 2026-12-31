@@ -71,7 +71,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                         continue;
                     }
 
-                    string skillContent = File.ReadAllText(skillFilePath);
+                    string skillContent = File.ReadAllText(EditorFileSystemPath.GetFileSystemPath(skillFilePath));
                     if (!SkillSourceFrontmatterReader.IsInternalSkill(skillContent))
                     {
                         continue;
@@ -139,7 +139,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
                         continue;
                     }
 
-                    string skillContent = File.ReadAllText(skillFilePath);
+                    string skillContent = File.ReadAllText(EditorFileSystemPath.GetFileSystemPath(skillFilePath));
                     if (SkillSourceFrontmatterReader.IsInternalSkill(skillContent))
                     {
                         continue;
@@ -169,11 +169,11 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
         {
             if (HaveSamePathIdentityAtPlatform(searchRoot, context.CliOnlySkillSourceRoot, context.Platform))
             {
-                return Directory.EnumerateFiles(searchRoot, SkillInstallLayout.SkillFileName, SearchOption.AllDirectories);
+                return EditorFileSystemPath.ListFilesBelow(searchRoot, SkillInstallLayout.SkillFileName);
             }
 
             return EnumerateEditorFolders(searchRoot, 3).SelectMany(editorFolder =>
-                Directory.EnumerateFiles(editorFolder, SkillInstallLayout.SkillFileName, SearchOption.AllDirectories));
+                EditorFileSystemPath.ListFilesBelow(editorFolder, SkillInstallLayout.SkillFileName));
         }
 
         private static IEnumerable<string> EnumerateSkillSourceRoots(SkillSourceScanContext context)

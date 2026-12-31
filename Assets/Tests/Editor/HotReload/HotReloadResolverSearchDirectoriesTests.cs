@@ -8,6 +8,7 @@ using UnityEditor.Compilation;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 
@@ -48,10 +49,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             _images.Clear();
-            if (Directory.Exists(_tempRoot))
-            {
-                Directory.Delete(_tempRoot, true);
-            }
+            HotReloadLongPathDirectory.DeleteIfExists(_tempRoot);
         }
 
         /// <summary>
@@ -155,16 +153,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// Verifies a publicized copy whose metadata needs an assembly that only a transitive
         /// reference lists cannot be written with the root's own reference directories, and can be
-        /// written with the transitive ones.
+        /// written with the transitive ones, also when that assembly is at a path of 260 characters
+        /// and more.
         /// </summary>
-        [Test]
-        public void GetOrCreatePublicizedCopy_ResolvesAnAssemblyThatOnlyATransitiveReferenceLists()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GetOrCreatePublicizedCopy_ResolvesAnAssemblyThatOnlyATransitiveReferenceLists(bool longPath)
         {
             string externalName = "TransitiveEnumFixture_" + Guid.NewGuid().ToString("N");
             string externalDirectory = Path.Combine(_tempRoot, "plugins");
             InternalsExposureTestImage image =
                 InternalsExposureTestImage.CreateWithConstantOfEnumIn(externalDirectory, externalName);
             _images.Add(image);
+            if (longPath)
+            {
+                externalDirectory = MoveBelowLongDirectory(externalDirectory);
+            }
+
             ReferenceGraph graph = CreateReferenceGraph(
                 Path.Combine(externalDirectory, externalName + ".dll"),
                 Array.Empty<string>());
@@ -285,6 +290,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string path = Path.Combine(directory, fileName);
             File.WriteAllBytes(path, Array.Empty<byte>());
             return path;
+        }
+
+        // Returns where the directory is afterwards.
+        private string MoveBelowLongDirectory(string directory)
+        {
+            string parent = Path.Combine(_tempRoot, new string('d', 130), new string('e', 130));
+            Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(parent));
+            string movedDirectory = Path.Combine(parent, Path.GetFileName(directory));
+            // Why the prefix on both: Mono takes a path with it and one without it for different volumes.
+            Directory.Move(
+                EditorFileSystemPath.GetSearchedDirectoryPath(directory),
+                EditorFileSystemPath.GetSearchedDirectoryPath(movedDirectory));
+            return movedDirectory;
         }
 
         private static string FullDirectoryOf(string path)

@@ -56,17 +56,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public bool FileExists(string path)
         {
-            return File.Exists(path);
+            return File.Exists(EditorFileSystemPath.GetFileSystemPath(path));
         }
 
         public AssemblyName ReadAssemblyName(string path)
         {
-            return AssemblyName.GetAssemblyName(path);
+            // Why Cecil and not AssemblyName.GetAssemblyName: that one hands the path to the runtime,
+            // which is not known to take the prefix of a long path on Windows.
+            using AssemblyDefinition assembly = ReadAssembly(path);
+            return new AssemblyName(assembly.Name.FullName);
         }
 
         public byte[] ReadAllBytes(string path)
         {
-            return File.ReadAllBytes(path);
+            return File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(path));
         }
 
         public CompiledAssemblyLoadResult Load(byte[] assemblyBytes, byte[] pdbBytes)
@@ -76,7 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         public IReadOnlyCollection<string> ReadDefinedTypeNames(string path)
         {
-            using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(path);
+            using AssemblyDefinition assembly = ReadAssembly(path);
             List<string> typeNames = new List<string>();
             // GetTypes descends into nested types, and Cecil's FullName keeps the '/' metadata
             // separator, so a descriptor naming a nested type is matched instead of missed.
@@ -96,10 +99,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
-                Directory.CreateDirectory(directory);
+                Directory.CreateDirectory(EditorFileSystemPath.GetNewDirectoryPath(directory));
             }
 
-            File.WriteAllText(path, source);
+            File.WriteAllText(EditorFileSystemPath.GetFileSystemPath(path), source);
+        }
+
+        private static AssemblyDefinition ReadAssembly(string path)
+        {
+            return AssemblyDefinition.ReadAssembly(EditorFileSystemPath.GetFileSystemPath(path));
         }
     }
 }

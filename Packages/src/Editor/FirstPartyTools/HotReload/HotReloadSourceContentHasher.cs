@@ -5,6 +5,8 @@ using System.Text;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -44,7 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             try
             {
-                return ComputeContentHash(File.ReadAllBytes(path));
+                return ComputeContentHash(File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(path)));
             }
             catch (IOException)
             {

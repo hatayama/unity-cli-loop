@@ -47,6 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     temporaryDirectory,
                     projectRelativeSourcePath,
                     check,
+                    markedBefore: false,
                     manifestLines,
                     stats);
                 tally.Count(outcome, projectRelativeSourcePath);
@@ -59,17 +60,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             tally.LogAndWarn(assemblyName);
         }
 
+        // markedBefore: an earlier capture of this same build found the source edited after the compile.
         private static SourceCopyOutcome CopySourceFileByteExact(
             string projectRoot,
             string assemblySnapshotDirectory,
             string projectRelativeSourcePath,
             HotReloadSnapshotSourceCheck check,
+            bool markedBefore,
             List<string> manifestLines,
             HotReloadSnapshotCaptureStats stats)
         {
             string normalizedRelativePath = projectRelativeSourcePath.Replace('\\', '/');
             string absoluteSourcePath = Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar));
-            string fileSystemSourcePath = HotReloadFileSystemPath.GetFileSystemPath(absoluteSourcePath);
+            string fileSystemSourcePath = EditorFileSystemPath.GetFileSystemPath(absoluteSourcePath);
             System.Diagnostics.Stopwatch statWatch = System.Diagnostics.Stopwatch.StartNew();
             FileInfo sourceBefore = new FileInfo(fileSystemSourcePath);
             bool sourceExists = sourceBefore.Exists;
@@ -98,17 +101,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // an unreadable source, and a PDB read failure would make that warning name the wrong file.
             // The assembly-level catch in CaptureAssemblies handles it instead.
             System.Diagnostics.Stopwatch checkWatch = null;
-            HotReloadSnapshotCopyVerdict verdict = JudgeCopy(
-                stampHeldDuringRead,
-                lastWriteTimeUtcTicks,
-                check.SuspectWritesFromUtcTicks,
-                () =>
-                {
-                    checkWatch = System.Diagnostics.Stopwatch.StartNew();
-                    bool isCompiledSource = check.IsCompiledSource(projectRoot, normalizedRelativePath, bytes);
-                    checkWatch.Stop();
-                    return isCompiledSource;
-                });
+            HotReloadSnapshotCopyVerdict verdict = markedBefore
+                ? HotReloadSnapshotCopyVerdict.EditedAfterCompile
+                : JudgeCopy(
+                    stampHeldDuringRead,
+                    lastWriteTimeUtcTicks,
+                    check.SuspectWritesFromUtcTicks,
+                    () =>
+                    {
+                        checkWatch = System.Diagnostics.Stopwatch.StartNew();
+                        bool isCompiledSource = check.IsCompiledSource(projectRoot, normalizedRelativePath, bytes);
+                        checkWatch.Stop();
+                        return isCompiledSource;
+                    });
             if (verdict != HotReloadSnapshotCopyVerdict.NoStamp)
             {
                 manifestLines.Add(HotReloadSourceStampManifest.FormatLine(

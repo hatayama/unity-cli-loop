@@ -47,7 +47,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             foreach (string reference in referencePaths)
             {
-                if (string.IsNullOrEmpty(reference) || !File.Exists(reference))
+                if (string.IsNullOrEmpty(reference)
+                    || !File.Exists(EditorFileSystemPath.GetFileSystemPath(reference)))
                 {
                     continue;
                 }
@@ -156,7 +157,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(resolverSearchDirectories != null, "resolverSearchDirectories must not be null.");
 
             string fullSourceDllPath = Path.GetFullPath(home.DllPath);
-            Debug.Assert(File.Exists(fullSourceDllPath), "home.DllPath must point to an existing DLL.");
+            string sourceFileSystemPath = EditorFileSystemPath.GetFileSystemPath(fullSourceDllPath);
+            Debug.Assert(File.Exists(sourceFileSystemPath), "home.DllPath must point to an existing DLL.");
             AssertIsPublicizableSourcePath(fullSourceDllPath);
 
             // InMemory: the source DLL is the currently loaded script assembly; keep no file handle.
@@ -170,7 +172,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 InMemory = true,
                 AssemblyResolver = assemblyResolver
             };
-            using AssemblyDefinition assemblyDefinition = AssemblyDefinition.ReadAssembly(fullSourceDllPath, readerParameters);
+            using AssemblyDefinition assemblyDefinition = AssemblyDefinition.ReadAssembly(sourceFileSystemPath, readerParameters);
             return writeOrReuseCopy(assemblyDefinition);
         }
 
@@ -180,7 +182,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Action<TypeDefinition> rewriteType)
         {
             string assemblyName = assemblyDefinition.Name.Name;
-            string mvid = assemblyDefinition.MainModule.Mvid.ToString("N");
             string outputDirectory = ResolveOutputDirectory(outputRelativeDirectory);
             lock (CopyWriteGate)
             {
@@ -188,8 +189,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 string outputDllPath = Path.Combine(
                     outputDirectory,
-                    assemblyName + "-" + mvid + HotReloadConstants.CompiledAssemblyExtension);
-                if (File.Exists(outputDllPath) && new FileInfo(outputDllPath).Length > 0)
+                    HotReloadReferenceCopyName.Create(assemblyName, assemblyDefinition.MainModule.Mvid));
+                string outputFileSystemPath = EditorFileSystemPath.GetFileSystemPath(outputDllPath);
+                if (File.Exists(outputFileSystemPath) && new FileInfo(outputFileSystemPath).Length > 0)
                 {
                     return outputDllPath;
                 }
@@ -197,9 +199,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Why: older versions wrote the publicized DLL in place; a failed Write could leave
                 // a 0-byte file that File.Exists alone treated as a valid cache hit. Delete it so
                 // this call regenerates instead of poisoning later shim compiles.
-                if (File.Exists(outputDllPath))
+                if (File.Exists(outputFileSystemPath))
                 {
-                    File.Delete(outputDllPath);
+                    File.Delete(outputFileSystemPath);
                 }
 
                 // An Mvid change means the assembly already reloaded; no in-flight compile can still
@@ -223,20 +225,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 long rewriteMs = watch.ElapsedMilliseconds;
                 watch.Restart();
-                // Write to a temp path then Move so a thrown Write cannot leave a 0-byte final cache.
-                string tempDllPath = outputDllPath + ".tmp-" + Guid.NewGuid().ToString("N");
-                try
-                {
-                    assemblyDefinition.Write(tempDllPath);
-                    File.Move(tempDllPath, outputDllPath);
-                }
-                finally
-                {
-                    if (File.Exists(tempDllPath))
-                    {
-                        File.Delete(tempDllPath);
-                    }
-                }
+                // A Write that throws must not leave a 0-byte copy.
+                HotReloadCacheFile.Write(outputDllPath, assemblyDefinition.Write);
 
                 // Only on a miss: a copy written is the cold cost of a rebuilt assembly.
                 VibeLogger.LogInfo(
@@ -252,9 +242,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string assemblyName,
             string currentOutputDllPath)
         {
-            string searchPattern = assemblyName + "-*" + HotReloadConstants.CompiledAssemblyExtension;
+            string searchPattern = HotReloadReferenceCopyName.SearchPattern(assemblyName);
             string currentOutputFullPath = Path.GetFullPath(currentOutputDllPath);
-            foreach (string candidatePath in Directory.GetFiles(outputDirectory, searchPattern))
+            foreach (string candidatePath in EditorFileSystemPath.ListFiles(outputDirectory, searchPattern))
             {
                 if (string.Equals(
                         Path.GetFullPath(candidatePath),
@@ -266,21 +256,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // The glob is a prefix match, so hyphenated siblings such as
                 // Assembly-CSharp-Editor-<mvid>.dll also match Assembly-CSharp-*.dll.
-                // Only delete when the suffix after "<assemblyName>-" is exactly an Mvid in "N"
-                // format — never a longer sibling assembly name.
-                string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(candidatePath);
-                if (fileNameWithoutExtension.Length <= assemblyName.Length + 1)
+                if (!HotReloadReferenceCopyName.IsCopyOf(assemblyName, candidatePath))
                 {
                     continue;
                 }
 
-                string mvidCandidate = fileNameWithoutExtension.Substring(assemblyName.Length + 1);
-                if (!Guid.TryParseExact(mvidCandidate, "N", out Guid _))
-                {
-                    continue;
-                }
-
-                File.Delete(candidatePath);
+                // Why not the listed path: a copy an earlier version named is longer than one of this
+                // version, so in a project that was moved it can be too long to be deleted that way.
+                File.Delete(EditorFileSystemPath.GetFileSystemPath(candidatePath));
             }
         }
 
@@ -333,19 +316,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Debug.Assert(resolverSearchDirectories != null, "resolverSearchDirectories must not be null.");
 
             DefaultAssemblyResolver resolver = new DefaultAssemblyResolver();
-            resolver.AddSearchDirectory(Path.GetDirectoryName(sourceDllPath));
+            AddSearchDirectory(resolver, Path.GetDirectoryName(sourceDllPath));
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            resolver.AddSearchDirectory(CompiledAssemblyLayout.Resolve(projectRoot).CompiledAssembliesDirectory);
+            AddSearchDirectory(resolver, CompiledAssemblyLayout.Resolve(projectRoot).CompiledAssembliesDirectory);
 
             foreach (string searchDirectory in resolverSearchDirectories)
             {
-                if (string.IsNullOrEmpty(searchDirectory) || !Directory.Exists(searchDirectory))
+                if (string.IsNullOrEmpty(searchDirectory) || !Directory.Exists(EditorFileSystemPath.GetFileSystemPath(searchDirectory)))
                 {
                     continue;
                 }
 
-                resolver.AddSearchDirectory(searchDirectory);
+                AddSearchDirectory(resolver, searchDirectory);
             }
 
             // Why not: walk AppDomain assemblies for extra search dirs — Assembly.Load(byte[])
@@ -354,6 +337,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // instead; hardcoding Editor Contents Managed paths fails on Unity 6 layouts.
 
             return resolver;
+        }
+
+        // Why not the directory as given: the resolver looks for a dll by appending its name to it.
+        private static void AddSearchDirectory(DefaultAssemblyResolver resolver, string directory)
+        {
+            resolver.AddSearchDirectory(EditorFileSystemPath.GetSearchedDirectoryPath(directory));
         }
 
         private static void ExposeInternalsOfType(TypeDefinition type)

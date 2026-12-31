@@ -7,6 +7,8 @@ using UnityEditor.Compilation;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -177,14 +179,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return false;
             }
 
-            FileInfo source = new FileInfo(sourcePath);
+            FileInfo source = new FileInfo(EditorFileSystemPath.GetFileSystemPath(sourcePath));
             if (!source.Exists)
             {
                 return false;
             }
 
-            string snapshotDirectory = Path.Combine(
-                HotReloadSourceSnapshotLayout.Root(projectRoot),
+            string snapshotDirectory = HotReloadSourceSnapshotLayout.DirectoryNamed(
+                projectRoot,
                 assemblySnapshotDirectoryName);
             string snapshotPath = HotReloadSourceSnapshotLayout.SourcePath(snapshotDirectory, projectRelativePath);
             if (!File.Exists(snapshotPath))
@@ -204,8 +206,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string[] sourceFiles,
             IReadOnlyCollection<string> excludedProjectRelativePaths)
         {
-            string snapshotDirectory = Path.Combine(
-                HotReloadSourceSnapshotLayout.Root(projectRoot),
+            string snapshotDirectory = HotReloadSourceSnapshotLayout.DirectoryNamed(
+                projectRoot,
                 assemblySnapshotDirectoryName);
             if (!Directory.Exists(snapshotDirectory))
             {
@@ -277,8 +279,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             // Why not ToAbsoluteProjectPath: FileInfo resolves the full path itself, so resolving it
             // first did the same work twice for every source of the assembly.
-            FileInfo source = new FileInfo(
-                Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+            FileInfo source = new FileInfo(EditorFileSystemPath.GetFileSystemPath(
+                Path.Combine(projectRoot, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar))));
             if (!source.Exists)
             {
                 return null;

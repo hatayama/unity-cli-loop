@@ -164,7 +164,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return;
             }
 
-            CaptureChangedAssembly(inputs, snapshotRoot, candidate, assembly, dll, stampPath, documentIndex, stats);
+            CaptureChangedAssembly(inputs, candidate, assembly, dll, stampPath, documentIndex, stats);
         }
 
         // The assembly's sources from its PDB, or null when the PDB belongs to another build of the
@@ -201,7 +201,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void CaptureChangedAssembly(
             HotReloadSnapshotCaptureInputs inputs,
-            string snapshotRoot,
             HotReloadCaptureAssemblyCandidate candidate,
             HotReloadCaptureAssembly assembly,
             HotReloadCompiledDllStamp dll,
@@ -216,48 +215,37 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string mvid = HotReloadAssemblyMvid.Read(candidate.DllPath);
             stats.MvidTicks += mvidWatch.Elapsed.Ticks;
             string assemblySnapshotDirectory = HotReloadSourceSnapshotLayout.AssemblyDirectory(projectRoot, assembly.Name, mvid);
-            if (!Directory.Exists(assemblySnapshotDirectory))
+            HotReloadSnapshotSourceCheck check = new HotReloadSnapshotSourceCheck(
+                inputs.CompileStart.SuspectWritesFrom(dll.MtimeTicks),
+                candidate.DllPath,
+                candidate.PdbPath,
+                mvid,
+                documentIndex,
+                inputs.PackageRoots,
+                inputs.PathComparison);
+            // Why the missing copies are asked for only here, when the stamp does not match: a source that can
+            // never be copied must not have the assembly looked through on every domain reload.
+            bool captured = true;
+            if (Directory.Exists(assemblySnapshotDirectory))
             {
-                HotReloadSnapshotSourceCheck check = new HotReloadSnapshotSourceCheck(
-                    inputs.CompileStart.SuspectWritesFrom(dll.MtimeTicks),
-                    candidate.DllPath,
-                    candidate.PdbPath,
-                    mvid,
-                    documentIndex,
-                    inputs.PackageRoots,
-                    inputs.PathComparison);
-                System.Diagnostics.Stopwatch previousWatch = System.Diagnostics.Stopwatch.StartNew();
-                string previousSnapshotDirectory = FindReusablePreviousSnapshotDirectory(
+                captured = HotReloadSourceSnapshotCopier.CopyMissingSources(
                     projectRoot,
-                    stampPath,
+                    assemblySnapshotDirectory,
+                    assembly.SourceAssetPaths,
                     assembly.Name,
-                    assemblySnapshotDirectory);
-                stats.StampTicks += previousWatch.Elapsed.Ticks;
-                if (previousSnapshotDirectory == null)
-                {
-                    HotReloadSourceSnapshotCopier.CaptureAtomically(
-                        projectRoot,
-                        assemblySnapshotDirectory,
-                        assembly.SourceAssetPaths,
-                        assembly.Name,
-                        check,
-                        stats);
-                }
-                else
-                {
-                    HotReloadSourceSnapshotCopier.CaptureIncrementally(
-                        projectRoot,
-                        assemblySnapshotDirectory,
-                        previousSnapshotDirectory,
-                        assembly.SourceAssetPaths,
-                        assembly.Name,
-                        check,
-                        stats);
-                }
+                    check,
+                    stats);
+            }
+            else
+            {
+                CaptureNewSnapshot(projectRoot, assemblySnapshotDirectory, assembly, stampPath, check, stats);
+            }
 
+            if (captured)
+            {
                 stats.AssembliesCaptured++;
                 System.Diagnostics.Stopwatch cleanupWatch = System.Diagnostics.Stopwatch.StartNew();
-                DeleteStaleSnapshotDirectories(snapshotRoot, assembly.Name, assemblySnapshotDirectory);
+                DeleteStaleSnapshotDirectories(projectRoot, assembly.Name, assemblySnapshotDirectory);
                 stats.CleanupTicks += cleanupWatch.Elapsed.Ticks;
             }
 
@@ -268,6 +256,44 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             System.Diagnostics.Stopwatch writeStampWatch = System.Diagnostics.Stopwatch.StartNew();
             WriteStamp(stampPath, mvid, dll.MtimeTicks, dll.ByteLength);
             stats.StampTicks += writeStampWatch.Elapsed.Ticks;
+        }
+
+        private static void CaptureNewSnapshot(
+            string projectRoot,
+            string assemblySnapshotDirectory,
+            HotReloadCaptureAssembly assembly,
+            string stampPath,
+            HotReloadSnapshotSourceCheck check,
+            HotReloadSnapshotCaptureStats stats)
+        {
+            System.Diagnostics.Stopwatch previousWatch = System.Diagnostics.Stopwatch.StartNew();
+            string previousSnapshotDirectory = FindReusablePreviousSnapshotDirectory(
+                projectRoot,
+                stampPath,
+                assembly.Name,
+                assemblySnapshotDirectory);
+            stats.StampTicks += previousWatch.Elapsed.Ticks;
+            if (previousSnapshotDirectory == null)
+            {
+                HotReloadSourceSnapshotCopier.CaptureAtomically(
+                    projectRoot,
+                    assemblySnapshotDirectory,
+                    assembly.SourceAssetPaths,
+                    assembly.Name,
+                    check,
+                    stats);
+            }
+            else
+            {
+                HotReloadSourceSnapshotCopier.CaptureIncrementally(
+                    projectRoot,
+                    assemblySnapshotDirectory,
+                    previousSnapshotDirectory,
+                    assembly.SourceAssetPaths,
+                    assembly.Name,
+                    check,
+                    stats);
+            }
         }
 
         /// <summary>

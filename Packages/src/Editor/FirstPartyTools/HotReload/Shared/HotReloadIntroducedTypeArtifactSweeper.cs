@@ -11,13 +11,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal sealed class HotReloadIntroducedTypeArtifactSweeper
     {
-        private const string GuidFormat = "N";
-        private const int ArtifactIdLength = 32;
         private const char ArtifactCopyNameSeparator = '-';
+
+        // Room for the longest path an earlier version wrote below a session's directory: an artifact's
+        // directory and a file whose name holds two whole GUIDs.
+        private const int LongestPathBelowSessionDirectory = 160;
 
         private readonly string _projectRoot;
         private readonly string _currentSessionId;
-        private readonly Guid _currentSessionGuid;
         private readonly Action<string> _deleteDirectory;
         private readonly Action<string> _deleteFile;
 
@@ -34,24 +35,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 throw new ArgumentException("The project root must be an absolute path.", nameof(projectRoot));
             }
 
-            // Why a GUID only: session directories are told apart by parsing their names as GUIDs,
-            // so an id of any other shape would make the current session look like an earlier one.
-            if (!Guid.TryParseExact(currentSessionId, GuidFormat, out Guid currentSessionGuid))
+            // Why the id's own shape only: any other name is not the id this version keeps its artifacts
+            // under, and a longer one makes their paths longer than Windows takes.
+            if (!HotReloadIntroducedTypeSessionId.IsSessionId(currentSessionId))
             {
                 throw new ArgumentException(
-                    "The current session id must be a GUID in \"N\" format.",
+                    "The current session id must be one that HotReloadIntroducedTypeSessionId gives.",
                     nameof(currentSessionId));
             }
 
             _projectRoot = projectRoot;
             _currentSessionId = currentSessionId;
-            _currentSessionGuid = currentSessionGuid;
             _deleteDirectory = deleteDirectory ?? DeleteDirectoryRecursively;
-            _deleteFile = deleteFile ?? File.Delete;
+            _deleteFile = deleteFile ?? DeleteFile;
         }
 
         /// <summary>
-        /// Deletes every session directory named by a GUID other than the current session's, then
+        /// Deletes every session directory other than the current session's, then
         /// every reference-cache copy of an artifact the current session does not hold.
         /// </summary>
         public void Sweep()
@@ -83,12 +83,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why compare parsed GUIDs: a name that differs from the current session id only in case
-        // is the current session's directory on a case-insensitive file system.
+        // Why the letter case is ignored: a name that differs from the current session id only in
+        // case is the current session's directory on a case-insensitive file system.
         private bool IsEarlierSessionDirectory(string directoryName)
         {
-            return Guid.TryParseExact(directoryName, GuidFormat, out Guid sessionGuid)
-                && sessionGuid != _currentSessionGuid;
+            return HotReloadIntroducedTypeSessionId.NamesSessionDirectory(directoryName)
+                && !string.Equals(directoryName, _currentSessionId, StringComparison.OrdinalIgnoreCase);
         }
 
         private void DeleteCopiesOfEarlierArtifacts(string cacheDirectory, string currentSessionDirectory)
@@ -112,23 +112,27 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        // Why read the id at a fixed offset: a copy is named <assembly name>-<Mvid>.dll, a temporary
-        // file it is written through appends .tmp-<GUID>, and the assembly name is the prefix
-        // followed by the 32-digit artifact id.
+        // Why the text up to the first separator: a copy is named <assembly name>-<Mvid>.dll, a
+        // temporary file it is written through appends a suffix, and the assembly name is the prefix
+        // followed by the artifact id, which holds no separator.
         private static bool TryReadArtifactId(string fileName, out string artifactId)
         {
             artifactId = null;
             string prefix = HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix;
-            int separatorIndex = prefix.Length + ArtifactIdLength;
-            if (fileName.Length <= separatorIndex
-                || !fileName.StartsWith(prefix, StringComparison.Ordinal)
-                || fileName[separatorIndex] != ArtifactCopyNameSeparator)
+            if (!fileName.StartsWith(prefix, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            string candidate = fileName.Substring(prefix.Length, ArtifactIdLength);
-            if (!Guid.TryParseExact(candidate, GuidFormat, out Guid _))
+            int separatorIndex = fileName.IndexOf(ArtifactCopyNameSeparator, prefix.Length);
+            if (separatorIndex < 0)
+            {
+                return false;
+            }
+
+            string candidate = fileName.Substring(prefix.Length, separatorIndex - prefix.Length);
+            if (!HotReloadIntroducedTypeArtifactId.IsArtifactId(candidate)
+                || !HotReloadReferenceCopyName.IsCopyOf(prefix + candidate, fileName))
             {
                 return false;
             }
@@ -189,7 +193,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void DeleteDirectoryRecursively(string path)
         {
-            Directory.Delete(path, recursive: true);
+            Directory.Delete(
+                EditorFileSystemPath.GetFileSystemPathWithRoom(path, LongestPathBelowSessionDirectory),
+                recursive: true);
+        }
+
+        private static void DeleteFile(string path)
+        {
+            File.Delete(EditorFileSystemPath.GetFileSystemPath(path));
         }
     }
 }

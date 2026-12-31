@@ -198,9 +198,10 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Debug.Assert(!string.IsNullOrEmpty(skillDirectory), "skillDirectory must not be null or empty");
 
             string skillFilePath = Path.Combine(skillDirectory, SkillFileName);
-            Debug.Assert(File.Exists(skillFilePath), "skill source must contain SKILL.md");
+            string skillFileSystemPath = EditorFileSystemPath.GetFileSystemPath(skillFilePath);
+            Debug.Assert(File.Exists(skillFileSystemPath), "skill source must contain SKILL.md");
 
-            string skillContent = File.ReadAllText(skillFilePath);
+            string skillContent = File.ReadAllText(skillFileSystemPath);
             string skillName = SkillSourceFrontmatterReader.ParseNameFromFrontmatter(skillContent);
             Debug.Assert(IsSafeSkillPathComponent(skillName), "skillName must be a single safe path component");
 
@@ -390,7 +391,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             Debug.Assert(relativePathFilter != null, "relativePathFilter must not be null");
 
             Dictionary<string, byte[]> files = new(StringComparer.Ordinal);
-            foreach (string filePath in Directory.EnumerateFiles(skillDirectory, "*", SearchOption.AllDirectories))
+            foreach (string filePath in EditorFileSystemPath.ListFilesBelow(skillDirectory, "*"))
             {
                 string fileName = Path.GetFileName(filePath);
                 if (SkillSetupFileExclusion.IsExcludedSkillFile(fileName))
@@ -406,7 +407,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
 
                 files[relativePath] = SkillFileContentNormalizer.NormalizeSkillFileContent(
                     relativePath,
-                    File.ReadAllBytes(filePath));
+                    File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(filePath)));
             }
 
             return files;
@@ -428,7 +429,7 @@ namespace io.github.hatayama.UnityCliLoop.Infrastructure
             {
                 [SkillFileName] = SkillFileContentNormalizer.NormalizeSkillFileContent(
                     SkillFileName,
-                    File.ReadAllBytes(skillFilePath))
+                    File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(skillFilePath)))
             };
         }
 

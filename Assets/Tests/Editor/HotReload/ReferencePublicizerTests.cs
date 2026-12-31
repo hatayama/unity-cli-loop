@@ -112,10 +112,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 firstPath.Replace('\\', '/'),
                 Does.Contain("/Library/UloopHotReload/PublicizedRefs/"),
                 "Cache must live under Library/UloopHotReload/PublicizedRefs/.");
+            Guid publicizedMvid = Guid.Parse(HotReloadAssemblyMvid.Read(home.DllPath));
             Assert.That(
                 Path.GetFileName(firstPath),
-                Does.StartWith(TestAssemblyName + "-"),
-                "Cache file name must start with the assembly name and Mvid.");
+                Is.EqualTo(HotReloadReferenceCopyName.Create(TestAssemblyName, publicizedMvid)),
+                "The cached file must be named after the assembly and its Mvid.");
 
             using AssemblyDefinition publicizedAssembly = AssemblyDefinition.ReadAssembly(firstPath);
             Assert.That(publicizedAssembly.Name.Name, Is.EqualTo(TestAssemblyName));
@@ -179,13 +180,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             string siblingCachePath = Path.Combine(
                 outputDirectory,
-                TestAssemblyName + "-Sibling-" + Guid.NewGuid().ToString("N") + ".dll");
+                HotReloadReferenceCopyName.Create(TestAssemblyName + "-Sibling", Guid.NewGuid()));
             File.WriteAllBytes(siblingCachePath, new byte[] { 0x4D, 0x5A });
 
             string staleSameAssemblyPath = Path.Combine(
                 outputDirectory,
-                TestAssemblyName + "-" + Guid.NewGuid().ToString("N") + ".dll");
+                HotReloadReferenceCopyName.Create(TestAssemblyName, Guid.NewGuid()));
             File.WriteAllBytes(staleSameAssemblyPath, new byte[] { 0x4D, 0x5A });
+
+            string staleCopyOfAnEarlierVersion = Path.Combine(
+                outputDirectory,
+                TestAssemblyName + "-" + Guid.NewGuid().ToString("N") + ".dll");
+            File.WriteAllBytes(staleCopyOfAnEarlierVersion, new byte[] { 0x4D, 0x5A });
 
             string publicizedPath = ReferencePublicizer.GetOrCreatePublicizedCopy(
                 ResolveTestAssemblyHome(),
@@ -200,6 +206,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 File.Exists(staleSameAssemblyPath),
                 Is.False,
                 "A true stale same-assembly cache (name-<mvid>.dll) must still be pruned.");
+            Assert.That(
+                File.Exists(staleCopyOfAnEarlierVersion),
+                Is.False,
+                "A stale cache that an earlier version named with the whole Mvid must be pruned too.");
         }
 
         private static void AssertNoNonPublicTypesOrMembersRemain(AssemblyDefinition assemblyDefinition)

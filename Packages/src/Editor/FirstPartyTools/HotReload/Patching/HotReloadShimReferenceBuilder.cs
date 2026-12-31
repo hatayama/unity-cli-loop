@@ -45,7 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     // Why against the root: a Virtual Player's script assemblies are listed relative
                     // to its root (../../ScriptAssemblies), and its process need not run there.
                     string fullReference = Path.GetFullPath(Path.Combine(projectRoot, reference));
-                    if (File.Exists(fullReference))
+                    if (File.Exists(EditorFileSystemPath.GetFileSystemPath(fullReference)))
                     {
                         paths.Add(fullReference);
                     }
@@ -144,7 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 resolverSearchDirectories);
             foreach (HotReloadTypeHome artifactHome in artifactHomes)
             {
-                if (artifactHome == null || !File.Exists(artifactHome.DllPath))
+                if (artifactHome == null || !File.Exists(EditorFileSystemPath.GetFileSystemPath(artifactHome.DllPath)))
                 {
                     continue;
                 }
@@ -555,7 +555,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
                 // Resolved against the root for the same reason as in BuildWorkerReferencePaths.
                 string fullReference = Path.GetFullPath(Path.Combine(projectRoot, reference));
-                if (!File.Exists(fullReference))
+                if (!File.Exists(EditorFileSystemPath.GetFileSystemPath(fullReference)))
                 {
                     continue;
                 }

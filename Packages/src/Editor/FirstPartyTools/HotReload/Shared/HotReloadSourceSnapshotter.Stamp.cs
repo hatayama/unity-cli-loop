@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     // The stamp beside an assembly's snapshot directories records the compiled DLL the snapshot was
@@ -13,9 +15,15 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // no snapshot directory, and reading the MVID would open a dll the capture otherwise skips.
         private const string ImmutableMarkerTag = "immutable";
 
+        // Ends every stamp and marker. Why records without it do not count: earlier versions could leave
+        // sources out of a snapshot on Windows because their paths were too long, and their stamp says
+        // the snapshot needs no capture until the assembly is compiled to another image.
+        private const string StampGeneration = "2";
+
         private static string StampPath(string snapshotRoot, string assemblyName)
         {
-            return Path.Combine(snapshotRoot, assemblyName + StampFileExtension);
+            return EditorFileSystemPath.GetFileSystemPath(
+                Path.Combine(snapshotRoot, assemblyName + StampFileExtension));
         }
 
         private static bool HasMatchingStamp(string stampPath, long dllMtimeTicks, long dllByteLength)
@@ -27,7 +35,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             string stampText = File.ReadAllText(stampPath).Trim();
             string[] parts = stampText.Split(',');
-            if (parts.Length != 3)
+            if (parts.Length != 4 || !string.Equals(parts[3], StampGeneration, StringComparison.Ordinal))
             {
                 return false;
             }
@@ -60,7 +68,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
 
             string[] parts = File.ReadAllText(stampPath).Trim().Split(',');
-            if (parts.Length != 3)
+            // Why a stamp of an earlier version counts here: the capture copies every source the snapshot
+            // it names has no copy of.
+            if (parts.Length != 3 && parts.Length != 4)
             {
                 return null;
             }
@@ -96,7 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         private static void WriteStamp(string stampPath, string mvid, long dllMtimeTicks, long dllByteLength)
         {
-            File.WriteAllText(stampPath, mvid + "," + dllMtimeTicks + "," + dllByteLength);
+            File.WriteAllText(stampPath, mvid + "," + dllMtimeTicks + "," + dllByteLength + "," + StampGeneration);
         }
     }
 

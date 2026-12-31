@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
+using io.github.hatayama.UnityCliLoop.ToolContracts;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -58,7 +59,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 responseFilePath,
                 sourcePaths,
                 Path.Combine(directoryPath, "worker.dll"),
-                CreateDummyCompilerPaths(sharedDirectoryPath));
+                CreateDummyCompilerPaths(sharedDirectoryPath, "csc.dll"));
 
             string[] lines = File.ReadAllLines(responseFilePath);
             int firstSourceIndex = lines.Length - sourcePaths.Length;
@@ -80,7 +81,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string directoryPath = CreateWorkDirectory();
             WriteSource(directoryPath, "alpha.cs", "class Alpha {}");
             WriteSource(directoryPath, "zeta.cs", "class Zeta {}");
-            ExternalCompilerPaths paths = CreateDummyCompilerPaths(directoryPath);
+            ExternalCompilerPaths paths = CreateDummyCompilerPaths(directoryPath, "csc.dll");
 
             string originalKey = TransformWorkerBootstrap.ComputeCacheKey(
                 TransformWorkerBootstrap.HashWorkerSourceFiles(
@@ -115,6 +116,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: the same sources get another key when the compiler lies elsewhere, so a worker built
+        /// by one Editor is not reused by another one, and a key is short enough to name a directory
+        /// below a long project path on Windows.
+        /// </summary>
+        [Test]
+        public void ComputeCacheKey_ChangesWhenTheCompilerPathsChange()
+        {
+            string directoryPath = CreateWorkDirectory();
+            WriteSource(directoryPath, "alpha.cs", "class Alpha {}");
+            byte[] sourceHash = TransformWorkerBootstrap.HashWorkerSourceFiles(
+                TransformWorkerBootstrap.EnumerateWorkerSourceFiles(directoryPath));
+
+            string key = TransformWorkerBootstrap.ComputeCacheKey(
+                sourceHash,
+                CreateDummyCompilerPaths(directoryPath, "first/csc.dll"));
+            string otherCompilerKey = TransformWorkerBootstrap.ComputeCacheKey(
+                sourceHash,
+                CreateDummyCompilerPaths(directoryPath, "second/csc.dll"));
+
+            Assert.That(otherCompilerKey, Is.Not.EqualTo(key));
+            Assert.That(key, Does.Match("^[0-9a-f]{32}$"));
+        }
+
+        /// <summary>
         /// What: every source the worker compiles resolves to a file that exists in the package,
         /// so moving a shared source (for example into another assembly folder) without updating
         /// the package-relative path constant fails here instead of at worker bootstrap time.
@@ -129,7 +154,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(sourcePaths.Length, Is.GreaterThan(0));
             foreach (string sourcePath in sourcePaths)
             {
-                Assert.That(File.Exists(sourcePath), Is.True, "Worker source missing: " + sourcePath);
+                Assert.That(
+                    File.Exists(EditorFileSystemPath.GetFileSystemPath(sourcePath)),
+                    Is.True,
+                    "Worker source missing: " + sourcePath);
             }
         }
 
@@ -151,13 +179,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             File.WriteAllText(Path.Combine(directoryPath, fileName), contents);
         }
 
-        private static ExternalCompilerPaths CreateDummyCompilerPaths(string sharedDirectoryPath)
+        private static ExternalCompilerPaths CreateDummyCompilerPaths(
+            string sharedDirectoryPath,
+            string compilerDllPath)
         {
             return new ExternalCompilerPaths(
                 "editor-contents",
                 "scripting-root",
                 "dotnet",
-                "csc.dll",
+                compilerDllPath,
                 "csc.runtimeconfig.json",
                 "csc.deps.json",
                 "Microsoft.CodeAnalysis.dll",

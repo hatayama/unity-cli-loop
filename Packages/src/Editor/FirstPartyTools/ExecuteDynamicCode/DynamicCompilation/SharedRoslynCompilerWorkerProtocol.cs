@@ -81,7 +81,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         internal static string CreateProgramSource()
         {
             string templatePath = GetWorkerProgramTemplatePath();
-            string templateSource = File.ReadAllText(templatePath, Encoding.UTF8);
+            string templateSource = File.ReadAllText(
+                EditorFileSystemPath.GetFileSystemPath(templatePath),
+                Encoding.UTF8);
             return templateSource
                 .Replace(SharedCompilerWorkerResultPrefixToken, SharedCompilerWorkerResultPrefix)
                 .Replace(SharedCompilerWorkerEndMarkerToken, SharedCompilerWorkerEndMarker)

@@ -8,6 +8,8 @@ using Mono.Cecil.Cil;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -216,7 +218,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string absoluteSourcePath = Path.Combine(
                 projectRoot,
                 slashNormalizedRelativePath.Replace('/', Path.DirectorySeparatorChar));
-            byte[] liveBytes = ReadAllBytesOrNull(HotReloadFileSystemPath.GetFileSystemPath(absoluteSourcePath));
+            byte[] liveBytes = ReadAllBytesOrNull(EditorFileSystemPath.GetFileSystemPath(absoluteSourcePath));
             if (liveBytes == null)
             {
                 return null;

@@ -28,9 +28,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [SetUp]
         public void SetUp()
         {
-            _projectRoot = Path.Combine(Path.GetTempPath(), "uloop-artifact-sweep-" + NewId());
+            // Why a short name: the files an earlier version named are the longest here, and with a whole
+            // GUID in the project's name Windows refuses to write them.
+            _projectRoot = Path.Combine(Path.GetTempPath(), "uloop-sweep-" + HotReloadShortGuid.Shorten(Guid.NewGuid(), 8));
             Directory.CreateDirectory(_projectRoot);
-            _currentSessionId = NewId();
+            _currentSessionId = HotReloadIntroducedTypeSessionId.Create();
         }
 
         [TearDown]
@@ -43,18 +45,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: session directories that earlier domains left are deleted, while the current domain's
-        /// session directory and its artifact stay.
+        /// What: session directories that earlier domains left are deleted, those named with a whole GUID
+        /// by an earlier version included, while the current domain's session directory and its artifact
+        /// stay.
         /// </summary>
         [Test]
         public void Sweep_DeletesEarlierSessionDirectoriesAndKeepsTheCurrentOne()
         {
-            string earlierSession = Path.GetDirectoryName(CreateArtifactDirectory(NewId(), NewId()));
+            string earlierSession = Path.GetDirectoryName(
+                CreateArtifactDirectory(HotReloadIntroducedTypeSessionId.Create(), NewId()));
+            string earlierVersionsSession = Path.GetDirectoryName(CreateArtifactDirectory(NewId(), NewId()));
             string currentArtifact = CreateArtifactDirectory(_currentSessionId, NewId());
 
             CreateSweeper().Sweep();
 
             Assert.That(Directory.Exists(earlierSession), Is.False);
+            Assert.That(Directory.Exists(earlierVersionsSession), Is.False);
             Assert.That(Directory.Exists(currentArtifact), Is.True);
         }
 
@@ -65,22 +71,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Sweep_KeepsTheCurrentSessionDirectoryWhenItsNameDiffersOnlyInCase()
         {
-            string currentArtifact = CreateArtifactDirectory(_currentSessionId.ToUpperInvariant(), NewId());
+            const string currentSessionId = "0a1b2c3d";
+            string currentArtifact = CreateArtifactDirectory(currentSessionId.ToUpperInvariant(), NewId());
 
-            CreateSweeper().Sweep();
+            new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, currentSessionId).Sweep();
 
             Assert.That(Directory.Exists(currentArtifact), Is.True);
         }
 
         /// <summary>
         /// What: entries under the artifact directory that are not session directories of an earlier
-        /// domain stay: directories that tests name freely, a GUID written in another format, and a
-        /// plain file.
+        /// domain stay: directories that tests name freely, one with the length of a session id included,
+        /// a GUID written in another format, and a plain file.
         /// </summary>
         [Test]
         public void Sweep_KeepsEntriesThatAreNotSessionDirectories()
         {
             string testSession = CreateArtifactDirectory("compiler-tests", NewId());
+            string sessionLengthName = CreateArtifactDirectory("fixtures", NewId());
             string hyphenatedGuidSession = CreateArtifactDirectory(Guid.NewGuid().ToString("D"), NewId());
             string plainFile = Path.Combine(ArtifactsRoot, NewId());
             File.WriteAllText(plainFile, "file");
@@ -88,32 +96,43 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             CreateSweeper().Sweep();
 
             Assert.That(Directory.Exists(testSession), Is.True);
+            Assert.That(Directory.Exists(sessionLengthName), Is.True);
             Assert.That(Directory.Exists(hyphenatedGuidSession), Is.True);
             Assert.That(File.Exists(plainFile), Is.True);
         }
 
         /// <summary>
         /// What: copies made from artifacts of earlier domains are deleted from both reference caches,
-        /// including a copy whose artifact directory is already gone and a temporary file a copy was
-        /// being written through.
+        /// including a copy whose artifact directory is already gone, a temporary file a copy was being
+        /// written through, and both as earlier versions named them.
         /// </summary>
         [Test]
         public void Sweep_DeletesArtifactCopiesOfEarlierSessionsFromBothCaches()
         {
-            string earlierArtifactId = NewId();
-            CreateArtifactDirectory(NewId(), earlierArtifactId);
+            string earlierArtifactId = HotReloadIntroducedTypeArtifactId.Create();
+            CreateArtifactDirectory(HotReloadIntroducedTypeSessionId.Create(), earlierArtifactId);
             string publicizedCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(earlierArtifactId));
             string exposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(earlierArtifactId));
             string temporaryCopy = CreateCacheFile(
                 PublicizedRoot,
-                ArtifactCopyName(earlierArtifactId) + ".tmp-" + NewId());
-            string orphanCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(NewId()));
+                ArtifactCopyName(earlierArtifactId) + HotReloadCacheFile.TemporarySuffix);
+            string earlierVersionsName =
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + NewId() + "-" + NewId() + ".dll";
+            string earlierVersionsCopy = CreateCacheFile(PublicizedRoot, earlierVersionsName);
+            string wholeGuidArtifactCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(NewId()));
+            string earlierVersionsTemporaryCopy = CreateCacheFile(ExposedRoot, earlierVersionsName + ".tmp-" + NewId());
+            string orphanCopy = CreateCacheFile(
+                ExposedRoot,
+                ArtifactCopyName(HotReloadIntroducedTypeArtifactId.Create()));
 
             CreateSweeper().Sweep();
 
             Assert.That(File.Exists(publicizedCopy), Is.False);
             Assert.That(File.Exists(exposedCopy), Is.False);
             Assert.That(File.Exists(temporaryCopy), Is.False);
+            Assert.That(File.Exists(earlierVersionsCopy), Is.False);
+            Assert.That(File.Exists(wholeGuidArtifactCopy), Is.False);
+            Assert.That(File.Exists(earlierVersionsTemporaryCopy), Is.False);
             Assert.That(File.Exists(orphanCopy), Is.False);
         }
 
@@ -124,23 +143,28 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void Sweep_KeepsCopiesOfCurrentArtifactsAndOfOtherAssemblies()
         {
-            string currentArtifactId = NewId();
+            string currentArtifactId = HotReloadIntroducedTypeArtifactId.Create();
             CreateArtifactDirectory(_currentSessionId, currentArtifactId);
             string currentCopy = CreateCacheFile(PublicizedRoot, ArtifactCopyName(currentArtifactId));
             string currentExposedCopy = CreateCacheFile(ExposedRoot, ArtifactCopyName(currentArtifactId));
             string otherAssemblyCopy = CreateCacheFile(PublicizedRoot, "Assembly-CSharp-" + NewId() + ".dll");
+            string otherAssemblyWithTheSameStart = CreateCacheFile(
+                PublicizedRoot,
+                ArtifactCopyName(HotReloadIntroducedTypeArtifactId.Create() + "-Tools"));
             string nonHexIdentifier = CreateCacheFile(
                 PublicizedRoot,
-                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + new string('z', 32) + "-" + NewId() + ".dll");
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + new string('z', 16) + "-" + NewId() + ".dll");
             string missingSeparator = CreateCacheFile(
                 ExposedRoot,
-                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + NewId() + ".dll");
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix
+                    + HotReloadIntroducedTypeArtifactId.Create() + ".dll");
 
             CreateSweeper().Sweep();
 
             Assert.That(File.Exists(currentCopy), Is.True);
             Assert.That(File.Exists(currentExposedCopy), Is.True);
             Assert.That(File.Exists(otherAssemblyCopy), Is.True);
+            Assert.That(File.Exists(otherAssemblyWithTheSameStart), Is.True);
             Assert.That(File.Exists(nonHexIdentifier), Is.True);
             Assert.That(File.Exists(missingSeparator), Is.True);
         }
@@ -236,16 +260,33 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a current session id that is not a GUID is rejected, since the sweep would otherwise
-        /// take the current domain's session directory for an earlier one.
+        /// What: a current session id of any other shape is rejected, since this version names no
+        /// session directory that way. A whole GUID, which earlier versions used, is one of them.
         /// </summary>
         [Test]
-        public void Constructor_RejectsASessionIdThatIsNotAGuid()
+        public void Constructor_RejectsAnIdThatNamesNoSession()
         {
             Assert.Throws<ArgumentException>(
                 () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, string.Empty));
             Assert.Throws<ArgumentException>(
                 () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, "compiler-tests"));
+            Assert.Throws<ArgumentException>(
+                () => new HotReloadIntroducedTypeArtifactSweeper(_projectRoot, NewId()));
+        }
+
+        /// <summary>
+        /// What: the sweep that runs when a domain starts, with the session id this domain keeps its own
+        /// artifacts under, deletes what an earlier domain left.
+        /// </summary>
+        [Test]
+        public void SweepArtifactsOfEarlierDomains_DeletesAnEarlierSessionWithTheIdOfThisDomain()
+        {
+            string earlierSession = Path.GetDirectoryName(
+                CreateArtifactDirectory(HotReloadIntroducedTypeSessionId.Create(), NewId()));
+
+            HotReloadIntroducedTypePreparation.SweepArtifactsOfEarlierDomains(_projectRoot);
+
+            Assert.That(Directory.Exists(earlierSession), Is.False);
         }
 
         /// <summary>
@@ -287,7 +328,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private string ArtifactCopyName(string artifactId)
         {
-            return HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + artifactId + "-" + NewId() + ".dll";
+            return HotReloadReferenceCopyName.Create(
+                HotReloadConstants.IntroducedTypeArtifactAssemblyNamePrefix + artifactId,
+                Guid.NewGuid());
         }
 
         private string NewId()

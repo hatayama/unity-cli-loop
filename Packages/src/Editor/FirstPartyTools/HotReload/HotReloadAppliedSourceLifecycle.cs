@@ -4,6 +4,8 @@ using System.IO;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -31,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             // Why Exists (not ReadAllBytes first): a missing file after a successful apply
             // used to surface as a file-level Failed from the worker. Reading unconditionally
             // would throw and abort the whole RunAsync.
-            string fullWorkerSourcePath = Path.GetFullPath(workerSourcePath);
+            string fullWorkerSourcePath = EditorFileSystemPath.GetFileSystemPath(Path.GetFullPath(workerSourcePath));
             if (!File.Exists(fullWorkerSourcePath))
             {
                 return HotReloadUnchangedSourceDecision.NotUnchanged;

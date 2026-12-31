@@ -202,10 +202,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             finally
             {
-                if (File.Exists(workerRequestFilePath))
-                {
-                    File.Delete(workerRequestFilePath);
-                }
+                DeleteIfExists(workerRequestFilePath);
             }
         }
 
@@ -289,10 +286,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
             finally
             {
-                if (File.Exists(responseFilePath))
-                {
-                    File.Delete(responseFilePath);
-                }
+                DeleteIfExists(responseFilePath);
+            }
+        }
+
+        private static void DeleteIfExists(string path)
+        {
+            string fileSystemPath = EditorFileSystemPath.GetFileSystemPath(path);
+            if (File.Exists(fileSystemPath))
+            {
+                File.Delete(fileSystemPath);
             }
         }
 

@@ -6,6 +6,8 @@ using System.Reflection.PortableExecutable;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 using UnityCompilationAssembly = UnityEditor.Compilation.Assembly;
 
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
@@ -250,7 +252,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static HotReloadSavedFileStamp ReadOrNull(string fullPath)
         {
-            FileInfo file = new FileInfo(fullPath);
+            FileInfo file = new FileInfo(EditorFileSystemPath.GetFileSystemPath(fullPath));
             if (!file.Exists)
             {
                 return null;
@@ -276,7 +278,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         internal static Guid Read(string dllPath)
         {
-            using FileStream stream = File.Open(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using FileStream stream = File.Open(
+                EditorFileSystemPath.GetFileSystemPath(dllPath),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite);
             using PEReader peReader = new PEReader(stream);
             MetadataReader reader = peReader.GetMetadataReader();
             return reader.GetGuid(reader.GetModuleDefinition().Mvid);

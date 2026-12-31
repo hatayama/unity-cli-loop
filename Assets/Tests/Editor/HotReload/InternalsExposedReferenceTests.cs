@@ -132,7 +132,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(new FileInfo(first).Length, Is.GreaterThan(0));
 
             string sibling = Path.Combine(Path.GetDirectoryName(first),
-                fixture.Definition.Name.Name + "-Sibling-" + Guid.NewGuid().ToString("N") + ".dll");
+                HotReloadReferenceCopyName.Create(fixture.Definition.Name.Name + "-Sibling", Guid.NewGuid()));
             File.WriteAllBytes(sibling, new byte[] { 1 });
             fixture.Definition.MainModule.Mvid = Guid.NewGuid();
             fixture.Definition.Write(fixture.DllPath);

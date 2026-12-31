@@ -4,6 +4,8 @@ using System.Text;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -15,6 +17,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         // The suffix of an assembly directory that is still being written; only a Move makes it complete.
         internal const string IncompleteDirectorySuffix = ".tmp";
+
+        // What is appended to an assembly directory's path at most: the suffix above, a separator, and
+        // the name of a captured source, a SHA-256 in hex plus ".cs".
+        internal const int LongestPathBelowAssemblyDirectory = 4 + 1 + 64 + 3;
 
         private const string ImmutableMarkerExtension = ".immutable";
         private const string LowercaseHexDigits = "0123456789abcdef";
@@ -31,7 +37,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static string ImmutableMarkerPath(string projectRoot, string assemblyName)
         {
-            return Path.Combine(Root(projectRoot), assemblyName + ImmutableMarkerExtension);
+            return EditorFileSystemPath.GetFileSystemPath(
+                Path.Combine(Root(projectRoot), assemblyName + ImmutableMarkerExtension));
         }
 
         internal static string AssemblyDirectoryName(string assemblyName, string mvid)
@@ -41,7 +48,19 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         internal static string AssemblyDirectory(string projectRoot, string assemblyName, string mvid)
         {
-            return Path.Combine(Root(projectRoot), AssemblyDirectoryName(assemblyName, mvid));
+            return DirectoryNamed(projectRoot, AssemblyDirectoryName(assemblyName, mvid));
+        }
+
+        /// <summary>
+        /// The directory of a name that <see cref="AssemblyDirectoryName"/> gave, with or without the
+        /// incomplete suffix. Take the path from here instead of combining it with <see cref="Root"/>:
+        /// it is spelled so that the sources below it can be reached in a project with a long path.
+        /// </summary>
+        internal static string DirectoryNamed(string projectRoot, string assemblyDirectoryName)
+        {
+            return EditorFileSystemPath.GetFileSystemPathWithRoom(
+                Path.Combine(Root(projectRoot), assemblyDirectoryName),
+                LongestPathBelowAssemblyDirectory);
         }
 
         internal static string SourceFileName(string slashNormalizedProjectRelativePath)

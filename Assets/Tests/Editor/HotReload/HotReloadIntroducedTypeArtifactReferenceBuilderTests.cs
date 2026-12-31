@@ -557,7 +557,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return Path.Combine(
                 _projectRoot,
                 HotReloadConstants.InternalsExposedRefsRelativeDirectory,
-                image.Definition.Name.Name + "-" + image.Definition.MainModule.Mvid.ToString("N") + ".dll");
+                HotReloadReferenceCopyName.Create(image.Definition.Name.Name, image.Definition.MainModule.Mvid));
         }
 
         private string[] ExposedCopiesOf(InternalsExposureTestImage image)

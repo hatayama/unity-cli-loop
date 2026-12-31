@@ -22,6 +22,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     /// </summary>
     internal static class TransformWorkerBootstrap
     {
+        // Why not the whole hash: it is a directory's name, and Windows refuses a path of 260
+        // characters or more.
+        private const int CacheKeyByteCount = 16;
+
         /// <summary>
         /// Ensures a worker.dll matching the current worker source exists under
         /// <c>Library/UloopHotReload/Worker/&lt;hash&gt;/</c> and returns that directory. A caller that
@@ -128,7 +132,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             foreach (string relativePath in HotReloadConstants.WorkerSharedSourcePackageRelativePaths)
             {
                 string sharedPath = Path.Combine(packageRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
-                Debug.Assert(File.Exists(sharedPath), "Shared worker source missing: " + sharedPath);
+                Debug.Assert(
+                    File.Exists(EditorFileSystemPath.GetFileSystemPath(sharedPath)),
+                    "Shared worker source missing: " + sharedPath);
                 all.Add(sharedPath);
             }
 
@@ -139,12 +145,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // response file and cache key identical on Windows and macOS.
         internal static string[] EnumerateWorkerSourceFiles(string workerSourceDirectory)
         {
-            if (!Directory.Exists(workerSourceDirectory))
+            if (!Directory.Exists(EditorFileSystemPath.GetFileSystemPath(workerSourceDirectory)))
             {
                 return Array.Empty<string>();
             }
 
-            string[] sourcePaths = Directory.GetFiles(workerSourceDirectory, "*.cs");
+            string[] sourcePaths = EditorFileSystemPath.ListFiles(workerSourceDirectory, "*.cs");
             Array.Sort(sourcePaths, CompareWorkerSourceFileNamesOrdinal);
             return sourcePaths;
         }
@@ -242,10 +248,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Buffer.BlockCopy(toolchainHash, 0, combined, sourceHash.Length, toolchainHash.Length);
             byte[] finalHash = sha256.ComputeHash(combined);
 
-            StringBuilder builder = new StringBuilder(finalHash.Length * 2);
-            foreach (byte value in finalHash)
+            StringBuilder builder = new StringBuilder(CacheKeyByteCount * 2);
+            for (int index = 0; index < CacheKeyByteCount; index++)
             {
-                builder.Append(value.ToString("x2"));
+                builder.Append(finalHash[index].ToString("x2"));
             }
 
             return builder.ToString();
@@ -263,7 +269,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 byte[] nameBytes = Encoding.UTF8.GetBytes(Path.GetFileName(sourcePath));
                 buffer.Write(nameBytes, 0, nameBytes.Length);
                 buffer.WriteByte(0);
-                byte[] contentBytes = File.ReadAllBytes(sourcePath);
+                byte[] contentBytes = File.ReadAllBytes(EditorFileSystemPath.GetFileSystemPath(sourcePath));
                 buffer.Write(contentBytes, 0, contentBytes.Length);
                 buffer.WriteByte(0);
             }

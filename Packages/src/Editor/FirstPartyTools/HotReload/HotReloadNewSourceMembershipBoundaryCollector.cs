@@ -7,6 +7,8 @@ using UnityEditor;
 
 using UnityEngine;
 
+using io.github.hatayama.UnityCliLoop.ToolContracts;
+
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
@@ -24,7 +26,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         {
             string sourceAbsolutePath = Path.Combine(projectRoot, projectRelativePath);
             string sourceDirectory = Path.GetDirectoryName(sourceAbsolutePath);
-            if (string.IsNullOrEmpty(sourceDirectory) || !Directory.Exists(sourceDirectory))
+            if (string.IsNullOrEmpty(sourceDirectory) || !Directory.Exists(EditorFileSystemPath.GetFileSystemPath(sourceDirectory)))
             {
                 boundaries = null;
                 return "The new source membership boundary is not available on disk. Compile the project and retry hot reload.";
@@ -38,11 +40,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             for (int index = 0; index < paths.Count; index++)
             {
                 string boundaryPath = paths[index];
-                string absolutePath = Path.Combine(projectRoot, boundaryPath);
+                string absolutePath = EditorFileSystemPath.GetFileSystemPath(Path.Combine(projectRoot, boundaryPath));
                 TextAsset imported = AssetDatabase.LoadAssetAtPath<TextAsset>(boundaryPath);
                 byte[] diskBytes = File.Exists(absolutePath) ? File.ReadAllBytes(absolutePath) : null;
                 byte[] importedBytes = imported?.bytes;
-                string diskGuid = ReadMetaGuid(absolutePath + ".meta");
+                string diskGuid = ReadMetaGuid(EditorFileSystemPath.GetFileSystemPath(
+                    Path.Combine(projectRoot, boundaryPath + ".meta")));
                 string importedGuid = AssetDatabase.AssetPathToGUID(boundaryPath);
                 string captureFailure = TryCreateBoundary(
                     boundaryPath,
@@ -71,8 +74,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             string normalizedRoot = Path.GetFullPath(projectRoot);
             while (!string.IsNullOrEmpty(directory))
             {
-                AppendBoundaryPaths(projectRoot, paths, Directory.GetFiles(directory, "*.asmref", SearchOption.TopDirectoryOnly));
-                AppendBoundaryPaths(projectRoot, paths, Directory.GetFiles(directory, "*.asmdef", SearchOption.TopDirectoryOnly));
+                AppendBoundaryPaths(projectRoot, paths, EditorFileSystemPath.ListFiles(directory, "*.asmref"));
+                AppendBoundaryPaths(projectRoot, paths, EditorFileSystemPath.ListFiles(directory, "*.asmdef"));
                 if (string.Equals(Path.GetFullPath(directory), normalizedRoot, PathComparison))
                 {
                     break;

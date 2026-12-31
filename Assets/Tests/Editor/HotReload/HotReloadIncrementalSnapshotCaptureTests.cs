@@ -69,10 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             _restoreDirectoryModes.Clear();
             _restoreFileModes.Clear();
-            if (Directory.Exists(_root))
-            {
-                Directory.Delete(_root, true);
-            }
+            HotReloadLongPathDirectory.DeleteIfExists(_root);
         }
 
         /// <summary>
