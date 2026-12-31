@@ -38,10 +38,11 @@ func IsSupported() bool {
 // to confirm a dialog unless this process has administrator rights, and the Hub can add modules only when the user may
 // write to that folder.
 //
-// What it does takes minutes, and report gets a line about each step. When it is interrupted or the network fails, what
-// was downloaded stays, and the next call for that version goes on from there; the error says so. An Editor that is not
-// complete is not in its place, or on Windows editorinstall does not find it. After an error a complete one is there only
-// when the message says so: then just the cleanup failed, or the interruption came too late to stop the installer.
+// What it does takes minutes, and report gets a line about each step, short enough for one line of a terminal. When it is
+// interrupted or the network fails, what was downloaded stays, and the next call for that version goes on from there; the
+// error says so. An Editor that is not complete is not in its place, or on Windows editorinstall does not find it. After an
+// error a complete one is there only when the message says so: then just the cleanup failed, or the interruption came too
+// late to stop the installer.
 func Install(ctx context.Context, version string, report func(string)) (string, error) {
 	folder, err := editorinstall.FolderForNewEditors()
 	if err != nil {

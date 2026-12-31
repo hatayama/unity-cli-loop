@@ -79,8 +79,14 @@ func TestInstallHasUnitysInstallerDoTheWorkOnWindows(t *testing.T) {
 	if !strings.Contains(unity.queries[0], "platform=WINDOWS") {
 		t.Fatalf("asked for %q", unity.queries[0])
 	}
-	if text := strings.Join(unity.reports, "\n"); !strings.Contains(text, "has to confirm it") {
+	if text := strings.Join(unity.reports, "\n"); !strings.Contains(text, "Confirm the dialog") {
 		t.Fatalf("the reports are %s", text)
+	}
+	for _, line := range unity.reports {
+		// Why it matters: a terminal draws the line again and again, and one that wraps would fill the screen.
+		if len(line) >= 80 {
+			t.Errorf("too long for one line: %q", line)
+		}
 	}
 	if exists(unity.stagingFolder()) {
 		t.Fatalf("left %q", namesIn(t, unity.stagingFolder()))

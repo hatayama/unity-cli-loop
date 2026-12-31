@@ -59,7 +59,7 @@ func (i *installing) put(ctx context.Context, place place, wanted release, repor
 	if err := os.WriteFile(place.note(), nil, 0o644); err != nil {
 		return err
 	}
-	report("Installing Unity " + wanted.version + ", which takes a few minutes. If Windows asks whether Unity's installer may make changes, the user has to confirm it...")
+	report("Installing Unity " + wanted.version + ". Confirm the dialog if Windows asks...")
 	// Why no quotes: this installer takes everything behind /D= as the folder, spaces and quotes included.
 	runErr := i.run(ctx, place.packagePath(), "/S /D="+place.target, !canWriteTo(filepath.Dir(place.target)))
 	if errors.Is(runErr, errInstallerGoesOn) {
@@ -84,7 +84,7 @@ func (i *installing) put(ctx context.Context, place place, wanted release, repor
 // belongs to the administrator, and the Editor works without the list.
 func writeModules(place place, wanted release, report func(string)) {
 	if err := os.WriteFile(filepath.Join(place.target, modulesFileName), wanted.modules, 0o644); err != nil {
-		report("Unity Hub cannot add modules to this Editor, because the user may not write to its folder.")
+		report("Unity Hub cannot add modules to this Editor: no right to write to its folder")
 	}
 }
 
