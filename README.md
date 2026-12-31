@@ -100,6 +100,7 @@ Bold marks where a tool does better than the other.
 | Save Profiler captures and memory snapshots | `diagnostics profiler_record`, `diagnostics memory_snapshot` | Call `ProfilerDriver` (recording) and `MemoryProfiler.TakeSnapshot` (snapshots) through `execute-dynamic-code` |
 | Read scenes and prefabs | `scene get_hierarchy`: a whole scene, or the tree under a GameObject or a prefab asset, with a depth limit | `get-hierarchy`: start from a GameObject, **the current selection**, or a prefab asset, limit the depth, and leave out inactive objects. `find-game-objects` searches by name, tag, component, and more, and returns the field values of the components |
 | Edit scenes and assets | Dedicated commands (`gameobject`, `component`, `prefab`, `material`, `animation`, and more), so **there is no C# to write**. `job batch` runs several edits together and undoes all of them if one fails, but it has no loops or conditions | `execute-dynamic-code`: edits in C#, so **one run covers edits with loops and conditions too**. With `--undoable`, the open scenes go back to how they were when the code fails |
+| Create a project | `unity projects create`: choose the Editor version and the template; it adds the Pipeline package too. **The same command can install a missing Editor and its modules, create the remote repository, and link the project to Unity Cloud** | `create-project`: choose an installed Editor and the template; it adds the uloop package and a `.gitignore`, and starts Unity. **It waits until the Editor can take commands, and installs the agent skills** |
 | Add a package | `package add <name> --confirm true`. `--wait` waits until the package is added | Edit `Packages/manifest.json` and run `compile`: it loads the packages before it compiles, and when they cannot be loaded, it returns the reason |
 
 ## Where the official Unity CLI leads
@@ -107,7 +108,6 @@ Bold marks where a tool does better than the other.
 | What you want to do | Official Unity CLI |
 |---|---|
 | Install and manage Unity Editors and modules | `unity install`, `unity editors`, `unity install-modules` |
-| Create a project | `unity projects create` |
 | Sign in and check licenses | `unity auth`, `unity license` |
 | Build and test in CI without opening the Editor | `unity build`, `unity test` (JUnit reports, sharding, retries, code coverage) |
 | Operate a built game while it runs outside the Editor | `unity command --runtime`: read logs, send key and mouse input, run C# (not with IL2CPP), and more. Works with development builds for Windows, macOS, and Linux |
@@ -235,6 +235,16 @@ While you use it, the CLI checks for a newer release at most once a day and inst
 - Homebrew installs never update themselves; use `brew upgrade uloop` (and `brew pin uloop` to hold a version).
 
 </details>
+
+For a new project, one more command does the rest. It creates the project, installs the package and the skills, and starts Unity:
+
+```bash
+uloop create-project my-game
+```
+
+The project is a 3D one, made with the newest Unity you have installed. Pass `--template 2d` for 2D, or `--editor-version <version>` for another Unity version. The skills go into `.claude` and `.agents`.
+
+For a project you already have, go on with step 2.
 
 ### Step 2: Install the Unity package
 
@@ -375,6 +385,9 @@ You can also call the CLI directly without using Skills:
 ```bash
 # List available tools
 uloop list
+
+# Create a new Unity project and open it
+uloop create-project my-game
 
 # Launch Unity project with correct version
 uloop launch
