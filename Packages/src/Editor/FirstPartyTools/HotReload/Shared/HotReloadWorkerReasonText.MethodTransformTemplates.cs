@@ -153,16 +153,17 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse,
                 Plain(
                     "Uses '{0}', which this edit makes visible to other assemblies, in code that runs in one: a "
-                    + "lambda, a local function, an async or iterator body, or a member hot reload added. The "
-                    + "running one keeps the visibility of the last compile, so the use would fail. Leave its "
-                    + "modifier as it was until the next compile, or run 'uloop compile'.",
+                    + "lambda, a local function, an async or iterator body, a member hot reload added, or a body "
+                    + "patched as a whole there, such as one that raises or reads an event. The running one keeps "
+                    + "the visibility of the last compile, so the use would fail. Leave its modifier as it was "
+                    + "until the next compile, or run 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
                 Plain(
-                    "Calls the partial method '{0}', which no part of the type implements. The compiler leaves "
-                    + "such a call out, and hot reload does not. Leave the call out of the edit, implement the "
-                    + "method, or run 'uloop compile'.",
+                    "Calls the partial method '{0}', which no part of the edited type implements. The compiler "
+                    + "leaves such a call out, and hot reload does not. Leave the call out of the edit, implement "
+                    + "the method, or run 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
