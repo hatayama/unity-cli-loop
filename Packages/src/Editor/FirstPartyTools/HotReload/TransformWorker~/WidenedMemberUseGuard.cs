@@ -82,13 +82,7 @@ internal static class WidenedMemberUseGuard
     // a typeof or a type argument (measured).
     private static IEnumerable<ISymbol> MembersNamedAt(SemanticModel semanticModel, SyntaxNode node)
     {
-        // Why invocations as well: 'call()' on a delegate names its Invoke nowhere.
-        if (node is not SimpleNameSyntax
-            && node is not InvocationExpressionSyntax
-            && node is not ElementAccessExpressionSyntax
-            && node is not ElementBindingExpressionSyntax
-            && node is not ImplicitElementAccessSyntax
-            && node is not BaseObjectCreationExpressionSyntax)
+        if (!CanMeanAMember(node))
         {
             return Enumerable.Empty<ISymbol>();
         }
@@ -117,6 +111,17 @@ internal static class WidenedMemberUseGuard
             default:
                 return Enumerable.Empty<ISymbol>();
         }
+    }
+
+    // Why invocations as well: 'call()' on a delegate names its Invoke nowhere.
+    private static bool CanMeanAMember(SyntaxNode node)
+    {
+        return node is SimpleNameSyntax
+            or InvocationExpressionSyntax
+            or ElementAccessExpressionSyntax
+            or ElementBindingExpressionSyntax
+            or ImplicitElementAccessSyntax
+            or BaseObjectCreationExpressionSyntax;
     }
 
     // The member, or its type when that is what the edit made visible, as the edited source declares

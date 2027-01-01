@@ -199,7 +199,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
             Assert.That(outcome.Reason, Does.Contain("." + named + "'"));
-            Assert.That(outcome.Reason, Does.Contain("no part of the type implements"));
+            Assert.That(outcome.Reason, Does.Contain("no part of the edited type implements"));
         }
 
         // Changes one body of the host and, when given, one declaration.
