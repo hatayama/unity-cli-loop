@@ -113,7 +113,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(
                 environment.ReadAssemblyName(dllPath).FullName,
                 Is.EqualTo(new AssemblyName(assemblyName + ", Version=0.0.0.0, Culture=neutral, PublicKeyToken=null").FullName));
-            Assert.That(environment.ReadDefinedTypeNames(dllPath), Is.EquivalentTo(new[] { "First", "Second" }));
+            // Why not the whole list: a newer compiler adds attribute types of its own to an assembly.
+            Assert.That(environment.ReadDefinedTypeNames(dllPath), Is.SupersetOf(new[] { "First", "Second" }));
             Assert.That(environment.ReadAllBytes(dllPath), Is.Not.Empty);
             Assert.That(
                 Array.ConvertAll(EditorFileSystemPath.ListFiles(directory, "*"), Path.GetExtension),
