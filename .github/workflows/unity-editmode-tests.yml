@@ -239,7 +239,7 @@ jobs:
 
       - name: Run EditMode tests
         if: env.HAS_UNITY_LICENSE == 'true'
-        uses: game-ci/unity-test-runner@0ff419b913a3630032cbe0de48a0099b5a9f0ed9
+        uses: game-ci/unity-test-runner@bc6f9fd0366fedf9f18b938c5e7a8e9d9714269a
         # 45 minutes: the 6000.x legs upgrade the project in place on a cold Library
         # cache, which makes the first import much slower than a plain 2022.3 open.
         timeout-minutes: 45
