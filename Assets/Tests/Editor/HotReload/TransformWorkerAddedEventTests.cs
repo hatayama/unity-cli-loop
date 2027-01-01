@@ -412,18 +412,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadAddedEventHiddenSubscriber",
                 "get_WireCount",
                 ChangedKey);
+            Assert.That(result.Output.shimSource, Does.Contain("Delegate.Combine"));
+            Assert.That(result.Output.hasAccessorDelegates, Is.False);
         }
 
         /// <summary>
-        /// What: a subscription to an event the edit made static, or gave another type, is skipped,
-        /// because the compiled event has accessors of another signature.
+        /// What: a subscription to an event the edit made static, or gave another type, is skipped
+        /// with the reason that the event changed, because the compiled event has accessors of
+        /// another signature, or hands its handlers values of other names.
         /// </summary>
-        [TestCase("public static event Action<int> Existing;", "HotReloadAddedEventPublisher.Existing += value => { };")]
-        [TestCase("public event Action<long> Existing;", "publisher.Existing += value => { };")]
-        public async Task Classify_SubscriptionToAnEventOfAnotherSignature_IsSkipped(string declaration, string wire)
+        [TestCase("event Action<int> Existing;", "static event Action<int> Existing;", "HotReloadAddedEventPublisher.Existing += value => { };")]
+        [TestCase("event Action<int> Existing;", "event Action<long> Existing;", "publisher.Existing += value => { };")]
+        [TestCase("event Action<(int First, int Second)>", "event Action<(int Second, int First)>", "publisher.ExistingPair += pair => { };")]
+        [TestCase("event Action<int> HiddenHostEvent;", "event Action<long> HiddenHostEvent;", "new HotReloadAddedEventHiddenPublisher().HiddenHostEvent += value => { };")]
+        public async Task Classify_SubscriptionToAnEventOfAnotherSignature_IsSkipped(
+            string compiled,
+            string edited,
+            string wire)
         {
             TransformWorkerClientResult result = await RunAsync(
-                ReplaceInSource(ReadOnDisk(PublisherFileName), PublisherEventAnchor, "        " + declaration),
+                ReplaceInSource(ReadOnDisk(PublisherFileName), compiled, edited),
                 ReplaceInSource(ReadOnDisk(SubscriberFileName), WireBody, "            " + wire));
 
             AssertSkippedWith(result, "Wire", HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent);

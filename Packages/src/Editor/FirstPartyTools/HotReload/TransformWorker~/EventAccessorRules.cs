@@ -112,8 +112,12 @@ internal static class EventAccessorRules
             }
 
             // Why the visibility reason first: it is the one a reader can act on without a
-            // compile, while the added-event reason only says the event is new.
-            return DescribeInvisibleEvent(use.EventSymbol)
+            // compile, while the added-event reason only says the event is new. Why not for an event
+            // in the place of a compiled member: the store refuses that one in a public type too.
+            WorkerReason invisible = addedEvents.ReplacesCompiledMember(use.EventSymbol)
+                ? null
+                : DescribeInvisibleEvent(use.EventSymbol);
+            return invisible
                 ?? WorkerReason.Of(
                     HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                     use.EventSymbol.ContainingType.ToDisplayString() + "." + use.EventSymbol.Name);

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 /// <summary>
@@ -30,7 +31,8 @@ internal static class AccessorTypeParameterRules
     {
         if (UsedMember(use) is not MemberAccessExpressionSyntax memberAccess
             || semanticModel.GetTypeInfo(memberAccess.Expression).Type is not ITypeParameterSymbol typeParameter
-            || typeParameter.IsReferenceType)
+            || typeParameter.IsReferenceType
+            || IsValueOfItsOwn(semanticModel, memberAccess.Expression))
         {
             return null;
         }
@@ -39,6 +41,19 @@ internal static class AccessorTypeParameterRules
         return AccessibilityRules.BoundSymbolOrNull(semanticModel, use) is IMethodSymbol { MethodKind: MethodKind.ReducedExtension }
             ? null
             : Describe(typeParameter);
+    }
+
+    // What: whether the expression makes a new value instead of naming a variable, so that a boxed
+    // copy of it is all that the use could change anyway.
+    private static bool IsValueOfItsOwn(SemanticModel semanticModel, ExpressionSyntax expression)
+    {
+        return semanticModel.GetOperation(expression) switch
+        {
+            IInvocationOperation invocation => invocation.TargetMethod.RefKind == RefKind.None,
+            IDefaultValueOperation => true,
+            ITypeParameterObjectCreationOperation => true,
+            _ => false
+        };
     }
 
     private static ExpressionSyntax UsedMember(SyntaxNode use)

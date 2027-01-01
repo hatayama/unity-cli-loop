@@ -31,7 +31,10 @@ internal sealed class AddedEventLookup
             return false;
         }
 
-        INamedTypeSymbol compiledType = FindCompiledDeclaringType(eventSymbol.ContainingType.OriginalDefinition);
+        // Why the definition: the compiled type is one as well, so the event of a Host<int> has to be
+        // compared as the event of Host<T>.
+        IEventSymbol edited = eventSymbol.OriginalDefinition;
+        INamedTypeSymbol compiledType = FindCompiledDeclaringType(edited.ContainingType);
         // Why no compiled type means nothing is lacking: the declaring type is itself new to the
         // Editor, and the introduced-type paths already decide what a body using it may do.
         if (compiledType == null)
@@ -39,18 +42,30 @@ internal sealed class AddedEventLookup
             return false;
         }
 
-        foreach (ISymbol member in compiledType.GetMembers(eventSymbol.Name))
+        // Why the display form of the type: it has the names of tuple elements, and a handler that
+        // reads one of them is bound again against the compiled event.
+        string editedType = edited.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        foreach (ISymbol member in compiledType.GetMembers(edited.Name))
         {
             if (member is IEventSymbol compiledEvent
-                && compiledEvent.IsStatic == eventSymbol.IsStatic
-                && CecilTypeNames.ToSignatureComparisonName(compiledEvent.Type)
-                    == CecilTypeNames.ToSignatureComparisonName(eventSymbol.Type))
+                && compiledEvent.IsStatic == edited.IsStatic
+                && compiledEvent.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == editedType)
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether the compiled declaring type has a member of the event's name, whatever it is. The
+    /// added-field store never takes such an event.
+    /// </summary>
+    internal bool ReplacesCompiledMember(IEventSymbol eventSymbol)
+    {
+        INamedTypeSymbol compiledType = FindCompiledDeclaringType(eventSymbol.ContainingType.OriginalDefinition);
+        return compiledType != null && !compiledType.GetMembers(eventSymbol.Name).IsEmpty;
     }
 
     /// <summary>Whether an event's uses are rewritten to the added-field store.</summary>

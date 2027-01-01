@@ -348,17 +348,13 @@ internal sealed class AccessorEntry
             ? delegateParameterTypes
             : delegateParameterTypes.GetRange(1, delegateParameterTypes.Count - 1);
         string typeArray = BuildTypeArrayLiteral(methodLookupTypes);
-        // Why every instance member is called virtually, as the C# compiler does: an override is
-        // dispatched, a non-virtual member is still the exact method, and Harmony binds the members
-        // of an interface no other way.
-        string virtualCallLiteral = methodSymbol.IsStatic ? "false" : "true";
-        // Why not null: Harmony then uses Func<> generic arguments including TResult as
-        // DynamicMethod parameters, so Func<Host,T> becomes T(Host,T) and bind fails.
-        string delegateArgs = BuildTypeArrayLiteral(delegateParameterTypes);
+        // Why Harmony's default of a virtual call stands for every instance member, as it does for the
+        // C# compiler: an override is dispatched, a non-virtual member is still the exact method, and
+        // the members of an interface bind no other way.
         string bound = "global::HarmonyLib.AccessTools.MethodDelegate<"
             + delegateType + ">(global::HarmonyLib.AccessTools.Method("
             + declaringTypeExpression + ", \"" + EscapeStringLiteral(metadataName) + "\", "
-            + typeArray + "), null, " + virtualCallLiteral + ", " + delegateArgs + ")";
+            + typeArray + "))";
         return methodSymbol.IsStatic
             ? DelegateFieldName + " = " + bound + ";"
             : BuildInstanceCheckedBind(delegateType, bound, delegateParameterTypes.Count, methodSymbol.ReturnsVoid);
@@ -377,7 +373,7 @@ internal sealed class AccessorEntry
     }
 
     // Open-delegate parameter types: declaring type first for instance methods, then each
-    // method parameter. Excludes Func TResult so Harmony arity matches the delegate Invoke.
+    // method parameter.
     private static List<ITypeSymbol> EnumerateDelegateParameterTypes(IMethodSymbol methodSymbol)
     {
         List<ITypeSymbol> types = new List<ITypeSymbol>();

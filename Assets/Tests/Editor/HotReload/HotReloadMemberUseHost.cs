@@ -511,13 +511,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal event Action<int> HiddenBoxEvent;
 
+        public event Action<T> OpenItemEvent;
+
+        internal event Action<T> HiddenItemEvent;
+
         public T OpenBoxField;
 
         internal T HiddenBoxField;
 
         /// <summary>How many handlers the events of this box have together.</summary>
         public int HandlerCount =>
-            (OpenBoxEvent?.GetInvocationList().Length ?? 0) + (HiddenBoxEvent?.GetInvocationList().Length ?? 0);
+            (OpenBoxEvent?.GetInvocationList().Length ?? 0) + (HiddenBoxEvent?.GetInvocationList().Length ?? 0)
+            + (OpenItemEvent?.GetInvocationList().Length ?? 0) + (HiddenItemEvent?.GetInvocationList().Length ?? 0);
 
         /// <summary>
         /// A nested class, whose type has the type parameter on the type around it only.

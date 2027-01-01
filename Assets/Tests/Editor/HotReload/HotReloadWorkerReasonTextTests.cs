@@ -807,12 +807,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,
                 NoArgs,
                 "inaccessible member access via conditional access has no rewrite shape. "
-                + "Test the receiver of '?.' for null and use the member with '.' instead, which is rewritten.");
+                + "Testing the receiver for null first and writing the use without '?' removes this obstacle.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorLocalFunctionTypeParameterNoShape,
                 new[] { "T" },
                 "inaccessible member used through the type parameter 'T' of a generic local function has no "
-                + "accessor rewrite shape. A local function that names the concrete type is rewritten.");
+                + "accessor rewrite shape. A local function that names the concrete type is rewritten, "
+                + "if the member can be used on that type without a cast.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorPropertyPatternNoShape,
                 new[] { "Secret", "Inner.Secret" },

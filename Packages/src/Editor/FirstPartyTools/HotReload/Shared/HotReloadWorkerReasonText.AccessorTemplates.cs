@@ -206,19 +206,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,
-                // Why name the null check: the accessor rewrite handles the plain use, so that edit
-                // applies without a compile.
+                // Why name the null check: the accessor rewrite can only handle the plain use. Why not
+                // promise that it does: the plain use may have another form that is refused.
                 Plain(
                     "inaccessible member access via conditional access has no rewrite shape. "
-                    + "Test the receiver of '?.' for null and use the member with '.' instead, which is rewritten.",
+                    + "Testing the receiver for null first and writing the use without '?' removes this obstacle.",
                     0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorLocalFunctionTypeParameterNoShape,
-                // Why the concrete type: nothing else about the use is in the way, so a local function
-                // that names it applies without a compile.
+                // Why the concrete type: a local function that names it applies without a compile. Why
+                // not with a cast: a cast of a struct to the interface is a copy of it.
                 Plain(
                     "inaccessible member used through the type parameter '{0}' of a generic local function has no "
-                    + "accessor rewrite shape. A local function that names the concrete type is rewritten.",
+                    + "accessor rewrite shape. A local function that names the concrete type is rewritten, "
+                    + "if the member can be used on that type without a cast.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorPropertyPatternNoShape,
