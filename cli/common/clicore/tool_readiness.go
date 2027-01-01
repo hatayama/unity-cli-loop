@@ -161,6 +161,7 @@ func IsReadinessCLIUpdateRequiredError(err error) bool {
 	return clierrors.RPCDataType(rpcErr.Data) == "cli_update_required"
 }
 
+// ProbeToolReadinessSequence looks once whether the Editor answers, without a wait.
 func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 	// The tool catalog is read from disk; it can change between poll ticks (Unity writes
 	// it during server startup) but not within one probe sequence, so read it once here
@@ -170,11 +171,7 @@ func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 
 // probeToolReadinessSequenceWith is ProbeToolReadinessSequence with the catalog answer already read.
 func probeToolReadinessSequenceWith(ctx context.Context, projectRoot string, executeDynamicCodeAvailable bool) error {
-	err := runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
-	if err != nil || executeDynamicCodeAvailable {
-		return err
-	}
-	return probeEditorHasSettled(ctx, projectRoot)
+	return runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
 }
 
 // runReadinessProbes returns the first failure of toolReadinessProbeCount probes.

@@ -42,7 +42,7 @@ When Unity is done opening the project and uloop's code is not in it, no server 
 
 ## Unity answers, but cannot run C#
 
-Before launch calls the Editor ready, it runs a short C# snippet in it, or only asks for its version and whether it still compiles or imports when `execute-dynamic-code` is turned off in the project, or was when Unity last loaded its scripts. When Unity answers each time that the snippet failed, with the same message for 60 seconds, launch stops with `DYNAMIC_CODE_UNAVAILABLE`, and the Editor keeps running. `Details.Cause` has Unity's message and the reason, for example a file that is missing in the package. Until the cause is gone, `execute-dynamic-code` and `hot-reload` may fail too; `compile`, `get-logs` and others may work.
+Before launch calls the Editor ready, it runs a short C# snippet in it, or only asks for its version and whether it still compiles or imports when `execute-dynamic-code` is turned off in the project or missing from the tool list uloop has loaded (`uloop sync` loads it again). When Unity answers each time that the snippet failed, with the same message for 60 seconds, launch stops with `DYNAMIC_CODE_UNAVAILABLE`, and the Editor keeps running. `Details.Cause` has Unity's message and the reason, for example a file that is missing in the package. Until the cause is gone, `execute-dynamic-code` and `hot-reload` may fail too; `compile`, `get-logs` and others may work.
 
 ## When the wait runs out
 

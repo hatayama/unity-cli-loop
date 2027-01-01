@@ -62,10 +62,15 @@ func (stamp toolCatalogStamp) same(other toolCatalogStamp) bool {
 }
 
 // newCatalogCachingReadinessProbe returns a probe sequence for one readiness wait on projectRoot that
-// reads the tool catalog only when it changes.
+// reads the tool catalog only when it changes. Where it cannot send C#, it also waits for a running compile or import. Why
+// only here: a single look has no second chance, and an Editor that compiles runs all the same.
 func newCatalogCachingReadinessProbe(projectRoot string) func(ctx context.Context, projectRoot string) error {
 	availability := newExecuteDynamicCodeAvailability(projectRoot, isExecuteDynamicCodeListed)
 	return func(ctx context.Context, root string) error {
-		return probeToolReadinessSequenceWith(ctx, root, availability.get())
+		runsCode := availability.get()
+		if err := probeToolReadinessSequenceWith(ctx, root, runsCode); err != nil || runsCode {
+			return err
+		}
+		return probeEditorHasSettled(ctx, root)
 	}
 }

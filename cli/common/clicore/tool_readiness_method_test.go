@@ -11,7 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,12 +21,12 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 )
 
-// standInEditor answers the requests a readiness wait sends to projectRoot's Editor and tells their methods. Why not on
+// standInEditor answers the requests a readiness wait sends to projectRoot's Editor and keeps their methods. Why not on
 // Windows: what is sent is the same there, and a pipe needs a server of its own.
 type standInEditor struct {
-	methods chan string
-	// status is the answer to get-editor-status: a result or, for an Editor that does not know it, an error.
-	status atomic.Value
+	mutex   sync.Mutex
+	sent    []string
+	answers map[string]string
 }
 
 func startStandInEditor(t *testing.T, projectRoot string) *standInEditor {
@@ -42,8 +43,7 @@ func startStandInEditor(t *testing.T, projectRoot string) *standInEditor {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	editor := &standInEditor{methods: make(chan string, 4*toolReadinessProbeCount)}
-	editor.status.Store(`"result":{}`)
+	editor := &standInEditor{answers: map[string]string{}}
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -69,25 +69,35 @@ func (editor *standInEditor) answer(conn net.Conn) {
 	if json.Unmarshal(raw, &request) != nil {
 		return
 	}
-	editor.methods <- request.Method
-	answer := `"result":{"Success":true}`
-	if request.Method == "get-editor-status" {
-		answer, _ = editor.status.Load().(string)
+	editor.mutex.Lock()
+	editor.sent = append(editor.sent, request.Method)
+	answer, known := editor.answers[request.Method]
+	editor.mutex.Unlock()
+	if !known {
+		answer = `"result":{"Success":true}`
 	}
 	_ = unityipc.Write(conn, []byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,%s}`, request.ID, answer)))
 }
 
-// takeMethods returns the methods that were sent since the last call.
-func (editor *standInEditor) takeMethods() []string {
-	methods := []string{}
-	for {
-		select {
-		case method := <-editor.methods:
-			methods = append(methods, method)
-		default:
-			return methods
-		}
-	}
+// setAnswer replaces the answer to method, a result or an error; without one it is a plain success.
+func (editor *standInEditor) setAnswer(method string, answer string) {
+	editor.mutex.Lock()
+	defer editor.mutex.Unlock()
+	editor.answers[method] = answer
+}
+
+// takeSent returns the methods that were sent since the last call.
+func (editor *standInEditor) takeSent() []string {
+	editor.mutex.Lock()
+	defer editor.mutex.Unlock()
+	sent := editor.sent
+	editor.sent = nil
+	return sent
+}
+
+func turnToolsOffForTest(t *testing.T, projectRoot string, names string) {
+	t.Helper()
+	clitest.WriteProjectFile(t, projectRoot, filepath.Join(uloopSettingsDir, toolSettingsFile), `{"disabledTools":`+names+`}`)
 }
 
 // Verifies what one wait sends while execute-dynamic-code is turned off and on again in the settings: a tool that is off
@@ -107,22 +117,24 @@ func TestReadinessProbeDoesNotCallAToolThatIsTurnedOff(t *testing.T) {
 		{disabled: `["execute-dynamic-code"]`, want: []string{"get-version", "get-version", "get-version", "get-editor-status"}},
 		{disabled: `[]`, want: runsCode},
 	} {
-		clitest.WriteProjectFile(t, projectRoot, filepath.Join(uloopSettingsDir, toolSettingsFile), `{"disabledTools":`+step.disabled+`}`)
+		turnToolsOffForTest(t, projectRoot, step.disabled)
 		if err := probe(context.Background(), projectRoot); err != nil {
 			t.Fatalf("turned off %s: %v", step.disabled, err)
 		}
-		if got := editor.takeMethods(); !slices.Equal(got, step.want) {
+		if got := editor.takeSent(); !slices.Equal(got, step.want) {
 			t.Errorf("turned off %s: sent %v, want %v", step.disabled, got, step.want)
 		}
 	}
 }
 
-// Verifies that an Editor that is only asked for its version is not ready while it compiles or imports, because the
-// script reload that follows would come after the wait. A compile that Unity holds until Play Mode ends does not start
-// by itself, and an Editor that does not know the question is ready as before.
+// Verifies that a wait that cannot send C# is not over while the Editor compiles or imports, because the script reload
+// would come after it. A compile that Unity holds until Play Mode ends does not start by itself, and an Editor that does
+// not know the question is ready as before.
 func TestReadinessProbeWithoutCodeWaitsForTheCompile(t *testing.T) {
 	projectRoot := createReadinessUnityProject(t)
+	turnToolsOffForTest(t, projectRoot, `["execute-dynamic-code"]`)
 	editor := startStandInEditor(t, projectRoot)
+	probe := newCatalogCachingReadinessProbe(projectRoot)
 
 	for _, test := range []struct {
 		status string
@@ -131,14 +143,58 @@ func TestReadinessProbeWithoutCodeWaitsForTheCompile(t *testing.T) {
 		{status: `"result":{"IsCompiling":true}`, ready: false},
 		{status: `"result":{"IsUpdating":true}`, ready: false},
 		{status: `"result":{"IsCompiling":true,"IsCompileHeldUntilPlayModeEnds":true}`, ready: true},
+		{status: `"result":{"IsCompiling":true,"IsCompileHeldUntilPlayModeEnds":true,"IsUpdating":true}`, ready: false},
 		{status: `"result":{"IsCompiling":false,"IsUpdating":false}`, ready: true},
 		{status: `"error":{"code":-32603,"message":"Unknown tool: get-editor-status"}`, ready: true},
 	} {
-		editor.status.Store(test.status)
-		err := probeToolReadinessSequenceWith(context.Background(), projectRoot, false)
-		if (err == nil) != test.ready {
+		editor.setAnswer("get-editor-status", test.status)
+		if err := probe(context.Background(), projectRoot); (err == nil) != test.ready {
 			t.Errorf("%s: err = %v, want ready = %v", test.status, err, test.ready)
 		}
-		editor.takeMethods()
+		if err := ProbeToolReadinessSequence(context.Background(), projectRoot); err != nil {
+			t.Errorf("%s: a single look only asks whether the Editor answers, but got %v", test.status, err)
+		}
+	}
+}
+
+// Verifies that an Editor that cannot tell its version is not ready, whatever it says about compiling: its status comes
+// without the main thread.
+func TestReadinessProbeWithoutCodeReportsAFailedVersion(t *testing.T) {
+	projectRoot := createReadinessUnityProject(t)
+	turnToolsOffForTest(t, projectRoot, `["execute-dynamic-code"]`)
+	editor := startStandInEditor(t, projectRoot)
+	editor.setAnswer("get-version", `"error":{"code":-32603,"message":"the version is missing"}`)
+
+	err := newCatalogCachingReadinessProbe(projectRoot)(context.Background(), projectRoot)
+
+	if err == nil || !strings.Contains(err.Error(), "the version is missing") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := editor.takeSent(); !slices.Equal(got, []string{"get-version"}) {
+		t.Fatalf("sent %v after the version failed", got)
+	}
+}
+
+// Verifies that a compile of more than 60 seconds does not end the wait like C# that keeps failing: no C# was sent.
+func TestWaitWithoutCodeOutlastsALongCompile(t *testing.T) {
+	projectRoot := createReadinessUnityProject(t)
+	turnToolsOffForTest(t, projectRoot, `["execute-dynamic-code"]`)
+	editor := startStandInEditor(t, projectRoot)
+	editor.setAnswer("get-editor-status", `"result":{"IsCompiling":true}`)
+	probe := newCatalogCachingReadinessProbe(projectRoot)
+	compiled := 90 * time.Second
+	var readyAfter time.Duration
+	wait := newReadinessDialogWait(func(elapsed time.Duration) error {
+		if elapsed == compiled {
+			editor.setAnswer("get-editor-status", `"result":{"IsCompiling":false}`)
+		}
+		readyAfter = elapsed
+		return probe(context.Background(), projectRoot)
+	})
+
+	err := waitForToolReadinessWithDeps(context.Background(), projectRoot, readinessDialogTestTimeout, wait.deps())
+
+	if err != nil || readyAfter != compiled {
+		t.Fatalf("err = %v after %s, want ready after %s", err, readyAfter, compiled)
 	}
 }
