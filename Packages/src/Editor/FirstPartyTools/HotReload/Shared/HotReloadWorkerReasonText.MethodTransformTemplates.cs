@@ -158,6 +158,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "modifier as it was until the next compile, or run 'uloop compile'.",
                     1));
             templates.Add(
+                HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
+                Plain(
+                    "Calls the partial method '{0}', which no part of the type implements. The compiler leaves "
+                    + "such a call out, and hot reload does not. Leave the call out of the edit, implement the "
+                    + "method, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
                 Plain(
                     "Explicit interface implementations the compiled assembly does not hold yet, and accessors "

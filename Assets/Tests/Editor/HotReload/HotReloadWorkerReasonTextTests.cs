@@ -322,6 +322,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "running one keeps the visibility of the last compile, so the use would fail. Leave its "
                 + "modifier as it was until the next compile, or run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
+                new[] { "Ns.Host.OnChanged()" },
+                "Calls the partial method 'Ns.Host.OnChanged()', which no part of the type implements. The "
+                + "compiler leaves such a call out, and hot reload does not. Leave the call out of the edit, "
+                + "implement the method, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
                 NoArgs,
                 "Explicit interface implementations the compiled assembly does not hold yet, and accessors "

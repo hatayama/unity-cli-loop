@@ -33,6 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         MethodTransformUnsafeCode,
         MethodTransformUseResolvesToHiddenMember,
         MethodTransformWidenedMemberUse,
+        MethodTransformUnimplementedPartialCall,
         MethodTransformExplicitInterfaceImplementation,
         MethodTransformInitAccessorWritesInitOnlyMember,
         MethodTransformSiblingBodyBindsCompiledType,

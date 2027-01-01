@@ -51,6 +51,17 @@ internal static class MethodTransformDecider
             return MethodTransformDecision.Skip(WorkerReason.Of(HotReloadWorkerReasonCode.MethodTransformNoBody));
         }
 
+        // Why before the checks on members the edit adds: the method is not in the compiled assembly,
+        // so they would take it for one of those.
+        WorkerReason unimplementedCall = UnimplementedPartialCallGuard.FindSkipReasonOrNull(
+            semanticModel,
+            bodyNode,
+            addedEvents);
+        if (unimplementedCall != null)
+        {
+            return MethodTransformDecision.Skip(unimplementedCall);
+        }
+
         // Why before the shape decision: the patch resolves the member differently in its own
         // statements too, where no accessor rewrite is asked, and a closure would throw for it.
         HiddenMemberPick hiddenPick = HiddenMemberPickGuard.FindOrNull(semanticModel, bodyNode, targetAssembly, patchBinding);
