@@ -159,6 +159,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "until the next compile, or run 'uloop compile'.",
                     1));
             templates.Add(
+                HotReloadWorkerReasonCode.MethodTransformHiddenOperatorUse,
+                Plain(
+                    "Uses an operator or a conversion of '{0}', which is not visible to other assemblies, in code "
+                    + "that runs in one: a lambda, a local function, an async or iterator body, a member hot reload "
+                    + "added, or a body patched as a whole there, such as one that raises or reads an event. Use it "
+                    + "in the own statements of another method and pass the result, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
                 Plain(
                     "Calls the partial method '{0}', whose implementation hot reload does not find in the edited "

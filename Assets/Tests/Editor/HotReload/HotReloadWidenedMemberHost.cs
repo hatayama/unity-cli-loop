@@ -8,7 +8,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// <summary>
     /// A class whose members an edit makes public. Every member answers with a value of its own.
     /// </summary>
-    public class HotReloadWidenedMemberHost
+    public class HotReloadWidenedMemberHost : HotReloadWidenedMemberQueried
     {
         internal int Field = 1;
 
@@ -103,6 +103,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public Task<int> RunAsync()
         {
             return Task.FromResult(-3);
+        }
+    }
+
+    /// <summary>
+    /// What a query of the host itself reads from, unless an edit adds another method for it.
+    /// </summary>
+    public class HotReloadWidenedMemberQueried
+    {
+        public int Select(Func<int, int> selector)
+        {
+            return selector(55);
         }
     }
 
@@ -209,6 +220,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public static bool operator false(HotReloadWidenedMemberAmount amount)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// A class that an edit makes public, whose operator no comparison calls.
+    /// </summary>
+    internal sealed class HotReloadWidenedMemberToken
+    {
+        public static int operator -(HotReloadWidenedMemberToken token)
+        {
+            return 56;
         }
     }
 

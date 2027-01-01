@@ -97,6 +97,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             "_value == null ? 0 : 8",
             8)]
         [TestCase("private Nested _value = new();", "_value == null ? 0 : 9", 9)]
+        [TestCase("private Nested _value = new Nested();", "_value == null ? 0 : 11", 11)]
+        [TestCase("private object _value = new System.Collections.Generic.List<Nested>();", "_value == null ? 0 : 12", 12)]
         [TestCase(
             "private object _value = new HotReloadObjectCreationGenericBox<int>(1);",
             "_value == null ? 0 : 10",
@@ -151,8 +153,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("private object _value = new HotReloadUnpassedHiddenOverload(1);")]
         [TestCase("private object _value = new HotReloadUnpassedInternalAdd { 1 };")]
         [TestCase("private object _value = new HotReloadUnpassedHiddenAddOverload { 1 };")]
-        [TestCase("private Nested _value = new Nested();")]
-        [TestCase("private object _value = new System.Collections.Generic.List<Nested>();")]
         [TestCase("private string _seed = \"seed\"; private object _value = new System.Text.StringBuilder(_seed);")]
         public async Task Run_RefusedCreation_SkipsTheReaderAndKeepsItsBody(string fieldDeclaration)
         {

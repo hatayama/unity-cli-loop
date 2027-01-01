@@ -153,7 +153,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Plain(
                     "Added field '{0}' has an initializer that is not a literal, an externally visible static member, "
                     + "or a public constructor of an externally visible compiled type (instance, host-type, or same-file "
-                    + "added members, object initializers, a nested type named without its outer type, a collection "
+                    + "added members, object initializers, a collection "
                     + "initializer on a type of the edited assembly, a member or type that this edit makes visible to "
                     + "other assemblies, and a type of the edited assembly with a non-public "
                     + "constructor when this reload was not given its file cannot run in the shim lambda). Drop the initializer and assign the field inside the patched method "

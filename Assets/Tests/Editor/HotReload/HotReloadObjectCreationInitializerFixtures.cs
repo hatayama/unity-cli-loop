@@ -5,7 +5,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
     /// A compiled host the object-creation tests add fields and properties to, with a nested type
-    /// that can be named from a shim only through its outer type.
+    /// that only the host itself can name without its outer type.
     /// </summary>
     public class HotReloadObjectCreationHost
     {

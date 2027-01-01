@@ -160,12 +160,12 @@ internal static class MethodTransformDecider
         }
 
         bool runsElsewhereAsAWhole = decision.UsesDelegation || IsAsyncOrIterator(methodDeclaration, bodyNode);
-        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
+        WorkerReason outOfReachReason = OutOfReachUseGuard.FindSkipReasonOrNull(
             semanticModel,
             bodyNode,
             runsElsewhereAsAWhole,
             addedEvents);
-        return widenedUseReason == null ? decision : MethodTransformDecision.Skip(widenedUseReason);
+        return outOfReachReason == null ? decision : MethodTransformDecision.Skip(outOfReachReason);
     }
 
     // Picks transplant, closure-scoped accessors, delegation, or an access skip for a body that
@@ -431,7 +431,9 @@ internal static class MethodTransformDecider
             }
             else if (node is QueryExpressionSyntax queryExpression)
             {
-                bodies.AddRange(QueryLambdaParts.Find(queryExpression));
+                // Query clauses compile to display-class methods that JIT normally; treat the
+                // whole query (including the source expression) as a closure body.
+                bodies.Add(queryExpression);
             }
         }
 

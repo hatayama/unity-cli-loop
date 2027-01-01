@@ -85,7 +85,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return "InternalExtensionMethodOfAnInternalClass";
             yield return "InternalExtensionMethodOfAPublicClass";
             yield return "InternalExtensionMethodThroughConditionalAccess";
-            yield return "InternalMethodAsTheFirstSourceOfAQuery";
         }
 
         // Edits whose body runs as IL copied into the patched method.
@@ -105,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         // code of its own, also when the lambda reaches the member through the result of another
         // internal member. A lambda that only uses such a result as a value is here too, because the
         // worker cannot tell it from one that reaches the member through the result, and so is a query
-        // that joins such a result.
+        // that only starts from such a result.
         private static IEnumerable<string> EditsThatDoNotRunInThePatchedMethod()
         {
             yield return "InheritedInternalMethodBySimpleName";
@@ -117,9 +116,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return "InternalStaticMethodInIterator";
             yield return "InternalInstanceMethodInLambdaOverAnInternalResult";
             yield return "InternalFieldInLambdaParameterFromAnInternalResult";
+            yield return "InternalMethodAsTheFirstSourceOfAQuery";
             yield return "InternalMethodAsTheSourceOfAJoin";
             yield return "InternalMethodAsALaterSourceOfAQuery";
             yield return "InternalFieldInAQueryOverAnInternalResult";
+            yield return "InternalConversionOfALaterSourceOfAQuery";
+            yield return "InternalQueryMethodThatTakesTheCallerName";
             yield return "InternalStaticMethodInLocalFunction";
             yield return "InternalStaticMethodInAnonymousMethod";
             yield return "InternalStaticMethodInAsyncMethod";
@@ -462,6 +464,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     return BodyEdit.OfDerivedValue(
                         "return (from host in HotReloadInternalMemberHost.InternalHosts() select host.InternalField).First() + 100;",
                         103);
+                case "InternalConversionOfALaterSourceOfAQuery":
+                    return BodyEdit.OfDerivedValue(
+                        "return (from n in new[] { 1 } from int m in new HotReloadInternalQuerySource() select n).First() + 100;",
+                        101);
+                case "InternalQueryMethodThatTakesTheCallerName":
+                    return BodyEdit.OfDerivedValue(
+                        "return (from n in new HotReloadInternalQuerySource() select n).Length + 100;",
+                        112);
                 case "InternalMethodOfPublicTypeOfAnotherAssemblyThroughInternalsVisibleTo":
                     return BodyEdit.OfDerivedValue(
                         "return global::io.github.hatayama.UnityCliLoop.FirstPartyTools.PausePointResponse"

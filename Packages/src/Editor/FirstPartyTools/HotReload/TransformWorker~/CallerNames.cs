@@ -21,10 +21,11 @@ internal static class CallerNames
         PatchBindingCompilation patchBinding,
         SyntaxNode code)
     {
+        // Why two bindings, also where the first one finds a member: the patch's alone sees the non-public
+        // members of a file that the reload was not given, and may prefer one of those.
+        SemanticModel[] bindings = { semanticModel, patchBinding.ModelFor(semanticModel.SyntaxTree) };
         return code.DescendantNodesAndSelf()
-            .SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
-                .SelectMany(ParametersOf)
-                .Concat(ParametersLeftOutBy(semanticModel, patchBinding, node)))
+            .SelectMany(node => bindings.SelectMany(binding => ParametersLeftOutAt(binding, node)))
             .Any(parameter => parameter.GetAttributes().Any(
                 attribute => attribute.AttributeClass?.ToDisplayString() == CallerMemberNameAttribute));
     }
@@ -56,44 +57,44 @@ internal static class CallerNames
         return member as IMethodSymbol;
     }
 
-    private static IEnumerable<IParameterSymbol> ParametersLeftOutBy(
-        SemanticModel semanticModel,
-        PatchBindingCompilation patchBinding,
-        SyntaxNode node)
+    private static IEnumerable<IParameterSymbol> ParametersLeftOutAt(SemanticModel binding, SyntaxNode node)
     {
-        if (node is not InvocationExpressionSyntax
-            and not BaseObjectCreationExpressionSyntax
-            and not ElementAccessExpressionSyntax
-            and not ElementBindingExpressionSyntax
-            and not ImplicitElementAccessSyntax)
+        switch (node)
         {
-            return Enumerable.Empty<IParameterSymbol>();
+            case InitializerExpressionSyntax elements when elements.IsKind(SyntaxKind.CollectionInitializerExpression):
+                return elements.Expressions.SelectMany(element => ParametersLeftOutByElement(binding, element));
+            case InvocationExpressionSyntax:
+            case BaseObjectCreationExpressionSyntax:
+            case ElementAccessExpressionSyntax:
+            case ElementBindingExpressionSyntax:
+            case ImplicitElementAccessSyntax:
+                ArgumentSyntax[] arguments = node.ChildNodes()
+                    .OfType<BaseArgumentListSyntax>()
+                    .SelectMany(list => list.Arguments)
+                    .ToArray();
+                return MembersIn(binding.GetSymbolInfo(node))
+                    .SelectMany(ParametersOf)
+                    .Where(parameter => !IsGiven(parameter, arguments));
+            default:
+                return ImplicitCallTargets.FindCalledMethods(binding, node).SelectMany(ParametersOf);
         }
+    }
 
-        ArgumentSyntax[] arguments = node.ChildNodes()
-            .OfType<BaseArgumentListSyntax>()
-            .SelectMany(list => list.Arguments)
-            .ToArray();
-        return MembersThatMayBeMeantBy(semanticModel, patchBinding, node)
+    // An element of a collection initializer is the argument of a call to Add, or the list of them.
+    private static IEnumerable<IParameterSymbol> ParametersLeftOutByElement(
+        SemanticModel binding,
+        ExpressionSyntax element)
+    {
+        int givenCount = element is InitializerExpressionSyntax list ? list.Expressions.Count : 1;
+        return MembersIn(binding.GetCollectionInitializerSymbolInfo(element))
             .SelectMany(ParametersOf)
-            .Where(parameter => !IsGiven(parameter, arguments));
+            .Where(parameter => parameter.Ordinal >= givenCount);
     }
 
     private static bool IsGiven(IParameterSymbol parameter, ArgumentSyntax[] arguments)
     {
         return arguments.Any(argument => argument.NameColon?.Name.Identifier.ValueText == parameter.Name)
             || (parameter.Ordinal < arguments.Length && arguments[parameter.Ordinal].NameColon == null);
-    }
-
-    // Why the patch's binding too, also where this one finds a member: it alone sees the non-public
-    // members of a file that the reload was not given, and may prefer one of those.
-    private static IEnumerable<ISymbol> MembersThatMayBeMeantBy(
-        SemanticModel semanticModel,
-        PatchBindingCompilation patchBinding,
-        SyntaxNode node)
-    {
-        return MembersIn(semanticModel.GetSymbolInfo(node))
-            .Concat(MembersIn(patchBinding.ModelFor(semanticModel.SyntaxTree).GetSymbolInfo(node)));
     }
 
     private static IEnumerable<ISymbol> MembersIn(SymbolInfo info)

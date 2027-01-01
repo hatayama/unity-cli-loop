@@ -75,14 +75,14 @@ internal static class OperatorCallTargets
             IConversionOperation conversion => new[] { conversion.OperatorMethod },
             IUnaryOperation unary => new[] { unary.OperatorMethod },
             IBinaryOperation binary => new[] { binary.OperatorMethod },
-            ITupleBinaryOperation comparison => EveryOperatorOf(comparison.LeftOperand.Type)
-                .Concat(EveryOperatorOf(comparison.RightOperand.Type)),
+            ITupleBinaryOperation comparison => ComparisonOperatorsOf(comparison.LeftOperand.Type)
+                .Concat(ComparisonOperatorsOf(comparison.RightOperand.Type)),
             ICoalesceOperation coalesce => FindConversionOperators(
                 semanticModel.Compilation,
                 WithoutNullable(coalesce.Value.Type),
                 coalesce.Type),
             // A value without such an operator counts as a number that it converts to and from.
-            IIncrementOrDecrementOperation { OperatorMethod: null } step => EveryOperatorOf(step.Target.Type),
+            IIncrementOrDecrementOperation { OperatorMethod: null } step => ConversionsOf(step.Target.Type),
             IIncrementOrDecrementOperation step => new[] { step.OperatorMethod },
             ICompoundAssignmentOperation assignment => new[]
             {
@@ -94,20 +94,34 @@ internal static class OperatorCallTargets
         };
     }
 
-    // For an expression that does not tell which operators it calls. Those of a tuple are the ones of its
-    // elements. Why every one is enough: an operator is always public, so the visibility of the type that
-    // declares it decides for all of them.
-    private static IEnumerable<IMethodSymbol> EveryOperatorOf(ITypeSymbol type)
+    // What a comparison of two tuples may call for their elements. Why every one that can serve it: the
+    // operation does not tell which ones it calls, and an operator is always public, so the visibility
+    // of the type that declares it decides for all of them.
+    private static IEnumerable<IMethodSymbol> ComparisonOperatorsOf(ITypeSymbol type)
     {
         ITypeSymbol operand = WithoutNullable(type);
         if (operand is INamedTypeSymbol { IsTupleType: true } tuple)
         {
-            return tuple.TupleElements.SelectMany(element => EveryOperatorOf(element.Type));
+            return tuple.TupleElements.SelectMany(element => ComparisonOperatorsOf(element.Type));
         }
 
-        return operand == null
+        return ConversionsOf(operand).Concat(OperatorsOf(operand).Where(method => method.Name
+            is WellKnownMemberNames.EqualityOperatorName
+            or WellKnownMemberNames.InequalityOperatorName
+            or WellKnownMemberNames.TrueOperatorName
+            or WellKnownMemberNames.FalseOperatorName));
+    }
+
+    private static IEnumerable<IMethodSymbol> ConversionsOf(ITypeSymbol type)
+    {
+        return OperatorsOf(WithoutNullable(type)).Where(method => method.MethodKind == MethodKind.Conversion);
+    }
+
+    private static IEnumerable<IMethodSymbol> OperatorsOf(ITypeSymbol type)
+    {
+        return type == null
             ? Enumerable.Empty<IMethodSymbol>()
-            : operand.GetMembers().OfType<IMethodSymbol>().Where(
+            : type.GetMembers().OfType<IMethodSymbol>().Where(
                 method => method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion);
     }
 

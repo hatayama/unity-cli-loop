@@ -1127,11 +1127,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a body of a plain type that would work if patched, but that the worker cannot tell
         /// from a use the patched method cannot reach, is skipped with the same internal-member reason:
-        /// a lambda that only uses an internal member's result as a value, and an internal member named
-        /// in 'nameof' inside a lambda, which compiles to a constant. The skip is a deliberate choice; a
-        /// change that lets one of these through rewrites its case.
+        /// a lambda that only uses an internal member's result as a value, an internal member in the
+        /// first source expression of a query, which runs as the method's own statement, and an
+        /// internal member named in 'nameof' inside a lambda, which compiles to a constant. The skip is
+        /// a deliberate choice; a change that lets one of these through rewrites its case.
         /// </summary>
         [TestCase("LambdaCapturingTheResultAsAValue", "var seed = new HotReloadInternalMemberHost().InternalField; System.Func<int> read = () => seed + 100; return read();")]
+        [TestCase("QuerySourceExpression", "return (from host in HotReloadInternalMemberHost.InternalHosts() select 1).Count();")]
         [TestCase("LambdaUsingNameofOfInternalMember", "System.Func<string> name = () => nameof(HotReloadInternalMemberHost.InternalField); return name().Length;")]
         public async Task Skip_PlainTypeBodyTheGuardCannotTellFromAnOutOfReachUse_IsSkippedToo(string form, string replacement)
         {
@@ -1171,7 +1173,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("PartialLambda", PartialDerivedFileName, PartialDerivedValueBody, "System.Func<int> read = () => HotReloadInternalMemberHost.InternalStaticValue(); return read();")]
         [TestCase("PlainLambda", PlainDerivedFileName, PlainDerivedValueBody, "System.Func<int> read = () => HotReloadInternalMemberHost.InternalStaticValue(); return read();")]
         [TestCase("PlainLambdaCapturingTheResultAsAValue", PlainDerivedFileName, PlainDerivedValueBody, "var seed = new HotReloadInternalMemberHost().InternalField; System.Func<int> read = () => seed + 100; return read();")]
-        [TestCase("PlainLaterQuerySource", PlainDerivedFileName, PlainDerivedValueBody, "return (from n in new[] { 1 } from host in HotReloadInternalMemberHost.InternalHosts() select n).Count();")]
+        [TestCase("PlainQuerySourceExpression", PlainDerivedFileName, PlainDerivedValueBody, "return (from host in HotReloadInternalMemberHost.InternalHosts() select 1).Count();")]
         public async Task Skip_InternalMemberUsedInsideALambda_EndsWithTheMoveOutAdvice(
             string form,
             string fileName,

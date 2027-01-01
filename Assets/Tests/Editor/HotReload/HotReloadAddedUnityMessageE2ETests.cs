@@ -114,7 +114,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Forwarding.Tick();
 
-            FindAdded(result, "set_OnApplicationFocus");
+            Assert.That(FindAdded(result, "set_OnApplicationFocus").LifecycleNote, Is.Null.Or.Empty);
             Assert.That(target.gameObject.GetComponents<HotReloadUnityMessageProxy>(), Is.Empty);
         }
 

@@ -20,8 +20,8 @@ using Microsoft.CodeAnalysis.Text;
 /// <summary>
 /// What: methods the compiler calls for a syntax node with no invocation of them in the source
 /// (await, foreach, await foreach, deconstruction, collection initializer, query expression,
-/// interpolated string handler, implicit Index or Range support, ref struct using, await using,
-/// user-defined operator or conversion).
+/// interpolated string handler, implicit Index or Range support, ref struct using, await using).
+/// The ones for an operator that the source writes are apart, in OperatorCallTargets.
 /// A closure or state machine emitted into the shim assembly makes those calls too, so an
 /// inaccessible one fails at run time exactly like a written call. None has an accessor rewrite,
 /// so such a body is refused.
@@ -39,7 +39,6 @@ internal static class ImplicitCallTargets
     private const string InterpolatedStringHandlerConstruct = "an interpolated string handler";
     internal const string IndexOrRangeConstruct = "an index or range";
     private const string AwaitForEachConstruct = "await foreach";
-    private const string OperatorConstruct = "an operator or a conversion";
 
     /// <summary>
     /// What: the refusal for the first inaccessible method the compiler calls for this node, or
@@ -67,7 +66,6 @@ internal static class ImplicitCallTargets
     internal static IEnumerable<IMethodSymbol> FindCalledMethods(SemanticModel semanticModel, SyntaxNode node)
     {
         return EnumerateTargets(semanticModel, node)
-            .Concat(OperatorTargets(semanticModel, node))
             .Where(target => target.Method != null)
             .Select(target => AccessibilityRules.UnreducedMethod(target.Method));
     }
@@ -75,8 +73,7 @@ internal static class ImplicitCallTargets
     private static WorkerReason FindReasonOrNull(SemanticModel semanticModel, SyntaxNode node, out bool metMissingTarget)
     {
         metMissingTarget = false;
-        foreach ((IMethodSymbol method, string construct) in EnumerateTargets(semanticModel, node)
-                     .Concat(OperatorTargets(semanticModel, node)))
+        foreach ((IMethodSymbol method, string construct) in EnumerateTargets(semanticModel, node))
         {
             if (method == null)
             {
@@ -95,14 +92,6 @@ internal static class ImplicitCallTargets
         }
 
         return null;
-    }
-
-    private static IEnumerable<(IMethodSymbol Method, string Construct)> OperatorTargets(
-        SemanticModel semanticModel,
-        SyntaxNode node)
-    {
-        return OperatorCallTargets.FindCalledOperators(semanticModel, node)
-            .Select(method => (method, OperatorConstruct));
     }
 
     private static IEnumerable<(IMethodSymbol Method, string Construct)> EnumerateTargets(

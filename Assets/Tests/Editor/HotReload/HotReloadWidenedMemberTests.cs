@@ -178,18 +178,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: the method itself evaluates the first source of its query and those of its joins, which
         /// may use what is hidden from the lambdas.
         /// </summary>
-        [TestCase("(from n in new[] { -Amount } select n).First()", 41)]
-        [TestCase("(from n in new[] { 1 } join m in new[] { Amount * 0 + 1 } on n equals m select m + 1).First()", 2)]
-        [TestCase("from n in Source select n + 50", 51)]
-        [TestCase("(from int n in Castable select n).First()", 53)]
-        public async Task Run_QueryReadsAHiddenSource_IsApplied(string query, int expected)
+        [TestCase("var amount = Amount; return (from n in new[] { -amount } select n).First();", 41)]
+        [TestCase("var amount = Amount; return (from n in new[] { 1 } join m in new[] { amount * 0 + 1 } on n equals m select m + 1).First();", 2)]
+        [TestCase("return (from n in new[] { HotReloadWidenedMemberHiddenClass.ExtensionOfNumber(1) } select n + _unchanged).First();", 21)]
+        public async Task Run_QueryReadsAHiddenSource_IsApplied(string statements, int expected)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
                 "Run",
                 "internal sealed class",
                 "internal sealed class",
                 "return -1;",
-                "return " + query + ";");
+                statements);
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             Assert.That(new HotReloadWidenedMemberHost().Run(), Is.EqualTo(expected));
@@ -260,6 +259,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal delegate int", "public delegate int", "((Delegate)(HotReloadWidenedMemberCall)(() => 34)) == null ? 0 : 33", 33)]
         [TestCase("internal enum", "public enum", "Choice == HotReloadWidenedMemberChoice.Some ? 36 : 0", 36)]
         [TestCase("internal int Method(int", "public long Method(int", "(int)Method(1)", 9)]
+        [TestCase("internal sealed class", "public sealed class", "(default(HotReloadWidenedMemberToken), 1) == (default(HotReloadWidenedMemberToken), 1) ? 56 : 0", 56)]
         [TestCase("internal get; set; } = new", "get; set; } = new", "new HotReloadWidenedMemberHost { Filled = { } }.RunValue", -2)]
         [TestCase("internal static class HotReloadWidenedMemberHiddenClass\n    {\n", "public static class HotReloadWidenedMemberHiddenClass\n    {\n" + AddedExtension, "3.Fresh()", 4)]
         [TestCase("internal static class HotReloadWidenedMemberHiddenClass\n    {\n", "public static class HotReloadWidenedMemberHiddenClass\n    {\n" + AddedExtension, "HotReloadWidenedMemberHiddenClass.Fresh(3)", 4)]
@@ -332,6 +332,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a query that would call a method that this edit adds is skipped, and does not call the
+        /// one that the added method hides.
+        /// </summary>
+        [Test]
+        public async Task Run_QueryCallsAnAddedHiddenMethod_IsRefused()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "internal int Method(int",
+                "private new int Select(Func<int, int> selector) { return selector(57); }\n\n        internal int Method(int",
+                "return -1;",
+                "return from n in this select n;");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+        }
+
+        /// <summary>
         /// What: a getter whose lambda reads an event that this edit adds needs no accessor, so its own
         /// statements may use the member.
         /// </summary>
@@ -359,6 +376,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal get; set; } = 17", "internal get; set; } = 17", "int _seed = HotReloadWidenedMemberHost.ReadHidden")]
         [TestCase("internal sealed class", "public sealed class", "long _seed = default(HotReloadWidenedMemberAmount)")]
         [TestCase("internal sealed class", "internal sealed class", "long _seed = default(HotReloadWidenedMemberAmount)")]
+        [TestCase("internal int Select", "internal int Select", "int _seed = from n in new HotReloadWidenedMemberSource() select n")]
         public async Task Run_AddedFieldStartsWithAMemberOutOfReach_IsRefused(string compiled, string edited, string field)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(

@@ -92,6 +92,11 @@ internal static class ShimNameClash
                 : node;
         }
 
+        public override SyntaxNode VisitInterpolation(InterpolationSyntax node)
+        {
+            return InterpolationParentheses.AddWhereNeeded((InterpolationSyntax)base.VisitInterpolation(node));
+        }
+
         private ExpressionSyntax SpellOut(SimpleNameSyntax node, SimpleNameSyntax visited)
         {
             return !HarmonyAccessorShimRewrite.IsNameSideOfLargerExpression(node)

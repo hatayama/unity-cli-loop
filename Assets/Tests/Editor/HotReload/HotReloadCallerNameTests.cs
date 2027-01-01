@@ -241,6 +241,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("private System.Collections.Generic.List<System.Int32> _added = new System.Collections.Generic.List<System.Int32>(System.Math.Max(1, 2));\n", "return _added.Capacity + NameOf();")]
         [TestCase("private int Added { get; } = System.Math.Max(1, 2);\n", "return Added + NameOf();")]
         [TestCase("private string _added = nameof(HotReloadGlobalNamespaceHost);\n", "return (_added.Length - 26) + NameOf();")]
+        [TestCase("private string _added = $\"{System.Math.Max(1, 2)}\";\n", "return _added + NameOf();")]
+        [TestCase("private string Added { get; } = $\"{System.Math.Max(1, 2)}\";\n", "return Added + NameOf();")]
         [TestCase("private string _added = nameof(System.Math);\n", "return (_added.Length - 2) + NameOf();")]
         public async Task Run_NameLeftOutInAnImplementationNamedLikeANamespace_IsApplied(string addedMember, string body)
         {

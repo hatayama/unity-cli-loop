@@ -133,14 +133,14 @@ internal static class AddedMethodTransformRules
                         ImplicitCallTargets.IndexOrRangeConstruct)));
         }
 
-        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
+        WorkerReason outOfReachReason = OutOfReachUseGuard.FindSkipReasonOrNull(
             semanticModel,
             methodBodyNode,
             runsElsewhereAsAWhole: true,
             addedEvents);
-        if (widenedUseReason != null)
+        if (outOfReachReason != null)
         {
-            return MethodTransformDecision.Skip(widenedUseReason);
+            return MethodTransformDecision.Skip(outOfReachReason);
         }
 
         if (current.UsesDelegation)

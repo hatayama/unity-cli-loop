@@ -6,11 +6,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 /// <summary>
-/// Finds where code that runs in another assembly uses a member that the edit makes visible there.
-/// The edited source says that the member is within reach, so no step asks for an accessor, while
-/// the running member keeps the visibility of the last compile and refuses the use.
+/// Finds where code that runs in another assembly uses what it cannot reach there, and no accessor can
+/// stand for. One is a member that the edit makes visible: the edited source says that it is within
+/// reach, while the running one keeps the visibility of the last compile. The other is an operator or a
+/// conversion of a type that is not visible.
 /// </summary>
-internal static class WidenedMemberUseGuard
+internal static class OutOfReachUseGuard
 {
     /// <summary>
     /// The reason to skip code that uses such a member in another assembly, or null when it does not.
@@ -24,25 +25,47 @@ internal static class WidenedMemberUseGuard
         bool runsElsewhereAsAWhole,
         AddedEventLookup compiledTypes)
     {
-        ISymbol widened = (runsElsewhereAsAWhole
-                ? code.DescendantNodesAndSelf().SelectMany(node => MembersUsedAt(semanticModel, node))
-                : MethodTransformDecider.FindClosureBodies(code)
-                    .SelectMany(closure => closure.DescendantNodesAndSelf())
-                    .SelectMany(node => MembersUsedAt(semanticModel, node)))
+        return (runsElsewhereAsAWhole ? new[] { code } : FindLambdaParts(code))
+            .SelectMany(part => part.DescendantNodesAndSelf())
+            .Where(node => !NameofRules.IsInsideNameofArgument(node))
+            .Select(node => FindReasonAtOrNull(semanticModel, node, compiledTypes))
+            .FirstOrDefault(reason => reason != null);
+    }
+
+    // Why not the whole of a query, as where accessors are asked for: the code around it runs the rest,
+    // and can use there what is out of reach for its lambdas. One that is all that a lambda returns runs
+    // in that lambda.
+    private static IEnumerable<SyntaxNode> FindLambdaParts(SyntaxNode code)
+    {
+        return MethodTransformDecider.FindClosureBodies(code).SelectMany(
+            body => body is QueryExpressionSyntax { Parent: not AnonymousFunctionExpressionSyntax } query
+                ? QueryLambdaParts.Find(query)
+                : new[] { body });
+    }
+
+    private static WorkerReason FindReasonAtOrNull(
+        SemanticModel semanticModel,
+        SyntaxNode node,
+        AddedEventLookup compiledTypes)
+    {
+        IMethodSymbol[] operators = OperatorCallTargets.FindCalledOperators(semanticModel, node).ToArray();
+        IMethodSymbol hidden = operators.FirstOrDefault(AccessibilityRules.IsInaccessibleFromExternalAssembly);
+        if (hidden != null)
+        {
+            return WorkerReason.Of(
+                HotReloadWorkerReasonCode.MethodTransformHiddenOperatorUse,
+                hidden.ContainingType.ToDisplayString());
+        }
+
+        ISymbol widened = MembersNamedAt(semanticModel, node)
+            .Where(member => member != null)
+            .Concat(ImplicitCallTargets.FindCalledMethods(semanticModel, node))
+            .Concat(operators)
             .Select(member => FindWidenedOrNull(member, compiledTypes))
             .FirstOrDefault(symbol => symbol != null);
         return widened == null
             ? null
             : WorkerReason.Of(HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse, widened.ToDisplayString());
-    }
-
-    private static IEnumerable<ISymbol> MembersUsedAt(SemanticModel semanticModel, SyntaxNode node)
-    {
-        return NameofRules.IsInsideNameofArgument(node)
-            ? Enumerable.Empty<ISymbol>()
-            : MembersNamedAt(semanticModel, node)
-                .Where(member => member != null)
-                .Concat(ImplicitCallTargets.FindCalledMethods(semanticModel, node));
     }
 
     // What of the symbol that the node names it calls: the running accessors have a visibility each,

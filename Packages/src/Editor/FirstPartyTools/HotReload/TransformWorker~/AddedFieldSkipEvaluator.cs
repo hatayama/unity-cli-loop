@@ -129,7 +129,7 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
-        if (WidenedMemberUseGuard.FindSkipReasonOrNull(
+        if (OutOfReachUseGuard.FindSkipReasonOrNull(
                 semanticModel,
                 initializer,
                 runsElsewhereAsAWhole: true,
@@ -254,7 +254,7 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return IsIntroducedTypeConstruction(constructor, constructedType, semanticModel, sourceUnit)
-            || IsCompiledTypeConstruction(creation, constructor, constructedType, semanticModel, home);
+            || IsCompiledTypeConstruction(constructor, constructedType, home);
     }
 
     // The constructed type is exactly the (assembly, metadata name) pair the verified mapping
@@ -282,14 +282,11 @@ internal static class AddedFieldSkipEvaluator
     }
 
     private static bool IsCompiledTypeConstruction(
-        BaseObjectCreationExpressionSyntax creation,
         IMethodSymbol constructor,
         INamedTypeSymbol constructedType,
-        SemanticModel semanticModel,
         WorkerTypeHome home)
     {
-        if (!IsVisibleAsCompiled(constructedType, home)
-            || SpellsNestedTypeByBareName(creation, semanticModel))
+        if (!IsVisibleAsCompiled(constructedType, home))
         {
             return false;
         }
@@ -352,31 +349,6 @@ internal static class AddedFieldSkipEvaluator
 
         INamedTypeSymbol declaration = namedType.OriginalDefinition;
         return AccessibilityRules.IsExternallyVisibleType(home.FindCompiledType(declaration) ?? declaration);
-    }
-
-    // Why a bare nested name is refused: the initializer is emitted as the source spells it, on a
-    // shim type that is not nested where the name resolves. 'new()' spells no name and takes the
-    // store's fully qualified type argument, and 'Outer.Inner' resolves from the namespace.
-    private static bool SpellsNestedTypeByBareName(
-        BaseObjectCreationExpressionSyntax creation,
-        SemanticModel semanticModel)
-    {
-        if (creation is not ObjectCreationExpressionSyntax explicitCreation)
-        {
-            return false;
-        }
-
-        foreach (SimpleNameSyntax name in explicitCreation.Type.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
-        {
-            bool isRightOfQualifier = name.Parent is QualifiedNameSyntax qualified && qualified.Right == name;
-            if (!isRightOfQualifier
-                && semanticModel.GetSymbolInfo(name).Symbol is INamedTypeSymbol { ContainingType: not null })
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // Why the element is asked separately: a collection initializer binds its Add to each element
