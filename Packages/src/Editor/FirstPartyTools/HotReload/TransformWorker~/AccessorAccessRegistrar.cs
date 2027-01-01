@@ -64,9 +64,9 @@ internal static class AccessorAccessRegistrar
             return TryRegisterInvocation(semanticModel, invocation, plan, addedMemberAccess, out rejectReason);
         }
 
-        if (node is ElementAccessExpressionSyntax elementAccess)
+        if (node is ElementAccessExpressionSyntax or ElementBindingExpressionSyntax)
         {
-            return TryRegisterElementAccess(semanticModel, elementAccess, out rejectReason);
+            return TryRegisterElementAccess(semanticModel, (ExpressionSyntax)node, out rejectReason);
         }
 
         if (node is MemberBindingExpressionSyntax memberBinding)
@@ -125,10 +125,9 @@ internal static class AccessorAccessRegistrar
         out WorkerReason rejectReason)
     {
         rejectReason = null;
-        // Initializer assignments are always writes (including ImplicitElementAccess indexers).
         ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
         bool inaccessibleWrite = initializerSymbol is IPropertySymbol initializerProperty
-            ? AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByWrite(initializerProperty))
+            ? AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByInitializer(initializerProperty, assignment))
             : initializerSymbol != null
                 && AccessibilityRules.IsInaccessibleFromExternalAssembly(initializerSymbol);
         if (inaccessibleWrite)
@@ -141,9 +140,10 @@ internal static class AccessorAccessRegistrar
         return false;
     }
 
+    // The use is x[i], or the [i] of x?[i].
     internal static bool TryRegisterElementAccess(
         SemanticModel semanticModel,
-        ElementAccessExpressionSyntax elementAccess,
+        ExpressionSyntax elementAccess,
         out WorkerReason rejectReason)
     {
         rejectReason = null;

@@ -80,9 +80,9 @@ internal static class InaccessibleAccessScanner
             return IsInaccessibleInvocation(semanticModel, invocation);
         }
 
-        if (node is ElementAccessExpressionSyntax elementAccess)
+        if (node is ElementAccessExpressionSyntax or ElementBindingExpressionSyntax)
         {
-            return IsInaccessibleElementAccess(semanticModel, elementAccess);
+            return IsInaccessibleElementAccess(semanticModel, (ExpressionSyntax)node);
         }
 
         if (node is MemberBindingExpressionSyntax memberBinding)
@@ -109,12 +109,11 @@ internal static class InaccessibleAccessScanner
     {
         if (assignment.Parent is InitializerExpressionSyntax)
         {
-            // Initializer assignments are always writes (including ImplicitElementAccess indexers).
             ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
             if (initializerSymbol is IPropertySymbol initializerProperty)
             {
                 return AccessibilityRules.IsInaccessibleAccessor(
-                    AssignmentTargetRules.AccessorCalledByWrite(initializerProperty));
+                    AssignmentTargetRules.AccessorCalledByInitializer(initializerProperty, assignment));
             }
 
             return IsInaccessibleNonConstSymbol(initializerSymbol);
@@ -189,9 +188,10 @@ internal static class InaccessibleAccessScanner
             && AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol);
     }
 
+    // The use is x[i], or the [i] of x?[i].
     internal static bool IsInaccessibleElementAccess(
         SemanticModel semanticModel,
-        ElementAccessExpressionSyntax elementAccess)
+        ExpressionSyntax elementAccess)
     {
         // Assignment-left ElementAccess is owned by the assignment branch (write context).
         if (AssignmentTargetRules.AssignmentTargetedBy(elementAccess) != null)

@@ -79,6 +79,16 @@ internal static class AssignmentTargetRules
         return IsWrittenThroughGetter(property) ? property.GetMethod : property.SetMethod;
     }
 
+    /// <summary>
+    /// The accessor that an assignment inside an object initializer calls: what a write calls, or
+    /// the getter for `P = { ... }`, which fills what P returns. Null when the property has no
+    /// such accessor.
+    /// </summary>
+    internal static IMethodSymbol AccessorCalledByInitializer(IPropertySymbol property, AssignmentExpressionSyntax assignment)
+    {
+        return IsNestedInitializer(assignment) ? property.GetMethod : AccessorCalledByWrite(property);
+    }
+
     private static bool IsWrittenThroughGetter(IPropertySymbol property)
     {
         return property.ReturnsByRef || property.ReturnsByRefReadonly;
