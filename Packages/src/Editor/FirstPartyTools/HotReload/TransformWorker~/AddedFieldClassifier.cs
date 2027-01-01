@@ -147,7 +147,8 @@ internal static class AddedFieldClassifier
             FieldType = eventSymbol.Type,
             IsStatic = eventSymbol.IsStatic,
             IsEvent = true,
-            Initializer = variable.Initializer != null ? variable.Initializer.Value : null
+            Initializer = variable.Initializer?.Value,
+            InitializerToRun = typeState.CallerNames.WriteOut(variable.Initializer?.Value)
         };
         AddedFieldStoreAvailability availability = EvaluateStoreAvailability(
             typeState.TypeSymbol,
@@ -189,7 +190,8 @@ internal static class AddedFieldClassifier
             IsConst = fieldSymbol.IsConst,
             HasSerializationAttribute = AddedFieldSkipEvaluator.FieldHasSerializationAttribute(fieldDeclaration),
             ConstantValue = fieldSymbol.HasConstantValue ? fieldSymbol.ConstantValue : null,
-            Initializer = variable.Initializer != null ? variable.Initializer.Value : null
+            Initializer = variable.Initializer?.Value,
+            InitializerToRun = typeState.CallerNames.WriteOut(variable.Initializer?.Value)
         };
 
         WorkerReason declarationChangeReason = CompiledMemberMatcher.TryBuildCompiledFieldDeclarationChangeReason(

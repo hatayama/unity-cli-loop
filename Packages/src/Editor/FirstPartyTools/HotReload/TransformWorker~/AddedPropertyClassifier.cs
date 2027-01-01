@@ -104,7 +104,7 @@ internal static class AddedPropertyClassifier
 
         if (candidate.Binding.IsAuto)
         {
-            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(candidate.Binding, addedFieldCatalog);
+            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(candidate.Binding, typeState.CallerNames, addedFieldCatalog);
         }
 
         ShimTypeBuilder shimType = OrdinaryMethodShimTypes.EnsureShimType(

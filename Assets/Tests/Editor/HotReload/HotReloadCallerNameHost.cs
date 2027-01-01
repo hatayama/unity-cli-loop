@@ -21,12 +21,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return number + text + name;
         }
 
+        public static string PickedOf([CallerMemberName] object name = null)
+        {
+            return "object " + name;
+        }
+
+        public static string PickedOf(string name)
+        {
+            return "string " + name;
+        }
+
+        public static string ChosenOf([CallerMemberName] string name = "", int number = 0)
+        {
+            return "optional";
+        }
+
+        public static string ChosenOf(string name)
+        {
+            return "required";
+        }
+
         public static object ObjectOf([CallerMemberName] object name = null)
         {
             return name;
         }
 
         public static string NameOn(this int item, [CallerMemberName] string name = "")
+        {
+            return item + name;
+        }
+
+        public static string ChosenOn(this int item, [CallerMemberName] string name = "", int number = 0)
+        {
+            return "optional";
+        }
+
+        public static string ChosenOn(this int item, string name)
+        {
+            return "required";
+        }
+
+        public static string NameOnRef(this ref int item, [CallerMemberName] string name = "")
+        {
+            return item + name;
+        }
+
+        public static string NameOnIn(this in int item, [CallerMemberName] string name = "")
         {
             return item + name;
         }
@@ -59,6 +99,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public string this[int index, [CallerMemberName] string name = ""]
         {
             get { return index + name; }
+        }
+    }
+
+    /// <summary>
+    /// A class whose constructor and indexer have an overload that giving the name would choose.
+    /// </summary>
+    public sealed class HotReloadCallerNameChosen
+    {
+        public HotReloadCallerNameChosen([CallerMemberName] string name = "", int number = 0)
+        {
+            Kind = "optional";
+        }
+
+        public HotReloadCallerNameChosen(string name)
+        {
+            Kind = "required";
+        }
+
+        public string Kind { get; }
+
+        public string this[int index, [CallerMemberName] string name = "", int number = 0] => "optional";
+
+        public string this[int index, string name] => "required";
+
+        public string Call([CallerMemberName] string name = "", int number = 0)
+        {
+            return "optional";
+        }
+
+        public string Call(string name)
+        {
+            return "required";
         }
     }
 

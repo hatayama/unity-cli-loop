@@ -47,6 +47,7 @@ internal static class TypeEmitPlanner
 
             string typeMetadataNameFromSyntax = WorkerSyntaxIndex.BuildTypeMetadataNameFromSyntax(typeDeclaration);
 
+            AddedEventLookup addedEvents = new AddedEventLookup(home, sourceUnit, semanticModel);
             TypeEmitState typeState = new TypeEmitState
             {
                 SourceUnit = sourceUnit,
@@ -54,7 +55,8 @@ internal static class TypeEmitPlanner
                 TypeSymbol = typeSymbol,
                 TypeMetadataNameFromSyntax = typeMetadataNameFromSyntax,
                 TargetAssembly = home.AssemblySymbol,
-                AddedEvents = new AddedEventLookup(home, sourceUnit, semanticModel)
+                AddedEvents = addedEvents,
+                CallerNames = new CallerNameArguments(semanticModel, sourceUnit.PatchBinding, addedEvents)
             };
 
             // Why the counterpart is resolved before anything is classified: every stage below

@@ -101,6 +101,7 @@ internal static class ShimMethodEmitter
                 queued.MethodSymbol,
                 typeState.TypeSymbol,
                 semanticModel,
+                typeState.CallerNames,
                 rewritePlan,
                 queued.Decision.ClosureScopedAccessors,
                 addedMethodCatalog,
@@ -150,6 +151,7 @@ internal static class ShimMethodEmitter
         IMethodSymbol methodSymbol,
         INamedTypeSymbol targetType,
         SemanticModel semanticModel,
+        CallerNameArguments callerNames,
         AccessorPlan accessorPlan,
         bool accessorsOnlyInClosures,
         AddedMethodCatalog addedMethodCatalog,
@@ -161,6 +163,7 @@ internal static class ShimMethodEmitter
         // Qualify + accessor rewrite both classify symbols on the original tree in one Visit pass.
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             semanticModel,
+            callerNames,
             targetType,
             accessorPlan,
             addedMethodCatalog,

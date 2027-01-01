@@ -46,6 +46,9 @@ internal sealed class AddedPropertyBinding
 
     public ExpressionSyntax Initializer { get; set; }
 
+    // See AddedFieldBinding.InitializerToRun.
+    public ExpressionSyntax InitializerToRun { get; set; }
+
     public WorkerReason UnavailableReason { get; set; }
 
     public PropertyDeclarationSyntax Declaration { get; set; }

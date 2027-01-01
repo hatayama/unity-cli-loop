@@ -30,6 +30,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     internal readonly AddedFieldShimRewrite AddedFields;
     internal readonly AddedPropertyShimRewrite AddedProperties;
     internal readonly HarmonyAccessorShimRewrite HarmonyAccessors;
+    private readonly CallerNameArguments _callerNames;
     private readonly ClosureAccessorScope _closureScope;
 
     // Null for every body that cannot host a base call; the decider skipped those bodies already.
@@ -39,6 +40,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     // transplanted body); null rewrites every inaccessible access the plan covers.
     public ShimBodyRewriter(
         SemanticModel semanticModel,
+        CallerNameArguments callerNames,
         INamedTypeSymbol targetType,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
@@ -47,6 +49,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         SyntaxNode closureScopeBody = null)
     {
         _semanticModel = semanticModel;
+        _callerNames = callerNames;
         _targetType = targetType;
         _accessorPlan = accessorPlan;
         _addedMethodCatalog = addedMethodCatalog ?? new AddedMethodCatalog();
@@ -206,31 +209,17 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 
     public override SyntaxNode VisitArgumentList(ArgumentListSyntax node)
     {
-        ArgumentListSyntax visited = (ArgumentListSyntax)base.VisitArgumentList(node);
-        return visited.AddArguments(FindOmittedCallerNames(node));
+        return _callerNames.AddToArguments(node, (ArgumentListSyntax)base.VisitArgumentList(node));
     }
 
     public override SyntaxNode VisitBracketedArgumentList(BracketedArgumentListSyntax node)
     {
-        BracketedArgumentListSyntax visited = (BracketedArgumentListSyntax)base.VisitBracketedArgumentList(node);
-        return visited.AddArguments(FindOmittedCallerNames(node));
+        return _callerNames.AddToIndex(node, (BracketedArgumentListSyntax)base.VisitBracketedArgumentList(node));
     }
 
     public override SyntaxNode VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
     {
-        ObjectCreationExpressionSyntax visited = (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node);
-        // 'new T { ... }' has no argument list to visit, and its constructor can take a name as well.
-        ArgumentSyntax[] names = node.ArgumentList == null
-            ? CallerNameArguments.FindOmitted(_semanticModel, node, default)
-            : System.Array.Empty<ArgumentSyntax>();
-        return names.Length == 0 ? visited : visited.AddArgumentListArguments(names);
-    }
-
-    private ArgumentSyntax[] FindOmittedCallerNames(BaseArgumentListSyntax list)
-    {
-        return list.Parent is ExpressionSyntax use
-            ? CallerNameArguments.FindOmitted(_semanticModel, use, list.Arguments)
-            : System.Array.Empty<ArgumentSyntax>();
+        return _callerNames.AddToCreation(node, (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node));
     }
 
     private ExpressionSyntax TryFoldNameofAddedMember(InvocationExpressionSyntax nameofInvocation)

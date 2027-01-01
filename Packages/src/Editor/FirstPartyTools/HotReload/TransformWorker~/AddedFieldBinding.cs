@@ -45,7 +45,11 @@ internal sealed class AddedFieldBinding
 
     public object ConstantValue { get; set; }
 
+    // As the source spells it, which is what an edit of it is compared by.
     public ExpressionSyntax Initializer { get; set; }
+
+    // The initializer as the store runs it, outside the member it belongs to.
+    public ExpressionSyntax InitializerToRun { get; set; }
 
     public WorkerReason UnavailableReason { get; set; }
 

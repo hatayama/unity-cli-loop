@@ -138,7 +138,8 @@ internal static class AddedPropertyEmitter
         return AddedFieldShimRewrite.CreateAddedFieldInitializer(new AddedFieldBinding
         {
             FieldType = binding.ValueType,
-            Initializer = binding.Initializer
+            Initializer = binding.Initializer,
+            InitializerToRun = binding.InitializerToRun
         });
     }
 
@@ -232,6 +233,7 @@ internal static class AddedPropertyEmitter
             : null;
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             typeState.SourceUnit.SemanticModel,
+            typeState.CallerNames,
             typeState.TypeSymbol,
             accessorPlan,
             addedMethodCatalog,

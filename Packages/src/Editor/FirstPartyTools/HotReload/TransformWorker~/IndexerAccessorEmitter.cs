@@ -153,6 +153,7 @@ internal static class IndexerAccessorEmitter
             target,
             typeState.TypeSymbol,
             typeState.SourceUnit.SemanticModel,
+            typeState.CallerNames,
             decision.UsesDelegation ? shimType.AccessorPlan : null,
             addedMethodCatalog,
             addedFieldCatalog,
@@ -253,6 +254,7 @@ internal static class IndexerAccessorEmitter
         IndexerAccessorTarget target,
         INamedTypeSymbol targetType,
         SemanticModel semanticModel,
+        CallerNameArguments callerNames,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
@@ -260,6 +262,7 @@ internal static class IndexerAccessorEmitter
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             semanticModel,
+            callerNames,
             targetType,
             accessorPlan,
             addedMethodCatalog,

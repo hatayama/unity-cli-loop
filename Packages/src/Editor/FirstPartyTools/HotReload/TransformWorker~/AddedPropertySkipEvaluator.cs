@@ -91,9 +91,11 @@ internal static class AddedPropertySkipEvaluator
     // may never touch.
     internal static void RegisterAutoPropertyStore(
         AddedPropertyBinding binding,
+        CallerNameArguments callerNames,
         AddedFieldCatalog addedFieldCatalog)
     {
         binding.Initializer = binding.Declaration.Initializer?.Value;
+        binding.InitializerToRun = callerNames.WriteOut(binding.Initializer);
 
         // Why not AddAddedSyntaxKey: the field syntax-key set drives field drift stripping,
         // while the property declaration is already registered as an added property key.
@@ -106,7 +108,8 @@ internal static class AddedPropertySkipEvaluator
             FieldType = binding.ValueType,
             IsStatic = binding.IsStatic,
             IsConst = false,
-            Initializer = binding.Initializer
+            Initializer = binding.Initializer,
+            InitializerToRun = binding.InitializerToRun
         });
         addedFieldCatalog.MarkStoreRewrite(binding.PropertyKey);
     }
