@@ -110,7 +110,7 @@ jobs:
       - name: Compile Unity project (2022.3)
         if: ${{ steps.changes.outputs.csharp == 'true' && env.HAS_UNITY_LICENSE == 'true' && matrix.project-path == '.' }}
         id: compile
-        uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45
+        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54
         timeout-minutes: 30
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
