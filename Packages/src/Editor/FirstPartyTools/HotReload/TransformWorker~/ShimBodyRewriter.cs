@@ -566,27 +566,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         return HarmonyAccessors.TryRewriteNameAsAccessorRead(node, symbol);
     }
 
-    internal static SyntaxKind GetCompoundAssignmentBinaryKind(SyntaxKind assignmentKind)
-    {
-        return assignmentKind switch
-        {
-            SyntaxKind.AddAssignmentExpression => SyntaxKind.AddExpression,
-            SyntaxKind.SubtractAssignmentExpression => SyntaxKind.SubtractExpression,
-            SyntaxKind.MultiplyAssignmentExpression => SyntaxKind.MultiplyExpression,
-            SyntaxKind.DivideAssignmentExpression => SyntaxKind.DivideExpression,
-            SyntaxKind.ModuloAssignmentExpression => SyntaxKind.ModuloExpression,
-            SyntaxKind.AndAssignmentExpression => SyntaxKind.BitwiseAndExpression,
-            SyntaxKind.ExclusiveOrAssignmentExpression => SyntaxKind.ExclusiveOrExpression,
-            SyntaxKind.OrAssignmentExpression => SyntaxKind.BitwiseOrExpression,
-            SyntaxKind.LeftShiftAssignmentExpression => SyntaxKind.LeftShiftExpression,
-            SyntaxKind.RightShiftAssignmentExpression => SyntaxKind.RightShiftExpression,
-            SyntaxKind.UnsignedRightShiftAssignmentExpression => SyntaxKind.UnsignedRightShiftExpression,
-            // Eligibility must reject unsupported compounds (including ??=) before rewrite.
-            _ => throw new System.InvalidOperationException(
-                "Unsupported compound assignment kind reached property rewrite: " + assignmentKind)
-        };
-    }
-
     // Why look through parentheses: `(a.P) = 1` writes a's P, and falling back to the running
     // instance would aim the rewritten write at the wrong object.
     internal ExpressionSyntax ExtractReceiver(ExpressionSyntax expression)

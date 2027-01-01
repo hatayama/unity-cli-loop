@@ -460,21 +460,6 @@ internal static class AccessorEligibility
         return null;
     }
 
-    internal static bool IsSupportedCompoundAssignmentKind(SyntaxKind kind)
-    {
-        return kind == SyntaxKind.AddAssignmentExpression
-            || kind == SyntaxKind.SubtractAssignmentExpression
-            || kind == SyntaxKind.MultiplyAssignmentExpression
-            || kind == SyntaxKind.DivideAssignmentExpression
-            || kind == SyntaxKind.ModuloAssignmentExpression
-            || kind == SyntaxKind.AndAssignmentExpression
-            || kind == SyntaxKind.ExclusiveOrAssignmentExpression
-            || kind == SyntaxKind.OrAssignmentExpression
-            || kind == SyntaxKind.LeftShiftAssignmentExpression
-            || kind == SyntaxKind.RightShiftAssignmentExpression
-            || kind == SyntaxKind.UnsignedRightShiftAssignmentExpression;
-    }
-
     /// <summary>
     /// What: whether an assignment left's receiver chain is free of re-evaluable members
     /// (properties/methods). Only this/locals/parameters/fields (and type/namespace qualifiers)

@@ -138,7 +138,7 @@ internal static class AccessorPropertyWriteRules
                 WorkerReason.Of(HotReloadWorkerReasonCode.AccessorCoalesceAssignmentNoShape);
         }
 
-        if (needsGetter && !AccessorEligibility.IsSupportedCompoundAssignmentKind(assignment.Kind()))
+        if (needsGetter && !CompoundAssignmentOperators.IsSupported(assignment.Kind()))
         {
             return
                 WorkerReason.Of(HotReloadWorkerReasonCode.AccessorCompoundAssignmentKindUnsupported);

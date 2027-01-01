@@ -185,7 +185,7 @@ internal sealed class HarmonyAccessorShimRewrite
         ExpressionSyntax getCall = CreateDelegateInvocation(
             getter.DelegateFieldName,
             BuildAccessorArguments(visitedReceiver));
-        SyntaxKind binaryKind = ShimBodyRewriter.GetCompoundAssignmentBinaryKind(node.Kind());
+        SyntaxKind binaryKind = CompoundAssignmentOperators.OperatorOf(node.Kind());
         ExpressionSyntax combined = AddedFieldShimRewrite.CombineCompoundOperands(binaryKind, getCall, visitedRight);
         return CreateDelegateInvocation(
                 setter.DelegateFieldName,

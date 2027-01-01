@@ -113,7 +113,7 @@ internal static class AddedFieldBodyScan
             .OfType<AssignmentExpressionSyntax>())
         {
             if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                || AccessorEligibility.IsSupportedCompoundAssignmentKind(assignment.Kind()))
+                || CompoundAssignmentOperators.IsSupported(assignment.Kind()))
             {
                 continue;
             }
