@@ -12,7 +12,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         partial void WithRef(ref int number);
 
-        partial void Generated(ref int number);
+        partial void DeletedHere(ref int number);
 
         partial void Implemented(ref int number);
 

@@ -62,7 +62,13 @@ internal static class PartialTypePartLoader
             }
         }
 
-        return new PartialTypeParts(bindingOnlyTrees, changedPartPathByTypeMetadataName, everyPartialTypeUnverified: false);
+        return new PartialTypeParts(
+            bindingOnlyTrees,
+            changedPartPathByTypeMetadataName,
+            everyPartialTypeUnverified: false,
+            new SnapshotPartialImplementations(
+                input.Sources.Select(source => source.SnapshotSource).Where(source => source != null).ToArray(),
+                parseOptions));
     }
 
     // Why a run file the transform dropped is recorded: it does not reach the binding either, so

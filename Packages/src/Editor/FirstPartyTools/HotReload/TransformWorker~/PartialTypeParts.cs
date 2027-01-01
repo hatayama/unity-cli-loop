@@ -7,8 +7,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 /// <summary>
-/// What the run knows about the parts of its partial types that live in files it was not
-/// given: the trees that complete the binding, and which types cannot be completed.
+/// What the run knows about the parts of its partial types that the edited files do not show: the
+/// trees of other files that complete the binding, which types cannot be completed, and what the
+/// files of the run implemented before the edit.
 /// </summary>
 internal sealed class PartialTypeParts
 {
@@ -16,7 +17,8 @@ internal sealed class PartialTypeParts
     internal static readonly PartialTypeParts None = new PartialTypeParts(
         Array.Empty<SyntaxTree>(),
         new Dictionary<string, string>(StringComparer.Ordinal),
-        everyPartialTypeUnverified: false);
+        everyPartialTypeUnverified: false,
+        SnapshotPartialImplementations.None);
 
     // Nothing was checked, so no partial type may be bound against its other parts. Also what
     // a source unit holds until a pipeline loads the parts, so a pipeline that never does
@@ -24,7 +26,8 @@ internal sealed class PartialTypeParts
     internal static readonly PartialTypeParts Unverified = new PartialTypeParts(
         Array.Empty<SyntaxTree>(),
         new Dictionary<string, string>(StringComparer.Ordinal),
-        everyPartialTypeUnverified: true);
+        everyPartialTypeUnverified: true,
+        SnapshotPartialImplementations.None);
 
     private readonly HashSet<SyntaxTree> _bindingOnlyTreeSet;
     private readonly Dictionary<string, string> _changedPartPathByTypeMetadataName;
@@ -33,18 +36,23 @@ internal sealed class PartialTypeParts
     internal PartialTypeParts(
         IReadOnlyList<SyntaxTree> bindingOnlyTrees,
         Dictionary<string, string> changedPartPathByTypeMetadataName,
-        bool everyPartialTypeUnverified)
+        bool everyPartialTypeUnverified,
+        SnapshotPartialImplementations implementedBeforeTheEdit)
     {
         BindingOnlyTrees = bindingOnlyTrees ?? throw new ArgumentNullException(nameof(bindingOnlyTrees));
         _changedPartPathByTypeMetadataName = changedPartPathByTypeMetadataName
             ?? throw new ArgumentNullException(nameof(changedPartPathByTypeMetadataName));
         _everyPartialTypeUnverified = everyPartialTypeUnverified;
+        ImplementedBeforeTheEdit = implementedBeforeTheEdit
+            ?? throw new ArgumentNullException(nameof(implementedBeforeTheEdit));
         _bindingOnlyTreeSet = new HashSet<SyntaxTree>(bindingOnlyTrees);
     }
 
     // The reduced trees of the other parts, which enter the binding compilation but are not files
     // of the run: nothing is transformed or reported from them.
     internal IReadOnlyList<SyntaxTree> BindingOnlyTrees { get; }
+
+    internal SnapshotPartialImplementations ImplementedBeforeTheEdit { get; }
 
     internal bool IsBindingOnlyTree(SyntaxTree tree)
     {

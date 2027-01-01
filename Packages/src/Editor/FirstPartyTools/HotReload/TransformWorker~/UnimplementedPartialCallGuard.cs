@@ -16,13 +16,14 @@ internal static class UnimplementedPartialCallGuard
     internal static WorkerReason FindSkipReasonOrNull(
         SemanticModel semanticModel,
         SyntaxNode bodyNode,
-        AddedEventLookup compiledTypes)
+        AddedEventLookup compiledTypes,
+        PartialTypeParts partialTypeParts)
     {
         IMethodSymbol unimplemented = bodyNode.DescendantNodesAndSelf()
             .OfType<InvocationExpressionSyntax>()
             .Select(call => semanticModel.GetSymbolInfo(call).Symbol?.OriginalDefinition)
             .OfType<IMethodSymbol>()
-            .FirstOrDefault(method => IsUnimplemented(method, compiledTypes));
+            .FirstOrDefault(method => IsUnimplemented(method, compiledTypes, partialTypeParts));
         return unimplemented == null
             ? null
             : WorkerReason.Of(
@@ -31,8 +32,12 @@ internal static class UnimplementedPartialCallGuard
     }
 
     // Why the compiled type is asked too: a source generator may implement the method, in a part
-    // that no file on disk holds.
-    private static bool IsUnimplemented(IMethodSymbol method, AddedEventLookup compiledTypes)
+    // that no file on disk holds. An implementation that the edit deletes is compiled as well, but
+    // the next compile leaves its calls out.
+    private static bool IsUnimplemented(
+        IMethodSymbol method,
+        AddedEventLookup compiledTypes,
+        PartialTypeParts partialTypeParts)
     {
         if (!method.IsPartialDefinition || method.PartialImplementationPart != null)
         {
@@ -40,6 +45,8 @@ internal static class UnimplementedPartialCallGuard
         }
 
         INamedTypeSymbol compiledType = compiledTypes.FindCompiledDeclaringTypeOrNull(method.ContainingType);
-        return compiledType == null || CompiledMemberMatcher.FindCompiledOrdinaryMethod(compiledType, method) == null;
+        return compiledType == null
+            || CompiledMemberMatcher.FindCompiledOrdinaryMethod(compiledType, method) == null
+            || partialTypeParts.ImplementedBeforeTheEdit.Hold(method);
     }
 }

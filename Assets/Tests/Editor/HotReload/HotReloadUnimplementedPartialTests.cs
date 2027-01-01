@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -71,10 +73,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a method that another part implements, one that this edit implements, and one that only
-        /// the compiled type implements, as with a source generator, are called.
+        /// What: a method that another part implements, and one that this edit implements, are called.
         /// </summary>
-        [TestCase("partial void Generated(ref int number) { number += 60; }", "", "Generated(ref number);", 61)]
         [TestCase("        public int Number()\n", "        public int Number()\n", "Implemented(ref number);", 41)]
         [TestCase("partial void DeclaredHere(ref int number);", "partial void DeclaredHere(ref int number); partial void DeclaredHere(ref int number) { number += 50; }", "DeclaredHere(ref number);", 51)]
         public async Task Run_CallOfAnImplementedMethod_IsApplied(string compiled, string edited, string call, int expected)
@@ -88,6 +88,63 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             Assert.That(new HotReloadUnimplementedPartialHost().Run(), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// What: a call is refused when this edit deletes the implementation, in the file of the call
+        /// or in another one passed with it. The running assembly still holds the method.
+        /// </summary>
+        [TestCase(true, "DeletedHere(ref number);", "DeletedHere(ref int)")]
+        [TestCase(false, "ImplementedElsewhere(ref number);", "ImplementedElsewhere(ref int)")]
+        public async Task Run_CallOfAMethodWhoseImplementationThisEditDeletes_IsRefused(bool isInTheSameFile, string call, string named)
+        {
+            string hostPath = PathOf(HostFileName);
+            string otherPath = PathOf(OtherFileName);
+            string host = File.ReadAllText(hostPath).Replace("return -1;", "int number = 1; " + call + " return number;");
+            string other = File.ReadAllText(otherPath);
+            string edited = Regex.Replace(
+                isInTheSameFile ? host : other,
+                @"partial void (DeletedHere|ImplementedElsewhere)\(ref int number\)\s*\{[^}]*\}",
+                string.Empty);
+            Assert.That(edited, Is.Not.EqualTo(isInTheSameFile ? host : other), "Precondition: the implementation must be in the file.");
+            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { hostPath, otherPath },
+                null,
+                CancellationToken.None,
+                new Dictionary<string, string>
+                {
+                    [hostPath] = HotReloadTestSourceWriter.WriteEditedSource("UnimplementedPartial.cs", isInTheSameFile ? edited : host),
+                    [otherPath] = HotReloadTestSourceWriter.WriteEditedSource("UnimplementedPartialOther.cs", isInTheSameFile ? other : edited)
+                });
+
+            AssertRefused(result.Methods.Single(row => row.Method.Contains(".Run(")), named);
+        }
+
+        /// <summary>
+        /// What: a call is applied when no source ever held the implementation that the running
+        /// assembly holds, as with a source generator.
+        /// </summary>
+        [Test]
+        public async Task Run_CallOfAMethodThatOnlyTheCompiledTypeImplements_IsApplied()
+        {
+            string withoutImplementation = Regex.Replace(
+                File.ReadAllText(PathOf(HostFileName)),
+                @"partial void DeletedHere\(ref int number\) \{[^}]*\}",
+                string.Empty);
+            string editedPath = HotReloadTestSourceWriter.WriteEditedSource(
+                "UnimplementedPartial.cs",
+                withoutImplementation.Replace("return -1;", "int number = 1; DeletedHere(ref number); return number;"));
+            TransformWorkerInputDto input = TransformWorkerClientTests.BuildInputForSource(
+                editedPath,
+                "Assets/Tests/Editor/HotReload/" + HostFileName,
+                withoutImplementation);
+            input.changedSiblingScanComplete = true;
+            TransformWorkerClientResult result =
+                await HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync(input, CancellationToken.None);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(result.Output.skipped.Select(row => row.method), Has.None.Contains(".Run("));
+            Assert.That(result.Output.entries.Select(entry => entry.methodName), Has.Member("Run"));
         }
 
         /// <summary>
@@ -133,6 +190,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(new HotReloadUnimplementedPartialHost().Run(), Is.EqualTo(71));
         }
 
+        private static string PathOf(string fileName)
+        {
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "Tests", "Editor", "HotReload", fileName));
+        }
+
         private static void AssertRefused(HotReloadMethodOutcome outcome, string named)
         {
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
@@ -172,8 +234,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string compiledDeclaration = null,
             string editedDeclaration = null)
         {
-            string hostPath = Path.GetFullPath(
-                Path.Combine(Application.dataPath, "Tests", "Editor", "HotReload", fileName));
+            string hostPath = PathOf(fileName);
             string onDisk = File.ReadAllText(hostPath);
             Assert.That(onDisk, Does.Contain(compiledBody), "Precondition: the body must be in the host.");
             string edited = onDisk.Replace(compiledBody, editedBody);

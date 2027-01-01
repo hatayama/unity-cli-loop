@@ -56,7 +56,8 @@ internal static class MethodTransformDecider
         WorkerReason unimplementedCall = UnimplementedPartialCallGuard.FindSkipReasonOrNull(
             semanticModel,
             bodyNode,
-            addedEvents);
+            addedEvents,
+            partialTypeParts);
         if (unimplementedCall != null)
         {
             return MethodTransformDecision.Skip(unimplementedCall);

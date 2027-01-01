@@ -14,7 +14,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         partial void ImplementedElsewhere(ref int number);
 
-        partial void Generated(ref int number) { number += 60; }
+        partial void DeletedHere(ref int number) { number += 60; }
 
         public int Run()
         {
