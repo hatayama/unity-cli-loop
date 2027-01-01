@@ -40,6 +40,10 @@ When Unity is done opening the project and uloop's code is not in it, no server 
 - Errors in code that uloop does not need do not stop launch: it returns ready, with `CompileErrorCount`.
 - After a repair, Unity looks for changed files when `uloop launch` brings its window to the front. A window that was in front already does not look, and launch then shows the old errors again: run `uloop launch --restart`, which discards unsaved scene changes. On Linux uloop cannot bring the window to the front, so `NextActions` say `--restart` at once. An Editor without a window never looks by itself, so it needs `--restart --batch`.
 
+## Unity answers, but cannot run C#
+
+Before launch calls the Editor ready, it runs a short C# snippet in it, or only asks for its version and whether it still compiles or imports when `execute-dynamic-code` is turned off in the project or missing from the tool list uloop has loaded (`uloop sync` loads it again). When the system does not let uloop list the running programs, `Message` says that the process scan failed, and `Ready` only means that Unity answered: it may still compile or import, which `uloop status` tells. When Unity answers each time that the snippet failed, with the same message for 60 seconds, launch stops with `DYNAMIC_CODE_UNAVAILABLE`, and the Editor keeps running. `Details.Cause` has Unity's message and the reason, for example a file that is missing in the package. Until the cause is gone, `execute-dynamic-code` and `hot-reload` may fail too; `compile`, `get-logs` and others may work.
+
 ## When the wait runs out
 
 The error is `UNITY_STARTUP_TIMEOUT`. When the main thread was still for 30 seconds or more at that point, `Details.MainThreadStalledSeconds` gives the seconds; when the server never came up and the log was silent for 60 seconds or more, `Details.EditorLogSilentSeconds` and `Details.EditorLogLastLine` do. Either way the first next action names the `sample` command with the Editor's process ID. On macOS, `sample <pid> 5` prints every thread's native stack; C# methods appear as `???` in it, so it shows where Unity waits but not which package's code.

@@ -2,7 +2,6 @@ package clicore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -45,7 +44,8 @@ type toolReadinessDeps struct {
 
 // WaitForToolReadiness waits up to ToolReadinessTimeout for the Editor to answer tool requests. With
 // findDialogs, it stops early with ToolReadinessBlockedByDialogError when a dialog holds the Editor,
-// looking on DefaultDialogLookSchedule.
+// looking on DefaultDialogLookSchedule. It also stops early, with DynamicCodeUnavailableError, when the
+// Editor answers but keeps failing to run C#.
 func WaitForToolReadiness(ctx context.Context, projectRoot string, findDialogs DialogFinder) error {
 	return WaitForToolReadinessWithTimeout(ctx, projectRoot, ToolReadinessTimeout, findDialogs, DefaultDialogLookSchedule(),
 		unityprocess.FindAnyRunningUnityProcessDefinitively)
@@ -85,6 +85,7 @@ func waitForToolReadinessWithDeps(ctx context.Context, projectRoot string, timeo
 	var lastErr error
 	exitWatch := NewUnityExitWatch(projectRoot, resolveProjectEndpointAddress(projectRoot), deps.findRunningUnityProcess, deps.now)
 	lookout := NewDialogLookout(deps.findDialogs, deps.lookSchedule, deps.now)
+	failureWatch := newDynamicCodeFailureWatch(deps.now)
 	poll := deps.poll
 	if poll == 0 {
 		poll = ToolReadinessPoll
@@ -109,9 +110,16 @@ func waitForToolReadinessWithDeps(ctx context.Context, projectRoot string, timeo
 			if exitErr := exitWatch.Observe(timeoutContext, err); exitErr != nil {
 				return exitErr
 			}
+			// Why before the look: the look takes time in which Unity was not asked.
+			lastingErr := failureWatch.Observe(projectRoot, err)
 			// Why after the checks above: each of them ends the wait with a more exact answer.
 			if dialogErr := lookout.Look(timeoutContext, err); dialogErr != nil {
 				return dialogErr
+			}
+			// Why abort: what keeps failing the same way is not the start, and only the caller can remove the cause. Why
+			// not for a caller that gave up: it gets its own cancellation below.
+			if lastingErr != nil && ctx.Err() == nil {
+				return lastingErr
 			}
 			lastErr = err
 		}
@@ -153,6 +161,7 @@ func IsReadinessCLIUpdateRequiredError(err error) bool {
 	return clierrors.RPCDataType(rpcErr.Data) == "cli_update_required"
 }
 
+// ProbeToolReadinessSequence looks once whether the Editor answers, without a wait.
 func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 	// The tool catalog is read from disk; it can change between poll ticks (Unity writes
 	// it during server startup) but not within one probe sequence, so read it once here
@@ -162,12 +171,22 @@ func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 
 // probeToolReadinessSequenceWith is ProbeToolReadinessSequence with the catalog answer already read.
 func probeToolReadinessSequenceWith(ctx context.Context, projectRoot string, executeDynamicCodeAvailable bool) error {
+	return runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
+}
+
+// runReadinessProbes returns the first failure of toolReadinessProbeCount probes.
+func runReadinessProbes(probe func() error) error {
 	for probeIndex := 0; probeIndex < toolReadinessProbeCount; probeIndex++ {
-		if err := probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable); err != nil {
+		err := probe()
+		var answer dynamicCodeFailedAnswer
+		if errors.As(err, &answer) {
+			answer.ranBefore = probeIndex > 0
+			return answer
+		}
+		if err != nil {
 			return err
 		}
 	}
-
 	return nil
 }
 
@@ -190,17 +209,7 @@ func probeToolReadiness(ctx context.Context, projectRoot string, executeDynamicC
 		return err
 	}
 
-	var payload executeDynamicCodeReadinessResponse
-	if err := json.Unmarshal(response, &payload); err != nil {
-		return err
-	}
-	if !payload.Success {
-		if payload.ErrorMessage != "" {
-			return fmt.Errorf("execute-dynamic-code readiness probe failed: %s", payload.ErrorMessage)
-		}
-		return fmt.Errorf("execute-dynamic-code readiness probe failed")
-	}
-	return nil
+	return readDynamicCodeAnswer(response)
 }
 
 func executeDynamicCodeReadinessProbeParams() map[string]any {
@@ -212,12 +221,17 @@ func executeDynamicCodeReadinessProbeParams() map[string]any {
 	}
 }
 
-type executeDynamicCodeReadinessResponse struct {
-	Success      bool   `json:"Success"`
-	ErrorMessage string `json:"ErrorMessage"`
+func isExecuteDynamicCodeAvailable(projectRoot string) bool {
+	return !isExecuteDynamicCodeTurnedOff(projectRoot) && isExecuteDynamicCodeListed(projectRoot)
 }
 
-func isExecuteDynamicCodeAvailable(projectRoot string) bool {
+// isExecuteDynamicCodeTurnedOff reads the settings. Why the catalog is not enough: Unity writes it when it loads its
+// scripts, so it still lists a tool that was turned off since, which the Editor refuses.
+func isExecuteDynamicCodeTurnedOff(projectRoot string) bool {
+	return IsToolDisabledByToolSettings(ExecuteDynamicCodeCommandName, LoadDisabledTools(projectRoot))
+}
+
+func isExecuteDynamicCodeListed(projectRoot string) bool {
 	cache, err := LoadTools(projectRoot)
 	if err != nil {
 		return true

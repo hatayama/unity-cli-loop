@@ -52,6 +52,8 @@ const (
 	ErrorCodeCompileCheckProjectBusy = "COMPILE_CHECK_PROJECT_BUSY"
 	// ErrorCodeDialogNotOpen is returned when uloop press-dialog-button finds no modal dialog to press.
 	ErrorCodeDialogNotOpen = "DIALOG_NOT_OPEN"
+	// ErrorCodeDynamicCodeUnavailable reports an Editor that answers and keeps failing to run C# for uloop.
+	ErrorCodeDynamicCodeUnavailable = "DYNAMIC_CODE_UNAVAILABLE"
 	// ErrorCodeDialogButtonNotFound is returned when the frontmost dialog has no button with the given label.
 	ErrorCodeDialogButtonNotFound = "DIALOG_BUTTON_NOT_FOUND"
 	// ErrorCodeDialogHasButtons is returned when uloop press-dialog-button --close-window finds that the frontmost dialog lists buttons, which must be pressed by label instead.
