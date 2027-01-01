@@ -170,7 +170,11 @@ func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 
 // probeToolReadinessSequenceWith is ProbeToolReadinessSequence with the catalog answer already read.
 func probeToolReadinessSequenceWith(ctx context.Context, projectRoot string, executeDynamicCodeAvailable bool) error {
-	return runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
+	err := runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
+	if err != nil || executeDynamicCodeAvailable {
+		return err
+	}
+	return probeEditorHasSettled(ctx, projectRoot)
 }
 
 // runReadinessProbes returns the first failure of toolReadinessProbeCount probes.

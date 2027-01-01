@@ -43,9 +43,9 @@ func (err DynamicCodeUnavailableError) ToCLIError(context clierrors.ErrorContext
 		ProjectRoot: FirstNonEmpty(context.ProjectRoot, err.ProjectRoot),
 		Command:     context.Command,
 		NextActions: append(nextActions,
-			"Read Details.Cause and remove the cause. `uloop execute-dynamic-code --code \"return 1;\"` shows Unity's whole answer.",
+			"Read Details.Cause and remove the cause. In the folder of this project, `uloop execute-dynamic-code --code \"return 1;\"` shows Unity's whole answer.",
 			"Until then, execute-dynamic-code and hot-reload may fail. Other commands may work: the Editor keeps running.",
-			"Run `uloop launch` afterwards to check that Unity is ready.",
+			"Afterwards, run `uloop launch` there to check that Unity is ready.",
 		),
 		Details: map[string]any{"Cause": err.Answer.Error()},
 	}
