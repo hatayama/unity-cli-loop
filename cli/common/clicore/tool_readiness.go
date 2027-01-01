@@ -2,7 +2,6 @@ package clicore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -45,7 +44,8 @@ type toolReadinessDeps struct {
 
 // WaitForToolReadiness waits up to ToolReadinessTimeout for the Editor to answer tool requests. With
 // findDialogs, it stops early with ToolReadinessBlockedByDialogError when a dialog holds the Editor,
-// looking on DefaultDialogLookSchedule.
+// looking on DefaultDialogLookSchedule. It also stops early, with DynamicCodeUnavailableError, when the
+// Editor answers but keeps failing to run C#.
 func WaitForToolReadiness(ctx context.Context, projectRoot string, findDialogs DialogFinder) error {
 	return WaitForToolReadinessWithTimeout(ctx, projectRoot, ToolReadinessTimeout, findDialogs, DefaultDialogLookSchedule(),
 		unityprocess.FindAnyRunningUnityProcessDefinitively)
@@ -85,6 +85,7 @@ func waitForToolReadinessWithDeps(ctx context.Context, projectRoot string, timeo
 	var lastErr error
 	exitWatch := NewUnityExitWatch(projectRoot, resolveProjectEndpointAddress(projectRoot), deps.findRunningUnityProcess, deps.now)
 	lookout := NewDialogLookout(deps.findDialogs, deps.lookSchedule, deps.now)
+	failureWatch := newDynamicCodeFailureWatch(deps.now)
 	poll := deps.poll
 	if poll == 0 {
 		poll = ToolReadinessPoll
@@ -112,6 +113,10 @@ func waitForToolReadinessWithDeps(ctx context.Context, projectRoot string, timeo
 			// Why after the checks above: each of them ends the wait with a more exact answer.
 			if dialogErr := lookout.Look(timeoutContext, err); dialogErr != nil {
 				return dialogErr
+			}
+			// Why abort: what keeps failing the same way is not the start, and only the caller can remove the cause.
+			if failureErr := failureWatch.Observe(projectRoot, err); failureErr != nil {
+				return failureErr
 			}
 			lastErr = err
 		}
@@ -190,17 +195,7 @@ func probeToolReadiness(ctx context.Context, projectRoot string, executeDynamicC
 		return err
 	}
 
-	var payload executeDynamicCodeReadinessResponse
-	if err := json.Unmarshal(response, &payload); err != nil {
-		return err
-	}
-	if !payload.Success {
-		if payload.ErrorMessage != "" {
-			return fmt.Errorf("execute-dynamic-code readiness probe failed: %s", payload.ErrorMessage)
-		}
-		return fmt.Errorf("execute-dynamic-code readiness probe failed")
-	}
-	return nil
+	return readDynamicCodeAnswer(response)
 }
 
 func executeDynamicCodeReadinessProbeParams() map[string]any {
@@ -210,11 +205,6 @@ func executeDynamicCodeReadinessProbeParams() map[string]any {
 		DomainReloadWaitParam:       false,
 		"YieldToForegroundRequests": false,
 	}
-}
-
-type executeDynamicCodeReadinessResponse struct {
-	Success      bool   `json:"Success"`
-	ErrorMessage string `json:"ErrorMessage"`
 }
 
 func isExecuteDynamicCodeAvailable(projectRoot string) bool {
