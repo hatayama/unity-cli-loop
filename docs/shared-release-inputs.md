@@ -22,13 +22,24 @@ trigger updates in the same PR:
   the embedded text is only a help-text fallback: outside a project, or inside
   one when SKILL.md has no entry for the item.
 
-Run `scripts/stamp-release-inputs.sh` to refresh
-`cli/project-runner/shared-inputs-stamp.json` and
-`cli/dispatcher/shared-inputs-stamp.json`, and commit the stamp updates with
-the change. The stamp script hashes the catalog shape through `go run`. Pull request CI runs `check-release-triggers` (authoritative rules:
-`releaseTriggerRules` in
-`cli/release-automation/internal/automation/release_trigger_guard.go`) and
-fails when shared release inputs changed without the matching triggers.
+Stage the change, run `scripts/stamp-release-inputs.sh`, and commit without
+naming files. The script stages a marker file under `release-triggers/` in each
+package root that the branch's change reaches, and removes the markers of earlier
+changes. A branch needs this once: run the script again only when the check asks
+for it. When the pull request does not target `main`, set
+`ULOOP_RELEASE_TRIGGER_BASE` to its target, for example `origin/v3-beta`, for the
+script and for the commit.
+
+The pre-commit hook refuses a commit whose markers are missing. It does not judge
+merge commits, and `git revert` and `git cherry-pick` run no pre-commit hook;
+there pull request CI is the check. It runs `check-release-triggers` and fails when a change reaches a package root
+without a change there; the removal of a marker does not count as one. The script,
+the hook and CI follow `releaseTriggerRules` in
+`cli/release-automation/internal/automation/release_trigger_guard.go`.
+
+Nothing reads a marker; only the commit that adds it counts. Each marker has a
+random name, so branches that change shared inputs at the same time merge without
+a conflict. Never edit one by hand.
 
 ## Trigger scoping stops at package granularity
 

@@ -152,6 +152,21 @@ func TestParseProtocolMinimumVersionValues_WhenMinimumVersionIsInvalid_Fails(t *
 	}
 }
 
+func TestRunProtocolMinimumVersionGuard_WhenMinimumVersionIsNotUpdated_Fails(t *testing.T) {
+	// Verifies a protocol bump that leaves the installer target as it was fails the run and says what is missing.
+	result := runProtocolMinimumVersionGuardCase(t, protocolMinimumVersionRefCase{
+		baseProtocol:      1,
+		baseProjectRunner: "3.0.0-beta.32",
+		headProtocol:      2,
+		headProjectRunner: "3.0.0-beta.32",
+	})
+
+	if result.exitCode != 1 {
+		t.Fatalf("expected exit code 1, got %d\nstdout: %s", result.exitCode, result.stdout)
+	}
+	assertProtocolMinimumVersionLogContains(t, result.stderr, "Protocol version changed, but")
+}
+
 func TestRunProtocolMinimumVersionGuard_WhenMinimumReleaseProtocolDiffers_Fails(t *testing.T) {
 	// Verifies changing the minimum version text is not enough when the release uses the old protocol.
 	result := runProtocolMinimumVersionGuardCase(t, protocolMinimumVersionRefCase{
@@ -370,62 +385,6 @@ func TestRunMinimumCliReleaseProtocolCheck_WhenMinimumVersionHasPrefix_Normalize
 	assertProtocolMinimumVersionLogContains(t, readFile(t, ghLogPath), "release view uloop-project-runner-v3.0.0-beta.33")
 }
 
-func TestRunProtocolMinimumVersionComment_WhenWarningExists_UpsertsComment(t *testing.T) {
-	// Verifies PR comments explain protocol bump installer target omissions.
-	result := runProtocolMinimumVersionCommentCase(t, protocolMinimumVersionCommentCase{
-		baseProtocol:      1,
-		baseProjectRunner: "3.0.0-beta.32",
-		headProtocol:      2,
-		headProjectRunner: "3.0.0-beta.32",
-		commentIDs:        "123",
-	})
-
-	if result.exitCode != 0 {
-		t.Fatalf("expected exit code 0, got %d\nstderr: %s", result.exitCode, result.stderr)
-	}
-	assertProtocolMinimumVersionLogContains(t, result.stdout, "Updated protocol minimum version comment.")
-	assertProtocolMinimumVersionLogContains(t, result.ghLog, "api --method PATCH repos/owner/repository/issues/comments/123 --input")
-	assertProtocolMinimumVersionPostedBody(t, result.ghLog, "Protocol version changed, but")
-	assertProtocolMinimumVersionLogContains(t, result.ghLog, ".user.login == \"github-actions[bot]\"")
-}
-
-func TestRunProtocolMinimumVersionComment_WhenWarningIsResolved_DeletesComment(t *testing.T) {
-	// Verifies stale protocol minimum comments are removed after the PR is fixed.
-	result := runProtocolMinimumVersionCommentCase(t, protocolMinimumVersionCommentCase{
-		baseProtocol:      1,
-		baseProjectRunner: "3.0.0-beta.32",
-		headProtocol:      2,
-		headProjectRunner: "3.0.0-beta.33",
-		releaseContent:    `{"schemaVersion":1,"protocolVersion":2,"projectRunnerVersion":"3.0.0-beta.33"}`,
-		commentIDs:        "123",
-	})
-
-	if result.exitCode != 0 {
-		t.Fatalf("expected exit code 0, got %d\nstderr: %s", result.exitCode, result.stderr)
-	}
-	assertProtocolMinimumVersionLogContains(t, result.stdout, "Deleted resolved protocol minimum version comment.")
-	assertProtocolMinimumVersionLogContains(t, result.ghLog, "api --method DELETE repos/owner/repository/issues/comments/123")
-}
-
-func TestRunProtocolMinimumVersionComment_WhenMinimumReleaseProtocolDiffers_UpsertsComment(t *testing.T) {
-	// Verifies stale protocol minimum comments stay open until the selected release protocol matches.
-	result := runProtocolMinimumVersionCommentCase(t, protocolMinimumVersionCommentCase{
-		baseProtocol:      1,
-		baseProjectRunner: "3.0.0-beta.32",
-		headProtocol:      2,
-		headProjectRunner: "3.0.0-beta.33",
-		releaseContent:    `{"schemaVersion":1,"protocolVersion":1,"projectRunnerVersion":"3.0.0-beta.33"}`,
-		commentIDs:        "123",
-	})
-
-	if result.exitCode != 0 {
-		t.Fatalf("expected exit code 0, got %d\nstderr: %s", result.exitCode, result.stderr)
-	}
-	assertProtocolMinimumVersionLogContains(t, result.stdout, "Updated protocol minimum version comment.")
-	assertProtocolMinimumVersionLogContains(t, result.ghLog, "api --method PATCH repos/owner/repository/issues/comments/123 --input")
-	assertProtocolMinimumVersionPostedBody(t, result.ghLog, "does not point to a published project runner release")
-}
-
 type protocolMinimumVersionRefCase struct {
 	baseProtocol         int
 	baseProjectRunner    string
@@ -485,79 +444,6 @@ func runProtocolMinimumVersionGuardCase(t *testing.T, testCase protocolMinimumVe
 		stdout:   stdout.String(),
 		stderr:   stderr.String(),
 		gitLog:   readFile(t, gitLogPath),
-	}
-}
-
-type protocolMinimumVersionCommentCase struct {
-	baseProtocol      int
-	baseProjectRunner string
-	headProtocol      int
-	headProjectRunner string
-	releaseContent    string
-	commentIDs        string
-	// repositoryFromGh leaves GITHUB_REPOSITORY empty so the repository is resolved
-	// through gh repo view, which prints repoView or fails when repoView is empty.
-	repositoryFromGh  bool
-	repoView          string
-	failCommentLookup bool
-}
-
-type protocolMinimumVersionCommentResult struct {
-	exitCode int
-	stdout   string
-	stderr   string
-	ghLog    string
-}
-
-func runProtocolMinimumVersionCommentCase(t *testing.T, testCase protocolMinimumVersionCommentCase) protocolMinimumVersionCommentResult {
-	t.Helper()
-
-	workDir := t.TempDir()
-	mockBin := filepath.Join(workDir, "bin")
-	err := os.MkdirAll(mockBin, 0o755)
-	if err != nil {
-		t.Fatalf("failed to create mock bin: %v", err)
-	}
-
-	gitLogPath := filepath.Join(workDir, "git.log")
-	ghLogPath := filepath.Join(workDir, "gh.log")
-	writeProtocolMinimumVersionMockGit(t, filepath.Join(mockBin, "git"))
-	writeProtocolMinimumVersionMockGH(t, filepath.Join(mockBin, "gh"))
-	prepareProtocolMinimumVersionGitContents(t, workDir, protocolMinimumVersionRefCase{
-		baseProtocol:      testCase.baseProtocol,
-		baseProjectRunner: testCase.baseProjectRunner,
-		headProtocol:      testCase.headProtocol,
-		headProjectRunner: testCase.headProjectRunner,
-		releaseContent:    testCase.releaseContent,
-	})
-
-	t.Setenv("PATH", mockBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("ULOOP_REPOSITORY_ROOT", workDir)
-	t.Setenv("PR_NUMBER", "456")
-	t.Setenv("GITHUB_REPOSITORY", "owner/repository")
-	if testCase.repositoryFromGh {
-		t.Setenv("GITHUB_REPOSITORY", "")
-		t.Setenv("GH_REPO_VIEW", testCase.repoView)
-	}
-	if testCase.failCommentLookup {
-		t.Setenv("GH_FAIL_PAGINATE", "1")
-	}
-	t.Setenv("GITHUB_BASE_REF", "v3-beta")
-	t.Setenv("PROTOCOL_MINIMUM_VERSION_HEAD_REF", "protocol-pr-head")
-	t.Setenv("GIT_LOG", gitLogPath)
-	t.Setenv("GH_LOG", ghLogPath)
-	t.Setenv("GH_COMMENT_IDS", testCase.commentIDs)
-
-	stdout := bytes.Buffer{}
-	stderr := bytes.Buffer{}
-	exitCode := RunProtocolMinimumVersionComment(context.Background(), &stdout, &stderr)
-	ghLog := readFile(t, ghLogPath)
-
-	return protocolMinimumVersionCommentResult{
-		exitCode: exitCode,
-		stdout:   stdout.String(),
-		stderr:   stderr.String(),
-		ghLog:    ghLog,
 	}
 }
 
@@ -734,35 +620,6 @@ if [ "$1" = "release" ] && [ "$2" = "view" ]; then
     printf '%s\n' "$GH_RELEASE_VIEW"
   else
     printf '%s\n' '{"isDraft":false,"assets":[{"name":"uloop-project-runner-darwin-amd64.tar.gz","size":1},{"name":"uloop-project-runner-darwin-amd64.tar.gz.sha256","size":1},{"name":"uloop-project-runner-darwin-arm64.tar.gz","size":1},{"name":"uloop-project-runner-darwin-arm64.tar.gz.sha256","size":1},{"name":"uloop-project-runner-windows-amd64.zip","size":1},{"name":"uloop-project-runner-windows-amd64.zip.sha256","size":1}]}'
-  fi
-  exit 0
-fi
-
-if [ "$1" = "repo" ] && [ "$2" = "view" ]; then
-  if [ -n "${GH_REPO_VIEW:-}" ]; then
-    printf '%s\n' "$GH_REPO_VIEW"
-    exit 0
-  fi
-  echo "repo view failed" >&2
-  exit 1
-fi
-
-if [ "$1" = "api" ] && [ "$2" = "--paginate" ]; then
-  if [ -n "${GH_FAIL_PAGINATE:-}" ]; then
-    echo "comment lookup failed" >&2
-    exit 1
-  fi
-  if [ -n "$GH_COMMENT_IDS" ]; then
-    printf '%s\n' "$GH_COMMENT_IDS"
-  fi
-  exit 0
-fi
-
-if [ "$1" = "api" ] && [ "$2" = "--method" ]; then
-  # The comment body travels in the --input file, which is removed after the call, so it is copied
-  # into the log for the tests to read.
-  if [ "${5:-}" = "--input" ] && [ -n "${6:-}" ]; then
-    { printf 'input: '; tr -d '\n' < "$6"; printf '\n'; } >> "$GH_LOG"
   fi
   exit 0
 fi

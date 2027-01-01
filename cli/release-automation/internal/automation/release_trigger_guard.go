@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"path"
 	"sort"
 	"strings"
 )
@@ -22,10 +21,7 @@ type releaseTriggerRule struct {
 // (the common module, installer assets) need a companion change inside each
 // consuming package root or the change never reaches a release.
 //
-// These rules are re-encoded as shell in scripts/stamp-release-inputs.sh
-// (list_shared_common_inputs / list_dispatcher_only_common_inputs /
-// list_dispatcher_script_inputs); update both together. scripts/test-stamp-release-inputs.sh
-// covers the same shared, dispatcher-only, installer, and ignored input cases.
+// RunReleaseTriggerMarker adds that companion change from these same rules.
 var releaseTriggerRules = []releaseTriggerRule{
 	{
 		inputDescription: "common module sources shared by dispatcher and project runner",
@@ -99,12 +95,25 @@ func AnalyzeReleaseTriggerGuardForRefs(
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to resolve git repository root: %w", err)
 	}
 
-	changedFiles, err := gitChangedFiles(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	mergeBase, err := gitMergeBase(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	if err != nil {
+		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to resolve merge-base: %w", err)
+	}
+	changes, err := gitChangesBetween(ctx, repoRoot, mergeBase, config.HeadRef)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to inspect changed files: %w", err)
 	}
+	changedFiles := []string{}
+	for _, change := range changes {
+		// Why not counted: every branch with a shared change removes the same earlier markers, so after the first of
+		// them is merged, nothing of the removal is left in the others.
+		if change.removed && isReleaseTriggerMarker(change.path) {
+			continue
+		}
+		changedFiles = append(changedFiles, change.path)
+	}
 
-	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, config, changedFiles)
+	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, mergeBase, config.HeadRef, changedFiles)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, err
 	}
@@ -122,7 +131,7 @@ func withoutDescriptionOnlyCatalogChange(changedFiles []string, shapeChanged boo
 	}
 	filtered := []string{}
 	for _, changedFile := range changedFiles {
-		if normalizeChangedFilePath(changedFile) == CatalogRelativePath {
+		if changedFile == CatalogRelativePath {
 			continue
 		}
 		filtered = append(filtered, changedFile)
@@ -133,27 +142,23 @@ func withoutDescriptionOnlyCatalogChange(changedFiles []string, shapeChanged boo
 func filterDescriptionOnlyCatalogChange(
 	ctx context.Context,
 	repoRoot string,
-	config ReleaseTriggerGuardConfig,
+	base string,
+	head string,
 	changedFiles []string,
 ) ([]string, bool, error) {
 	if !changedFilesIncludeCatalog(changedFiles) {
 		return changedFiles, false, nil
 	}
 
-	mergeBase, err := gitMergeBase(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	baseContent, baseExists, err := gitFileAtRef(ctx, repoRoot, base, CatalogRelativePath)
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to resolve merge-base for catalog shape: %w", err)
-	}
-
-	baseContent, baseExists, err := gitFileAtRef(ctx, repoRoot, mergeBase, CatalogRelativePath)
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to read catalog at merge-base: %w", err)
+		return nil, false, fmt.Errorf("failed to read catalog at base: %w", err)
 	}
 	if !baseExists {
 		return changedFiles, false, nil
 	}
 
-	headContent, headExists, err := gitFileAtRef(ctx, repoRoot, config.HeadRef, CatalogRelativePath)
+	headContent, headExists, err := gitFileAtRef(ctx, repoRoot, head, CatalogRelativePath)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to read catalog at head: %w", err)
 	}
@@ -171,29 +176,22 @@ func filterDescriptionOnlyCatalogChange(
 
 func changedFilesIncludeCatalog(changedFiles []string) bool {
 	for _, changedFile := range changedFiles {
-		if normalizeChangedFilePath(changedFile) == CatalogRelativePath {
+		if changedFile == CatalogRelativePath {
 			return true
 		}
 	}
 	return false
 }
 
+// AnalyzeReleaseTriggerGuard reports the package roots that the changed files reach without touching them. The files
+// are named the way Git names them, relative to the repository root and with forward slashes on every system.
 func AnalyzeReleaseTriggerGuard(changedFiles []string) ReleaseTriggerGuardResult {
-	normalizedFiles := []string{}
-	for _, changedFile := range changedFiles {
-		normalizedFile := normalizeChangedFilePath(changedFile)
-		if normalizedFile == "" {
-			continue
-		}
-		normalizedFiles = append(normalizedFiles, normalizedFile)
-	}
-
 	violations := []ReleaseTriggerViolation{}
 	for _, rule := range releaseTriggerRules {
 		changedInputs := []string{}
-		for _, normalizedFile := range normalizedFiles {
-			if rule.matchesInput(normalizedFile) {
-				changedInputs = append(changedInputs, normalizedFile)
+		for _, changedFile := range changedFiles {
+			if rule.matchesInput(changedFile) {
+				changedInputs = append(changedInputs, changedFile)
 			}
 		}
 		if len(changedInputs) == 0 {
@@ -203,7 +201,7 @@ func AnalyzeReleaseTriggerGuard(changedFiles []string) ReleaseTriggerGuardResult
 
 		missingTriggerRoots := []string{}
 		for _, triggerRoot := range rule.triggerRoots {
-			if !anyFileUnderRoot(normalizedFiles, triggerRoot) {
+			if !anyFileUnderRoot(changedFiles, triggerRoot) {
 				missingTriggerRoots = append(missingTriggerRoots, triggerRoot)
 			}
 		}
@@ -298,15 +296,6 @@ func anyFileUnderRoot(files []string, root string) bool {
 	return false
 }
 
-func normalizeChangedFilePath(value string) string {
-	normalizedValue := strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
-	normalizedValue = strings.TrimPrefix(normalizedValue, "./")
-	if normalizedValue == "" {
-		return ""
-	}
-	return path.Clean(normalizedValue)
-}
-
 func FormatReleaseTriggerWarning(result ReleaseTriggerGuardResult) string {
 	builder := strings.Builder{}
 	builder.WriteString("Out-of-package release inputs changed without matching release triggers.\n")
@@ -326,7 +315,8 @@ func FormatReleaseTriggerWarning(result ReleaseTriggerGuardResult) string {
 			builder.WriteString("`\n")
 		}
 	}
-	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the updated stamp files so this change reaches every affected release.")
+	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the marker files it adds so this change reaches every affected release. " +
+		"Set `ULOOP_RELEASE_TRIGGER_BASE` to the target branch when the pull request does not target main.")
 	return builder.String()
 }
 

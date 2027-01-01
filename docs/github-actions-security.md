@@ -23,6 +23,11 @@ Pull request workflows must not restore Go module caches through `setup-go`.
 Use `cache: false` for `actions/setup-go` in workflows triggered by
 `pull_request` or `pull_request_target`.
 
+Do not add workflows triggered by `pull_request_target`. GitHub blocks that event in
+public repositories unless an administrator allows it, and a blocked workflow ends as a
+startup failure before any job runs, so nothing reports that its check is missing. Put the
+check into a `pull_request` workflow and let it fail there.
+
 Unity `actions/cache` steps in pull request workflows must stay behind the Unity
 license secret guard so forked pull requests cannot use those cache entries.
 

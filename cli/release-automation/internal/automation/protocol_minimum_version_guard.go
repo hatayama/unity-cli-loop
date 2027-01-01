@@ -14,7 +14,6 @@ import (
 
 const (
 	protocolMinimumVersionFile    = "Packages/src/Editor/Domain/CliConstants.cs"
-	protocolMinimumVersionMarker  = "<!-- uloop-protocol-minimum-version-warning -->"
 	projectRunnerReleaseTagPrefix = "uloop-project-runner-v"
 )
 
@@ -322,8 +321,6 @@ func missingMinimumCliReleaseAsset(assets []minimumCliReleaseAsset, requiredAsse
 
 func FormatProtocolMinimumVersionWarning(result ProtocolMinimumVersionGuardResult) string {
 	builder := strings.Builder{}
-	builder.WriteString(protocolMinimumVersionMarker)
-	builder.WriteString("\n")
 	if result.NeedsMinimumVersionUpdate {
 		builder.WriteString("Protocol version changed, but `" + unityPackageCliPinFile + "` `projectRunnerVersion` did not.\n\n")
 	} else if result.RequiredProtocolChanged {
