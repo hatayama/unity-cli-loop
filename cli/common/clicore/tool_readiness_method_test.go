@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/clitest"
+	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
@@ -162,7 +164,7 @@ func TestReadinessProbeWithoutCodeWaitsForTheCompile(t *testing.T) {
 	}
 }
 
-// Verifies that the public wait is one of these waits, and not repeated single looks.
+// Verifies that the public wait goes on during a compile until its time is up, and then names the compile as the cause.
 func TestWaitForToolReadinessWithTimeoutDoesNotEndDuringACompile(t *testing.T) {
 	projectRoot := createReadinessUnityProject(t)
 	turnToolsOffForTest(t, projectRoot, `["execute-dynamic-code"]`)
@@ -173,10 +175,11 @@ func TestWaitForToolReadinessWithTimeoutDoesNotEndDuringACompile(t *testing.T) {
 	}
 
 	err := WaitForToolReadinessWithTimeout(
-		context.Background(), projectRoot, 50*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
+		context.Background(), projectRoot, 500*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
 
-	if err == nil {
-		t.Fatal("the wait ended while the Editor was compiling")
+	var notResponding clierrors.UnityServerNotRespondingError
+	if !errors.As(err, &notResponding) || !errors.Is(notResponding.Cause, errEditorCompilesOrImports) {
+		t.Fatalf("err = %v, want the end of the time with the compile as the cause", err)
 	}
 }
 

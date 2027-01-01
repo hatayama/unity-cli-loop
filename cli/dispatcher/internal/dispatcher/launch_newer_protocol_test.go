@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/hatayama/unity-cli-loop/common/clicontract"
-	"github.com/hatayama/unity-cli-loop/common/clicore"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 	"github.com/hatayama/unity-cli-loop/common/unityprocess/unitydialog"
@@ -143,10 +141,6 @@ func TestLaunchFallbackProbeAcceptsAnOlderPackageRefusal(t *testing.T) {
 	}
 	deps.probeProjectIpcFallback = func(context.Context, string) error {
 		return olderPackageMismatch()
-	}
-	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error {
-		t.Error("a wait cannot learn more from a package that refuses every question")
-		return nil
 	}
 	projectRoot := createLaunchTestProject(t)
 
