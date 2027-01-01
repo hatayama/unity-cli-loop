@@ -145,7 +145,9 @@ internal static class AddedFieldSkipEvaluator
                 continue;
             }
 
-            if (node is ThisExpressionSyntax || node is BaseExpressionSyntax)
+            if (node is ThisExpressionSyntax
+                || node is BaseExpressionSyntax
+                || NamesAddedNestedType(semanticModel, node, home))
             {
                 return true;
             }
@@ -191,6 +193,16 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return false;
+    }
+
+    // Why only a nested type: one that the edit adds beside the others is compiled along with the
+    // patch, and one inside a type waits for the next compile.
+    private static bool NamesAddedNestedType(SemanticModel semanticModel, SyntaxNode node, WorkerTypeHome home)
+    {
+        return node is SimpleNameSyntax
+            && semanticModel.GetSymbolInfo(node).Symbol is INamedTypeSymbol { ContainingType: not null } type
+            && !type.DeclaringSyntaxReferences.IsEmpty
+            && home.FindCompiledType(type.OriginalDefinition) == null;
     }
 
     // Why beside the check of the property itself: a visible property may have a hidden accessor.

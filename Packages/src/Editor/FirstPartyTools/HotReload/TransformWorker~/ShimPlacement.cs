@@ -35,7 +35,11 @@ internal sealed class ShimPlacement
         // Why a type of its own: overloads and the accessors of one property give the same name, and
         // the Editor finds a shim by its name alone.
         if (code != null
-            && CallerNames.MayBeAskedForIn(typeState.SourceUnit.SemanticModel, typeState.SourceUnit.PatchBinding, code))
+            && CallerNames.MayBeAskedForIn(
+                typeState.SourceUnit.SemanticModel,
+                typeState.SourceUnit.PatchBinding,
+                typeState.TargetAssembly,
+                code))
         {
             return new ShimPlacement(
                 AddShimType(typeState, assemblyGlobalUsings, shimTypes, shimNames),

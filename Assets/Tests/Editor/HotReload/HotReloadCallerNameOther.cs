@@ -1,3 +1,6 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
@@ -35,6 +38,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal static string NameInsideOn(this int item, [CallerMemberName] string name = "")
         {
             return item + name;
+        }
+    }
+
+    /// <summary>
+    /// A collection, in a file that the tests do not pass, whose Add says which member used it.
+    /// </summary>
+    public sealed class HotReloadCallerNameOtherList : IEnumerable
+    {
+        public string Said { get; private set; }
+
+        internal void Add(int item, [CallerMemberName] string name = "")
+        {
+            Said = item + name;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            throw new NotSupportedException();
+        }
+    }
+
+    /// <summary>
+    /// A scope, in a file that the tests do not pass, whose end says which member used it.
+    /// </summary>
+    public readonly ref struct HotReloadCallerNameOtherScope
+    {
+        private readonly List<string> _said;
+
+        public HotReloadCallerNameOtherScope(List<string> said)
+        {
+            _said = said;
+        }
+
+        internal void Dispose([CallerMemberName] string name = "")
+        {
+            _said.Add(name);
         }
     }
 }

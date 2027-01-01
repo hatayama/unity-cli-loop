@@ -26,6 +26,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadObjectCreationCrossAssemblyHost, "
             + "UnityCLILoop.Tests.Editor.HotReload.CallSiteCrossAssembly";
 
+        private const string NestedDeclaration = "public sealed class Nested\n";
+
+        private const string AddedNestedDeclaration =
+            "public sealed class AddedNested\n        {\n            public static int Number = 1;\n        }\n\n        "
+            + NestedDeclaration;
+
         private const string OriginalRead =
             "[MethodImpl(MethodImplOptions.NoInlining)]\n"
             + "        public int Read()\n"
@@ -191,6 +197,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase("private HotReloadUnpassedHiddenOverload _value = new HotReloadUnpassedHiddenOverload(1);")]
         [TestCase("private HotReloadUnpassedHiddenAddOverload _value = new HotReloadUnpassedHiddenAddOverload { 1 };")]
+        [TestCase("private HotReloadUnpassedHiddenCallerNameAdd _value = new HotReloadUnpassedHiddenCallerNameAdd { 1 };")]
+        [TestCase("private HotReloadUnpassedCallerNameAdd _value = new HotReloadUnpassedCallerNameAdd { { 1, \"given\" } };")]
         public async Task Run_HiddenOverloadOfReferencedAssembly_RunsThePublicOne(string fieldDeclaration)
         {
             HotReloadOrchestratorResult result = await RunSourceAtAsync(
@@ -202,6 +210,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             AssertPatched(result);
             Assert.That(ReadCrossAssemblyHost(), Is.EqualTo(1), Describe(result));
+        }
+
+        /// <summary>
+        /// What: an element that leaves out the name of the calling member is refused for that reason,
+        /// also when a hidden overload of a referenced project assembly would not ask for the name.
+        /// </summary>
+        [TestCase("{ 1 }")]
+        [TestCase("{ { 1, \"given\" }, 2 }")]
+        public async Task Run_ElementLeavesTheCallerNameOut_SkipsTheReader(string elements)
+        {
+            HotReloadOrchestratorResult result = await RunSourceAtAsync(
+                ResolveCrossAssemblyHostPath(),
+                WithEditedRead(
+                    File.ReadAllText(ResolveCrossAssemblyHostPath()).Replace("\r\n", "\n"),
+                    "private HotReloadUnpassedCallerNameAdd _value = new HotReloadUnpassedCallerNameAdd " + elements + ";",
+                    "return _value.Chosen;"));
+
+            Assert.That(FindSkippedReason(result), Does.Contain("[CallerMemberName]"), Describe(result));
+            Assert.That(ReadCrossAssemblyHost(), Is.EqualTo(-1), Describe(result));
         }
 
         /// <summary>
@@ -244,8 +271,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a creation only the edit itself makes possible is refused, because the shim runs
-        /// against what was compiled: the constructor it adds and the visibility it widens, on the
-        /// type, on a type argument, or on a collection's Add, are not there yet.
+        /// against what was compiled: the constructor it adds, the visibility it widens, on the type,
+        /// on a type argument, or on a collection's Add, and the nested type it adds are not there yet.
         /// </summary>
         [TestCase(
             "public HotReloadObjectCreationRestrictedType()\n",
@@ -264,6 +291,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             "internal void Add(int value)\n",
             "public void Add(int value)\n",
             "new HotReloadObjectCreationInternalAdd { 1 }")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "new AddedNested()")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "new System.Collections.Generic.List<AddedNested>()")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "new System.Collections.Generic.List<HotReloadObjectCreationHost.AddedNested>()")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "new AddedNested[0]")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "typeof(AddedNested)")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "default(AddedNested)")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "AddedNested.Number")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "System.Array.Empty<AddedNested>()")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "(System.Func<object, object>)(item => item as AddedNested)")]
         public async Task Run_CreationOnlyThisEditMakesPossible_SkipsTheReaderAndKeepsItsBody(
             string original,
             string replacement,

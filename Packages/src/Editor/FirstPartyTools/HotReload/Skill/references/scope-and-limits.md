@@ -62,8 +62,8 @@ type (`= new List<int>()`, `= new(1f, 2f)`, `= new List<int> { 1, 2 }`), which a
 first access rather than when the instance is created. Anything touching the host type or
 instance state skips the field's readers and writers with a per-method reason, and so does
 a constructor the compiled type does not hold, an object initializer
-(`new T { X = 1 }`), and a non-public constructor or type — including when such a creation
-is an array element or a constructor argument. A collection
+(`new T { X = 1 }`), a non-public constructor or type, and a nested type that the same edit
+adds — including when such a creation is an array element or a constructor argument. A collection
 initializer also needs a `public` `Add` on a type outside the assembly being edited, and a
 type of that assembly skips any constructor when it has a non-public one and this reload was
 not given its file. A member, or a member of a type, that the same edit makes visible to other

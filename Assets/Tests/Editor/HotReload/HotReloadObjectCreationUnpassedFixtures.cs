@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.CompilerServices;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -85,6 +86,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public int Chosen;
 
         public void Add(long value)
+        {
+            Chosen = 1;
+        }
+
+        internal void Add(int value)
+        {
+            Chosen = 2;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            return new int[0].GetEnumerator();
+        }
+    }
+
+    /// <summary>
+    /// A collection whose hidden Add alone asks for the name of the calling member.
+    /// </summary>
+    public sealed class HotReloadUnpassedHiddenCallerNameAdd : IEnumerable
+    {
+        public int Chosen;
+
+        public void Add(long value)
+        {
+            Chosen = 1;
+        }
+
+        internal void Add(int value, [CallerMemberName] string name = "")
+        {
+            Chosen = 2;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            return new int[0].GetEnumerator();
+        }
+    }
+
+    /// <summary>
+    /// A collection whose public Add alone asks for the name of the calling member.
+    /// </summary>
+    public sealed class HotReloadUnpassedCallerNameAdd : IEnumerable
+    {
+        public int Chosen;
+
+        public void Add(long value, [CallerMemberName] string name = "")
         {
             Chosen = 1;
         }
