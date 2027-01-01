@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,6 +17,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     public sealed class HotReloadUnimplementedPartialTests
     {
         private const string HostFileName = "HotReloadUnimplementedPartialHost.cs";
+
+        private const string OtherFileName = "HotReloadUnimplementedPartialHost.Other.cs";
 
         private HotReloadDomainTestScope _scope;
 
@@ -87,6 +90,49 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(new HotReloadUnimplementedPartialHost().Run(), Is.EqualTo(expected));
         }
 
+        /// <summary>
+        /// What: a declaration without an implementation, compiled or added in this edit, is no method
+        /// to report and no edit to warn about.
+        /// </summary>
+        [TestCase("partial void DeclaredHere(ref int number);", "partial void DeclaredHere(ref int number);")]
+        [TestCase("partial void DeclaredHere(ref int number);", "partial void DeclaredHere(ref int number); partial void AddedHere(int number);")]
+        public async Task Run_DeclarationWithoutAnImplementation_IsNotReported(string compiled, string edited)
+        {
+            HotReloadOrchestratorResult result = await RunAsync(HostFileName, "return -1;", "return 7;", compiled, edited);
+
+            Assert.That(result.Methods, Has.Count.EqualTo(1));
+            Assert.That(result.Warnings, Has.None.Contains("outside method bodies"));
+            Assert.That(new HotReloadUnimplementedPartialHost().Run(), Is.EqualTo(7));
+        }
+
+        /// <summary>
+        /// What: in a file that both declares and implements a partial method, an edit of the
+        /// implementation is the only one that is applied.
+        /// </summary>
+        [Test]
+        public async Task Run_ImplementationBesideItsDeclaration_IsTheOnlyEditApplied()
+        {
+            HotReloadOrchestratorResult result = await RunAsync(OtherFileName, "number += 40;", "number += 41;");
+
+            Assert.That(result.Methods.Select(row => row.Method), Has.Exactly(1).Contains("Implemented("));
+            Assert.That(result.Methods, Has.Count.EqualTo(1));
+            Assert.That(result.Warnings, Has.None.Contains("duplicate"));
+            Assert.That(new HotReloadUnimplementedPartialHost().NumberOfOther(), Is.EqualTo(41));
+        }
+
+        /// <summary>
+        /// What: a reload of the file that declares a partial method keeps the applied edit of its
+        /// implementation in another file.
+        /// </summary>
+        [Test]
+        public async Task Run_DeclarationReloadedAfterTheImplementation_KeepsTheEditOfTheImplementation()
+        {
+            await RunAsync(OtherFileName, "number += 70;", "number += 71;");
+            await RunAsync(HostFileName, "return -1;", "int number = 0; ImplementedElsewhere(ref number); return number;");
+
+            Assert.That(new HotReloadUnimplementedPartialHost().Run(), Is.EqualTo(71));
+        }
+
         private static void AssertRefused(HotReloadMethodOutcome outcome, string named)
         {
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
@@ -102,21 +148,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string compiledDeclaration = null,
             string editedDeclaration = null)
         {
-            string hostPath = Path.GetFullPath(
-                Path.Combine(Application.dataPath, "Tests", "Editor", "HotReload", HostFileName));
-            string onDisk = File.ReadAllText(hostPath);
-            Assert.That(onDisk, Does.Contain(compiledBody), "Precondition: the body must be in the host.");
-            string edited = onDisk.Replace(compiledBody, editedBody);
-            if (compiledDeclaration != null)
-            {
-                Assert.That(onDisk, Does.Contain(compiledDeclaration), "Precondition: the declaration must be in the host.");
-                edited = edited.Replace(compiledDeclaration, editedDeclaration);
-            }
-
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { hostPath },
-                HotReloadTestSourceWriter.WriteEditedSource("UnimplementedPartial.cs", edited),
-                CancellationToken.None);
+            HotReloadOrchestratorResult result = await RunAsync(
+                HostFileName,
+                compiledBody,
+                editedBody,
+                compiledDeclaration,
+                editedDeclaration);
             foreach (HotReloadMethodOutcome outcome in result.Methods)
             {
                 if (outcome.Method.Contains("." + methodName + "("))
@@ -126,6 +163,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             throw new AssertionException("No row for " + methodName + ".");
+        }
+
+        private static async Task<HotReloadOrchestratorResult> RunAsync(
+            string fileName,
+            string compiledBody,
+            string editedBody,
+            string compiledDeclaration = null,
+            string editedDeclaration = null)
+        {
+            string hostPath = Path.GetFullPath(
+                Path.Combine(Application.dataPath, "Tests", "Editor", "HotReload", fileName));
+            string onDisk = File.ReadAllText(hostPath);
+            Assert.That(onDisk, Does.Contain(compiledBody), "Precondition: the body must be in the host.");
+            string edited = onDisk.Replace(compiledBody, editedBody);
+            if (compiledDeclaration != null)
+            {
+                Assert.That(onDisk, Does.Contain(compiledDeclaration), "Precondition: the declaration must be in the host.");
+                edited = edited.Replace(compiledDeclaration, editedDeclaration);
+            }
+
+            return await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { hostPath },
+                HotReloadTestSourceWriter.WriteEditedSource("UnimplementedPartial.cs", edited),
+                CancellationToken.None);
         }
     }
 }

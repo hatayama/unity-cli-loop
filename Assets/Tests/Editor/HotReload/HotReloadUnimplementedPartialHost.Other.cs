@@ -20,5 +20,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             number += 40;
         }
+
+        partial void ImplementedElsewhere(ref int number)
+        {
+            number += 70;
+        }
+
+        public int NumberOfOther()
+        {
+            int number = 0;
+            Implemented(ref number);
+            return number;
+        }
     }
 }

@@ -42,7 +42,17 @@ internal static class WorkerSyntaxIndex
         }
 
         return typeMetadataName + "::" + methodName + "("
-            + string.Join(",", parameterKeys) + ")";
+            + string.Join(",", parameterKeys) + ")"
+            + (IsPartialDefinition(methodDeclaration) ? " partial" : string.Empty);
+    }
+
+    // Why told apart: a file may hold both the declaration and the implementation of a partial
+    // method, and two members of one key leave the file without a baseline.
+    private static bool IsPartialDefinition(MethodDeclarationSyntax methodDeclaration)
+    {
+        return methodDeclaration.Body == null
+            && methodDeclaration.ExpressionBody == null
+            && methodDeclaration.Modifiers.Any(SyntaxKind.PartialKeyword);
     }
 
     // Keep in sync with HotReloadAddedFieldStore.FormatFieldKey / FieldKeySeparator.
