@@ -121,8 +121,8 @@ internal static class UnpassedImplicitCallLookup
 
     // The expressions whose pattern members the compiler calls: an interpolated string, or an
     // addition of interpolated strings, converted to a handler (the creation of an explicit
-    // conversion belongs to the cast), and an element access, plain or after `?.`, that goes
-    // through the implicit Index or Range support.
+    // conversion belongs to the cast), and an element access, plain, after `?.` or in an
+    // initializer, that goes through an indexer or the implicit Index or Range support.
     private static IEnumerable<(ITypeSymbol Receiver, string MethodName)> MissingExpressionPatternCalls(
         SemanticModel semanticModel,
         SyntaxNode construct)
@@ -145,11 +145,25 @@ internal static class UnpassedImplicitCallLookup
                 return MissingIndexOrRangeCalls(
                     semanticModel,
                     elementBinding,
-                    elementBinding.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault()?.Expression,
+                    HiddenMemberPickGuard.ReceiverExpressionOrNull(elementBinding),
                     elementBinding.ArgumentList);
+            case ImplicitElementAccessSyntax indexInitializer:
+                return MissingIndexOrRangeCalls(
+                    semanticModel,
+                    indexInitializer,
+                    FilledExpressionOrNull(indexInitializer),
+                    indexInitializer.ArgumentList);
             default:
                 return Array.Empty<(ITypeSymbol, string)>();
         }
+    }
+
+    // The value that the initializer around `[i] = ...` fills: a created object, or what the left
+    // side of a nested initializer returns.
+    private static ExpressionSyntax FilledExpressionOrNull(ImplicitElementAccessSyntax indexInitializer)
+    {
+        SyntaxNode filled = indexInitializer.FirstAncestorOrSelf<InitializerExpressionSyntax>()?.Parent;
+        return filled is AssignmentExpressionSyntax nested ? nested.Left : filled as ExpressionSyntax;
     }
 
     // Why the parts' syntax names the method: a part whose append call bound to nothing has no

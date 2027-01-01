@@ -795,7 +795,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorInitializerAssignmentNoShape,
                 NoArgs,
-                "inaccessible member assignment in an object/collection initializer has no "
+                "inaccessible member set or filled in an object/collection initializer has no "
                 + "accessor rewrite shape.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,

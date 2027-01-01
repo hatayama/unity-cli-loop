@@ -11,27 +11,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public sealed class HotReloadHiddenGetterReadHost
     {
-        private readonly List<int> _items = new List<int>();
-
         private HotReloadHiddenGetterReadPart _part = new HotReloadHiddenGetterReadPart();
 
-        // Why a public setter: only the getter is out of reach, so judging the use as a write
-        // would find nothing to refuse.
+        private List<int> _items = new List<int>();
+
+        // Why public setters beside the hidden getters: only the getter is out of reach, so judging
+        // a use as a write, or by the whole property, would find nothing to refuse.
         public HotReloadHiddenGetterReadPart Part
         {
             private get { return _part; }
             set { _part = value; }
         }
 
-        public HotReloadHiddenGetterReadPart OpenPart => _part;
-
-        private List<int> Items => _items;
-
-        public List<int> OpenItems => _items;
-
-        private int this[int index] => index + 1;
-
-        public int this[string text] => text.Length;
+        public List<int> Items
+        {
+            private get { return _items; }
+            set { _items = value; }
+        }
 
         public HotReloadHiddenGetterReadPart this[long index]
         {
@@ -39,21 +35,41 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             set { _part = value; }
         }
 
+        private int this[int index] => index;
+
+        public int this[string text] => text.Length;
+
+        public HotReloadHiddenGetterReadPart OpenPart
+        {
+            get { return _part; }
+            set { _part = value; }
+        }
+
         public int PartNumber => _part.Number;
 
-        public int ItemCount => _items.Count;
+        public int ItemSum => _items.Count == 0 ? 0 : _items[0];
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public int ReadHiddenIndexer(HotReloadHiddenGetterReadHost other)
+        public int ReadHiddenIndexer()
         {
+            HotReloadHiddenGetterReadHost other = this;
             Func<int> read = () => other?[7101] ?? 0;
             return read();
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public int ReadOpenIndexer(HotReloadHiddenGetterReadHost other)
+        public int ReadIndexerWithHiddenGetter()
         {
-            Func<int> read = () => (other?["7201"] ?? 0) + 7211;
+            HotReloadHiddenGetterReadHost other = this;
+            Func<int> read = () => (other?[0L].Number ?? 0) + 7151;
+            return read();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int ReadOpenIndexer()
+        {
+            HotReloadHiddenGetterReadHost other = this;
+            Func<int> read = () => (other?["four"] ?? 0) + 7201;
             return read();
         }
 
@@ -65,10 +81,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public int FillOpenPart()
+        public int FillHiddenItems()
         {
-            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { OpenPart = { Number = 7401 } };
+            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { Items = { 7401 } };
+            return make().ItemSum;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int FillHiddenIndexedPart()
+        {
+            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { [0L] = { Number = 7501 } };
             return make().PartNumber;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int FillHiddenPartWithNothing()
+        {
+            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { Part = { } };
+            Func<int> read = () => make().PartNumber + 7601;
+            return read();
         }
 
         // Why the private field read: it alone sends the closure to the accessor rewrite, which
@@ -77,21 +108,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public int FillOpenPartBesideAHiddenRead()
         {
             Func<HotReloadHiddenGetterReadHost> make = () =>
-                new HotReloadHiddenGetterReadHost { OpenPart = { Number = (this?["77"] ?? 0) + 7701 + _items.Count } };
-            return make().PartNumber;
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public int FillHiddenItems()
-        {
-            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { Items = { 7501 } };
-            return make()._items[0];
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public int FillHiddenIndexedPart()
-        {
-            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { [0L] = { Number = 7601 } };
+                new HotReloadHiddenGetterReadHost { OpenPart = { Number = (this?["four"] ?? 0) + 7701 + _part.Number } };
             return make().PartNumber;
         }
     }

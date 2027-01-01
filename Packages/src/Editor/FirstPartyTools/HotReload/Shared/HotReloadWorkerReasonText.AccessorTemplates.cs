@@ -201,7 +201,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorInitializerAssignmentNoShape,
                 Plain(
-                    "inaccessible member assignment in an object/collection initializer has no "
+                    "inaccessible member set or filled in an object/collection initializer has no "
                     + "accessor rewrite shape.",
                     0));
             templates.Add(

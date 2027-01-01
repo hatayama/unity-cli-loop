@@ -112,8 +112,7 @@ internal static class InaccessibleAccessScanner
             ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
             if (initializerSymbol is IPropertySymbol initializerProperty)
             {
-                return AccessibilityRules.IsInaccessibleAccessor(
-                    AssignmentTargetRules.AccessorCalledByInitializer(initializerProperty, assignment));
+                return AssignmentTargetRules.IsInitializerOutOfReach(initializerProperty, assignment);
             }
 
             return IsInaccessibleNonConstSymbol(initializerSymbol);
