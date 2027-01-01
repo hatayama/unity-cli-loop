@@ -106,6 +106,9 @@ func signatureEnvironment(environment []string, packagePath string) []string {
 	return append(kept, packageVariable+"="+packagePath)
 }
 
+// revokedStatus is what signatureScript answers for a revoked certificate. The other answers are words of PowerShell.
+const revokedStatus = "Revoked"
+
 // windowsSignerError returns an error unless answer, which is what signatureScript wrote, names Unity as the signer.
 func windowsSignerError(answer string) error {
 	texts := []string{}
@@ -126,6 +129,8 @@ func windowsSignerError(answer string) error {
 			return nil
 		}
 		return fmt.Errorf("%w: it was signed by %q", errNotSignedByUnity, signer)
+	case revokedStatus:
+		return fmt.Errorf("%w: %s", errRevoked, explanation)
 	case "NotSigned", "HashMismatch", "NotTrusted":
 		return fmt.Errorf("%w: %s", errNotSignedByUnity, explanation)
 	default:

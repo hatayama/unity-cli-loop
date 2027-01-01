@@ -463,6 +463,12 @@ func TestInstallFailsWithoutAnEditorInPlace(t *testing.T) {
 			},
 			want: "not signed by Unity",
 		},
+		"package with a revoked certificate": {
+			change: func(_ *testing.T, unity *fakeUnity) {
+				unity.setup.checkSigner = func(context.Context, string) error { return fmt.Errorf("%w: since yesterday", errRevoked) }
+			},
+			want: "certificate was revoked",
+		},
 		"signature that cannot be checked": {
 			change: func(_ *testing.T, unity *fakeUnity) {
 				unity.setup.checkSigner = func(context.Context, string) error { return broken }

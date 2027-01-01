@@ -182,11 +182,24 @@ func openUnchangeable(path string) (*os.File, error) {
 
 // signatureScript writes what Windows says about the signature of a file: the status, who signed it, and an explanation.
 // Why in base64: Windows PowerShell writes other characters than ASCII in the code page of the console.
+//
+// Why the certificate is checked once more: for the first command it is valid also when Windows does not know whether it
+// was revoked, and that command does not ask. Why only that one answer counts: the certificates of older Editors have
+// expired, and many networks do not let the question through.
 const signatureScript = `$ErrorActionPreference = 'Stop'
 $signature = Get-AuthenticodeSignature -LiteralPath $env:` + packageVariable + `
 $signer = ''
 if ($null -ne $signature.SignerCertificate) { $signer = $signature.SignerCertificate.GetNameInfo('SimpleName', $false) }
 $answers = @([string]$signature.Status, [string]$signer, [string]$signature.StatusMessage)
+if ($answers[0] -eq 'Valid') {
+  $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+  $chain.ChainPolicy.RevocationMode = 'Online'
+  $chain.ChainPolicy.RevocationFlag = 'ExcludeRoot'
+  [void]$chain.Build($signature.SignerCertificate)
+  foreach ($problem in $chain.ChainStatus) {
+    if ($problem.Status -eq 'Revoked') { $answers[0] = '` + revokedStatus + `'; $answers[2] = [string]$problem.StatusInformation }
+  }
+}
 $encoded = $answers | ForEach-Object { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($_)) }
 Write-Output ($encoded -join '|')`
 

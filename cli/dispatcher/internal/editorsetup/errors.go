@@ -146,6 +146,16 @@ func foreignPackageError(version string, cause error) Error {
 	}
 }
 
+// revokedError reports a certificate that was withdrawn, as it happens after a theft: then also somebody else can sign.
+func revokedError(version string, cause error) Error {
+	return Error{
+		message:          fmt.Sprintf("The download of %s is not to be trusted: its certificate was revoked.", editorName(version)),
+		actions:          []string{"Tell the user. Before this version is installed in any way, look for what Unity says about it (https://unity.com/security)."},
+		isPackageUseless: true,
+		cause:            cause,
+	}
+}
+
 func leftoverError(version string, folder string, cause error) Error {
 	return Error{
 		message: fmt.Sprintf("%s is installed, but the files its installation needed could not be deleted.", editorName(version)),
@@ -258,6 +268,7 @@ func editorName(version string) string {
 
 var (
 	errNotSignedByUnity = errors.New("the signature is not Unity's")
+	errRevoked          = errors.New("the certificate of the signature was revoked")
 	// unityTeamPattern matches the ids Apple gave Unity as a developer. The second one signed the Editors before 2024,
 	// when another company of the Unity group published them.
 	unityTeamPattern = regexp.MustCompile(`\((?:9QW8UQUTAA|BVPN9UFA9B)\)`)
@@ -269,6 +280,10 @@ func macSignerError(output string, runErr error) error {
 	if runErr != nil && (!errors.As(runErr, &ended) || !ended.Exited()) {
 		// macOS was not asked at all, or did not get to an answer.
 		return commandError(output, runErr)
+	}
+	// Why the words as well: whether macOS reports a failure for these two is not documented.
+	if strings.Contains(output, "revoked signature") {
+		return commandError(output, errors.Join(errRevoked, runErr))
 	}
 	if runErr != nil || strings.Contains(output, "untrusted") || !unityTeamPattern.MatchString(output) {
 		return commandError(output, errors.Join(errNotSignedByUnity, runErr))

@@ -5,7 +5,7 @@
 - Nothing is downloaded when the Editor is installed already, or when the project is open and `--restart` is not given.
 - The download is about 4 to 5 GB, and the installed Editor about 8 to 10 GB. The command stops before the download when the disk has no room for both.
 - It needs neither Unity Hub nor the official Unity CLI.
-- It checks that the package is undamaged and signed by Unity. An Editor that is not complete is never started.
+- It checks that the package is undamaged and signed by Unity with a certificate that was not revoked. An Editor that is not complete is never started.
 - Only the Editor is installed, without modules such as iOS or Android Build Support.
 - A license is not part of it: the user signs in with Unity Hub once per machine.
 

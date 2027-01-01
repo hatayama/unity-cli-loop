@@ -236,6 +236,9 @@ func (s setup) checkPackage(ctx context.Context, wanted release, path string) er
 		return damagedError(wanted.version)
 	}
 	err = s.checkSigner(ctx, path)
+	if errors.Is(err, errRevoked) {
+		return revokedError(wanted.version, err)
+	}
 	if errors.Is(err, errNotSignedByUnity) {
 		return foreignPackageError(wanted.version, err)
 	}

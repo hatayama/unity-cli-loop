@@ -87,7 +87,8 @@ type setup struct {
 	silenceLimit      time.Duration
 	reconnectPause    time.Duration
 	diskOf            func(folder string) (disk, error)
-	// checkSigner returns an error unless Unity signed the package: errNotSignedByUnity, or why that is not known.
+	// checkSigner returns an error unless Unity signed the package: errNotSignedByUnity, errRevoked, or why that is not
+	// known.
 	checkSigner func(ctx context.Context, packagePath string) error
 }
 

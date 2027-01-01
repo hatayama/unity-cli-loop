@@ -557,8 +557,9 @@ func TestWindowsSignerError(t *testing.T) {
 	// Verifies that only an installer Unity signed is accepted, going by what Windows says about it, and that it is
 	// nobody's fault when Windows gets to no answer.
 	cases := map[string]struct {
-		texts  []string
-		isFine bool
+		texts     []string
+		isFine    bool
+		isRevoked bool
 		// isUnknown is true when Windows did not get to an answer.
 		isUnknown bool
 	}{
@@ -570,6 +571,7 @@ func TestWindowsSignerError(t *testing.T) {
 		"no signature":       {texts: []string{"NotSigned", "", "署名がありません"}},
 		"changed file":       {texts: []string{"HashMismatch", "Unity Technologies SF", "The contents were changed."}},
 		"self-made":          {texts: []string{"NotTrusted", "Unity Technologies SF", "Not trusted."}},
+		"revoked":            {texts: []string{"Revoked", "Unity Technologies SF", "The certificate is revoked."}, isRevoked: true},
 		"no certificates":    {texts: []string{"UnknownError", "Unity Technologies SF", "A chain could not be built."}, isUnknown: true},
 		"half an answer":     {texts: []string{"Valid"}, isUnknown: true},
 	}
@@ -582,7 +584,8 @@ func TestWindowsSignerError(t *testing.T) {
 
 			err := windowsSignerError(strings.Join(encoded, "|") + "\r\n")
 
-			if (err == nil) != testCase.isFine || errors.Is(err, errNotSignedByUnity) == (testCase.isFine || testCase.isUnknown) {
+			isForeign := !testCase.isFine && !testCase.isRevoked && !testCase.isUnknown
+			if (err == nil) != testCase.isFine || errors.Is(err, errNotSignedByUnity) != isForeign || errors.Is(err, errRevoked) != testCase.isRevoked {
 				t.Fatalf("got %v", err)
 			}
 		})
