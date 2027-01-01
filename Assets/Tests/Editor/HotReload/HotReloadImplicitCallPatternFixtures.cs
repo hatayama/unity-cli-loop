@@ -860,6 +860,62 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
+        public int ClosureDeconstructsIntoEndWithInternalSetter()
+        {
+            Func<int> read = () =>
+            {
+                HotReloadPatternIndexInternalSetter values = new HotReloadPatternIndexInternalSetter();
+                int rest;
+                (values[^1], rest) = (7851, 1);
+                return values[2] + rest;
+            };
+            return read();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public async Task<int> AsyncDeconstructsIntoEndWithInternalSetter()
+        {
+            await Task.CompletedTask;
+            HotReloadPatternIndexInternalSetter values = new HotReloadPatternIndexInternalSetter();
+            int rest;
+            (values[^1], rest) = (7861, 1);
+            return values[2] + rest;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int ClosureIncrementsFromEndWithInternalSetter()
+        {
+            Func<int> read = () =>
+            {
+                HotReloadPatternIndexInternalSetter values = new HotReloadPatternIndexInternalSetter();
+                values[^1]++;
+                return values[2] + 7871;
+            };
+            return read();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public async Task<int> AsyncIncrementsFromEndWithInternalSetter()
+        {
+            await Task.CompletedTask;
+            HotReloadPatternIndexInternalSetter values = new HotReloadPatternIndexInternalSetter();
+            values[^1]++;
+            return values[2] + 7881;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int ClosureIncrementsParenthesizedFromEndWithInternalSetter()
+        {
+            Func<int> read = () =>
+            {
+                HotReloadPatternIndexInternalSetter values = new HotReloadPatternIndexInternalSetter();
+                (values[^1])++;
+                return values[2] + 7891;
+            };
+            return read();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public int ClosureSlicesFromStartWithInternalLength()
         {
             // Why this stays patchable: a range whose endpoints both count from the start is lowered
