@@ -15,18 +15,17 @@ cleanup() {
 trap cleanup EXIT INT HUP TERM
 
 assert_installer_change_is_marked() {
-  label=$1
   staged=$(git -C "$WORKTREE" diff --cached --name-only --diff-filter=A)
   case "$staged" in
     cli/dispatcher/release-triggers/*) ;;
     *)
-      echo "$label did not stage a dispatcher marker. Staged: $staged" >&2
+      echo "The script did not stage a dispatcher marker. Staged: $staged" >&2
       exit 1
       ;;
   esac
   case "$staged" in
     *cli/project-runner/*)
-      echo "$label marked the project runner, which the installer does not reach. Staged: $staged" >&2
+      echo "The script marked the project runner, which the installer does not reach. Staged: $staged" >&2
       exit 1
       ;;
   esac
@@ -47,11 +46,13 @@ ULOOP_RELEASE_TRIGGER_BASE=$(git -C "$WORKTREE" rev-parse HEAD)
 export ULOOP_RELEASE_TRIGGER_BASE
 
 stage_installer_change
-(cd "$TMP_DIR" && sh "$WORKTREE/scripts/stamp-release-inputs.sh")
-assert_installer_change_is_marked "The script"
+if (cd "$WORKTREE" && sh .husky/pre-commit >/dev/null 2>&1); then
+  echo "The commit hook accepted a change without its marker." >&2
+  exit 1
+fi
 
-stage_installer_change
+(cd "$TMP_DIR" && sh "$WORKTREE/scripts/stamp-release-inputs.sh")
+assert_installer_change_is_marked
 (cd "$WORKTREE" && sh .husky/pre-commit)
-assert_installer_change_is_marked "The commit hook"
 
 echo "stamp-release-inputs tests passed."

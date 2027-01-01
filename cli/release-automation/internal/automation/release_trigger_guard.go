@@ -108,7 +108,7 @@ func AnalyzeReleaseTriggerGuardForRefs(
 	for _, change := range changes {
 		// Why not counted: every branch with a shared change removes the same earlier markers, so after the first of
 		// them is merged, nothing of the removal is left in the others.
-		if change.isRemoval() && isReleaseTriggerMarker(change.path) {
+		if change.removed && isReleaseTriggerMarker(change.path) {
 			continue
 		}
 		changedFiles = append(changedFiles, change.path)

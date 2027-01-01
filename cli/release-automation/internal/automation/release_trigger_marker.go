@@ -2,7 +2,7 @@ package automation
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -21,24 +21,33 @@ const releaseTriggerMarkerFolder = "release-triggers"
 
 var releaseTriggerMarkerName = regexp.MustCompile(`^[0-9a-f]{20}$`)
 
+// ReleaseTriggerMarkerConfig says which checkout to look at and what its branch will be merged into.
+//
+// Why the root is not looked up: in a linked worktree Git hands GIT_DIR to its hooks, and Git then takes the current
+// folder for the root.
+type ReleaseTriggerMarkerConfig struct {
+	RepositoryRoot string
+	BaseRef        string
+	// CheckOnly reports what is missing and changes nothing. Why the commit hook needs it: a hook that stages files
+	// leaves them behind when the commit is given up, and for a commit of named files Git throws its staging away.
+	CheckOnly bool
+}
+
 // releaseTriggerMarkerUpdate is what has to change in one package's marker folder.
 type releaseTriggerMarkerUpdate struct {
-	add     string
+	folder  string
+	add     bool
 	remove  []string
 	restore []string
 }
 
 // RunReleaseTriggerMarker stages a marker file in every package that the branch's change to shared release inputs
-// reaches. The change is what the next commit would hold, compared with where the branch left baseRef.
+// reaches. The change is what the next commit would hold, compared with where the branch left the base.
 //
-// The result depends on those two states alone: a package the change reaches holds the marker of this change and no
-// other, and any other package holds what it holds at the base. So a run repairs whatever an earlier commit, an
-// abandoned commit or a revert left behind.
-//
-// Why repoRoot is not looked up: in a linked worktree Git hands GIT_DIR to its hooks, and Git then takes the current
-// folder for the root.
-func RunReleaseTriggerMarker(ctx context.Context, stdout io.Writer, stderr io.Writer, repoRoot string, baseRef string) int {
-	updates, base, err := planReleaseTriggerMarkers(ctx, repoRoot, baseRef)
+// The result depends on those two states alone: a package the change reaches holds a marker that the base does not
+// have, and any other package holds what it holds at the base.
+func RunReleaseTriggerMarker(ctx context.Context, stdout io.Writer, stderr io.Writer, config ReleaseTriggerMarkerConfig) int {
+	updates, base, err := planReleaseTriggerMarkers(ctx, config.RepositoryRoot, config.BaseRef)
 	if err != nil {
 		writeReleaseTriggerLine(stderr, err)
 		return 1
@@ -47,21 +56,17 @@ func RunReleaseTriggerMarker(ctx context.Context, stdout io.Writer, stderr io.Wr
 		writeReleaseTriggerLine(stdout, "Release trigger markers are up to date.")
 		return 0
 	}
-	// Why refuse: for a commit of named files Git runs the hook on a temporary index. The markers would be in the
-	// commit, but the real index would still hold their opposite, and the next commit would take them out again.
-	if strings.HasPrefix(filepath.Base(os.Getenv("GIT_INDEX_FILE")), "next-index-") {
-		writeReleaseTriggerLine(stderr, "This commit needs release trigger markers, which cannot be added to a commit of named files. "+
-			"Stage the files, run `scripts/stamp-release-inputs.sh`, and commit without naming files.")
+	if config.CheckOnly {
+		writeReleaseTriggerLine(stderr, "The release trigger markers do not match this branch's change to shared release inputs. "+
+			"Run `scripts/stamp-release-inputs.sh`, then commit what is staged without naming files.")
 		return 1
 	}
 	for _, update := range updates {
-		if err := applyReleaseTriggerMarkerUpdate(ctx, repoRoot, base, update); err != nil {
+		if err := applyReleaseTriggerMarkerUpdate(ctx, config.RepositoryRoot, base, update); err != nil {
 			writeReleaseTriggerLine(stderr, fmt.Errorf("failed to update the release trigger markers: %w", err))
 			return 1
 		}
-		if update.add != "" {
-			writeReleaseTriggerLine(stdout, "Staged "+update.add)
-		}
+		writeReleaseTriggerLine(stdout, "Updated "+update.folder)
 	}
 	return 0
 }
@@ -71,13 +76,7 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 	if repoRoot == "" || baseRef == "" {
 		return nil, "", errors.New("--repository-root and --base are required")
 	}
-	// Why the merged branch counts as well: while a merge is being committed, the staged files already hold its
-	// changes, and they are not changes of this branch.
-	heads := []string{"HEAD"}
-	if _, err := gitOutput(ctx, repoRoot, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); err == nil {
-		heads = append(heads, "MERGE_HEAD")
-	}
-	base, err := gitMergeBase(ctx, repoRoot, baseRef, heads...)
+	base, err := gitMergeBase(ctx, repoRoot, baseRef, "HEAD")
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to resolve merge-base (ULOOP_RELEASE_TRIGGER_BASE names another base than origin/main): %w", err)
 	}
@@ -86,7 +85,7 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 		return nil, "", fmt.Errorf("failed to read the staged files: %w", err)
 	}
 	stagedTree = strings.TrimSpace(stagedTree)
-	marker, reached, err := releaseTriggerMarkerFor(ctx, repoRoot, base, stagedTree)
+	reached, err := packagesReachedByChange(ctx, repoRoot, base, stagedTree)
 	if err != nil {
 		return nil, "", err
 	}
@@ -94,38 +93,43 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 	updates := []releaseTriggerMarkerUpdate{}
 	for _, root := range releaseTriggerRoots() {
 		folder := path.Join(root, releaseTriggerMarkerFolder)
+		atBase, err := releaseTriggerMarkersIn(ctx, repoRoot, base, folder)
+		if err != nil {
+			return nil, "", err
+		}
 		staged, err := releaseTriggerMarkersIn(ctx, repoRoot, stagedTree, folder)
 		if err != nil {
 			return nil, "", err
 		}
-		wanted := []string{path.Join(folder, marker)}
-		if !reached[root] {
-			if wanted, err = releaseTriggerMarkersIn(ctx, repoRoot, base, folder); err != nil {
-				return nil, "", err
-			}
-		}
-		update := releaseTriggerMarkerUpdate{remove: withoutStrings(staged, wanted)}
-		missing := withoutStrings(wanted, staged)
-		if reached[root] && len(missing) == 1 {
-			update.add = missing[0]
-		} else {
-			update.restore = missing
-		}
-		if len(update.remove)+len(missing) > 0 {
-			updates = append(updates, update)
+		if update := planReleaseTriggerMarkerUpdate(folder, slices.Contains(reached, root), atBase, staged); update != nil {
+			updates = append(updates, *update)
 		}
 	}
 	return updates, base, nil
 }
 
-// releaseTriggerMarkerFor names the marker of the change from base to tree, and tells which package roots it reaches.
-//
-// Why the base belongs to the name: the same change can come back after it was reverted, and a marker that is there
-// already would leave the second commit without one.
-func releaseTriggerMarkerFor(ctx context.Context, repoRoot string, base string, tree string) (string, map[string]bool, error) {
+// planReleaseTriggerMarkerUpdate returns nil when the folder is as it should be.
+func planReleaseTriggerMarkerUpdate(folder string, reached bool, atBase []string, staged []string) *releaseTriggerMarkerUpdate {
+	own := withoutStrings(staged, atBase)
+	if reached {
+		if len(own) > 0 {
+			return nil
+		}
+		// The earlier markers have done their work, so they go whenever a new one comes.
+		return &releaseTriggerMarkerUpdate{folder: folder, add: true, remove: staged}
+	}
+	missing := withoutStrings(atBase, staged)
+	if len(own)+len(missing) == 0 {
+		return nil
+	}
+	return &releaseTriggerMarkerUpdate{folder: folder, remove: own, restore: missing}
+}
+
+// packagesReachedByChange lists the package roots that the shared inputs changed between base and tree reach.
+func packagesReachedByChange(ctx context.Context, repoRoot string, base string, tree string) ([]string, error) {
 	changes, err := gitChangesBetween(ctx, repoRoot, base, tree)
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to inspect changed files: %w", err)
+		return nil, fmt.Errorf("failed to inspect changed files: %w", err)
 	}
 	// Why files inside a package do not stand in for its marker: a later commit can take them back, and nothing would
 	// look at the shared change again.
@@ -137,27 +141,14 @@ func releaseTriggerMarkerFor(ctx context.Context, repoRoot string, base string, 
 	}
 	outside, _, err = filterDescriptionOnlyCatalogChange(ctx, repoRoot, base, tree, outside)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 
-	reached := map[string]bool{}
-	inputs := map[string]bool{}
+	reached := []string{}
 	for _, violation := range AnalyzeReleaseTriggerGuard(outside).Violations {
-		for _, root := range violation.MissingTriggerRoots {
-			reached[root] = true
-		}
-		for _, input := range violation.ChangedInputs {
-			inputs[input] = true
-		}
+		reached = append(reached, violation.MissingTriggerRoots...)
 	}
-	name := sha256.New()
-	_, _ = fmt.Fprintln(name, base)
-	for _, change := range changes {
-		if inputs[change.path] {
-			_, _ = fmt.Fprintln(name, change.versions, change.path)
-		}
-	}
-	return hex.EncodeToString(name.Sum(nil))[:20], reached, nil
+	return reached, nil
 }
 
 // releaseTriggerMarkersIn lists the markers a commit or tree holds in folder. Other files there are not ours.
@@ -190,20 +181,25 @@ func applyReleaseTriggerMarkerUpdate(ctx context.Context, repoRoot string, base 
 			return err
 		}
 	}
-	if update.add == "" {
+	if !update.add {
 		return nil
 	}
 
-	absolutePath := filepath.Join(repoRoot, filepath.FromSlash(update.add))
-	if err := os.MkdirAll(filepath.Dir(absolutePath), 0o755); err != nil {
+	// Why a random name: two branches must never write the same marker, not even for the same change. The second one
+	// to be merged would add nothing.
+	random := make([]byte, 10)
+	_, _ = rand.Read(random)
+	name := hex.EncodeToString(random)
+	absoluteFolder := filepath.Join(repoRoot, filepath.FromSlash(update.folder))
+	if err := os.MkdirAll(absoluteFolder, 0o755); err != nil {
 		return err
 	}
 	// Why the name is the whole content: Git takes a removed and an added file with similar content for a rename, and
 	// two branches that rename one file differently are a conflict.
-	if err := os.WriteFile(absolutePath, []byte(path.Base(update.add)+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(absoluteFolder, name), []byte(name+"\n"), 0o644); err != nil {
 		return err
 	}
-	_, err := gitOutput(ctx, repoRoot, "add", "--force", "--", update.add)
+	_, err := gitOutput(ctx, repoRoot, "add", "--force", "--", path.Join(update.folder, name))
 	return err
 }
 

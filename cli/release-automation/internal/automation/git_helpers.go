@@ -9,12 +9,12 @@ import (
 	"strings"
 )
 
-// gitMergeBase returns the merge-base commit of baseRef and the merge of all headRefs.
-func gitMergeBase(ctx context.Context, repoRoot string, baseRef string, headRefs ...string) (string, error) {
-	command := exec.CommandContext(ctx, "git", append([]string{"-C", repoRoot, "merge-base", baseRef}, headRefs...)...)
+// gitMergeBase returns the merge-base commit of baseRef and headRef.
+func gitMergeBase(ctx context.Context, repoRoot string, baseRef string, headRef string) (string, error) {
+	command := exec.CommandContext(ctx, "git", "-C", repoRoot, "merge-base", baseRef, headRef)
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("git merge-base %s %s failed: %w", baseRef, strings.Join(headRefs, " "), err)
+		return "", fmt.Errorf("git merge-base %s %s failed: %w", baseRef, headRef, err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }
@@ -39,28 +39,23 @@ func gitFileAtRef(ctx context.Context, repoRoot string, ref string, path string)
 	return nil, false, fmt.Errorf("git show %s:%s failed: %w", ref, path, err)
 }
 
-// gitFileChange is one file that differs between two commits or trees. versions holds the modes and contents on both
-// sides as Git prints them.
+// gitFileChange is one file that differs between two commits or trees.
 type gitFileChange struct {
-	path     string
-	versions string
+	path    string
+	removed bool
 }
 
-func (change gitFileChange) isRemoval() bool {
-	return strings.HasSuffix(change.versions, " D")
-}
-
-// gitChangesBetween lists the files that differ between two commits or trees. A renamed file is listed twice, under
-// its old and its new name.
+// gitChangesBetween lists the files that differ between two commits or trees. A renamed file is listed twice, as
+// removed under its old name and as new under the other.
 func gitChangesBetween(ctx context.Context, repoRoot string, base string, head string) ([]gitFileChange, error) {
-	output, err := gitOutput(ctx, repoRoot, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", base, head, "--")
+	output, err := gitOutput(ctx, repoRoot, "diff", "--name-status", "-z", "--no-renames", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
 	fields := splitNulTerminated(output)
 	changes := []gitFileChange{}
 	for index := 0; index+1 < len(fields); index += 2 {
-		changes = append(changes, gitFileChange{versions: fields[index], path: fields[index+1]})
+		changes = append(changes, gitFileChange{removed: fields[index] == "D", path: fields[index+1]})
 	}
 	return changes, nil
 }

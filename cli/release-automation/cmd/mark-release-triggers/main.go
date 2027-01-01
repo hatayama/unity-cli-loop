@@ -10,14 +10,11 @@ import (
 )
 
 func main() {
-	repositoryRoot := flag.String("repository-root", "", "path to the root of the checkout")
-	baseRef := flag.String("base", "", "git ref the branch started from")
+	config := automation.ReleaseTriggerMarkerConfig{}
+	flag.StringVar(&config.RepositoryRoot, "repository-root", "", "path to the root of the checkout")
+	flag.StringVar(&config.BaseRef, "base", "", "git ref the branch will be merged into")
+	flag.BoolVar(&config.CheckOnly, "check", false, "report missing markers instead of staging them")
 	flag.Parse()
 
-	os.Exit(automation.RunReleaseTriggerMarker(
-		context.Background(),
-		os.Stdout,
-		os.Stderr,
-		*repositoryRoot,
-		*baseRef))
+	os.Exit(automation.RunReleaseTriggerMarker(context.Background(), os.Stdout, os.Stderr, config))
 }
