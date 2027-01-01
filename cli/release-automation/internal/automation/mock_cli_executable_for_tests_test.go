@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,6 +46,12 @@ type mockCliPathConfig struct {
 }
 
 func TestMain(m *testing.M) {
+	// Why this binary stands in for the marker command: the commit hooks of the test repositories call it, and it is
+	// built already.
+	if len(os.Args) == 3 && os.Args[1] == checkReleaseTriggersArgument {
+		os.Exit(RunReleaseTriggerMarker(context.Background(), os.Stdout, os.Stderr,
+			ReleaseTriggerMarkerConfig{RepositoryRoot: os.Args[2], BaseRef: "main", CheckOnly: true}))
+	}
 	os.Exit(runTestMain(m))
 }
 

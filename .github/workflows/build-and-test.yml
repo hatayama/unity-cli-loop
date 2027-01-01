@@ -110,16 +110,8 @@ jobs:
         working-directory: cli/release-automation
         run: go run ./cmd/check-asmdef-policy --root "$GITHUB_WORKSPACE"
 
-      - name: Test shared-inputs stamp script
+      - name: Test release marker script and commit hook
         run: scripts/test-stamp-release-inputs.sh
-
-      # The stamp script derives its manifest from git ls-files, so a stamp generated before a new
-      # input file was git-added is silently stale; check-release-triggers only checks that the
-      # stamp files were touched, not that their values are current. Regenerate and diff instead.
-      - name: Check shared-inputs stamp drift
-        run: |
-          scripts/stamp-release-inputs.sh
-          git diff --exit-code -- cli/project-runner/shared-inputs-stamp.json cli/dispatcher/shared-inputs-stamp.json
 
       - name: Install golangci-lint
         run: |
@@ -177,7 +169,7 @@ jobs:
         shell: bash
         run: sh scripts/test-install-release-filter.sh
 
-      - name: Test shared-inputs stamp script in Git Bash
+      - name: Test release marker script and commit hook in Git Bash
         shell: bash
         run: sh scripts/test-stamp-release-inputs.sh
 
