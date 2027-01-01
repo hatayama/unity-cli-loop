@@ -119,9 +119,12 @@ affect runtime behavior, or if the CLI stops reloading them from SKILL.md.
 The marker used to be one JSON file in each root that held a hash of all shared inputs. Every
 branch that changed a shared input rewrote the same line, so any two of them conflicted,
 although nothing read the value. Each change now adds a file with a name of its own and removes
-the earlier ones, and a branch that touches the root anyway adds none. The rules for which
-change reaches which component are unchanged, and they now exist only in the guard: the script
-asks it instead of repeating them in shell.
+the earlier ones. The rules for which change reaches which component are unchanged, and they now
+exist only in the guard: the script asks it instead of repeating them in shell.
+
+A branch gets its marker even when it changes other files under the same root. Those files can go
+back to what they were in a later commit, or another branch can make the same change first, and
+then nothing would be left under the root for release-please to see.
 
 release-please has no setting for files outside a package root that count as its changes
 (checked in 17.3.0). Reversal condition: remove the markers if it gains one.

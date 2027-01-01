@@ -22,19 +22,23 @@ trigger updates in the same PR:
   the embedded text is only a help-text fallback: outside a project, or inside
   one when SKILL.md has no entry for the item.
 
-The pre-commit hook adds what is missing. Without the hook, stage the change and
-run `scripts/stamp-release-inputs.sh`: it stages a marker file under
-`release-triggers/` in each package root that the branch must touch and does not
-touch yet. A branch that already changes a file there needs no marker. Pull
-request CI runs `check-release-triggers` and fails when a trigger is missing.
-Both follow `releaseTriggerRules` in
+The pre-commit hook does this for you. Without the hook, and after
+`git revert` or `git cherry-pick`, which run no pre-commit hook, stage the change
+and run `scripts/stamp-release-inputs.sh`. It stages a marker file under
+`release-triggers/` in each package root that the branch's change reaches, and
+removes the markers of earlier changes. Run it as often as you like: the result
+depends only on the staged files and on where the branch left its base. When the
+pull request does not target `main`, set `ULOOP_RELEASE_TRIGGER_BASE` to its
+target, for example `origin/v3-beta`, for the script and for the commit.
+
+Pull request CI runs `check-release-triggers` and fails when a change reaches a
+package root without a change there; the removal of a marker does not count as
+one. Both follow `releaseTriggerRules` in
 `cli/release-automation/internal/automation/release_trigger_guard.go`.
 
 Nothing reads a marker; only the commit that adds it counts. Each marker has a
 name of its own, so branches that change shared inputs at the same time merge
-without a conflict. A new marker removes the earlier ones. Never edit a marker,
-and resolve nothing by hand: if a conflict ever names one, keep the files of both
-sides.
+without a conflict. Never edit one by hand.
 
 ## Trigger scoping stops at package granularity
 

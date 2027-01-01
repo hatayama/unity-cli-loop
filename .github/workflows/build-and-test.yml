@@ -110,6 +110,9 @@ jobs:
         working-directory: cli/release-automation
         run: go run ./cmd/check-asmdef-policy --root "$GITHUB_WORKSPACE"
 
+      - name: Test release marker script and commit hook
+        run: scripts/test-stamp-release-inputs.sh
+
       - name: Install golangci-lint
         run: |
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
@@ -165,6 +168,10 @@ jobs:
       - name: Test install release filter in Git Bash
         shell: bash
         run: sh scripts/test-install-release-filter.sh
+
+      - name: Test release marker script and commit hook in Git Bash
+        shell: bash
+        run: sh scripts/test-stamp-release-inputs.sh
 
       - name: Build native Go CLI on Windows
         shell: bash

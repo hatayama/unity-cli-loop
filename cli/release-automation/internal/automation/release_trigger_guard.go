@@ -100,23 +100,21 @@ func AnalyzeReleaseTriggerGuardForRefs(
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to resolve merge-base: %w", err)
 	}
-	return analyzeReleaseTriggerChange(ctx, repoRoot, mergeBase, config.HeadRef)
-}
-
-// analyzeReleaseTriggerChange checks the change that leads from the commit base to head, which may also be a
-// tree that no commit holds yet.
-func analyzeReleaseTriggerChange(
-	ctx context.Context,
-	repoRoot string,
-	base string,
-	head string,
-) (ReleaseTriggerGuardResult, error) {
-	changedFiles, err := gitFilesChangedBetween(ctx, repoRoot, base, head)
+	changes, err := gitChangesBetween(ctx, repoRoot, mergeBase, config.HeadRef)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to inspect changed files: %w", err)
 	}
+	changedFiles := []string{}
+	for _, change := range changes {
+		// Why not counted: every branch with a shared change removes the same earlier markers, so after the first of
+		// them is merged, nothing of the removal is left in the others.
+		if change.isRemoval() && isReleaseTriggerMarker(change.path) {
+			continue
+		}
+		changedFiles = append(changedFiles, change.path)
+	}
 
-	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, base, head, changedFiles)
+	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, mergeBase, config.HeadRef, changedFiles)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, err
 	}
@@ -334,7 +332,8 @@ func FormatReleaseTriggerWarning(result ReleaseTriggerGuardResult) string {
 			builder.WriteString("`\n")
 		}
 	}
-	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the marker files it adds so this change reaches every affected release.")
+	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the marker files it adds so this change reaches every affected release. " +
+		"Set `ULOOP_RELEASE_TRIGGER_BASE` to the target branch when the pull request does not target main.")
 	return builder.String()
 }
 

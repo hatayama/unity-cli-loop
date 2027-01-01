@@ -9,12 +9,12 @@ import (
 	"strings"
 )
 
-// gitMergeBase returns the merge-base commit of baseRef and headRef.
-func gitMergeBase(ctx context.Context, repoRoot string, baseRef string, headRef string) (string, error) {
-	command := exec.CommandContext(ctx, "git", "-C", repoRoot, "merge-base", baseRef, headRef)
+// gitMergeBase returns the merge-base commit of baseRef and the merge of all headRefs.
+func gitMergeBase(ctx context.Context, repoRoot string, baseRef string, headRefs ...string) (string, error) {
+	command := exec.CommandContext(ctx, "git", append([]string{"-C", repoRoot, "merge-base", baseRef}, headRefs...)...)
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("git merge-base %s %s failed: %w", baseRef, headRef, err)
+		return "", fmt.Errorf("git merge-base %s %s failed: %w", baseRef, strings.Join(headRefs, " "), err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }
@@ -39,13 +39,37 @@ func gitFileAtRef(ctx context.Context, repoRoot string, ref string, path string)
 	return nil, false, fmt.Errorf("git show %s:%s failed: %w", ref, path, err)
 }
 
-// gitFilesChangedBetween lists the files that differ between two commits or trees.
-func gitFilesChangedBetween(ctx context.Context, repoRoot string, base string, head string) ([]string, error) {
-	output, err := gitOutput(ctx, repoRoot, "diff", "--name-only", base, head)
+// gitFileChange is one file that differs between two commits or trees. versions holds the modes and contents on both
+// sides as Git prints them.
+type gitFileChange struct {
+	path     string
+	versions string
+}
+
+func (change gitFileChange) isRemoval() bool {
+	return strings.HasSuffix(change.versions, " D")
+}
+
+// gitChangesBetween lists the files that differ between two commits or trees. A renamed file is listed twice, under
+// its old and its new name.
+func gitChangesBetween(ctx context.Context, repoRoot string, base string, head string) ([]gitFileChange, error) {
+	output, err := gitOutput(ctx, repoRoot, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
-	return strings.Fields(output), nil
+	fields := splitNulTerminated(output)
+	changes := []gitFileChange{}
+	for index := 0; index+1 < len(fields); index += 2 {
+		changes = append(changes, gitFileChange{versions: fields[index], path: fields[index+1]})
+	}
+	return changes, nil
+}
+
+func splitNulTerminated(output string) []string {
+	if output == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(output, "\x00"), "\x00")
 }
 
 // gitOutput runs git in repoRoot and returns what it printed; a failure carries what git said about it.

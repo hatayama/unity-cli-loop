@@ -502,6 +502,43 @@ func TestRunReleaseTriggerGuardFailsForUntriggeredSharedChange(t *testing.T) {
 	}
 }
 
+// Verifies a package is not covered by the removal of an earlier marker alone: another branch may remove the same one.
+func TestRunReleaseTriggerGuardFailsWhenOnlyEarlierMarkersAreRemoved(t *testing.T) {
+	repo := newReleaseTriggerGuardRepo(t)
+	markers := []string{"cli/dispatcher/release-triggers/0123456789abcdef0123", "cli/project-runner/release-triggers/0123456789abcdef0123"}
+	for _, marker := range markers {
+		repo.commitFile(marker, "earlier\n")
+	}
+	runGitInRepo(t, repo.root, "tag", "marked")
+	repo.commitFile("cli/common/clicore/output.go", "package clicore\n")
+	for _, marker := range markers {
+		repo.removeFile(marker)
+	}
+
+	exitCode, _, stderr := runReleaseTriggerGuardForTest(ReleaseTriggerGuardConfig{BaseRef: "marked"})
+
+	if exitCode != 1 || !strings.Contains(stderr, "- `cli/dispatcher/`") || !strings.Contains(stderr, "- `cli/project-runner/`") {
+		t.Fatalf("exit code = %d, stderr = %q", exitCode, stderr)
+	}
+}
+
+// Verifies a shared input renamed to a file that is none counts as a change, and so does one with a space in its name.
+func TestRunReleaseTriggerGuardSeesRenamedAndSpacedInputs(t *testing.T) {
+	repo := newReleaseTriggerGuardRepo(t)
+	repo.commitFile("cli/common/clicore/old.go", "package clicore\n")
+	runGitInRepo(t, repo.root, "tag", "named")
+	runGitInRepo(t, repo.root, "mv", "cli/common/clicore/old.go", "cli/common/clicore/old_test.go")
+	repo.commitFile("cli/common/clicore/new helper.go", "package clicore\n")
+
+	_, _, stderr := runReleaseTriggerGuardForTest(ReleaseTriggerGuardConfig{BaseRef: "named"})
+
+	for _, expected := range []string{"- `cli/common/clicore/old.go`", "- `cli/common/clicore/new helper.go`"} {
+		if !strings.Contains(stderr, expected) {
+			t.Fatalf("expected %q in %q", expected, stderr)
+		}
+	}
+}
+
 // Verifies a description-only catalog change is reported as skipped and does not demand release triggers.
 func TestRunReleaseTriggerGuardSkipsDescriptionOnlyCatalogChange(t *testing.T) {
 	repo := newReleaseTriggerGuardRepo(t)
