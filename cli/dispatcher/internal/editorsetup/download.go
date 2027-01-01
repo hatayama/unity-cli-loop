@@ -239,6 +239,9 @@ func (s setup) checkPackage(ctx context.Context, wanted release, path string) er
 	if errors.Is(err, errRevoked) {
 		return revokedError(wanted.version, err)
 	}
+	if errors.Is(err, errRevocationUnknown) {
+		return revocationUnknownError(wanted.version, err)
+	}
 	if errors.Is(err, errNotSignedByUnity) {
 		return foreignPackageError(wanted.version, err)
 	}

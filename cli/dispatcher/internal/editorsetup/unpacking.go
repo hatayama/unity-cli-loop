@@ -59,12 +59,6 @@ func (u *unpacking) unpackEditor(ctx context.Context, place place) (string, erro
 	return filepath.Join(unpacked, filepath.FromSlash(folder)), nil
 }
 
-// checkMacSigner asks macOS who signed the package.
-func checkMacSigner(ctx context.Context, packagePath string) error {
-	output, err := runPkgutil(ctx, "--check-signature", packagePath)
-	return macSignerError(output, err)
-}
-
 func unpackPackage(ctx context.Context, packagePath string, folder string) error {
 	output, err := runPkgutil(ctx, "--expand-full", packagePath, folder)
 	return commandError(output, err)

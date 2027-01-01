@@ -248,9 +248,9 @@ func TestCheckWindowsSignerKnowsSomebodyElsesSignature(t *testing.T) {
 	}
 }
 
-func TestSignatureScriptRefusesOnlyARevokedCertificate(t *testing.T) {
-	// Verifies in Windows PowerShell that a good signature is refused when the issuer says that the certificate was
-	// revoked, that nothing else the issuer or the calendar says changes the answer, and that the issuer is asked at all.
+func TestSignatureScriptAsksWhetherTheCertificateWasRevoked(t *testing.T) {
+	// Verifies in Windows PowerShell that a good signature is not enough when the issuer says that the certificate was
+	// revoked, or says nothing, that an expired certificate is, and that the issuer is asked at all.
 	cases := map[string]struct {
 		signature string
 		problems  string
@@ -260,7 +260,9 @@ func TestSignatureScriptRefusesOnlyARevokedCertificate(t *testing.T) {
 		"revoked":                 {signature: "Valid", problems: "'Revoked'", want: errRevoked},
 		"expired":                 {signature: "Valid", problems: "'NotTimeValid'"},
 		"expired and revoked":     {signature: "Valid", problems: "'NotTimeValid', 'Revoked'", want: errRevoked},
-		"issuer does not answer":  {signature: "Valid", problems: "'RevocationStatusUnknown', 'OfflineRevocation'"},
+		"issuer does not answer":  {signature: "Valid", problems: "'RevocationStatusUnknown', 'OfflineRevocation'", want: errRevocationUnknown},
+		"issuer has no answer":    {signature: "Valid", problems: "'NotTimeValid', 'RevocationStatusUnknown'", want: errRevocationUnknown},
+		"revoked and unknown":     {signature: "Valid", problems: "'RevocationStatusUnknown', 'Revoked', 'OfflineRevocation'", want: errRevoked},
 		"changed file, not asked": {signature: "HashMismatch", problems: "'Revoked'", want: errNotSignedByUnity},
 	}
 	for name, testCase := range cases {

@@ -3,8 +3,6 @@ package editorsetup
 import (
 	"errors"
 	"fmt"
-	"os/exec"
-	"regexp"
 	"strings"
 
 	clierrors "github.com/hatayama/unity-cli-loop/common/errors"
@@ -148,6 +146,19 @@ func revokedError(version string, cause error) Error {
 	}
 }
 
+// revocationUnknownError reports a package that is Unity's, but may have been signed by a thief.
+func revocationUnknownError(version string, cause error) Error {
+	return Error{
+		message: fmt.Sprintf("%s was not installed: nobody answered whether its certificate was revoked.", editorName(version)),
+		actions: []string{
+			"Run the same command again when the network is available.",
+			"If that does not help, this network may not let the question to the issuer of the certificate through. " + unityHubAction,
+		},
+		isPassing: true,
+		cause:     cause,
+	}
+}
+
 // leftoverError reports a complete Editor whose installation has left something large at path. remark is what the user
 // should know about the Editor, or empty.
 func leftoverError(version string, path string, cause error, remark string) Error {
@@ -266,27 +277,9 @@ func editorName(version string) string {
 var (
 	errNotSignedByUnity = errors.New("the signature is not Unity's")
 	errRevoked          = errors.New("the certificate of the signature was revoked")
-	// unityTeamPattern matches the ids Apple gave Unity as a developer. The second one signed the Editors before 2024,
-	// when another company of the Unity group published them.
-	unityTeamPattern = regexp.MustCompile(`\((?:9QW8UQUTAA|BVPN9UFA9B)\)`)
+	// errRevocationUnknown means that the issuer of the certificate did not say whether it was revoked.
+	errRevocationUnknown = errors.New("it is not known whether the certificate of the signature was revoked")
 )
-
-// macSignerError returns an error unless output, which is what macOS says about a signed package, names Unity as the signer.
-func macSignerError(output string, runErr error) error {
-	var ended *exec.ExitError
-	if runErr != nil && (!errors.As(runErr, &ended) || !ended.Exited()) {
-		// macOS was not asked at all, or did not get to an answer.
-		return commandError(output, runErr)
-	}
-	// Why the words as well: whether macOS reports a failure for these two is not documented.
-	if strings.Contains(output, "revoked signature") {
-		return commandError(output, errors.Join(errRevoked, runErr))
-	}
-	if runErr != nil || strings.Contains(output, "untrusted") || !unityTeamPattern.MatchString(output) {
-		return commandError(output, errors.Join(errNotSignedByUnity, runErr))
-	}
-	return nil
-}
 
 // commandError adds the end of what a program wrote to the error it ended with.
 func commandError(output string, runErr error) error {

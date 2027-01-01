@@ -184,8 +184,7 @@ func openUnchangeable(path string) (*os.File, error) {
 // Why in base64: Windows PowerShell writes other characters than ASCII in the code page of the console.
 //
 // Why the certificate is checked once more: for the first command it is valid also when Windows does not know whether it
-// was revoked, and that command does not ask. Why only that one answer counts: the certificates of older Editors have
-// expired, and many networks do not let the question through.
+// was revoked, and that command does not ask. Why not every problem counts: the certificates of older Editors have expired.
 const signatureScript = `$ErrorActionPreference = 'Stop'
 $signature = Get-AuthenticodeSignature -LiteralPath $env:` + packageVariable + `
 $signer = ''
@@ -197,7 +196,13 @@ if ($answers[0] -eq 'Valid') {
   $chain.ChainPolicy.RevocationFlag = 'ExcludeRoot'
   [void]$chain.Build($signature.SignerCertificate)
   foreach ($problem in $chain.ChainStatus) {
-    if ($problem.Status -eq 'Revoked') { $answers[0] = '` + revokedStatus + `'; $answers[2] = [string]$problem.StatusInformation }
+    if ($problem.Status -eq 'Revoked') {
+      $answers[0] = '` + revokedStatus + `'; $answers[2] = [string]$problem.StatusInformation
+      break
+    }
+    if ($problem.Status -eq 'RevocationStatusUnknown' -or $problem.Status -eq 'OfflineRevocation') {
+      $answers[0] = '` + revocationUnknownStatus + `'; $answers[2] = [string]$problem.StatusInformation
+    }
   }
 }
 $encoded = $answers | ForEach-Object { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($_)) }

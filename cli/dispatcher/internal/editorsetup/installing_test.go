@@ -605,6 +605,7 @@ func TestWindowsSignerError(t *testing.T) {
 		"changed file":       {texts: []string{"HashMismatch", "Unity Technologies SF", "The contents were changed."}},
 		"self-made":          {texts: []string{"NotTrusted", "Unity Technologies SF", "Not trusted."}},
 		"revoked":            {texts: []string{"Revoked", "Unity Technologies SF", "The certificate is revoked."}, isRevoked: true},
+		"perhaps revoked":    {texts: []string{"RevocationUnknown", "Unity Technologies SF", "The server was offline."}, isUnknown: true},
 		"no certificates":    {texts: []string{"UnknownError", "Unity Technologies SF", "A chain could not be built."}, isUnknown: true},
 		"half an answer":     {texts: []string{"Valid"}, isUnknown: true},
 	}
