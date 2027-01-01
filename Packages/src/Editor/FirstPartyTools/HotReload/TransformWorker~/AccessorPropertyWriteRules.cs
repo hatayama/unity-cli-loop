@@ -47,9 +47,7 @@ internal static class AccessorPropertyWriteRules
         // Returned before the shape gates and the setter registration: the added-property
         // rewrite writes a static added property through its shim accessor, and a compiled
         // setter delegate for a property the compiled type lacks could never bind.
-        if (propertySymbol.IsStatic
-            && addedMemberAccess != null
-            && addedMemberAccess.IsAddedProperty(propertySymbol))
+        if (propertySymbol.IsStatic && addedMemberAccess.IsAddedProperty(propertySymbol))
         {
             return false;
         }

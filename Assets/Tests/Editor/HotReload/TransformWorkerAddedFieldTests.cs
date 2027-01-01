@@ -1072,7 +1072,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "            return Inner?.ExistingFail(Inner.AddedCount) ?? value;\n");
 
             Assert.That(result.Output.skipped, Is.Empty);
-            Assert.That(result.Output.shimSource, Does.Contain("::AddedCount\""));
+            Assert.That(
+                result.Output.shimSource,
+                Does.Match("Inner\\?\\.ExistingFail\\([^\\n]*\\(__uloopInstance\\.Inner, \"[^\"]*::AddedCount\""));
         }
 
         private static async Task<TransformWorkerClientResult> RunCallerOfAddedCountAsync(

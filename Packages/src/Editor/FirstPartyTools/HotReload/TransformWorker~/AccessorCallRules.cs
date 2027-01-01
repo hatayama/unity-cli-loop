@@ -58,9 +58,8 @@ internal static class AccessorCallRules
 
         // The added-method rewrite calls the shim with the argument list as written, so no delegate
         // has to carry the arguments and the compiled type has no such method to bind one to.
-        if (addedMemberAccess != null
-            && (addedMemberAccess.IsAddedMethod(methodSymbol)
-                || addedMemberAccess.IsAddedExtensionMethod(methodSymbol)))
+        if (addedMemberAccess.IsAddedMethod(methodSymbol)
+            || addedMemberAccess.IsAddedExtensionMethod(methodSymbol))
         {
             return false;
         }

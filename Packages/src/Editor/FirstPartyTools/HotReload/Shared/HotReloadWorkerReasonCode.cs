@@ -128,6 +128,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         AccessorConstructorCallNoShape,
         AccessorInitializerAssignmentNoShape,
         AccessorConditionalAccessNoShape,
+        AccessorLocalFunctionTypeParameterNoShape,
         AccessorPropertyPatternNoShape,
         AccessorRefReturningMethodNoShape,
         AccessorConditionalMethodNotRewritten,

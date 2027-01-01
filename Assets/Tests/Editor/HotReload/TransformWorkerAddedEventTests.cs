@@ -389,6 +389,46 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             AssertEmittedThroughStore(result, SubscriberTypeMetadataName, "Wire", ChangedKey);
         }
 
+        /// <summary>
+        /// What: a getter whose lambda subscribes to an internal event the edit adds needs no
+        /// accessor, because the store keeps the handlers, so it applies even in a class no accessor
+        /// could name.
+        /// </summary>
+        [Test]
+        public async Task Rewrite_SubscriptionInALambdaOfAGetterOfAHiddenClass_UsesTheStore()
+        {
+            string subscriber = ReplaceInSource(
+                ReadOnDisk(SubscriberFileName),
+                "        public static int WireCount => 0;",
+                "        public static int WireCount\n        {\n            get\n            {\n"
+                + "                System.Action wire = () => { HotReloadAddedEventPublisher.Changed += value => { }; };\n"
+                + "                wire();\n                return 1;\n            }\n        }");
+            TransformWorkerClientResult result = await RunAsync(
+                WithAddedEvent("\n        internal static event Action<int> Changed;"),
+                subscriber);
+
+            AssertEmittedThroughStore(
+                result,
+                "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadAddedEventHiddenSubscriber",
+                "get_WireCount",
+                ChangedKey);
+        }
+
+        /// <summary>
+        /// What: a subscription to an event the edit made static, or gave another type, is skipped,
+        /// because the compiled event has accessors of another signature.
+        /// </summary>
+        [TestCase("public static event Action<int> Existing;", "HotReloadAddedEventPublisher.Existing += value => { };")]
+        [TestCase("public event Action<long> Existing;", "publisher.Existing += value => { };")]
+        public async Task Classify_SubscriptionToAnEventOfAnotherSignature_IsSkipped(string declaration, string wire)
+        {
+            TransformWorkerClientResult result = await RunAsync(
+                ReplaceInSource(ReadOnDisk(PublisherFileName), PublisherEventAnchor, "        " + declaration),
+                ReplaceInSource(ReadOnDisk(SubscriberFileName), WireBody, "            " + wire));
+
+            AssertSkippedWith(result, "Wire", HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent);
+        }
+
         private static void AssertEmittedThroughStore(
             TransformWorkerClientResult result,
             string typeMetadataName,

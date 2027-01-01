@@ -28,6 +28,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public void SetUp()
         {
             _scope = new HotReloadDomainTestScope();
+            HotReloadMemberUseHost.ClearStaticEvents();
             HotReloadAutoRefreshHold.SyncToActiveChanges();
         }
 
@@ -88,6 +89,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             Assert.That(own.InClosure(other), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// What: a private event of an interface is reached from the interface's own getter, although
+        /// its accessor is a method of an interface that no class overrides.
+        /// </summary>
+        [Test]
+        public async Task Run_SubscriptionToAPrivateEventOfAnInterface_CallsItsAccessor()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "get_Subscribe",
+                "return () => -3;",
+                "return () => { HiddenDefaultEvent += HotReloadMemberUseHost.Ignore; return Subscriptions; };");
+            IHotReloadMemberUseDefault host = new HotReloadMemberUseDefault();
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(host.Subscribe(), Is.EqualTo(1));
         }
 
         private static IEnumerable<HotReloadMemberUseTable.Cell> ClosureCells()

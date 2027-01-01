@@ -126,6 +126,12 @@ internal sealed class AccessorEntry
                 continue;
             }
 
+            reason = AccessorTypeParameterRules.FindSignatureRejectReasonOrNull(typeSymbol);
+            if (reason != null)
+            {
+                return true;
+            }
+
             if (!AccessibilityRules.IsExternallyVisibleType(typeSymbol))
             {
                 reason = WorkerReason.Of(
@@ -342,18 +348,32 @@ internal sealed class AccessorEntry
             ? delegateParameterTypes
             : delegateParameterTypes.GetRange(1, delegateParameterTypes.Count - 1);
         string typeArray = BuildTypeArrayLiteral(methodLookupTypes);
-        // virtualCall must stay true for virtual/override/abstract instance members so a derived
-        // override is dispatched; non-virtual private/internal targets keep false (exact method).
-        bool virtualCall = !methodSymbol.IsStatic
-            && (methodSymbol.IsVirtual || methodSymbol.IsOverride || methodSymbol.IsAbstract);
-        string virtualCallLiteral = virtualCall ? "true" : "false";
+        // Why every instance member is called virtually, as the C# compiler does: an override is
+        // dispatched, a non-virtual member is still the exact method, and Harmony binds the members
+        // of an interface no other way.
+        string virtualCallLiteral = methodSymbol.IsStatic ? "false" : "true";
         // Why not null: Harmony then uses Func<> generic arguments including TResult as
         // DynamicMethod parameters, so Func<Host,T> becomes T(Host,T) and bind fails.
         string delegateArgs = BuildTypeArrayLiteral(delegateParameterTypes);
-        return DelegateFieldName + " = global::HarmonyLib.AccessTools.MethodDelegate<"
+        string bound = "global::HarmonyLib.AccessTools.MethodDelegate<"
             + delegateType + ">(global::HarmonyLib.AccessTools.Method("
             + declaringTypeExpression + ", \"" + EscapeStringLiteral(metadataName) + "\", "
-            + typeArray + "), null, " + virtualCallLiteral + ", " + delegateArgs + ");";
+            + typeArray + "), null, " + virtualCallLiteral + ", " + delegateArgs + ")";
+        return methodSymbol.IsStatic
+            ? DelegateFieldName + " = " + bound + ";"
+            : BuildInstanceCheckedBind(delegateType, bound, delegateParameterTypes.Count, methodSymbol.ReturnsVoid);
+    }
+
+    // Why the instance is checked: a delegate runs an instance method without an instance too, where
+    // the compiled call throws. Why in here and not where the accessor is called: the compiled call
+    // evaluates its arguments before it throws.
+    private string BuildInstanceCheckedBind(string delegateType, string bound, int parameterCount, bool returnsVoid)
+    {
+        string parameters = string.Join(", ", Enumerable.Range(0, parameterCount).Select(index => "__a" + index));
+        return "{ " + delegateType + " __bound = " + bound + "; "
+            + DelegateFieldName + " = (" + parameters + ") => { "
+            + "if (__a0 is null) { throw new global::System.NullReferenceException(); } "
+            + (returnsVoid ? "" : "return ") + "__bound(" + parameters + "); }; }";
     }
 
     // Open-delegate parameter types: declaring type first for instance methods, then each

@@ -50,7 +50,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                 Plain(
-                    "Subscribes to the event '{0}', which this edit adds; the compiled assembly has no "
+                    "Subscribes to the event '{0}', which this edit adds or changes; the compiled assembly has no "
                     + "such event yet, so the subscription cannot bind until 'uloop compile'.",
                     1));
             templates.Add(
@@ -206,7 +206,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,
-                Plain("inaccessible member access via conditional access has no rewrite shape.", 0));
+                // Why name the null check: the accessor rewrite handles the plain use, so that edit
+                // applies without a compile.
+                Plain(
+                    "inaccessible member access via conditional access has no rewrite shape. "
+                    + "Test the receiver of '?.' for null and use the member with '.' instead, which is rewritten.",
+                    0));
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorLocalFunctionTypeParameterNoShape,
+                // Why the concrete type: nothing else about the use is in the way, so a local function
+                // that names it applies without a compile.
+                Plain(
+                    "inaccessible member used through the type parameter '{0}' of a generic local function has no "
+                    + "accessor rewrite shape. A local function that names the concrete type is rewritten.",
+                    1));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorPropertyPatternNoShape,
                 // Why the member access: the accessor rewrite reads an inaccessible member through

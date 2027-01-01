@@ -414,7 +414,7 @@ internal static class AccessorAccessRegistrar
     {
         rejectReason = null;
         // An added event the store keeps is written through the store, never a backing field.
-        if (addedMemberAccess != null && addedMemberAccess.IsStoreBackedEvent(eventSymbol))
+        if (addedMemberAccess.IsStoreBackedEvent(eventSymbol))
         {
             return false;
         }

@@ -113,7 +113,7 @@ internal static class AccessorReadRegistrar
         rejectReason = null;
         // An added event the store keeps has no backing field to reach; its reads become
         // store calls any assembly can compile.
-        if (addedMemberAccess != null && addedMemberAccess.IsStoreBackedEvent(eventSymbol))
+        if (addedMemberAccess.IsStoreBackedEvent(eventSymbol))
         {
             return false;
         }
@@ -144,9 +144,7 @@ internal static class AccessorReadRegistrar
 
         // The added-property rewrite reads a static added property through its shim accessor,
         // a shape the compiled-member delegates do not have.
-        if (propertySymbol.IsStatic
-            && addedMemberAccess != null
-            && addedMemberAccess.IsAddedProperty(propertySymbol))
+        if (propertySymbol.IsStatic && addedMemberAccess.IsAddedProperty(propertySymbol))
         {
             return false;
         }

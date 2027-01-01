@@ -1,10 +1,10 @@
 using System;
 using Microsoft.CodeAnalysis;
 
-// Tells whether an event a body subscribes to is one this edit adds. A subscription stays on the
-// event's add/remove accessors in the shim, and the shim is compiled against the assembly that
-// serves the event's declaring type, so an event that assembly lacks fails the shim compile
-// (CS1061) instead of skipping the method.
+// Tells whether an event a body subscribes to is one this edit adds. A subscription the added-field
+// store does not take ends in the event's add or remove accessor, written as it is or called through
+// an accessor delegate, and both come from the assembly that serves the event's declaring type. An
+// event that assembly lacks would fail the shim compile or the bind instead of skipping the method.
 internal sealed class AddedEventLookup
 {
     private readonly WorkerTypeHome _home;
@@ -18,7 +18,11 @@ internal sealed class AddedEventLookup
         _semanticModel = semanticModel ?? throw new ArgumentNullException(nameof(semanticModel));
     }
 
-    internal bool IsAddedInThisEdit(IEventSymbol eventSymbol)
+    /// <summary>
+    /// Whether the compiled declaring type lacks the event as the edit declares it: it has none of
+    /// that name, or the edit made it (non-)static or changed its type.
+    /// </summary>
+    internal bool LacksCompiledEvent(IEventSymbol eventSymbol)
     {
         // An event read from metadata belongs to an assembly the edit does not compile, so it is
         // there already.
@@ -28,8 +32,8 @@ internal sealed class AddedEventLookup
         }
 
         INamedTypeSymbol compiledType = FindCompiledDeclaringType(eventSymbol.ContainingType.OriginalDefinition);
-        // Why no compiled type means not added: the declaring type is itself new to the Editor,
-        // and the introduced-type paths already decide what a body using it may do.
+        // Why no compiled type means nothing is lacking: the declaring type is itself new to the
+        // Editor, and the introduced-type paths already decide what a body using it may do.
         if (compiledType == null)
         {
             return false;
@@ -37,7 +41,10 @@ internal sealed class AddedEventLookup
 
         foreach (ISymbol member in compiledType.GetMembers(eventSymbol.Name))
         {
-            if (member is IEventSymbol)
+            if (member is IEventSymbol compiledEvent
+                && compiledEvent.IsStatic == eventSymbol.IsStatic
+                && CecilTypeNames.ToSignatureComparisonName(compiledEvent.Type)
+                    == CecilTypeNames.ToSignatureComparisonName(eventSymbol.Type))
             {
                 return false;
             }

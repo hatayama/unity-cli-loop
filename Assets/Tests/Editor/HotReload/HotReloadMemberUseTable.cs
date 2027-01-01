@@ -58,6 +58,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             ["{E}"] = new[] { "OpenEvent", "HiddenEvent" },
             ["{staticE}"] = new[] { "OpenStaticEvent", "HiddenStaticEvent" },
             ["{keptE}"] = new[] { "OpenKeptEvent", "HiddenKeptEvent" },
+            ["{detachedE}"] = new[] { "OpenDetachedEvent", "HiddenDetachedEvent" },
+            ["{detachedP}"] = new[] { "OpenDetached", "HiddenDetached" },
+            ["{detachedM}"] = new[] { "OpenDetachedMethod", "HiddenDetachedMethod" },
+            ["{boxE}"] = new[] { "OpenBoxEvent", "HiddenBoxEvent" },
+            ["{boxF}"] = new[] { "OpenBoxField", "HiddenBoxField" },
+            ["{lidF}"] = new[] { "OpenLidField", "HiddenLidField" },
+            ["{countedE}"] = new[] { "OpenCounted", "HiddenCounted" },
+            ["{countedM}"] = new[] { "OpenCountUp", "HiddenCountUp" },
+            ["{countedX}"] = new[] { "OpenCountUpTwice", "HiddenCountUpTwice" },
             ["{structF}"] = new[] { "OpenNumber", "HiddenNumber" },
             ["{structP}"] = new[] { "OpenDigits", "HiddenDigits" },
             ["{structM}"] = new[] { "OpenDouble", "HiddenDouble" },
@@ -239,11 +248,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "{E} -= HotReloadMemberUseHost.Ignore;", now => now.Own--),
             new Use("+ +", "System.Action add = () => other.{E} += value => { }; add();", now => now.Other++),
             new Use("+ +", "other.{E} += value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other++; }),
+            new Use("+ +", "other.{E} += value => got = value + HiddenField - HiddenField; other.{E}(3);", now => { now.Got = 3; now.Other++; }),
             new Use("+ +", "other.{E} += await System.Threading.Tasks.Task.FromResult<System.Action<int>>(value => { });", now => now.Other++, Places.Async),
             new Use("+ +", "{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; {staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
             new Use("+ +", "HotReloadMemberUseHost.{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; HotReloadMemberUseHost.{staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
             new Use("+ +", "other.{keptE} += value => { };", now => now.Other++),
             new Use("+ +", "{keptE} -= HotReloadMemberUseHost.Ignore;", now => now.Own--),
+            new Use("+ +", "int calls = 0; HotReloadMemberUseHost Next() { calls = calls * 10 + 1; return calls == 1 ? other : this; } System.Action<int> Handler() { calls = calls * 10 + 2; return HotReloadMemberUseHost.Ignore; } Next().{E} += Handler(); got = calls;", now => { now.Got = 12; now.Other++; }),
             new Use("+ +", "other.{E} = null;", now => now.Other = 0),
             new Use("+ +", "got = other.{E}.GetInvocationList().Length;", now => now.Got = now.Other),
             new Use("+ +", "other.{E} = value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other = 1; }),
@@ -254,13 +265,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("- -", "other.{E} ??= value => { };", now => { }),
             new Use("o o", "got = nameof({E}) == \"{E}\" ? 1 : 0;", now => now.Got = 1),
 
+            // A missing instance, which the detached members do not notice themselves
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { none.{detachedE} += HotReloadMemberUseHost.Ignore; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { none.{detachedE} -= HotReloadMemberUseHost.Ignore; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { got = none.{detachedP}; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { none.{detachedP} = 4; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { got = none.{detachedM}(); } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { got = none.{F}; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; try { none.{F} = 4; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost none = null; int asked = 0; int Ask() { asked++; return 1; } try { got = none.{M}(Ask()); } catch (System.NullReferenceException) { got = asked; }", now => now.Got = 1),
+
+            // Members used through the type parameter of a generic local function
+            new Use("+ -", "void Wire<T>(HotReloadMemberUseBox<T> box) { box.{boxE} += HotReloadMemberUseHost.Ignore; } HotReloadMemberUseBox<int> filled = new HotReloadMemberUseBox<int>(); Wire(filled); got = filled.HandlerCount;", now => now.Got = 1),
+            new Use("+ -", "void Fill<T>(HotReloadMemberUseBox<T> box, T value) { box.{boxF} = value; } HotReloadMemberUseBox<int> filled = new HotReloadMemberUseBox<int>(); Fill(filled, 4); got = filled.{boxF};", now => now.Got = 4),
+            new Use("+ -", "void Wire<T>(ref T counted) where T : struct, IHotReloadMemberUseCounted { counted.{countedE} += HotReloadMemberUseHost.Ignore; } HotReloadMemberUseCountedValue value = default; Wire(ref value); got = value.Count;", now => now.Got = 1),
+            new Use("+ +", "void Wire<T>(T counted) where T : class, IHotReloadMemberUseCounted { counted.{countedE} += HotReloadMemberUseHost.Ignore; } HotReloadMemberUseCountedObject item = new HotReloadMemberUseCountedObject(); Wire(item); got = item.Count;", now => now.Got = 1),
+
+            new Use("+ -", "void Fill<T>(HotReloadMemberUseBox<T[]> box, T value) { box.{boxF} = new[] { value }; } HotReloadMemberUseBox<int[]> filled = new HotReloadMemberUseBox<int[]>(); Fill(filled, 4); got = filled.{boxF}[0];", now => now.Got = 4),
+            new Use("+ -", "void Fill<T>(HotReloadMemberUseBox<T>.Lid lid) { lid.{lidF} = 4; } HotReloadMemberUseBox<int>.Lid filled = new HotReloadMemberUseBox<int>.Lid(); Fill(filled); got = filled.{lidF};", now => now.Got = 4),
+            new Use("+ -", "void Raise<T>(ref T counted) where T : struct, IHotReloadMemberUseCounted { counted.{countedM}(); } HotReloadMemberUseCountedValue value = default; Raise(ref value); got = value.Count;", now => now.Got = 1),
+            new Use("+ +", "int Raise<T>(T counted) where T : struct, IHotReloadMemberUseCounted { return counted.{countedX}(); } got = Raise(default(HotReloadMemberUseCountedValue));", now => now.Got = 2),
+
             // Members of a struct
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structF};", now => { }),
             new Use("+ -", "HotReloadMemberUseValue value = default; value.{structF} = 5; got = 1;", now => now.Got = 1),
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structP};", now => { }),
             new Use("+ -", "HotReloadMemberUseValue value = default; value.{structP} = 5; got = 1;", now => now.Got = 1),
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structM}(4);", now => now.Got = 8),
-            new Use("+ -", "HotReloadMemberUseValue value = default; value.{structE} += HotReloadMemberUseHost.Ignore; got = 1;", now => now.Got = 1),
+            new Use("+ -", "HotReloadMemberUseValue value = default; value.{structE} += HotReloadMemberUseHost.Ignore; got = value.HandlerCount;", now => now.Got = 1),
         };
 
         /// <summary>

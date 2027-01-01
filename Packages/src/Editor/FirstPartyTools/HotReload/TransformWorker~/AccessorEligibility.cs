@@ -22,8 +22,6 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 /// </summary>
 internal static class AccessorEligibility
 {
-    // addedMemberAccess is null when the body's added members are not rewritten directly (a
-    // property accessor body); then every inaccessible member goes through the plan.
     // accessRoots limits which accesses are registered (null registers the whole body). The type
     // visibility and property increment checks still look at the whole body: a closure that
     // captures an outer local carries its type into the display class.
@@ -157,6 +155,12 @@ internal static class AccessorEligibility
                     addedMemberAccess,
                     out rejectReason))
             {
+                rejectReason = AccessorTypeParameterRules.FindReceiverRejectReasonOrNull(semanticModel, node);
+                if (rejectReason != null)
+                {
+                    return false;
+                }
+
                 if (node is InvocationExpressionSyntax)
                 {
                     registeredCalls.Add(node);
@@ -186,8 +190,7 @@ internal static class AccessorEligibility
         InvocationExpressionSyntax invocation,
         AddedMemberAccessLookup addedMemberAccess)
     {
-        if (addedMemberAccess == null
-            || AccessibilityRules.ResolvedSymbolOrNull(semanticModel, invocation) is not IMethodSymbol method)
+        if (AccessibilityRules.ResolvedSymbolOrNull(semanticModel, invocation) is not IMethodSymbol method)
         {
             return false;
         }
@@ -415,7 +418,10 @@ internal static class AccessorEligibility
             // The increment reads through the getter and stores through the accessor a write
             // calls, which for a ref-returning property is that getter again, not a setter.
             if (semanticModel.GetSymbolInfo(operand).Symbol is IPropertySymbol propertySymbol
-                && !IsLeftToAddedPropertyScan(propertySymbol, addedMemberAccess)
+                // Why an added property is left to the added-property scan: its reason names the one
+                // rewrite that works there ('X = X + 1'), while this one also suggests 'X += 1',
+                // which that scan skips for an added property.
+                && !addedMemberAccess.IsAddedProperty(propertySymbol)
                 && (AccessibilityRules.IsInaccessibleAccessor(propertySymbol.GetMethod)
                     || AccessibilityRules.IsInaccessibleAccessor(
                         AssignmentTargetRules.AccessorCalledByWrite(propertySymbol))))
@@ -446,16 +452,6 @@ internal static class AccessorEligibility
         }
 
         return null;
-    }
-
-    // Why an added property is left to the added-property scan: its reason names the one
-    // rewrite that works there ('X = X + 1'), while this one also suggests 'X += 1', which that
-    // scan skips for an added property.
-    private static bool IsLeftToAddedPropertyScan(
-        IPropertySymbol propertySymbol,
-        AddedMemberAccessLookup addedMemberAccess)
-    {
-        return addedMemberAccess != null && addedMemberAccess.IsAddedProperty(propertySymbol);
     }
 
     internal static bool IsSupportedCompoundAssignmentKind(SyntaxKind kind)

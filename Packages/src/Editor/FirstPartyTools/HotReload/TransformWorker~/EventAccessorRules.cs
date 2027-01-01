@@ -106,7 +106,7 @@ internal static class EventAccessorRules
     {
         if (use.IsSubscription)
         {
-            if (!addedEvents.IsAddedInThisEdit(use.EventSymbol))
+            if (!addedEvents.LacksCompiledEvent(use.EventSymbol))
             {
                 return null;
             }

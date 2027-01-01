@@ -436,7 +436,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 // Publicizing it makes both the event (via its publicized accessors) and the field
                 // visible, so every shim touching the event fails with CS0229 (ambiguous reference).
                 // The backing field keeps its original accessibility; shims subscribe through the
-                // public add/remove accessors instead.
+                // add/remove accessors instead, directly or through an accessor delegate.
                 if (HasEventNamed(type, field.Name))
                 {
                     continue;

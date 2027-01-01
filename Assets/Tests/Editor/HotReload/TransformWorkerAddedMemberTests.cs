@@ -1664,7 +1664,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: MethodDelegate bind emit for a non-void instance method includes explicit
-        /// delegateArgs (virtualCall false plus a Type[] of the declaring type), not a trailing null.
+        /// delegateArgs (virtualCall true plus a Type[] of the declaring type), not a trailing null.
         /// </summary>
         [Test]
         public async Task Emit_InstanceMethodDelegateBind_IncludesExplicitDelegateArgs()
@@ -1687,7 +1687,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             string normalizedShimSource = Regex.Replace(result.Output.shimSource, @"\s+", string.Empty);
             Assert.That(
                 normalizedShimSource,
-                Does.Contain(",false,newglobal::System.Type[]{typeof("),
+                Does.Contain(",true,newglobal::System.Type[]{typeof("),
                 "Instance MethodDelegate bind must pass explicit delegateArgs, not null.\n"
                 + result.Output.shimSource);
         }
