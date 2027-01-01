@@ -30,9 +30,9 @@ for it. When the pull request does not target `main`, set
 `ULOOP_RELEASE_TRIGGER_BASE` to its target, for example `origin/v3-beta`, for the
 script and for the commit.
 
-The pre-commit hook refuses a commit whose markers are missing. `git revert` and
-`git cherry-pick` run no pre-commit hook; there pull request CI is the check. It
-runs `check-release-triggers` and fails when a change reaches a package root
+The pre-commit hook refuses a commit whose markers are missing. It does not judge
+merge commits, and `git revert` and `git cherry-pick` run no pre-commit hook;
+there pull request CI is the check. It runs `check-release-triggers` and fails when a change reaches a package root
 without a change there; the removal of a marker does not count as one. The script,
 the hook and CI follow `releaseTriggerRules` in
 `cli/release-automation/internal/automation/release_trigger_guard.go`.

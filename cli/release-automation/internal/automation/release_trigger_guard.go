@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"path"
 	"sort"
 	"strings"
 )
@@ -132,7 +131,7 @@ func withoutDescriptionOnlyCatalogChange(changedFiles []string, shapeChanged boo
 	}
 	filtered := []string{}
 	for _, changedFile := range changedFiles {
-		if normalizeChangedFilePath(changedFile) == CatalogRelativePath {
+		if changedFile == CatalogRelativePath {
 			continue
 		}
 		filtered = append(filtered, changedFile)
@@ -177,29 +176,22 @@ func filterDescriptionOnlyCatalogChange(
 
 func changedFilesIncludeCatalog(changedFiles []string) bool {
 	for _, changedFile := range changedFiles {
-		if normalizeChangedFilePath(changedFile) == CatalogRelativePath {
+		if changedFile == CatalogRelativePath {
 			return true
 		}
 	}
 	return false
 }
 
+// AnalyzeReleaseTriggerGuard reports the package roots that the changed files reach without touching them. The files
+// are named the way Git names them, relative to the repository root and with forward slashes on every system.
 func AnalyzeReleaseTriggerGuard(changedFiles []string) ReleaseTriggerGuardResult {
-	normalizedFiles := []string{}
-	for _, changedFile := range changedFiles {
-		normalizedFile := normalizeChangedFilePath(changedFile)
-		if normalizedFile == "" {
-			continue
-		}
-		normalizedFiles = append(normalizedFiles, normalizedFile)
-	}
-
 	violations := []ReleaseTriggerViolation{}
 	for _, rule := range releaseTriggerRules {
 		changedInputs := []string{}
-		for _, normalizedFile := range normalizedFiles {
-			if rule.matchesInput(normalizedFile) {
-				changedInputs = append(changedInputs, normalizedFile)
+		for _, changedFile := range changedFiles {
+			if rule.matchesInput(changedFile) {
+				changedInputs = append(changedInputs, changedFile)
 			}
 		}
 		if len(changedInputs) == 0 {
@@ -209,7 +201,7 @@ func AnalyzeReleaseTriggerGuard(changedFiles []string) ReleaseTriggerGuardResult
 
 		missingTriggerRoots := []string{}
 		for _, triggerRoot := range rule.triggerRoots {
-			if !anyFileUnderRoot(normalizedFiles, triggerRoot) {
+			if !anyFileUnderRoot(changedFiles, triggerRoot) {
 				missingTriggerRoots = append(missingTriggerRoots, triggerRoot)
 			}
 		}
@@ -302,15 +294,6 @@ func anyFileUnderRoot(files []string, root string) bool {
 		}
 	}
 	return false
-}
-
-func normalizeChangedFilePath(value string) string {
-	normalizedValue := strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
-	normalizedValue = strings.TrimPrefix(normalizedValue, "./")
-	if normalizedValue == "" {
-		return ""
-	}
-	return path.Clean(normalizedValue)
 }
 
 func FormatReleaseTriggerWarning(result ReleaseTriggerGuardResult) string {

@@ -51,6 +51,14 @@ if (cd "$WORKTREE" && sh .husky/pre-commit >/dev/null 2>&1); then
   exit 1
 fi
 
+merge_head=$(cd "$WORKTREE" && git rev-parse --git-path MERGE_HEAD)
+git -C "$WORKTREE" rev-parse HEAD > "$merge_head"
+if ! (cd "$WORKTREE" && sh .husky/pre-commit); then
+  echo "The commit hook judged a merge, which holds the changes of the other side as well." >&2
+  exit 1
+fi
+rm -f "$merge_head"
+
 (cd "$TMP_DIR" && sh "$WORKTREE/scripts/stamp-release-inputs.sh")
 assert_installer_change_is_marked
 (cd "$WORKTREE" && sh .husky/pre-commit)

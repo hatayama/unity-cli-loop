@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -124,6 +125,13 @@ func TestRunReleaseTriggerMarkerMarksEveryMergedSharedChange(t *testing.T) {
 		}, true},
 		{"file name that Git quotes", func(repo releaseTriggerGuardRepo) {
 			repo.commitMarked("cli/common/clicore/追加.go", "changed\n")
+		}, true},
+		{"a file whose name starts like a package", func(repo releaseTriggerGuardRepo) {
+			if runtime.GOOS == "windows" {
+				repo.t.Skip("Windows has no file names with a backslash")
+			}
+			repo.stageFile(`cli/dispatcher\notes.md`, "changed\n")
+			repo.commitMarked(sharedInput, "changed\n")
 		}, true},
 		{"renamed to a file that is no input", func(repo releaseTriggerGuardRepo) {
 			runGitInRepo(repo.t, repo.root, "mv", earlierInput, "cli/common/clicore/earlier_test.go")
