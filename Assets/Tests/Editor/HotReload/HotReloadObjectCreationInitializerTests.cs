@@ -106,6 +106,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             8)]
         [TestCase("private Nested _value = new();", "_value == null ? 0 : 9", 9)]
         [TestCase("private Nested _value = new Nested();", "_value == null ? 0 : 11", 11)]
+        [TestCase("private object Value { get; } = new System.Collections.Generic.List<Nested>();", "Value == null ? 0 : 13", 13)]
         [TestCase("private object _value = new System.Collections.Generic.List<Nested>();", "_value == null ? 0 : 12", 12)]
         [TestCase(
             "private object _value = new HotReloadObjectCreationGenericBox<int>(1);",

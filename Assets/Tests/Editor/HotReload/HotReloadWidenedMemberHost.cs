@@ -235,6 +235,49 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A class that is not public, and compares itself.
+    /// </summary>
+    internal class HotReloadWidenedMemberEqual
+    {
+        public static bool operator ==(HotReloadWidenedMemberEqual left, HotReloadWidenedMemberEqual right)
+        {
+            return true;
+        }
+
+        public static bool operator !=(HotReloadWidenedMemberEqual left, HotReloadWidenedMemberEqual right)
+        {
+            return false;
+        }
+
+        public static bool operator ==(int left, HotReloadWidenedMemberEqual right)
+        {
+            return true;
+        }
+
+        public static bool operator !=(int left, HotReloadWidenedMemberEqual right)
+        {
+            return false;
+        }
+
+        public override bool Equals(object other)
+        {
+            return true;
+        }
+
+        public override int GetHashCode()
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// A class that compares itself by what it inherits.
+    /// </summary>
+    internal sealed class HotReloadWidenedMemberDerivedEqual : HotReloadWidenedMemberEqual
+    {
+    }
+
+    /// <summary>
     /// What a query reads from, with a method that an edit makes public.
     /// </summary>
     public sealed class HotReloadWidenedMemberSource

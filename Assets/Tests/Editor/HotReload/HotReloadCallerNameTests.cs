@@ -99,6 +99,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase("return HotReloadCallerNameTargets.PickedOf();", "object Run")]
         [TestCase("return HotReloadCallerNameTargets.ChosenOf();", "optional Run")]
+        [TestCase("return HotReloadCallerNameTargets.ChosenOf(number: 1);", "optional Run")]
         [TestCase("return new HotReloadCallerNameChosen().Kind;", "optional Run")]
         [TestCase("HotReloadCallerNameChosen chosen = new(); return chosen.Kind;", "optional Run")]
         [TestCase("return new HotReloadCallerNameChosen()[1];", "optional Run")]
@@ -258,8 +259,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("", "return System.Math.Max(1, 2) + NameOf();")]
         [TestCase("", "return global::System.Math.Max(1, 2) + NameOf();")]
         [TestCase("", "Func<string> run = () => System.Math.Max(1, 2) + NameOf(); return run();")]
+        [TestCase("", "string Inner() => System.Math.Max(1, 2) + NameOf(); return Inner();")]
         [TestCase("private int _added = System.Math.Max(1, 2);\n", "return _added + NameOf();")]
         [TestCase("private int[] _added = { System.Math.Max(1, 2) };\n", "return _added[0] + NameOf();")]
+        [TestCase("private event Func<int> Added = () => System.Math.Max(1, 2);\n", "return Added() + NameOf();")]
         [TestCase("private System.Collections.Generic.List<System.Int32> _added = new System.Collections.Generic.List<System.Int32>(System.Math.Max(1, 2));\n", "return _added.Capacity + NameOf();")]
         [TestCase("private int Added { get; } = System.Math.Max(1, 2);\n", "return Added + NameOf();")]
         [TestCase("private string _added = nameof(HotReloadGlobalNamespaceHost);\n", "return (_added.Length - 26) + NameOf();")]

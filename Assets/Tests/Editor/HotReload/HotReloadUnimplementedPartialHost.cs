@@ -38,6 +38,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         partial void Nested(HotReloadUnimplementedPartialKind kind, ref int number) { number += 92; }
 
+        partial void GloballyNamed(HotReloadGlobalAlias builder, ref int number);
+
+        partial void GloballyNamed(HotReloadGlobalAlias builder, ref int number) { number += 93; }
+
         private void Ordinary(ref int number) { number += 90; }
 
         public int Run()

@@ -138,6 +138,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a call is refused as well when the deleted implementation names a type through a global
+        /// using directive.
+        /// </summary>
+        [Test]
+        public async Task Run_CallOfADeletedImplementationThatNamesATypeByAGlobalUsing_IsRefused()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "return -1;",
+                "int number = 1; GloballyNamed(null, ref number); return number;",
+                "partial void GloballyNamed(HotReloadGlobalAlias builder, ref int number) { number += 93; }",
+                string.Empty);
+
+            AssertRefused(outcome, "GloballyNamed(System.Text.StringBuilder, ref int)");
+        }
+
+        /// <summary>
         /// What: a call is refused when this edit turns an ordinary method into a declaration that no
         /// part implements.
         /// </summary>

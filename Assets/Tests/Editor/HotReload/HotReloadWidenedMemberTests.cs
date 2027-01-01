@@ -129,9 +129,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal sealed class", "public sealed class", "var pair = (Amount, 1); (long, int) numbers = pair; return numbers.Item2;", "HotReloadWidenedMemberAmount")]
         [TestCase("internal sealed class", "public sealed class", "var amount = Amount; return (int)(amount ?? 0L);", "HotReloadWidenedMemberAmount")]
         [TestCase("internal sealed class", "public sealed class", "var pair = (Amount, 1); return pair == (1L, 1) ? 1 : 2;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "var pair = ((Amount, 1), 2); return pair == ((1L, 1), 2) ? 1 : 2;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "(long number, int rest) = new KeyValuePair<HotReloadWidenedMemberAmount, int>(Amount, 1); return (int)number + rest;", "HotReloadWidenedMemberAmount")]
         [TestCase("internal struct", "public struct", "var step = default(HotReloadWidenedMemberStep); step++; return 1;", "HotReloadWidenedMemberStep")]
+        [TestCase("internal struct", "public struct", "HotReloadWidenedMemberStep? step = default(HotReloadWidenedMemberStep); step++; return 1;", "HotReloadWidenedMemberStep")]
+        [TestCase("internal struct", "public struct", "var pair = (default(HotReloadWidenedMemberStep), 1); return pair == (54, 1) ? 1 : 2;", "HotReloadWidenedMemberStep")]
         [TestCase("internal int Select", "public int Select", "return from n in Source select n;", "Select(System.Func<int, int>)")]
+        [TestCase("internal int SelectMany", "public int SelectMany", "return from n in Source from m in new[] { n } select n + m;", "SelectMany(System.Func<int, int[]>, System.Func<int, int, int>)")]
         [TestCase("internal IEnumerable<T> Cast", "public IEnumerable<T> Cast", "return (from int n in Castable select n).First();", "Cast<T>()")]
+        [TestCase("internal IEnumerable<T> Cast", "public IEnumerable<T> Cast", "return (from n in new[] { 1, 2, 3 } join int m in Castable on n equals m select m).First();", "Cast<T>()")]
         public async Task Run_MethodMadePublicCalledByTheCompiler_IsRefusedInALambda(string compiled, string edited, string statements, string named)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
@@ -148,28 +154,34 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: a lambda may not call an operator or a conversion of a class that is not public either,
         /// also where no operator stands in the source. The method itself may.
         /// </summary>
-        [TestCase("return -amount;")]
-        [TestCase("long number = amount; return (int)number;")]
-        [TestCase("while (amount) { return 1; } return 2;")]
-        [TestCase("int sum = 1; sum += amount; return sum;")]
-        [TestCase("return (int)(amount ?? 0L);")]
-        [TestCase("foreach (long number in new[] { amount }) { return (int)number; } return 0;")]
-        public async Task Run_OperatorOfAHiddenClassInALambda_IsRefused(string statements)
+        [TestCase("return -amount;", "Uses an operator or a conversion of")]
+        [TestCase("long number = amount; return (int)number;", "Uses an operator or a conversion of")]
+        [TestCase("while (amount) { return 1; } return 2;", "Uses an operator or a conversion of")]
+        [TestCase("int sum = 1; sum += amount; return sum;", "Uses an operator or a conversion of")]
+        [TestCase("return (int)(amount ?? 0L);", "Uses an operator or a conversion of")]
+        [TestCase("foreach (long number in new[] { amount }) { return (int)number; } return 0;", "Lambda, local-function, or query-expression bodies")]
+        [TestCase("return (equal, 1) == (equal, 1) ? 1 : 0;", "Uses an operator or a conversion of")]
+        [TestCase("return ((equal, 1), 2) == ((equal, 1), 2) ? 1 : 0;", "Uses an operator or a conversion of")]
+        [TestCase("return (1, 1) == (equal, 1) ? 1 : 0;", "Uses an operator or a conversion of")]
+        [TestCase("return (derived, 1) != (derived, 1) ? 0 : 1;", "Uses an operator or a conversion of")]
+        public async Task Run_OperatorOfAHiddenClassInALambda_IsRefused(string statements, string reason)
         {
+            string locals = "var amount = Amount; var equal = new HotReloadWidenedMemberEqual(); var derived = new HotReloadWidenedMemberDerivedEqual(); ";
             HotReloadMethodOutcome lambda = await RunEditedAsync(
                 "Run",
                 "internal sealed class",
                 "internal sealed class",
                 "return -1;",
-                "var amount = Amount; Func<int> run = () => { " + statements + " }; return run();");
+                locals + "Func<int> run = () => { " + statements + " }; return run();");
             Assert.That(lambda.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), lambda.Reason);
+            Assert.That(lambda.Reason, Does.StartWith(reason));
 
             HotReloadMethodOutcome statement = await RunEditedAsync(
                 "Run",
                 "internal sealed class",
                 "internal sealed class",
                 "return -1;",
-                "var amount = Amount; " + statements);
+                locals + statements);
             Assert.That(statement.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), statement.Reason);
             Assert.That(new HotReloadWidenedMemberHost().Run(), Is.Positive);
         }
@@ -298,6 +310,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("(from n in new[] { 1 } select n + Field).First()", null)]
         [TestCase("(from n in new[] { 1 } from m in new[] { Field } select m).First()", null)]
         [TestCase("(from n in new[] { 1 } join m in new[] { 1 } on n equals Field select m).First()", null)]
+        [TestCase("(from n in new[] { 1 } join m in new[] { 1 } on Field equals m select m).First()", null)]
+        [TestCase("(from n in new[] { 1 } let m = Field select m).First()", null)]
+        [TestCase("(from n in new[] { 1 } where n == Field select n).First()", null)]
+        [TestCase("(from n in new[] { 1 } orderby Field select n).First()", null)]
+        [TestCase("(from n in new[] { 1 } select n into k select k + Field).First()", null)]
+        [TestCase("(from n in new[] { 1 } group Field by n).First().First()", null)]
+        [TestCase("(from n in new[] { 1 } group n by Field).First().First()", null)]
         [TestCase("(from n in new[] { 1 }.Select(k => k + Field) select n).First()", null)]
         [TestCase("new[] { 1 }.Select(k => (from n in new[] { Field } select n).First()).First()", null)]
         [TestCase("((Func<IEnumerable<int>>)(() => from n in new[] { Field } select n))().First()", null)]
@@ -377,6 +396,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal sealed class", "public sealed class", "long _seed = default(HotReloadWidenedMemberAmount)")]
         [TestCase("internal sealed class", "internal sealed class", "long _seed = default(HotReloadWidenedMemberAmount)")]
         [TestCase("internal int Select", "internal int Select", "int _seed = from n in new HotReloadWidenedMemberSource() select n")]
+        [TestCase("internal void Deconstruct", "internal void Deconstruct", "Func<int> _seed = () => { (int first, int second) = new HotReloadWidenedMemberHost(); return first; }")]
         public async Task Run_AddedFieldStartsWithAMemberOutOfReach_IsRefused(string compiled, string edited, string field)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
