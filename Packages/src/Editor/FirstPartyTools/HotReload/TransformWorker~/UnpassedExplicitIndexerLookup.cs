@@ -177,7 +177,7 @@ internal static class UnpassedExplicitIndexerLookup
     // names the getter, as it does for an internal accessor.
     private static IMethodSymbol AccessorCalledOrNull(IPropertySymbol indexer, ExpressionSyntax access)
     {
-        (bool reads, bool writes) = UnpassedInternalAccessorLookup.AccessorsCalledBy(access);
+        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(access);
         if (reads && indexer.GetMethod != null)
         {
             return indexer.GetMethod;

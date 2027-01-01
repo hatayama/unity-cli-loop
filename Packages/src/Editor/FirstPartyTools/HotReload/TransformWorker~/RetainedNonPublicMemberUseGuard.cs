@@ -100,65 +100,24 @@ internal static class RetainedNonPublicMemberUseGuard
             return AccessibilityRules.IsInaccessibleFromExternalAssembly(property) ? property : null;
         }
 
-        SyntaxNode site = AccessedExpression(node);
-        // A ref-returning property has only a getter, and a write goes through the reference it returns.
-        bool returnsByRef = property.ReturnsByRef || property.ReturnsByRefReadonly;
-        if ((returnsByRef || CallsGetter(site)) && IsNonPublicAccessor(property.GetMethod))
+        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(AccessedExpression(node));
+        if (reads && IsNonPublicAccessor(property.GetMethod))
         {
             return property.GetMethod;
         }
 
-        if (!returnsByRef && CallsSetter(site) && IsNonPublicAccessor(property.SetMethod))
-        {
-            return property.SetMethod;
-        }
-
-        return null;
+        IMethodSymbol store = AssignmentTargetRules.AccessorCalledByWrite(property);
+        return writes && IsNonPublicAccessor(store) ? store : null;
     }
 
     // The member access a property name is the name of, so the name and the access around it
     // resolve to the same site. Why a `?.` member binding needs no case: before C# 14 it can only
-    // be read, as any other parent is. Parentheses need no case here either: FindUse visits `(a.P)`
-    // as a site of its own, since it resolves to P too. AssignmentTargetRules judges it and the
-    // access inside by the assignment around them, so `(a.P) = 1` calls only the setter wherever
-    // it is looked at, and `(a.P)++` counts the setter at the parentheses, whose parent the
-    // increment is.
+    // be read, as any other parent is.
     private static SyntaxNode AccessedExpression(SyntaxNode node)
     {
         return node.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == node
             ? memberAccess
             : node;
-    }
-
-    private static bool CallsSetter(SyntaxNode site)
-    {
-        AssignmentExpressionSyntax assignment = AssignmentTargetRules.AssignmentTargetedBy(site);
-        if (assignment != null)
-        {
-            return !AssignmentTargetRules.IsNestedInitializer(assignment);
-        }
-
-        return IsIncrementOperand(site) || AssignmentTargetRules.IsDeconstructionTarget(site);
-    }
-
-    private static bool CallsGetter(SyntaxNode site)
-    {
-        AssignmentExpressionSyntax assignment = AssignmentTargetRules.AssignmentTargetedBy(site);
-        if (assignment != null)
-        {
-            return !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                || AssignmentTargetRules.IsNestedInitializer(assignment);
-        }
-
-        return !AssignmentTargetRules.IsDeconstructionTarget(site);
-    }
-
-    private static bool IsIncrementOperand(SyntaxNode site)
-    {
-        return (site.Parent is PrefixUnaryExpressionSyntax prefix
-                && (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression)))
-            || (site.Parent is PostfixUnaryExpressionSyntax postfix
-                && (postfix.IsKind(SyntaxKind.PostIncrementExpression) || postfix.IsKind(SyntaxKind.PostDecrementExpression)));
     }
 
     // Why a missing accessor counts as public, unlike AccessibilityRules.IsInaccessibleAccessor:

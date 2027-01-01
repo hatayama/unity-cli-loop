@@ -1,5 +1,6 @@
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 // Where an assignment writes rather than reads, and which accessor a write calls. Parentheses
@@ -78,6 +79,54 @@ internal static class AssignmentTargetRules
     internal static IMethodSymbol AccessorCalledByWrite(IPropertySymbol property)
     {
         return IsWrittenThroughGetter(property) ? property.GetMethod : property.SetMethod;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="access"/> calls the getter, the setter, or both, of the property or
+    /// indexer it names. A simple assignment, an initializer and a deconstruction only store; a
+    /// nested initializer ('P = { ... }') only reads, filling what P returns; a compound assignment,
+    /// an increment and a decrement read and store; every other use, a property pattern included,
+    /// reads. Parentheses around the access change nothing.
+    /// </summary>
+    internal static (bool Reads, bool Writes) AccessorsCalledBy(SyntaxNode access)
+    {
+        AssignmentExpressionSyntax assignment = AssignmentTargetedBy(access);
+        if (assignment != null && IsNestedInitializer(assignment))
+        {
+            return (true, false);
+        }
+
+        if (assignment != null)
+        {
+            return (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression), true);
+        }
+
+        if (IsIncrementedOrDecremented(access))
+        {
+            return (true, true);
+        }
+
+        return IsDeconstructionTarget(access) ? (false, true) : (true, false);
+    }
+
+    private static bool IsIncrementedOrDecremented(SyntaxNode access)
+    {
+        SyntaxNode operand = OutermostParentheses(access);
+        return operand.Parent is PrefixUnaryExpressionSyntax prefix
+                && (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression))
+            || operand.Parent is PostfixUnaryExpressionSyntax postfix
+                && (postfix.IsKind(SyntaxKind.PostIncrementExpression) || postfix.IsKind(SyntaxKind.PostDecrementExpression));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="access"/> calls an accessor of the property that code outside the
+    /// assembly cannot call. An accessor the property lacks counts as one.
+    /// </summary>
+    internal static bool CallsAccessorOutOfReach(IPropertySymbol property, SyntaxNode access)
+    {
+        (bool reads, bool writes) = AccessorsCalledBy(access);
+        return (reads && AccessibilityRules.IsInaccessibleAccessor(property.GetMethod))
+            || (writes && AccessibilityRules.IsInaccessibleAccessor(AccessorCalledByWrite(property)));
     }
 
     /// <summary>

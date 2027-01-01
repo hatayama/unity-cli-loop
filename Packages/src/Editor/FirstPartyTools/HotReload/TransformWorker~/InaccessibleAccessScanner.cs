@@ -121,13 +121,7 @@ internal static class InaccessibleAccessScanner
         ISymbol leftSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
         if (leftSymbol is IPropertySymbol propertySymbol)
         {
-            bool needsGetter = !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression);
-            if (needsGetter && AccessibilityRules.IsInaccessibleAccessor(propertySymbol.GetMethod))
-            {
-                return true;
-            }
-
-            return AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByWrite(propertySymbol));
+            return AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, assignment.Left);
         }
 
         return IsInaccessibleNonConstSymbol(leftSymbol);
@@ -193,7 +187,7 @@ internal static class InaccessibleAccessScanner
         ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, elementAccess);
         if (symbol is IPropertySymbol indexer)
         {
-            return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledOutsideAssignment(indexer, elementAccess));
+            return AssignmentTargetRules.CallsAccessorOutOfReach(indexer, elementAccess);
         }
 
         return IsInaccessibleNonConstSymbol(symbol);
@@ -207,7 +201,7 @@ internal static class InaccessibleAccessScanner
         ISymbol bound = semanticModel.GetSymbolInfo(memberBinding.Name).Symbol;
         if (bound is IPropertySymbol propertySymbol)
         {
-            return AccessibilityRules.IsInaccessibleAccessor(propertySymbol.GetMethod);
+            return AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, memberBinding);
         }
 
         return bound != null
@@ -245,7 +239,7 @@ internal static class InaccessibleAccessScanner
 
         if (symbol is IPropertySymbol propertySymbol)
         {
-            return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledOutsideAssignment(propertySymbol, name));
+            return AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, name);
         }
 
         return IsInaccessibleNonConstSymbol(symbol);
@@ -276,19 +270,10 @@ internal static class InaccessibleAccessScanner
             ?? semanticModel.GetSymbolInfo(memberAccess.Name).Symbol;
         if (symbol is IPropertySymbol propertySymbol)
         {
-            return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledOutsideAssignment(propertySymbol, memberAccess));
+            return AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, memberAccess);
         }
 
         return IsInaccessibleNonConstSymbol(symbol);
-    }
-
-    // The accessor a property use that is not an assignment left side calls. Why the setter for a
-    // deconstruction element: `(a.P, b) = t` sets P and never reads it. Every other such use calls
-    // the getter, and so does a deconstruction into a ref-returning P, which writes through the
-    // reference the getter returns.
-    private static IMethodSymbol AccessorCalledOutsideAssignment(IPropertySymbol property, SyntaxNode site)
-    {
-        return AssignmentTargetRules.IsDeconstructedThroughSetter(property, site) ? property.SetMethod : property.GetMethod;
     }
 
     // Why exclude const: a const field is IsStatic, but it has no runtime storage.
@@ -311,8 +296,7 @@ internal static class InaccessibleAccessScanner
         ISymbol symbol = semanticModel.GetSymbolInfo(operand).Symbol;
         if (symbol is IPropertySymbol propertySymbol)
         {
-            return AccessibilityRules.IsInaccessibleAccessor(propertySymbol.GetMethod)
-                || AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByWrite(propertySymbol));
+            return AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, operand);
         }
 
         return IsInaccessibleNonConstSymbol(symbol);
