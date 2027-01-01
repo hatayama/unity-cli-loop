@@ -74,7 +74,9 @@ fi
 # paths are coarser than the real list of inputs; the check passes when no marker is needed. The package roots are
 # among them because a commit can take back what stood there. Not while a merge is committed: the staged files then hold
 # the other side's changes as well, and CI judges the result.
-if [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] && ! git diff --cached --quiet -- \
-  cli/common cli/dispatcher cli/project-runner scripts/install.sh scripts/install.ps1; then
+changed_release_paths="$(git diff --cached --name-only -- \
+  cli/common cli/dispatcher cli/project-runner scripts/install.sh scripts/install.ps1)" || exit 1
+
+if [ -n "$changed_release_paths" ] && [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ]; then
   scripts/stamp-release-inputs.sh --check || exit 1
 fi

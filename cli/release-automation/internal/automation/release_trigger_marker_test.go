@@ -290,6 +290,25 @@ func TestRunReleaseTriggerMarkerReplacesAMarkerTheTargetHolds(t *testing.T) {
 	}
 }
 
+// Verifies a marker the branch got from its base does not count as its own after the target has replaced it.
+func TestRunReleaseTriggerMarkerDoesNotCountAMarkerOfTheBase(t *testing.T) {
+	repo := newReleaseTriggerMarkerRepo(t)
+	repo.commitMarked(sharedInput, "first\n")
+	repo.squashIntoMain("topic")
+	runGitInRepo(t, repo.root, "branch", "second")
+	runGitInRepo(t, repo.root, "switch", "-q", "-c", "third")
+	repo.commitMarked(sharedInput, "third\n")
+	repo.squashIntoMain("third")
+	runGitInRepo(t, repo.root, "switch", "-q", "second")
+	repo.stageFile("cli/common/clicore/second.go", "second\n")
+
+	exitCode, _, _ := runReleaseTriggerMarkerForTest(ReleaseTriggerMarkerConfig{RepositoryRoot: repo.root, BaseRef: "main", CheckOnly: true})
+
+	if exitCode != 1 {
+		t.Fatalf("expected the check to miss a marker, got exit code %d", exitCode)
+	}
+}
+
 // Verifies the check refuses a commit whose markers are missing, says what to do, and changes neither the staged files
 // nor the checkout; the same commit goes through once the markers are staged.
 func TestRunReleaseTriggerMarkerCheckRefusesWithoutChangingAnything(t *testing.T) {

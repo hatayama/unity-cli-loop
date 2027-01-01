@@ -42,10 +42,10 @@ type releaseTriggerMarkerUpdate struct {
 }
 
 // RunReleaseTriggerMarker stages a marker file in every package that the branch's change to shared release inputs
-// reaches. The change is what the next commit would hold, compared with where the branch left the base.
+// reaches. The change is what the next commit would hold, compared with where the branch left its target.
 //
-// The result depends on those two states alone: a package the change reaches holds a marker that the base does not
-// have, and any other package holds what it holds at the base.
+// A package the change reaches holds a marker that neither that point nor the target has. So a marker counts no longer
+// once the target has got it through another branch. Any other package holds what it held where the branch left.
 func RunReleaseTriggerMarker(ctx context.Context, stdout io.Writer, stderr io.Writer, config ReleaseTriggerMarkerConfig) int {
 	updates, base, err := planReleaseTriggerMarkers(ctx, config.RepositoryRoot, config.BaseRef)
 	if err != nil {
@@ -76,7 +76,13 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 	if repoRoot == "" || baseRef == "" {
 		return nil, "", errors.New("--repository-root and --base are required")
 	}
-	base, err := gitMergeBase(ctx, repoRoot, baseRef, "HEAD")
+	// Why resolved once: another worktree can move the target while the steps below read it.
+	target, err := gitOutput(ctx, repoRoot, "rev-parse", "--verify", baseRef+"^{commit}")
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to resolve the target (ULOOP_RELEASE_TRIGGER_BASE names another one than origin/main): %w", err)
+	}
+	target = strings.TrimSpace(target)
+	base, err := gitMergeBase(ctx, repoRoot, target, "HEAD")
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to resolve merge-base (ULOOP_RELEASE_TRIGGER_BASE names another base than origin/main): %w", err)
 	}
@@ -101,7 +107,7 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 		if err != nil {
 			return nil, "", err
 		}
-		atTarget, err := releaseTriggerMarkersIn(ctx, repoRoot, baseRef, folder)
+		atTarget, err := releaseTriggerMarkersIn(ctx, repoRoot, target, folder)
 		if err != nil {
 			return nil, "", err
 		}

@@ -46,12 +46,17 @@ ULOOP_RELEASE_TRIGGER_BASE=$(git -C "$WORKTREE" rev-parse HEAD)
 export ULOOP_RELEASE_TRIGGER_BASE
 
 assert_hook_refuses() {
-  before=$(git -C "$WORKTREE" status --porcelain)
-  if (cd "$WORKTREE" && sh .husky/pre-commit >/dev/null 2>&1); then
+  before=$(git -C "$WORKTREE" write-tree)
+  if (cd "$WORKTREE" && sh .husky/pre-commit >"$TMP_DIR/hook-output" 2>&1); then
     echo "The commit hook accepted a change without its marker: $1" >&2
     exit 1
   fi
-  if [ "$(git -C "$WORKTREE" status --porcelain)" != "$before" ]; then
+  if ! grep -q 'run `scripts/stamp-release-inputs.sh`' "$TMP_DIR/hook-output"; then
+    echo "The commit hook failed for another reason than the missing marker: $1" >&2
+    cat "$TMP_DIR/hook-output" >&2
+    exit 1
+  fi
+  if [ "$(git -C "$WORKTREE" write-tree)" != "$before" ]; then
     echo "The commit hook changed what is staged: $1" >&2
     exit 1
   fi
