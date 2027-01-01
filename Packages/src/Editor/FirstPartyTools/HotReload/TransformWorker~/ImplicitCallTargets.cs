@@ -340,15 +340,13 @@ internal static class ImplicitCallTargets
             yield break;
         }
 
-        AssignmentExpressionSyntax assignment = AssignmentTargetRules.AssignmentTargetedBy(elementAccess);
-        // Why the accessor a write calls: a ref-returning indexer has no setter, and a write goes
-        // through the reference its getter returns.
-        if (assignment != null)
+        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(elementAccess);
+        if (writes)
         {
             yield return (AssignmentTargetRules.AccessorCalledByWrite(property), IndexOrRangeConstruct);
         }
 
-        if (assignment == null || !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
+        if (reads)
         {
             yield return (property.GetMethod, IndexOrRangeConstruct);
         }
