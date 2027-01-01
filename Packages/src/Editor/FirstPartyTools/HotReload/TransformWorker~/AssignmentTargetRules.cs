@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -77,6 +78,29 @@ internal static class AssignmentTargetRules
     internal static IMethodSymbol AccessorCalledByWrite(IPropertySymbol property)
     {
         return IsWrittenThroughGetter(property) ? property.GetMethod : property.SetMethod;
+    }
+
+    /// <summary>
+    /// Whether an assignment to the property inside an object initializer needs an accessor that
+    /// code outside the assembly cannot call.
+    /// </summary>
+    // Why the store counts for `P = { ... }` as well, which only calls the getter: what stands
+    // inside the braces has uses that fail when the closure runs and that nothing refuses yet, so
+    // a property without a setter stays refused.
+    internal static bool IsInitializerOutOfReach(IPropertySymbol property, AssignmentExpressionSyntax assignment)
+    {
+        return AccessibilityRules.IsInaccessibleAccessor(AccessorCalledByWrite(property))
+            || (ReadsWhatItFills(assignment) && AccessibilityRules.IsInaccessibleAccessor(property.GetMethod));
+    }
+
+    // Why not for `P = { }` or `P = { Q = { } }`: with nothing to fill, the compiler calls no
+    // accessor at all.
+    private static bool ReadsWhatItFills(AssignmentExpressionSyntax assignment)
+    {
+        return assignment.Right is InitializerExpressionSyntax filled
+            && filled.Expressions.Any(element => element is not AssignmentExpressionSyntax inner
+                || !IsNestedInitializer(inner)
+                || ReadsWhatItFills(inner));
     }
 
     private static bool IsWrittenThroughGetter(IPropertySymbol property)
