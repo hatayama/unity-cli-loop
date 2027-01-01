@@ -152,6 +152,21 @@ func TestParseProtocolMinimumVersionValues_WhenMinimumVersionIsInvalid_Fails(t *
 	}
 }
 
+func TestRunProtocolMinimumVersionGuard_WhenMinimumVersionIsNotUpdated_Fails(t *testing.T) {
+	// Verifies a protocol bump that leaves the installer target as it was fails the run and says what is missing.
+	result := runProtocolMinimumVersionGuardCase(t, protocolMinimumVersionRefCase{
+		baseProtocol:      1,
+		baseProjectRunner: "3.0.0-beta.32",
+		headProtocol:      2,
+		headProjectRunner: "3.0.0-beta.32",
+	})
+
+	if result.exitCode != 1 {
+		t.Fatalf("expected exit code 1, got %d\nstdout: %s", result.exitCode, result.stdout)
+	}
+	assertProtocolMinimumVersionLogContains(t, result.stderr, "Protocol version changed, but")
+}
+
 func TestRunProtocolMinimumVersionGuard_WhenMinimumReleaseProtocolDiffers_Fails(t *testing.T) {
 	// Verifies changing the minimum version text is not enough when the release uses the old protocol.
 	result := runProtocolMinimumVersionGuardCase(t, protocolMinimumVersionRefCase{
