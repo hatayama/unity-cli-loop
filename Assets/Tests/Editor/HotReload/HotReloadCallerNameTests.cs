@@ -47,6 +47,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("return (string)HotReloadCallerNameTargets.ObjectOf();", "Run")]
         [TestCase("return 3.NameOn();", "3Run")]
         [TestCase("return \"a\".NameOn(\"b\");", "abRun")]
+        [TestCase("return \"a\".NameOn(\"b\", \"c\");", "abc")]
         [TestCase("return \"a\".NameOn(3);", "a3")]
         [TestCase("return \"a\".NameOn(name: \"c\", text: \"b\");", "abc")]
         [TestCase("return HotReloadCallerNameTargets.NameOn(3);", "3Run")]

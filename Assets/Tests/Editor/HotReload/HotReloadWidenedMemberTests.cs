@@ -45,6 +45,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal set;", "set;", "OnlySetHidden = 3", 3, "OnlySetHidden")]
         [TestCase("internal int this[", "public int this[", "this[1]", 8, "this[int]")]
         [TestCase("internal int Method(int", "public int Method(int", "Method(1)", 9, "Method(int)")]
+        [TestCase("internal T Return(T", "public T Return(T", "new HotReloadWidenedMemberBox<int>().Return(15)", 15, "Return(T)")]
         [TestCase("protected int ProtectedMethod", "public int ProtectedMethod", "ProtectedMethod()", 9, "ProtectedMethod()")]
         [TestCase("internal HotReloadWidenedMemberHost(", "public HotReloadWidenedMemberHost(", "new HotReloadWidenedMemberHost(5).FieldValue", 5, "HotReloadWidenedMemberHost(int)")]
         [TestCase("internal static class", "public static class", "HotReloadWidenedMemberHiddenClass.Method()", 12, "HotReloadWidenedMemberHiddenClass")]
@@ -111,12 +112,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: all of an async body, of an added method, and of a getter that needs an accessor runs
-        /// outside the member's assembly, so a use in their own statements is refused as well.
+        /// What: all of an async body, of an added method, of a getter that needs an accessor, and of a
+        /// body that raises an event runs outside the member's assembly, so a use in their own statements is refused as well.
         /// </summary>
         [TestCase("RunAsync", "public Task<int> RunAsync()\n        {\n            return Task.FromResult(-3);", "public async Task<int> RunAsync()\n        {\n            await Task.Yield(); return Field;")]
         [TestCase("Added", "        public int Run()\n", "        public int Added() { return Field; }\n\n        public int Run()\n")]
         [TestCase("get_RunValue", "return -2;", "Func<int> run = () => _unchanged; return run() + Field;")]
+        [TestCase("Run", "return -1;", "Unwatched?.Invoke(); return Field;")]
         public async Task Run_BodyOutsideTheAssemblyUsesAMemberMadePublic_IsRefused(string method, string compiledBody, string editedBody)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(method, "internal int Field", "public int Field", compiledBody, editedBody);

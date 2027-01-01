@@ -21,6 +21,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal event Action<int> Changed;
 
+        private event Action Unwatched;
+
         private int _unchanged = 6;
 
         public HotReloadWidenedMemberHost()
@@ -33,6 +35,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         public int FieldValue => Field;
+
+        public bool IsWatched => Unwatched != null;
 
         public int HandlerCount => Changed?.GetInvocationList().Length ?? 0;
 
@@ -81,13 +85,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
-    /// A generic class with an event that an edit makes public.
+    /// A generic class with members that an edit makes public.
     /// </summary>
     public sealed class HotReloadWidenedMemberBox<T>
     {
         internal event Action<T> Filled;
 
         public int HandlerCount => Filled?.GetInvocationList().Length ?? 0;
+
+        internal T Return(T value)
+        {
+            return value;
+        }
     }
 
     /// <summary>

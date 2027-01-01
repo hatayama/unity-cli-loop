@@ -68,7 +68,7 @@ internal static class WidenedMemberUseGuard
             case INamedTypeSymbol:
             case IFieldSymbol { IsConst: false }:
                 return new[] { symbol };
-            case IMethodSymbol method when method.MethodKind != MethodKind.LocalFunction:
+            case IMethodSymbol method:
                 return new[] { AccessibilityRules.UnreducedMethod(method) };
             case IPropertySymbol property:
                 (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(access);
