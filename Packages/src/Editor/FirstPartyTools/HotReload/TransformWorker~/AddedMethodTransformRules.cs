@@ -80,6 +80,7 @@ internal static class AddedMethodTransformRules
         SemanticModel semanticModel,
         MethodTransformDecision current,
         AddedMemberAccessLookup addedMemberAccess,
+        AddedEventLookup addedEvents,
         WorkerSourceUnit sourceUnit,
         IAssemblySymbol targetAssembly)
     {
@@ -130,6 +131,15 @@ internal static class AddedMethodTransformRules
                         HotReloadWorkerReasonCode.AccessorImplicitCallNoShape,
                         ImplicitCallTargets.DisplayName(hiddenIndexerAccessor),
                         ImplicitCallTargets.IndexOrRangeConstruct)));
+        }
+
+        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
+            semanticModel,
+            new[] { methodBodyNode },
+            addedEvents);
+        if (widenedUseReason != null)
+        {
+            return MethodTransformDecision.Skip(widenedUseReason);
         }
 
         if (current.UsesDelegation)

@@ -142,14 +142,26 @@ internal static class MethodTransformDecider
             return MethodTransformDecision.Skip(eventUseReason);
         }
 
-        bool closureInaccessible = InaccessibleAccessScanner.SubtreeHasInaccessibleMemberAccess(
-            semanticModel,
-            FindClosureBodies(bodyNode));
-        bool asyncIteratorInaccessible = IsAsyncOrIterator(methodDeclaration, bodyNode)
+        List<SyntaxNode> closures = FindClosureBodies(bodyNode);
+        bool closureInaccessible = InaccessibleAccessScanner.SubtreeHasInaccessibleMemberAccess(semanticModel, closures);
+        bool isAsyncOrIterator = IsAsyncOrIterator(methodDeclaration, bodyNode);
+        bool asyncIteratorInaccessible = isAsyncOrIterator
             && InaccessibleAccessScanner.SubtreeHasInaccessibleMemberAccess(semanticModel, new[] { bodyNode });
         // Why delegation is forced: a transplanted shim body still has to compile as C#, and C#
         // rejects raising or reading an event outside its declaring type whatever its visibility.
         bool eventAccessorsRequired = EventAccessorRules.BodyRequiresEventAccessors(bodyNode, semanticModel, addedEvents);
+
+        bool isDelegatedAsAWhole = isAsyncOrIterator
+            || eventAccessorsRequired
+            || (closureInaccessible && methodDeclaration == null);
+        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
+            semanticModel,
+            isDelegatedAsAWhole ? new List<SyntaxNode> { bodyNode } : closures,
+            addedEvents);
+        if (widenedUseReason != null)
+        {
+            return MethodTransformDecision.Skip(widenedUseReason);
+        }
 
         if (!closureInaccessible && !asyncIteratorInaccessible && !eventAccessorsRequired)
         {

@@ -167,6 +167,7 @@ internal static class AddedPropertyAccessorGuard
             typeState.SourceUnit.SemanticModel,
             decision,
             addedMemberAccess,
+            typeState.AddedEvents,
             typeState.SourceUnit,
             typeState.TargetAssembly);
         if (decision.SkipReason != null)

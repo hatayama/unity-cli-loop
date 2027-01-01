@@ -51,6 +51,7 @@ internal static class OrdinaryMethodTransformDecider
                 semanticModel,
                 decision,
                 typeState.AddedMemberAccess,
+                typeState.AddedEvents,
                 typeState.SourceUnit,
                 typeState.TargetAssembly);
         }

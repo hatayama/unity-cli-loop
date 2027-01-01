@@ -150,6 +150,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "which this code cannot reach, takes part in choosing the member.",
                     1).EndingWith(CompileCallToAction));
             templates.Add(
+                HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse,
+                Plain(
+                    "Uses '{0}', which this edit makes visible to other assemblies, in code that runs in one: a "
+                    + "lambda, a local function, an async or iterator body, or a member hot reload added. The "
+                    + "running one keeps the visibility of the last compile, so the use would fail. Leave its "
+                    + "modifier as it was until the next compile, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
                 Plain(
                     "Explicit interface implementations the compiled assembly does not hold yet, and accessors "

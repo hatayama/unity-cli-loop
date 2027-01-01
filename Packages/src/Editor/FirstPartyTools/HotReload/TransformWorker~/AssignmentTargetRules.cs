@@ -24,6 +24,18 @@ internal static class AssignmentTargetRules
     }
 
     /// <summary>
+    /// The member access that the node is the name of, or the node itself, so that the name and the
+    /// access around it are judged as the same use.
+    /// </summary>
+    // Why a `?.` member binding needs no case: before C# 14 it can only be read, as any other parent is.
+    internal static SyntaxNode AccessedExpression(SyntaxNode node)
+    {
+        return node.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == node
+            ? memberAccess
+            : node;
+    }
+
+    /// <summary>
     /// The assignment whose left side is the node, through any parentheses around it, or null.
     /// </summary>
     internal static AssignmentExpressionSyntax AssignmentTargetedBy(SyntaxNode node)

@@ -315,6 +315,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "public, so 'Targets.Pick(ArraySegment<int>)', which this code cannot reach, takes part in "
                 + "choosing the member. Run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse,
+                new[] { "Ns.Host.Count" },
+                "Uses 'Ns.Host.Count', which this edit makes visible to other assemblies, in code that runs in "
+                + "one: a lambda, a local function, an async or iterator body, or a member hot reload added. The "
+                + "running one keeps the visibility of the last compile, so the use would fail. Leave its "
+                + "modifier as it was until the next compile, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
                 NoArgs,
                 "Explicit interface implementations the compiled assembly does not hold yet, and accessors "

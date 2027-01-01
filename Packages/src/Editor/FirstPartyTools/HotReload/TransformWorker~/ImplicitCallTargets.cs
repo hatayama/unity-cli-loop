@@ -61,6 +61,14 @@ internal static class ImplicitCallTargets
         return FindReasonOrNull(AccessibilityRules.EnforcingModel(semanticModel), node, out _);
     }
 
+    /// <summary>The methods that the compiler calls for this node without a written call.</summary>
+    internal static IEnumerable<IMethodSymbol> FindCalledMethods(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return EnumerateTargets(semanticModel, node)
+            .Where(target => target.Method != null)
+            .Select(target => AccessibilityRules.UnreducedMethod(target.Method));
+    }
+
     private static WorkerReason FindReasonOrNull(SemanticModel semanticModel, SyntaxNode node, out bool metMissingTarget)
     {
         metMissingTarget = false;
