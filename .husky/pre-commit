@@ -71,12 +71,10 @@ if [ -n "$changed_asmdef_inputs" ]; then
 fi
 
 # A change to shared release inputs must also touch every package root it reaches, or that release misses it. The
-# path filter is coarser than the real list of inputs; the check passes when no marker is needed. Renames are listed
-# under both names, because a file that stops being an input is a change as well. Not while a merge is committed: the
-# staged files then hold the other side's changes as well, and CI judges the result.
-changed_shared_inputs="$(git -c core.quotePath=false diff --cached --name-only --no-renames \
-  | grep -E '^(cli/common/|scripts/install\.sh$|scripts/install\.ps1$|cli/(dispatcher|project-runner)/release-triggers/)' || true)"
-
-if [ -n "$changed_shared_inputs" ] && [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+# paths are coarser than the real list of inputs; the check passes when no marker is needed. The package roots are
+# among them because a commit can take back what stood there. Not while a merge is committed: the staged files then hold
+# the other side's changes as well, and CI judges the result.
+if [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] && ! git diff --cached --quiet -- \
+  cli/common cli/dispatcher cli/project-runner scripts/install.sh scripts/install.ps1; then
   scripts/stamp-release-inputs.sh --check || exit 1
 fi

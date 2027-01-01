@@ -120,6 +120,9 @@ func TestRunReleaseTriggerMarkerMarksEveryMergedSharedChange(t *testing.T) {
 		{"shared by both", func(repo releaseTriggerGuardRepo) { repo.commitMarked(sharedInput, "changed\n") }, true},
 		{"dispatcher only", func(repo releaseTriggerGuardRepo) { repo.commitMarked("cli/common/version/compare.go", "changed\n") }, false},
 		{"installer", func(repo releaseTriggerGuardRepo) { repo.commitMarked("scripts/install.sh", "changed\n") }, false},
+		{"structure of the tool catalog", func(repo releaseTriggerGuardRepo) {
+			repo.commitMarked(CatalogRelativePath, mergeBaseCatalogStructural+"\n")
+		}, true},
 		{"file name with a space", func(repo releaseTriggerGuardRepo) {
 			repo.commitMarked("cli/common/clicore/new helper.go", "changed\n")
 		}, true},
@@ -265,6 +268,28 @@ func TestRunReleaseTriggerMarkerLetsParallelBranchesMerge(t *testing.T) {
 	}
 }
 
+// Verifies a branch on top of another one gets a marker of its own once the other one is merged, although it holds the
+// other one's marker, which was new to its base.
+func TestRunReleaseTriggerMarkerReplacesAMarkerTheTargetHolds(t *testing.T) {
+	repo := newReleaseTriggerMarkerRepo(t)
+	repo.commitMarked(sharedInput, "first\n")
+	runGitInRepo(t, repo.root, "switch", "-q", "-c", "second")
+	repo.commitMarked("cli/common/clicore/second.go", "second\n")
+	repo.squashIntoMain("topic")
+	runGitInRepo(t, repo.root, "switch", "-q", "second")
+	if exitCode, _, _ := runReleaseTriggerMarkerForTest(ReleaseTriggerMarkerConfig{RepositoryRoot: repo.root, BaseRef: "main", CheckOnly: true}); exitCode != 1 {
+		t.Fatalf("expected the check to miss a marker, got exit code %d", exitCode)
+	}
+
+	repo.mark()
+	repo.commitStaged("mark again")
+
+	added := repo.squashIntoMain("second")
+	if !strings.Contains(added, dispatcherMarkers) || !strings.Contains(added, projectRunnerMarkers) {
+		t.Fatalf("expected the merge to add a marker to both packages, got %q", added)
+	}
+}
+
 // Verifies the check refuses a commit whose markers are missing, says what to do, and changes neither the staged files
 // nor the checkout; the same commit goes through once the markers are staged.
 func TestRunReleaseTriggerMarkerCheckRefusesWithoutChangingAnything(t *testing.T) {
@@ -274,7 +299,7 @@ func TestRunReleaseTriggerMarkerCheckRefusesWithoutChangingAnything(t *testing.T
 
 	output, err := repo.tryCommit("-m", "unmarked")
 
-	if err == nil || !strings.Contains(output, "Run `scripts/stamp-release-inputs.sh`") {
+	if err == nil || !strings.Contains(output, "run `scripts/stamp-release-inputs.sh`") {
 		t.Fatalf("expected a refusal that names the script, got %v: %s", err, output)
 	}
 	if after := runGitInRepoOutput(t, repo.root, "status", "--porcelain"); after != before {

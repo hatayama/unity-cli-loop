@@ -58,7 +58,7 @@ func RunReleaseTriggerMarker(ctx context.Context, stdout io.Writer, stderr io.Wr
 	}
 	if config.CheckOnly {
 		writeReleaseTriggerLine(stderr, "The release trigger markers do not match this branch's change to shared release inputs. "+
-			"Run `scripts/stamp-release-inputs.sh`, then commit what is staged without naming files.")
+			"Stage the change, run `scripts/stamp-release-inputs.sh`, then commit what is staged without naming files.")
 		return 1
 	}
 	for _, update := range updates {
@@ -101,18 +101,25 @@ func planReleaseTriggerMarkers(ctx context.Context, repoRoot string, baseRef str
 		if err != nil {
 			return nil, "", err
 		}
-		if update := planReleaseTriggerMarkerUpdate(folder, slices.Contains(reached, root), atBase, staged); update != nil {
+		atTarget, err := releaseTriggerMarkersIn(ctx, repoRoot, baseRef, folder)
+		if err != nil {
+			return nil, "", err
+		}
+		if update := planReleaseTriggerMarkerUpdate(folder, slices.Contains(reached, root), atBase, atTarget, staged); update != nil {
 			updates = append(updates, *update)
 		}
 	}
 	return updates, base, nil
 }
 
-// planReleaseTriggerMarkerUpdate returns nil when the folder is as it should be.
-func planReleaseTriggerMarkerUpdate(folder string, reached bool, atBase []string, staged []string) *releaseTriggerMarkerUpdate {
+// planReleaseTriggerMarkerUpdate returns nil when the folder is as it should be. atBase is what the folder held where
+// the branch left its target, atTarget what it holds at the target now.
+func planReleaseTriggerMarkerUpdate(folder string, reached bool, atBase []string, atTarget []string, staged []string) *releaseTriggerMarkerUpdate {
 	own := withoutStrings(staged, atBase)
 	if reached {
-		if len(own) > 0 {
+		// Why the target as well: a branch on top of another one shares its marker. Once the other one is merged, that
+		// marker adds nothing any more.
+		if len(withoutStrings(own, atTarget)) > 0 {
 			return nil
 		}
 		// The earlier markers have done their work, so they go whenever a new one comes.

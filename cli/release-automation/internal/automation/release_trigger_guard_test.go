@@ -299,17 +299,18 @@ func TestReleaseTriggerGuardAcceptsInstallerChangesWithDispatcherTrigger(t *test
 	}
 }
 
-// Verifies backslash-separated changed paths are normalized before matching.
-func TestReleaseTriggerGuardNormalizesWindowsPaths(t *testing.T) {
+// Verifies file names that only look like files of a package do not count as changes of it.
+func TestReleaseTriggerGuardTakesFileNamesAsTheyAre(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
-		`cli\common\clicore\output.go`,
-		`cli\dispatcher\release-triggers\0123`,
-		`cli\project-runner\release-triggers\0123`,
+		"cli/common/clicore/output.go",
+		`cli/dispatcher\notes.md`,
+		" cli/project-runner/notes.md",
 	})
 
-	if len(result.Violations) != 0 {
-		t.Fatalf("expected no violations after path normalization, got %v", result.Violations)
+	if len(result.Violations) != 1 {
+		t.Fatalf("expected one violation, got %v", result.Violations)
 	}
+	assertStringSlicesEqual(t, result.Violations[0].MissingTriggerRoots, []string{"cli/dispatcher/", "cli/project-runner/"}, "missing roots")
 }
 
 // Verifies the warning lists the changed inputs, missing roots, and the stamp command.

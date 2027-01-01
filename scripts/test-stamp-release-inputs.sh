@@ -45,12 +45,30 @@ git -C "$ROOT_DIR" worktree add -q --detach "$WORKTREE" HEAD
 ULOOP_RELEASE_TRIGGER_BASE=$(git -C "$WORKTREE" rev-parse HEAD)
 export ULOOP_RELEASE_TRIGGER_BASE
 
-stage_installer_change
-if (cd "$WORKTREE" && sh .husky/pre-commit >/dev/null 2>&1); then
-  echo "The commit hook accepted a change without its marker." >&2
-  exit 1
-fi
+assert_hook_refuses() {
+  before=$(git -C "$WORKTREE" status --porcelain)
+  if (cd "$WORKTREE" && sh .husky/pre-commit >/dev/null 2>&1); then
+    echo "The commit hook accepted a change without its marker: $1" >&2
+    exit 1
+  fi
+  if [ "$(git -C "$WORKTREE" status --porcelain)" != "$before" ]; then
+    echo "The commit hook changed what is staged: $1" >&2
+    exit 1
+  fi
+}
 
+stage_installer_change
+assert_hook_refuses "staged change"
+
+# `git commit -a` and `git commit <file>` hand the hook an index of their own, and the usual one lacks the change.
+cp "$(cd "$WORKTREE" && git rev-parse --git-path index)" "$TMP_DIR/index"
+git -C "$WORKTREE" reset -q
+GIT_INDEX_FILE="$TMP_DIR/index"
+export GIT_INDEX_FILE
+assert_hook_refuses "change in the index of the commit"
+unset GIT_INDEX_FILE
+
+stage_installer_change
 merge_head=$(cd "$WORKTREE" && git rev-parse --git-path MERGE_HEAD)
 git -C "$WORKTREE" rev-parse HEAD > "$merge_head"
 if ! (cd "$WORKTREE" && sh .husky/pre-commit); then

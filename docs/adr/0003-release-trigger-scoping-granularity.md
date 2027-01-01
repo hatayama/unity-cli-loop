@@ -127,7 +127,7 @@ back to what they were in a later commit, or another branch can make the same ch
 then nothing would be left under the root for release-please to see. For the same reason the
 name is random: a name derived from the change would be the same in two branches that make it.
 
-The commit hook only checks. A hook that stages files leaves them behind when the commit is given
+The commit hook only checks the markers. A hook that stages files leaves them behind when the commit is given
 up, and Git drops them from the index after a commit of named files.
 
 release-please has no setting for files outside a package root that count as its changes
