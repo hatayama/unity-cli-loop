@@ -19,7 +19,7 @@ internal static class OrdinaryMethodTransformDecider
         SyntaxNode methodBodyNode =
             (SyntaxNode)methodDeclaration.Body ?? methodDeclaration.ExpressionBody;
         WorkerReason addedSkip = isAddedMethod
-            ? MethodTransformDecider.EvaluateAddedMethodSkipReason(methodSymbol, methodDeclaration)
+            ? AddedMethodTransformRules.EvaluateAddedMethodSkipReason(methodSymbol, methodDeclaration)
             : null;
         WorkerReason earlySkip = addedSkip
             ?? BaseCallRules.EvaluateHostSkipReason(
@@ -44,7 +44,7 @@ internal static class OrdinaryMethodTransformDecider
                 typeState.SourceUnit.PatchBinding);
         if (isAddedMethod && decision.SkipReason == null)
         {
-            decision = MethodTransformDecider.DecideAddedMethodAccessors(
+            decision = AddedMethodTransformRules.DecideAddedMethodAccessors(
                 methodSymbol,
                 typeState.TypeSymbol,
                 methodBodyNode,
