@@ -27,7 +27,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     continue;
                 }
 
-                if (HotReloadUnityMessageDetector.Classify(shim, out Type _)
+                if (HotReloadUnityMessageDetector.Classify(member.MethodName, shim, out Type _)
                     != HotReloadUnityMessageDetector.Classification.Forwarded)
                 {
                     continue;

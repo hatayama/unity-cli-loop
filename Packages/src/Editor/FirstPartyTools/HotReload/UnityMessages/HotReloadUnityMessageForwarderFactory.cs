@@ -65,7 +65,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal static HotReloadUnityMessageBinding CreateBinding(
             Type targetType,
-            IReadOnlyList<MethodInfo> shims)
+            IReadOnlyList<HotReloadUnityMessageShim> shims)
         {
             Debug.Assert(targetType != null, "targetType must not be null.");
             Debug.Assert(shims != null && shims.Count > 0, "A binding needs at least one shim.");
@@ -78,11 +78,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             Type[][] parameterTypes = new Type[count][];
             for (int slot = 0; slot < count; slot++)
             {
-                MethodInfo shim = shims[slot];
-                // Why the member name and not the shim's: Unity dispatches on the name the user
-                // wrote, while the shim carries the marker and number the worker appended to keep
-                // its own names apart.
-                string messageName = HotReloadUnityMessageDetector.ResolveMemberName(shim);
+                MethodInfo shim = shims[slot].Method;
+                string messageName = shims[slot].MessageName;
                 // One proxy type cannot declare the same message twice, and the same message added
                 // to one type from two files is an edit the user has to resolve, not a shape this
                 // can pick a winner for.

@@ -6,8 +6,8 @@ using UnityEngine;
 namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 {
     /// <summary>
-    /// Decides, from a generated shim method alone, whether an added method is a Unity message a
-    /// proxy component can forward to a live instance, a Unity message that needs a compile, or
+    /// Decides, from the name of an added method and its generated shim, whether it is a Unity message
+    /// a proxy component can forward to a live instance, a Unity message that needs a compile, or
     /// an ordinary added method hot reload treats as before.
     /// </summary>
     internal static class HotReloadUnityMessageDetector
@@ -16,12 +16,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // The worker is built as a separate program and shares no file with this assembly, so the
         // receiver parameter name is the only contract between them.
         internal const string ReceiverParameterName = "__uloopInstance";
-
-        // Keep in sync with TransformWorker~/ShimNameAllocator.NextShimMethodName. A shim is named
-        // after the member plus this marker and a number, so the name Unity dispatches on is only
-        // recoverable by taking that suffix back off. ShimPlacement leaves the suffix out where the
-        // body has the compiler fill in the name of its member.
-        internal const string ShimMethodNameMarker = "__shim";
 
         /// <summary>What a shim method is, as far as Unity's message dispatch is concerned.</summary>
         internal enum Classification
@@ -32,44 +26,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         }
 
         /// <summary>
-        /// The member name behind a shim method: the shim's own name without the marker and number
-        /// the worker appended. A name without them is returned unchanged.
-        /// </summary>
-        internal static string ResolveMemberName(MethodInfo shim)
-        {
-            Debug.Assert(shim != null, "shim must not be null.");
-            string shimName = shim.Name;
-            int markerStart = shimName.LastIndexOf(ShimMethodNameMarker, StringComparison.Ordinal);
-            // Why a marker at index 0 is left alone: the member name before it would be empty, and
-            // a method actually named "__shim0" is not one of ours to rewrite.
-            if (markerStart <= 0)
-            {
-                return shimName;
-            }
-
-            int digitsStart = markerStart + ShimMethodNameMarker.Length;
-            if (digitsStart == shimName.Length)
-            {
-                return shimName;
-            }
-
-            for (int index = digitsStart; index < shimName.Length; index++)
-            {
-                if (!char.IsDigit(shimName[index]))
-                {
-                    return shimName;
-                }
-            }
-
-            return shimName.Substring(0, markerStart);
-        }
-
-        /// <summary>
-        /// Classifies one shim method and reports the receiver type it was declared on. targetType
+        /// Classifies one added method and reports the receiver type it was declared on. targetType
         /// is null exactly when the result is NotUnityMessage.
         /// </summary>
-        internal static Classification Classify(MethodInfo shim, out Type targetType)
+        /// <param name="methodName">The name of the method in metadata, as the worker reports it.</param>
+        /// <param name="shim">The shim that runs the method. Its own name says nothing certain.</param>
+        internal static Classification Classify(string methodName, MethodInfo shim, out Type targetType)
         {
+            Debug.Assert(!string.IsNullOrEmpty(methodName), "methodName must not be empty.");
             Debug.Assert(shim != null, "shim must not be null.");
             targetType = null;
             ParameterInfo[] parameters = shim.GetParameters();
@@ -88,8 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Classification.NotUnityMessage;
             }
 
-            string memberName = ResolveMemberName(shim);
-            if (!HotReloadUnityMessageNames.IsKnownMessage(memberName))
+            if (!HotReloadUnityMessageNames.IsKnownMessage(methodName))
             {
                 return Classification.NotUnityMessage;
             }
@@ -108,7 +71,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 return Classification.NotForwarded;
             }
 
-            return HotReloadUnityMessageNames.IsForwarded(memberName)
+            return HotReloadUnityMessageNames.IsForwarded(methodName)
                 ? Classification.Forwarded
                 : Classification.NotForwarded;
         }

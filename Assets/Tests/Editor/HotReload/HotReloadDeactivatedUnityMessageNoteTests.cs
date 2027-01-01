@@ -27,8 +27,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             MethodInfo ordinaryMethod = typeof(string).GetMethod(nameof(string.IsNullOrEmpty));
             List<HotReloadAddedMemberInfo> members = new List<HotReloadAddedMemberInfo>
             {
-                new HotReloadAddedMemberInfo(UpdateKey, FilePath, forwardedShim),
-                new HotReloadAddedMemberInfo(HelperKey, FilePath, ordinaryMethod),
+                new HotReloadAddedMemberInfo(UpdateKey, FilePath, forwardedShim, methodName: "Update"),
+                new HotReloadAddedMemberInfo(HelperKey, FilePath, ordinaryMethod, methodName: "Helper"),
                 new HotReloadAddedMemberInfo("Player.Pending()", FilePath, null),
             };
 

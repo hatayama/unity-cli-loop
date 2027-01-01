@@ -227,7 +227,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                     methodKey,
                     shim,
                     projectRelativePath,
-                    "Update",
+                    shim.Name,
                     "Fixture",
                     HotReloadUnreadInvocationCounter.Field);
         }

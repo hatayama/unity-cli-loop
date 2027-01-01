@@ -99,6 +99,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a property named like a message is none, although the patch of a setter that leaves a
+        /// caller name out has the name and the parameter of the message.
+        /// </summary>
+        [Test]
+        public async Task Tick_AfterAddedPropertyNamedLikeAMessage_AttachesNoProxy()
+        {
+            HotReloadAddedUnityMessageFixture target = CreateFixture();
+            HotReloadOrchestratorResult result = await RunWithAddedMemberAsync(
+                "AddedUnityMessageProperty.cs",
+                "        private bool OnApplicationFocus { get { return false; } set { Count(); } }\n\n"
+                + "        private void Count([System.Runtime.CompilerServices.CallerMemberName] string name = \"\")\n"
+                + "        {\n            Counter++;\n        }");
+
+            Forwarding.Tick();
+
+            FindAdded(result, "set_OnApplicationFocus");
+            Assert.That(target.gameObject.GetComponents<HotReloadUnityMessageProxy>(), Is.Empty);
+        }
+
+        /// <summary>
         /// What: after the run, a tick puts one proxy on the instance already in the scene, and the
         /// message the proxy receives reaches the added method on that instance.
         /// </summary>

@@ -330,12 +330,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private static HotReloadUnityMessageBinding CreateBinding(Type shimHost, Type targetType, string[] messageNames)
         {
-            List<MethodInfo> shims = new List<MethodInfo>();
+            List<HotReloadUnityMessageShim> shims = new List<HotReloadUnityMessageShim>();
             foreach (string messageName in messageNames)
             {
                 MethodInfo shim = shimHost.GetMethod(messageName, BindingFlags.Public | BindingFlags.Static);
                 Assert.That(shim, Is.Not.Null, "The fixture shim method must exist.");
-                shims.Add(shim);
+                shims.Add(new HotReloadUnityMessageShim(messageName, shim));
             }
 
             return HotReloadUnityMessageForwarderFactory.CreateBinding(targetType, shims);

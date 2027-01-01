@@ -474,16 +474,16 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         // The note an added method's row carries. A Unity message needs its own answer because the
         // worker cannot give one: whether the engine reaches the method is decided here, from the
-        // shim's receiver type and its signature.
+        // method's name and the shim's receiver type and signature.
         private static string ResolveAddedLifecycleNote(
             HotReloadEntryResolution.ResolvedEntry resolved,
             List<string> unforwardedUnityMessageLabels)
         {
             HotReloadUnityMessageDetector.Classification classification =
-                HotReloadUnityMessageDetector.Classify(resolved.ShimMethod, out Type _);
+                HotReloadUnityMessageDetector.Classify(resolved.Entry.methodName, resolved.ShimMethod, out Type _);
             if (classification == HotReloadUnityMessageDetector.Classification.Forwarded)
             {
-                return HotReloadUnityMessageDetector.ResolveMemberName(resolved.ShimMethod) == "Start"
+                return resolved.Entry.methodName == "Start"
                     ? HotReloadUnityMessageNotes.ForwardedStart
                     : HotReloadUnityMessageNotes.Forwarded;
             }
