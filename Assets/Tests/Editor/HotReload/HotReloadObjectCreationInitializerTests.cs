@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,7 +31,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string NestedDeclaration = "public sealed class Nested\n";
 
         private const string AddedNestedDeclaration =
-            "public sealed class AddedNested\n        {\n            public static int Number = 1;\n        }\n\n        "
+            "public sealed class AddedNested : HotReloadObjectCreationNumbers\n        {\n            public static int Number = 1;\n        }\n\n        "
             + NestedDeclaration;
 
         private const string OriginalRead =
@@ -298,7 +300,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase(NestedDeclaration, AddedNestedDeclaration, "new AddedNested[0]")]
         [TestCase(NestedDeclaration, AddedNestedDeclaration, "typeof(AddedNested)")]
         [TestCase(NestedDeclaration, AddedNestedDeclaration, "default(AddedNested)")]
-        [TestCase(NestedDeclaration, AddedNestedDeclaration, "AddedNested.Number")]
+        [TestCase(NestedDeclaration, AddedNestedDeclaration, "AddedNested.Inherited")]
         [TestCase(NestedDeclaration, AddedNestedDeclaration, "System.Array.Empty<AddedNested>()")]
         [TestCase(NestedDeclaration, AddedNestedDeclaration, "(System.Func<object, object>)(item => item as AddedNested)")]
         public async Task Run_CreationOnlyThisEditMakesPossible_SkipsTheReaderAndKeepsItsBody(
@@ -320,21 +322,67 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a creation that takes its type from the field is refused as well when that type has
-        /// an argument that the same edit adds as a nested type.
+        /// What: an initializer that reaches a nested type of the same edit without naming it is
+        /// refused as well: a creation that takes its type from the field, and a name that a using
+        /// directive gives to a type with such an argument.
         /// </summary>
-        [Test]
-        public async Task Run_CreationWithoutANameOfAnAddedNestedType_SkipsTheReader()
+        [TestCase("private System.Collections.Generic.List<AddedNested> _value = new();")]
+        [TestCase("private System.Type _value = typeof(AddedItems);")]
+        [TestCase("private System.Type _value = typeof(AddedArrays);")]
+        [TestCase("private System.Type _value = typeof(AddedInner);")]
+        public async Task Run_InitializerWithoutTheNameOfAnAddedNestedType_SkipsTheReader(string fieldDeclaration)
         {
+            const string lastUsing = "using System.Runtime.CompilerServices;\n";
+            const string host = "io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadObjectCreationHost";
             HotReloadOrchestratorResult result = await RunSourceAsync(
                 WithEditedRead(
                         ReadFixture(),
-                        "private System.Collections.Generic.List<AddedNested> _value = new();",
+                        fieldDeclaration,
                         "return _value == null ? 0 : 1;")
-                    .Replace(NestedDeclaration, AddedNestedDeclaration));
+                    .Replace(NestedDeclaration, AddedNestedDeclaration)
+                    .Replace(
+                        lastUsing,
+                        lastUsing
+                            + "using AddedItems = System.Collections.Generic.List<" + host + ".AddedNested>;\n"
+                            + "using AddedArrays = System.Collections.Generic.List<" + host + ".AddedNested[]>;\n"
+                            + "using AddedInner = io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload"
+                            + ".HotReloadObjectCreationGenericOuter<" + host + ".AddedNested>.Inner;\n"));
 
             Assert.That(FindSkippedReason(result), Does.Contain(RefusalFragment), Describe(result));
             Assert.That(new HotReloadObjectCreationHost().Read(), Is.EqualTo(-1), Describe(result));
+        }
+
+        /// <summary>
+        /// What: an initializer is refused as well when it reads, through a using directive, a member
+        /// of a nested type that another file of the same reload adds.
+        /// </summary>
+        [Test]
+        public async Task Run_InitializerReadsAMemberOfANestedTypeAddedInAnotherFile_SkipsTheReader()
+        {
+            const string lastUsing = "using System.Threading.Tasks;\n";
+            const string member = "        public string Run()\n";
+            string readerPath = Path.Combine(Path.GetDirectoryName(ResolveFixturePath()), "HotReloadCallerNameHost.cs");
+            string editedReader = File.ReadAllText(readerPath).Replace("\r\n", "\n")
+                .Replace(
+                    lastUsing,
+                    lastUsing + "using static io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadObjectCreationHost.AddedNested;\n")
+                .Replace(member, "        private int _added = Number;\n\n" + member)
+                .Replace("return \"compiled Run\";", "return _added.ToString();");
+            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { ResolveFixturePath(), readerPath },
+                contentPathOverride: null,
+                CancellationToken.None,
+                new Dictionary<string, string>
+                {
+                    [ResolveFixturePath()] = HotReloadTestSourceWriter.WriteEditedSource(
+                        EditedFileName,
+                        ReadFixture().Replace(NestedDeclaration, AddedNestedDeclaration)),
+                    [readerPath] = HotReloadTestSourceWriter.WriteEditedSource("ObjectCreationOtherFile.cs", editedReader)
+                });
+
+            HotReloadMethodOutcome outcome = result.Methods.Single(row => row.Method.Contains("HotReloadCallerNameHost.Run("));
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), Describe(result));
+            Assert.That(outcome.Reason, Does.Contain(RefusalFragment), Describe(result));
         }
 
         private static Task<HotReloadOrchestratorResult> RunEditedAsync(string fieldDeclaration, string readBody)

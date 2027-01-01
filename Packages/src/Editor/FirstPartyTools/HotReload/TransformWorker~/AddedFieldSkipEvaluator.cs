@@ -197,18 +197,32 @@ internal static class AddedFieldSkipEvaluator
 
     // Why only a nested type: one that the edit adds beside the others is compiled along with the
     // patch, and one inside a type waits for the next compile.
+    // Why the type around a member as well: a using directive can leave it out of the source, and the
+    // shim spells it out.
     private static bool NamesAddedNestedType(SemanticModel semanticModel, SyntaxNode node, WorkerTypeHome home)
     {
-        return node is SimpleNameSyntax
-            && semanticModel.GetSymbolInfo(node).Symbol is INamedTypeSymbol type
-            && IsAddedNestedType(type, home);
+        ISymbol named = node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null;
+        return ContainsAddedNestedType(named as ITypeSymbol ?? named?.ContainingType, home);
     }
 
-    private static bool IsAddedNestedType(INamedTypeSymbol type, WorkerTypeHome home)
+    private static bool ContainsAddedNestedType(ITypeSymbol type, WorkerTypeHome home)
     {
-        return type.ContainingType != null
-            && !type.DeclaringSyntaxReferences.IsEmpty
-            && home.FindCompiledType(type.OriginalDefinition) == null;
+        if (type is IArrayTypeSymbol arrayType)
+        {
+            return ContainsAddedNestedType(arrayType.ElementType, home);
+        }
+
+        if (type is not INamedTypeSymbol namedType)
+        {
+            return false;
+        }
+
+        bool isAdded = namedType.ContainingType != null
+            && !namedType.DeclaringSyntaxReferences.IsEmpty
+            && home.FindCompiledType(namedType.OriginalDefinition) == null;
+        return isAdded
+            || ContainsAddedNestedType(namedType.ContainingType, home)
+            || namedType.TypeArguments.Any(argument => ContainsAddedNestedType(argument, home));
     }
 
     // Why beside the check of the property itself: a visible property may have a hidden accessor.
@@ -266,7 +280,8 @@ internal static class AddedFieldSkipEvaluator
         INamedTypeSymbol constructedType = constructor?.ContainingType;
         if (constructedType == null
             || constructedType.ContainingAssembly == null
-            || constructor.DeclaredAccessibility != Accessibility.Public)
+            || constructor.DeclaredAccessibility != Accessibility.Public
+            || ContainsAddedNestedType(constructedType, home))
         {
             return false;
         }
@@ -360,8 +375,7 @@ internal static class AddedFieldSkipEvaluator
             }
         }
 
-        if (IsAddedNestedType(namedType, home)
-            || (namedType.ContainingType != null && !IsVisibleAsCompiled(namedType.ContainingType, home)))
+        if (namedType.ContainingType != null && !IsVisibleAsCompiled(namedType.ContainingType, home))
         {
             return false;
         }

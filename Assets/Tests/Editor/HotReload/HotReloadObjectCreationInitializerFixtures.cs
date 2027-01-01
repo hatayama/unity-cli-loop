@@ -21,6 +21,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A compiled base for a type that an edit adds.
+    /// </summary>
+    public class HotReloadObjectCreationNumbers
+    {
+        public static int Inherited = 1;
+    }
+
+    /// <summary>
     /// A public constructor on a type the shim assembly cannot name.
     /// </summary>
     internal sealed class HotReloadObjectCreationInternalType
