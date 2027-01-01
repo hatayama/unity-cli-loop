@@ -38,3 +38,24 @@ func gitFileAtRef(ctx context.Context, repoRoot string, ref string, path string)
 	}
 	return nil, false, fmt.Errorf("git show %s:%s failed: %w", ref, path, err)
 }
+
+// gitFilesChangedBetween lists the files that differ between two commits or trees.
+func gitFilesChangedBetween(ctx context.Context, repoRoot string, base string, head string) ([]string, error) {
+	output, err := gitOutput(ctx, repoRoot, "diff", "--name-only", base, head)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(output), nil
+}
+
+// gitOutput runs git in repoRoot and returns what it printed; a failure carries what git said about it.
+func gitOutput(ctx context.Context, repoRoot string, args ...string) (string, error) {
+	command := exec.CommandContext(ctx, "git", append([]string{"-C", repoRoot}, args...)...)
+	stderr := strings.Builder{}
+	command.Stderr = &stderr
+	output, err := command.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s failed: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return string(output), nil
+}

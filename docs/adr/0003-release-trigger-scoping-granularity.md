@@ -20,9 +20,9 @@ We do not add symbol-level reachability analysis to suppress the resulting no-op
 
 release-please attributes a commit to a component only when the commit touches that
 component's package root (`Packages/src/`, `cli/dispatcher/`, `cli/project-runner/`).
-Shared release inputs live outside those roots, so `scripts/stamp-release-inputs.sh` writes
-`shared-inputs-stamp.json` into each affected root to make the commit visible to that
-component's release. Operational rules: `docs/shared-release-inputs.md`.
+Shared release inputs live outside those roots, so `scripts/stamp-release-inputs.sh` adds a
+marker file to each affected root to make the commit visible to that component's release.
+Operational rules: `docs/shared-release-inputs.md`.
 
 This produces releases with no shipped change. `cli/common/errors/busy_editor_state.go` is
 the worked example. Its helpers are unexported and reachable only through
@@ -34,9 +34,8 @@ difference was the version stamp.
 Two facts about the mechanism are worth recording, because both were guessed wrong when
 this question was reopened in 2026-07-28 review:
 
-- `sharedInputsHash` is a change marker, not a compared value. Nothing reads it across
-  commits: the guard never reads it, and its only consumers are the script that writes it
-  and that script's own self-test. Its scope can change freely without breaking anything.
+- The marker only makes a commit visible; its content is not a compared value. Nothing reads
+  it across commits, and the guard looks only at which files changed.
 - The gap is not a limit of static analysis. Coupling between components here is carried by
   types and symbols, so a call graph can resolve it: the repository already runs
   symbol-level reachability in CI via govulncheck, Go product code contains zero direct
@@ -114,3 +113,15 @@ until the next real CLI release; it cannot produce functional version skew.
 
 Reversal condition: withdraw this exception if embedded descriptions start to
 affect runtime behavior, or if the CLI stops reloading them from SKILL.md.
+
+## Addendum (2027-01-01): one marker file for each change
+
+The marker used to be one JSON file in each root that held a hash of all shared inputs. Every
+branch that changed a shared input rewrote the same line, so any two of them conflicted,
+although nothing read the value. Each change now adds a file with a name of its own and removes
+the earlier ones, and a branch that touches the root anyway adds none. The rules for which
+change reaches which component are unchanged, and they now exist only in the guard: the script
+asks it instead of repeating them in shell.
+
+release-please has no setting for files outside a package root that count as its changes
+(checked in 17.3.0). Reversal condition: remove the markers if it gains one.

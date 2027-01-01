@@ -22,10 +22,7 @@ type releaseTriggerRule struct {
 // (the common module, installer assets) need a companion change inside each
 // consuming package root or the change never reaches a release.
 //
-// These rules are re-encoded as shell in scripts/stamp-release-inputs.sh
-// (list_shared_common_inputs / list_dispatcher_only_common_inputs /
-// list_dispatcher_script_inputs); update both together. scripts/test-stamp-release-inputs.sh
-// covers the same shared, dispatcher-only, installer, and ignored input cases.
+// RunReleaseTriggerMarker adds that companion change from these same rules.
 var releaseTriggerRules = []releaseTriggerRule{
 	{
 		inputDescription: "common module sources shared by dispatcher and project runner",
@@ -99,12 +96,27 @@ func AnalyzeReleaseTriggerGuardForRefs(
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to resolve git repository root: %w", err)
 	}
 
-	changedFiles, err := gitChangedFiles(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	mergeBase, err := gitMergeBase(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	if err != nil {
+		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to resolve merge-base: %w", err)
+	}
+	return analyzeReleaseTriggerChange(ctx, repoRoot, mergeBase, config.HeadRef)
+}
+
+// analyzeReleaseTriggerChange checks the change that leads from the commit base to head, which may also be a
+// tree that no commit holds yet.
+func analyzeReleaseTriggerChange(
+	ctx context.Context,
+	repoRoot string,
+	base string,
+	head string,
+) (ReleaseTriggerGuardResult, error) {
+	changedFiles, err := gitFilesChangedBetween(ctx, repoRoot, base, head)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, fmt.Errorf("failed to inspect changed files: %w", err)
 	}
 
-	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, config, changedFiles)
+	filteredFiles, skipped, err := filterDescriptionOnlyCatalogChange(ctx, repoRoot, base, head, changedFiles)
 	if err != nil {
 		return ReleaseTriggerGuardResult{}, err
 	}
@@ -133,27 +145,23 @@ func withoutDescriptionOnlyCatalogChange(changedFiles []string, shapeChanged boo
 func filterDescriptionOnlyCatalogChange(
 	ctx context.Context,
 	repoRoot string,
-	config ReleaseTriggerGuardConfig,
+	base string,
+	head string,
 	changedFiles []string,
 ) ([]string, bool, error) {
 	if !changedFilesIncludeCatalog(changedFiles) {
 		return changedFiles, false, nil
 	}
 
-	mergeBase, err := gitMergeBase(ctx, repoRoot, config.BaseRef, config.HeadRef)
+	baseContent, baseExists, err := gitFileAtRef(ctx, repoRoot, base, CatalogRelativePath)
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to resolve merge-base for catalog shape: %w", err)
-	}
-
-	baseContent, baseExists, err := gitFileAtRef(ctx, repoRoot, mergeBase, CatalogRelativePath)
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to read catalog at merge-base: %w", err)
+		return nil, false, fmt.Errorf("failed to read catalog at base: %w", err)
 	}
 	if !baseExists {
 		return changedFiles, false, nil
 	}
 
-	headContent, headExists, err := gitFileAtRef(ctx, repoRoot, config.HeadRef, CatalogRelativePath)
+	headContent, headExists, err := gitFileAtRef(ctx, repoRoot, head, CatalogRelativePath)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to read catalog at head: %w", err)
 	}
@@ -326,7 +334,7 @@ func FormatReleaseTriggerWarning(result ReleaseTriggerGuardResult) string {
 			builder.WriteString("`\n")
 		}
 	}
-	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the updated stamp files so this change reaches every affected release.")
+	builder.WriteString("\nRun `scripts/stamp-release-inputs.sh` and commit the marker files it adds so this change reaches every affected release.")
 	return builder.String()
 }
 

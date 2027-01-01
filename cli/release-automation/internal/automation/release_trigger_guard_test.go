@@ -72,7 +72,7 @@ func TestReleaseTriggerGuardRequiresBothTriggersForSharedEmbeddedScripts(t *test
 func TestReleaseTriggerGuardDetectsMissingDispatcherTrigger(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		"cli/common/clicore/output.go",
-		"cli/project-runner/shared-inputs-stamp.json",
+		"cli/project-runner/release-triggers/0123",
 	})
 
 	if len(result.Violations) != 1 {
@@ -88,8 +88,8 @@ func TestReleaseTriggerGuardDetectsMissingDispatcherTrigger(t *testing.T) {
 func TestReleaseTriggerGuardAcceptsSharedCommonChangesWithBothTriggers(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		"cli/common/clicore/output.go",
-		"cli/dispatcher/shared-inputs-stamp.json",
-		"cli/project-runner/shared-inputs-stamp.json",
+		"cli/dispatcher/release-triggers/0123",
+		"cli/project-runner/release-triggers/0123",
 	})
 
 	if len(result.Violations) != 0 {
@@ -128,8 +128,8 @@ func TestReleaseTriggerGuardCoversTheEmbeddedToolCatalog(t *testing.T) {
 func TestReleaseTriggerGuardAcceptsTheEmbeddedToolCatalogWithBothTriggers(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		CatalogRelativePath,
-		"cli/dispatcher/shared-inputs-stamp.json",
-		"cli/project-runner/shared-inputs-stamp.json",
+		"cli/dispatcher/release-triggers/0123",
+		"cli/project-runner/release-triggers/0123",
 	})
 
 	if len(result.Violations) != 0 {
@@ -166,7 +166,7 @@ func TestReleaseTriggerGuardRequiresDispatcherTriggerForDispatcherOnlyCommonChan
 func TestReleaseTriggerGuardAcceptsDispatcherOnlyCommonChangesWithDispatcherTrigger(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		"cli/common/version/compare.go",
-		"cli/dispatcher/shared-inputs-stamp.json",
+		"cli/dispatcher/release-triggers/0123",
 	})
 
 	if len(result.Violations) != 0 {
@@ -291,7 +291,7 @@ func assertStringSlicesEqual(t *testing.T, actual []string, expected []string, l
 func TestReleaseTriggerGuardAcceptsInstallerChangesWithDispatcherTrigger(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		"scripts/install.ps1",
-		"cli/dispatcher/shared-inputs-stamp.json",
+		"cli/dispatcher/release-triggers/0123",
 	})
 
 	if len(result.Violations) != 0 {
@@ -303,8 +303,8 @@ func TestReleaseTriggerGuardAcceptsInstallerChangesWithDispatcherTrigger(t *test
 func TestReleaseTriggerGuardNormalizesWindowsPaths(t *testing.T) {
 	result := AnalyzeReleaseTriggerGuard([]string{
 		`cli\common\clicore\output.go`,
-		`cli\dispatcher\shared-inputs-stamp.json`,
-		`cli\project-runner\shared-inputs-stamp.json`,
+		`cli\dispatcher\release-triggers\0123`,
+		`cli\project-runner\release-triggers\0123`,
 	})
 
 	if len(result.Violations) != 0 {
@@ -569,7 +569,7 @@ func TestRunReleaseTriggerGuardReportsUnusableInputs(t *testing.T) {
 		wantErr string
 	}{
 		{"missing base", func(t *testing.T) { newReleaseTriggerGuardRepo(t) }, ReleaseTriggerGuardConfig{}, "--base is required"},
-		{"unknown base", func(t *testing.T) { newReleaseTriggerGuardRepo(t) }, ReleaseTriggerGuardConfig{BaseRef: "missing-ref"}, "failed to inspect changed files"},
+		{"unknown base", func(t *testing.T) { newReleaseTriggerGuardRepo(t) }, ReleaseTriggerGuardConfig{BaseRef: "missing-ref"}, "failed to resolve merge-base"},
 		{"unparsable catalog", func(t *testing.T) { newReleaseTriggerGuardRepo(t).commitFile(CatalogRelativePath, "{\n") }, ReleaseTriggerGuardConfig{BaseRef: "base"}, "failed to compare catalog shape"},
 		{"outside git", func(t *testing.T) { t.Chdir(t.TempDir()) }, ReleaseTriggerGuardConfig{BaseRef: "base"}, "failed to resolve git repository root"},
 	}
@@ -583,16 +583,5 @@ func TestRunReleaseTriggerGuardReportsUnusableInputs(t *testing.T) {
 				t.Fatalf("exit code = %d, expected stderr containing %q, got %q", exitCode, testCase.wantErr, stderr)
 			}
 		})
-	}
-}
-
-// Verifies an unknown base ref fails the catalog merge-base lookup with its own error when the catalog is in the change list.
-func TestFilterDescriptionOnlyCatalogChangeReportsUnknownBase(t *testing.T) {
-	repo := newReleaseTriggerGuardRepo(t)
-
-	_, _, err := filterDescriptionOnlyCatalogChange(context.Background(), repo.root, ReleaseTriggerGuardConfig{BaseRef: "missing-ref", HeadRef: "HEAD"}, []string{CatalogRelativePath})
-
-	if err == nil || !strings.Contains(err.Error(), "failed to resolve merge-base for catalog shape") {
-		t.Fatalf("expected a merge-base error, got %v", err)
 	}
 }

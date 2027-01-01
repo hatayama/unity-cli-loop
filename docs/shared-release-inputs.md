@@ -22,13 +22,19 @@ trigger updates in the same PR:
   the embedded text is only a help-text fallback: outside a project, or inside
   one when SKILL.md has no entry for the item.
 
-Run `scripts/stamp-release-inputs.sh` to refresh
-`cli/project-runner/shared-inputs-stamp.json` and
-`cli/dispatcher/shared-inputs-stamp.json`, and commit the stamp updates with
-the change. The stamp script hashes the catalog shape through `go run`. Pull request CI runs `check-release-triggers` (authoritative rules:
-`releaseTriggerRules` in
-`cli/release-automation/internal/automation/release_trigger_guard.go`) and
-fails when shared release inputs changed without the matching triggers.
+The pre-commit hook adds what is missing. Without the hook, stage the change and
+run `scripts/stamp-release-inputs.sh`: it stages a marker file under
+`release-triggers/` in each package root that the branch must touch and does not
+touch yet. A branch that already changes a file there needs no marker. Pull
+request CI runs `check-release-triggers` and fails when a trigger is missing.
+Both follow `releaseTriggerRules` in
+`cli/release-automation/internal/automation/release_trigger_guard.go`.
+
+Nothing reads a marker; only the commit that adds it counts. Each marker has a
+name of its own, so branches that change shared inputs at the same time merge
+without a conflict. A new marker removes the earlier ones. Never edit a marker,
+and resolve nothing by hand: if a conflict ever names one, keep the files of both
+sides.
 
 ## Trigger scoping stops at package granularity
 
