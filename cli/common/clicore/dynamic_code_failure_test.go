@@ -3,6 +3,7 @@ package clicore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +16,15 @@ func failedAnswer(message string) error {
 	return dynamicCodeFailedAnswer{message: message}
 }
 
-// Verifies that a wait ends with the failed answer that comes 60 seconds after the first one like it, no sooner, and that
-// the printed error has both Unity's message and the line that says why.
+// Verifies that a wait ends with the failed answer that comes 60 seconds after the first one with the same message, no
+// sooner, although each answer names another file, and that the printed error has the message and the last reason.
 func TestWaitForToolReadinessStopsAtAnAnswerThatStaysAFailure(t *testing.T) {
-	answer := readDynamicCodeAnswer([]byte(`{"Success":false,"ErrorMessage":"Unexpected","Logs":["FileNotFoundException: a.dll"]}`))
-	wait := newReadinessDialogWait(func(time.Duration) error { return answer })
+	wait := newReadinessDialogWait(func(elapsed time.Duration) error {
+		return runReadinessProbes(func() error {
+			return readDynamicCodeAnswer([]byte(fmt.Sprintf(
+				`{"Success":false,"ErrorMessage":"Unexpected","Logs":["FileNotFoundException: %d.dll"]}`, int(elapsed.Seconds()))))
+		})
+	})
 
 	err := waitForToolReadinessWithDeps(context.Background(), t.TempDir(), readinessDialogTestTimeout, wait.deps())
 
@@ -29,8 +34,22 @@ func TestWaitForToolReadinessStopsAtAnAnswerThatStaysAFailure(t *testing.T) {
 	}
 	cliErr := clierrors.ClassifyError(err, clierrors.ErrorContext{Command: "launch"})
 	if cause, _ := cliErr.Details["Cause"].(string); cliErr.ErrorCode != clierrors.ErrorCodeDynamicCodeUnavailable ||
-		!strings.Contains(cause, "Unexpected: FileNotFoundException: a.dll") {
+		!strings.Contains(cause, "Unexpected: FileNotFoundException: 60.dll") {
 		t.Fatalf("got %+v", cliErr)
+	}
+}
+
+// Verifies that C# that ran once starts the 60 seconds again with the failure right after it, also in the round in which
+// they would have been over.
+func TestWaitForToolReadinessCountsAgainFromTheFailureAfterASuccess(t *testing.T) {
+	wait := newReadinessDialogWait(func(elapsed time.Duration) error {
+		return dynamicCodeFailedAnswer{message: "a file is missing", ranBefore: elapsed == 60*time.Second}
+	})
+
+	err := waitForToolReadinessWithDeps(context.Background(), t.TempDir(), readinessDialogTestTimeout, wait.deps())
+
+	if waited := wait.clock.Sub(wait.startedAt); waited != 121*time.Second || !errors.As(err, new(DynamicCodeUnavailableError)) {
+		t.Fatalf("the wait took %s, want 121s: %v", waited, err)
 	}
 }
 

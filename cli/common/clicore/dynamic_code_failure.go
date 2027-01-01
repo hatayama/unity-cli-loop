@@ -40,7 +40,7 @@ func (err DynamicCodeUnavailableError) ToCLIError(context clierrors.ErrorContext
 		Command:     context.Command,
 		NextActions: []string{
 			"Read Details.Cause and remove the cause; the Editor log may have more about it.",
-			"Until then, execute-dynamic-code does not work, and hot-reload may not apply edits. Other commands may work: the Editor keeps running.",
+			"Until then, execute-dynamic-code and hot-reload may fail. Other commands may work: the Editor keeps running.",
 			"Run `uloop launch` afterwards to check that Unity is ready.",
 		},
 		Details: map[string]any{"Cause": err.Answer.Error()},
