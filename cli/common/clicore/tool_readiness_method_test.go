@@ -19,6 +19,7 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/clitest"
 	"github.com/hatayama/unity-cli-loop/common/project"
 	"github.com/hatayama/unity-cli-loop/common/unityipc"
+	"github.com/hatayama/unity-cli-loop/common/unityprocess"
 )
 
 // standInEditor answers the requests a readiness wait sends to projectRoot's Editor and keeps their methods. Why not on
@@ -151,9 +152,31 @@ func TestReadinessProbeWithoutCodeWaitsForTheCompile(t *testing.T) {
 		if err := probe(context.Background(), projectRoot); (err == nil) != test.ready {
 			t.Errorf("%s: err = %v, want ready = %v", test.status, err, test.ready)
 		}
+		editor.takeSent()
 		if err := ProbeToolReadinessSequence(context.Background(), projectRoot); err != nil {
 			t.Errorf("%s: a single look only asks whether the Editor answers, but got %v", test.status, err)
 		}
+		if got := editor.takeSent(); !slices.Equal(got, []string{"get-version", "get-version", "get-version"}) {
+			t.Errorf("%s: a single look sent %v", test.status, got)
+		}
+	}
+}
+
+// Verifies that the public wait is one of these waits, and not repeated single looks.
+func TestWaitForToolReadinessWithTimeoutDoesNotEndDuringACompile(t *testing.T) {
+	projectRoot := createReadinessUnityProject(t)
+	turnToolsOffForTest(t, projectRoot, `["execute-dynamic-code"]`)
+	editor := startStandInEditor(t, projectRoot)
+	editor.setAnswer("get-editor-status", `"result":{"IsCompiling":true}`)
+	findEditor := func(context.Context, string) (*unityprocess.UnityProcess, error) {
+		return &unityprocess.UnityProcess{Pid: 77}, nil
+	}
+
+	err := WaitForToolReadinessWithTimeout(
+		context.Background(), projectRoot, 50*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
+
+	if err == nil {
+		t.Fatal("the wait ended while the Editor was compiling")
 	}
 }
 

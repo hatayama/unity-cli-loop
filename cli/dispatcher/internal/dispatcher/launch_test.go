@@ -1666,6 +1666,12 @@ func TestRunLaunchFallsBackToIpcProbeWhenProcessScanFails(t *testing.T) {
 	deps.probeProjectIpcFallback = func(context.Context, string) error {
 		return nil
 	}
+	waits := 0
+	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error {
+		waits++
+		return nil
+	}
+	deps.readCompileErrorCount = func(context.Context, string) int { return 2 }
 
 	projectRoot := createLaunchTestProject(t)
 	var stdout bytes.Buffer
@@ -1683,8 +1689,37 @@ func TestRunLaunchFallsBackToIpcProbeWhenProcessScanFails(t *testing.T) {
 	if response.CurrentProcessId != nil {
 		t.Fatalf("fallback cannot know the process id: %+v", response)
 	}
+	if waits != 1 || response.CompileErrorCount == nil || *response.CompileErrorCount != 2 {
+		t.Fatalf("waited %d times; an answer proves that the Editor runs, not that it is ready: %+v", waits, response)
+	}
 	if !strings.Contains(response.Message, "window was not focused") {
 		t.Fatalf("message should explain the skipped focus: %+v", response)
+	}
+}
+
+// Verifies launch does not call an Editor ready that it found by its answer but that did not become ready, and that it
+// reports why instead of the blocked process scan.
+func TestRunLaunchReportsWhyAnEditorFoundByIpcIsNotReady(t *testing.T) {
+	deps := isolatedLaunchTestDeps(t)
+	deps.findRunningUnityProcess = func(context.Context, string) (*clicore.UnityProcess, error) {
+		return nil, errors.New("failed to retrieve Unity process list: /bin/ps: operation not permitted")
+	}
+	deps.probeProjectIpcFallback = func(context.Context, string) error { return nil }
+	deps.waitForToolReadiness = func(context.Context, string, time.Duration, clicore.DialogFinder, clicore.DialogLookSchedule, clicore.EditorLookup) error {
+		return errors.New("still compiling")
+	}
+
+	projectRoot := createLaunchTestProject(t)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	code := runLaunchWithDeps(context.Background(), launchOptions{projectPath: projectRoot}, projectRoot, &stdout, &stderr, deps)
+
+	if code != 1 || strings.Contains(stdout.String(), `"Ready"`) {
+		t.Fatalf("exit %d stdout=%s", code, stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "still compiling") || strings.Contains(stderr.String(), "operation not permitted") {
+		t.Fatalf("stderr = %s", stderr.String())
 	}
 }
 

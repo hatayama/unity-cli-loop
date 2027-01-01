@@ -212,11 +212,38 @@ func resolveLaunchRunningProcess(
 				clierrors.WriteClassifiedError(stderr, launchLogFileNeedsProcessScanError(options.logFile, err), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 				return nil, true, 1
 			}
-			return nil, true, writeDetectionFallbackLaunchReadyResponse(stdout, stderr, projectRoot, err, readiness)
+			return nil, true, waitForEditorFoundByIpc(ctx, projectRoot, err, readiness, stdout, stderr, deps)
 		}
 	}
 	clierrors.WriteClassifiedError(stderr, launchStopLookupError(err), clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
 	return nil, true, 1
+}
+
+// waitForEditorFoundByIpc ends a launch that knows the running Editor only by its answer, because the process scan failed
+// with detectionErr. Why it waits: an Editor answers while it still compiles or imports. Why not for an older package: it
+// refuses every question of this dispatcher, so that its answer is all there is.
+func waitForEditorFoundByIpc(
+	ctx context.Context,
+	projectRoot string,
+	detectionErr error,
+	readiness launchReadiness,
+	stdout io.Writer,
+	stderr io.Writer,
+	deps launchDeps,
+) int {
+	if readiness.olderPackageProtocol {
+		return writeDetectionFallbackLaunchReadyResponse(stdout, stderr, projectRoot, detectionErr, readiness)
+	}
+	spinner := ui.NewLaunchSpinner(stdout, stderr)
+	defer spinner.Stop()
+	writeLaunchReadinessWait(stdout, spinner)
+	readiness, err := waitForLaunchReadinessWithDeps(ctx, projectRoot, false, false, deps)
+	spinner.Stop()
+	if err != nil {
+		clierrors.WriteClassifiedError(stderr, err, clierrors.ErrorContext{ProjectRoot: projectRoot, Command: clicore.LaunchCommandName})
+		return 1
+	}
+	return writeDetectionFallbackLaunchReadyResponse(stdout, stderr, projectRoot, detectionErr, readiness)
 }
 
 // launchRunningProcessLookup picks the lookup that decides whether this project's Editor runs. Quit uses the
