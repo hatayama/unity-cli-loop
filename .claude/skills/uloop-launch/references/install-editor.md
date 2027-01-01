@@ -5,7 +5,7 @@
 - Nothing is downloaded when the Editor is installed already, or when the project is open and `--restart` is not given.
 - The download is about 4 to 5 GB, and the installed Editor about 8 to 10 GB. The command stops before the download when the disk has no room for both.
 - It needs neither Unity Hub nor the official Unity CLI.
-- It checks that the package is undamaged and signed by Unity with a certificate that was not revoked. An Editor that is not complete is never started.
+- It checks that the package is undamaged and signed by Unity. A package with a revoked certificate is refused; on Windows that goes unnoticed when the certificate's issuer cannot be reached. An Editor that is not complete is never started.
 - Only the Editor is installed, without modules such as iOS or Android Build Support.
 - A license is not part of it: the user signs in with Unity Hub once per machine.
 
@@ -18,9 +18,9 @@
 
 ## It takes minutes
 
-Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped during the installation, or that lost its connection, usually leaves the download in a folder of its own (`Details.DownloadFolder`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then. When a command was stopped after the installation, `Message` says that Unity was installed, and the same command does only the rest.
+Progress goes to stdout, or to the terminal when there is one. If your shell ends commands after a time limit, run it in the background. A command that was stopped during the installation, or that lost its connection, usually leaves the download (`Details.Download`): **run the same command again, and it goes on from there**. If you gave `create-project` no version, add `--editor-version` with the version the error names: a newer one may be out by then. When a command was stopped after the installation, `Message` says that Unity was installed, and the same command does only the rest.
 
-On Windows, Unity's installer goes on when the command is stopped while it works. `Message` says so, and there is no `Details.DownloadFolder`, because nothing has to be downloaded again. Wait a few minutes, then run the same command again.
+On Windows, Unity's installer goes on when the command is stopped while it works. `Message` says so, and there is no `Details.Download`, because nothing has to be downloaded again. Wait a few minutes, then run the same command again.
 
 When there is something to know about the new Editor, such as that Unity Hub cannot add modules to it, a line after `Installed Unity <version>` says so. Pass it on to the user.
 

@@ -229,7 +229,8 @@ func TestDiskOfKnowsTheDiskOfAFolderThatDoesNotExist(t *testing.T) {
 	found, err := diskOf(folder)
 	missing, missingErr := diskOf(filepath.Join(folder, "missing", "Editor"))
 
-	if err != nil || missingErr != nil || found.name != strings.ToLower(filepath.VolumeName(folder)+`\`) || found.name != missing.name {
+	if err != nil || missingErr != nil || found.name != missing.name || !strings.HasPrefix(strings.ToLower(folder), found.name) ||
+		!strings.HasPrefix(found.name, strings.ToLower(filepath.VolumeName(folder))) {
 		t.Fatalf("got %+v, %v and %+v, %v", found, err, missing, missingErr)
 	}
 }
@@ -244,5 +245,49 @@ func TestCheckWindowsSignerKnowsSomebodyElsesSignature(t *testing.T) {
 
 	if !errors.Is(err, errNotSignedByUnity) || !strings.Contains(err.Error(), "Microsoft") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSignatureScriptRefusesOnlyARevokedCertificate(t *testing.T) {
+	// Verifies in Windows PowerShell that a good signature is refused when the issuer says that the certificate was
+	// revoked, that nothing else the issuer or the calendar says changes the answer, and that the issuer is asked at all.
+	cases := map[string]struct {
+		signature string
+		problems  string
+		want      error
+	}{
+		"nothing to say":          {signature: "Valid"},
+		"revoked":                 {signature: "Valid", problems: "'Revoked'", want: errRevoked},
+		"expired":                 {signature: "Valid", problems: "'NotTimeValid'"},
+		"expired and revoked":     {signature: "Valid", problems: "'NotTimeValid', 'Revoked'", want: errRevoked},
+		"issuer does not answer":  {signature: "Valid", problems: "'RevocationStatusUnknown', 'OfflineRevocation'"},
+		"changed file, not asked": {signature: "HashMismatch", problems: "'Revoked'", want: errNotSignedByUnity},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Functions come before the commands of the same name.
+			standIns := `
+$certificate = [pscustomobject]@{}
+$certificate | Add-Member ScriptMethod GetNameInfo { 'Unity Technologies SF' }
+function Get-AuthenticodeSignature { [pscustomobject]@{ Status = '` + testCase.signature + `'; StatusMessage = 'text'; SignerCertificate = $certificate } }
+function New-Object {
+  $chain = [pscustomobject]@{ ChainPolicy = [pscustomobject]@{ RevocationMode = ''; RevocationFlag = '' }; ChainStatus = @() }
+  $chain | Add-Member ScriptMethod Build {
+    if ($this.ChainPolicy.RevocationMode -ne 'Online') { throw 'the issuer is not asked' }
+    $this.ChainStatus = @(@(` + testCase.problems + `) | ForEach-Object { [pscustomobject]@{
+      Status = [System.Security.Cryptography.X509Certificates.X509ChainStatusFlags]$_; StatusInformation = "about $_" } })
+    $false
+  }
+  $chain
+}
+`
+			answer, err := runSignatureScript(context.Background(), standIns+signatureScript, `C:\setup.exe`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := windowsSignerError(answer); !errors.Is(err, testCase.want) || testCase.want == nil && err != nil {
+				t.Fatalf("got %v, want %v", err, testCase.want)
+			}
+		})
 	}
 }

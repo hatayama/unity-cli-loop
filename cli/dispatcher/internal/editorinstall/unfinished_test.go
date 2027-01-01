@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +33,7 @@ func TestFindDoesNotTakeAnUnfinishedEditorForAnInstalledOne(t *testing.T) {
 			wantUnfinished: true,
 		},
 		"installer just started": {files: map[string]string{folder + `\Editor\Data\first`: "", unfinishedTestNote: folder}, wantUnfinished: true},
+		"deleted by the user":    {files: map[string]string{unfinishedTestNote: folder}},
 		"installer done":         {files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: folder, uninstaller: ""}, isFound: true},
 		"installer for another folder": {
 			files: map[string]string{unfinishedTestEditor: "", unfinishedTestNote: `D:\Editors\2022.3.1f1`}, isFound: true,
@@ -83,25 +83,29 @@ func TestFindGoesOnBehindAnUnfinishedEditor(t *testing.T) {
 }
 
 func TestFindTrustsNoEditorWhileTheNoteCannotBeRead(t *testing.T) {
-	// Verifies that a note which is there and cannot be read does not make half an Editor look complete, and that it does
-	// not hide one that has all of its files.
+	// Verifies that a note which is there and cannot be read does not make half an Editor look complete, and that it
+	// neither hides one that has all of its files nor invents one where there is nothing.
 	files := map[string]string{unfinishedTestEditor: ""}
 	fake := fakeMachine("windows", files)
 	open := fake.open
 	fake.open = func(path string) (io.ReadCloser, error) {
-		if path == unfinishedTestNote {
+		if strings.HasSuffix(path, "installer-started") {
 			return nil, fs.ErrPermission
 		}
 		return open(path)
 	}
 
 	_, err := fake.find(testVersion)
+	_, missingErr := fake.find("2022.3.2f1")
 	files[strings.Replace(unfinishedTestEditor, "Unity.exe", "Uninstall.exe", 1)] = ""
 	found, completeErr := fake.find(testVersion)
 
-	var notFound NotFoundError
-	if !errors.As(err, &notFound) || !notFound.IsUnfinished || completeErr != nil || found != unfinishedTestEditor {
+	var half, missing NotFoundError
+	if !errors.As(err, &half) || !half.IsUnfinished || completeErr != nil || found != unfinishedTestEditor {
 		t.Fatalf("got %v, and for the complete one %q, %v", err, found, completeErr)
+	}
+	if !errors.As(missingErr, &missing) || missing.IsUnfinished {
+		t.Fatalf("got %+v for a version that is not there", missing)
 	}
 }
 
@@ -123,63 +127,73 @@ func TestInstallerNoteKeepsWhatItCannotRead(t *testing.T) {
 	}
 }
 
-func TestInstallerNoteKeepsAnEditorOnADiskThatIsNotConnected(t *testing.T) {
-	// Verifies that an Editor nobody can look at now is not taken for one that is gone: with its disk it comes back.
-	if runtime.GOOS != "windows" {
-		t.Skip("only Windows has a letter for each disk")
-	}
-	editor := ""
-	for letter := 'Z'; letter > 'C' && editor == ""; letter-- {
-		if _, err := os.Stat(string(letter) + `:\`); err != nil {
-			editor = string(letter) + `:\Editors\2022.3.1f1`
-		}
-	}
-	note := NoteIn(t.TempDir())
-	if err := errors.Join(note.Add(editor), note.DropFinished()); err != nil {
+func TestInstallerNoteLosesNothingWhenItCannotBeWritten(t *testing.T) {
+	// Verifies that a change of the note that does not succeed leaves what it said before.
+	folder := t.TempDir()
+	note := NoteIn(folder)
+	// A folder where the next note is put together.
+	if err := errors.Join(note.Add("first"), os.Mkdir(filepath.Join(folder, "installer-started.new"), 0o755)); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := note.Unfinished(); err != nil || !slices.Equal(left, []string{editor}) {
-		t.Fatalf("got %q, %v", left, err)
+
+	err := note.Add("second")
+
+	if err == nil || !note.Names(filepath.Join("first", "Editor", "Unity.exe")) {
+		t.Fatalf("got %v, and the first one is named: %t", err, note.Names(filepath.Join("first", "Editor", "Unity.exe")))
 	}
 }
 
 func TestInstallerNoteRemembersEachEditorUntilItIsComplete(t *testing.T) {
-	// Verifies with real files that the note tells the Editors of one version in several folders apart, that it forgets
-	// those which are complete or gone, and that it goes away with the last one.
+	// Verifies with real files that the note tells the Editors of one version in several folders apart, and that it forgets
+	// those which are complete, but not one that is missing: that can be on a disk which comes back with half an Editor.
+	// The note goes away with the last one.
 	root := t.TempDir()
 	folderOf := func(name string) string { return filepath.Join(root, name) }
 	executableOf := func(name string) string { return filepath.Join(root, name, "Editor", "Unity.exe") }
-	for _, file := range []string{executableOf("half"), executableOf("whole"), filepath.Join(folderOf("whole"), "Editor", "Uninstall.exe")} {
-		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, nil, 0o644)); err != nil {
-			t.Fatal(err)
+	write := func(files ...string) {
+		t.Helper()
+		for _, file := range files {
+			if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, nil, 0o644)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	write(executableOf("half"), executableOf("whole"), filepath.Join(folderOf("whole"), "Editor", "Uninstall.exe"))
 	note := NoteIn(root)
-	for _, name := range []string{"half", "whole", "gone", "half"} {
+	for _, name := range []string{"half", "whole", "missing", "half"} {
 		if err := note.Add(folderOf(name)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	assertNote := func(when string, wantNamed map[string]bool, wantUnfinished map[string]bool) {
+	assertNote := func(when string, wantNamed []string, wantUnfinished []string) {
 		t.Helper()
-		for _, name := range []string{"half", "whole", "gone", "other"} {
-			if note.Names(executableOf(name)) != wantNamed[name] || note.IsUnfinished(executableOf(name)) != wantUnfinished[name] {
+		unfinished := []string{}
+		for _, name := range []string{"half", "whole", "missing", "other"} {
+			if note.Names(executableOf(name)) != slices.Contains(wantNamed, name) || note.IsUnfinished(executableOf(name)) != slices.Contains(wantUnfinished, name) {
 				t.Errorf("%s, %s: named %t, unfinished %t", when, name, note.Names(executableOf(name)), note.IsUnfinished(executableOf(name)))
 			}
+			if slices.Contains(wantUnfinished, name) {
+				unfinished = append(unfinished, folderOf(name))
+			}
+		}
+		if got := note.Unfinished(); !slices.Equal(got, unfinished) {
+			t.Errorf("%s: %q are unfinished, want %q", when, got, unfinished)
 		}
 	}
 
-	assertNote("all started", map[string]bool{"half": true, "whole": true, "gone": true}, map[string]bool{"half": true, "gone": true})
+	assertNote("all started", []string{"half", "whole", "missing"}, []string{"half"})
 	if err := note.DropFinished(); err != nil {
 		t.Fatal(err)
 	}
-	assertNote("after the first look", map[string]bool{"half": true}, map[string]bool{"half": true})
-	if err := errors.Join(os.RemoveAll(folderOf("half")), note.DropFinished(), note.DropFinished()); err != nil {
+	assertNote("after the first look", []string{"half", "missing"}, []string{"half"})
+	write(executableOf("missing"))
+	assertNote("with the disk of the missing one", []string{"half", "missing"}, []string{"half", "missing"})
+	if err := errors.Join(note.Drop(folderOf("half")), note.Drop(folderOf("missing")), note.Drop(folderOf("missing"))); err != nil {
 		t.Fatal(err)
 	}
 	assertNote("after the last one", nil, nil)
-	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
-		t.Fatalf("more is left than the complete Editor: %v, %v", entries, err)
+	if _, err := os.Stat(note.path); !os.IsNotExist(err) {
+		t.Fatalf("the note is still there: %v", err)
 	}
 }
 

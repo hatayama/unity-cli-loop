@@ -65,7 +65,7 @@ func (s setup) stagingError(staging string, cause error) error {
 
 // checkTarget returns an error when there is something at the place of the Editor that no installation has left there.
 func (p place) checkTarget() error {
-	if _, err := os.Lstat(p.target); err != nil || p.isTaken() || p.note().IsUnfinished(p.executable()) {
+	if _, err := os.Lstat(p.target); err != nil || p.isTaken() || p.note().Names(p.executable()) {
 		return nil
 	}
 	return targetInUseError(p.version, p.target)
@@ -82,28 +82,46 @@ func (p place) release() {
 }
 
 // clear deletes everything that was needed to put the Editor together, and gives the place back. Editors that are not
-// complete stay in the note.
+// complete stay in the note. It returns an error when something large is left.
 func (p place) clear() error {
 	// Why with patience: on Windows a virus scanner can still look at a package that was just used.
-	if err := errors.Join(p.dropUnpacked(), heldfile.RemoveAll(p.packagePath()), os.RemoveAll(p.modulesPath())); err != nil {
+	if err := errors.Join(p.dropUnpacked(), heldfile.RemoveAll(p.packagePath())); err != nil {
 		return err
 	}
-	if err := p.note().DropFinished(); err != nil {
-		return err
-	}
+	// Why the other errors do not count: what stays then is small and in nobody's way. The folder itself has to stay while
+	// the note is in it, or a file of somebody else.
+	_ = os.RemoveAll(p.modulesPath())
+	_ = p.note().DropFinished()
 	// Why closed first: Windows deletes no file that is open.
 	_ = p.lock.Close()
-	if err := os.RemoveAll(filepath.Join(p.staging, lockFileName)); err != nil {
-		return err
-	}
-	// Why the error does not count: the folder stays when the note is in it, or a file of somebody else.
+	_ = os.RemoveAll(filepath.Join(p.staging, lockFileName))
 	_ = os.Remove(p.staging)
 	return nil
 }
 
+// leftover returns what clear could not delete. Why not the folder it is in: the note in there has to stay.
+func (p place) leftover() string {
+	if exists(p.packagePath()) {
+		return p.packagePath()
+	}
+	return p.unpackedPath()
+}
+
+// forgetMissing takes the Editor out of the note when its installer has ended without making a folder for it.
+func (p place) forgetMissing() error {
+	if exists(p.target) {
+		return nil
+	}
+	return p.note().Drop(p.target)
+}
+
 // dropUnpacked deletes what was unpacked, which no later attempt can use.
 func (p place) dropUnpacked() error {
-	return os.RemoveAll(filepath.Join(p.staging, unpackedFolderName))
+	return os.RemoveAll(p.unpackedPath())
+}
+
+func (p place) unpackedPath() string {
+	return filepath.Join(p.staging, unpackedFolderName)
 }
 
 // isTaken reports whether the Editor is in its place and complete.
@@ -147,27 +165,10 @@ func (p place) withLeftDownload(err error) error {
 		failure = otherError(p.version, err)
 	}
 	if fileSize(p.packagePath()) > 0 && !failure.isPackageUseless {
-		failure.leftDownloadIn = p.staging
+		failure.leftDownload = p.packagePath()
 		failure.leftDownloadOf = p.version
-		return p.withUnfinished(failure)
 	}
 	return failure
-}
-
-// withUnfinished adds to an error that lets the reader delete the folder with the note what else has to go then.
-func (p place) withUnfinished(failure Error) Error {
-	failure.unfinishedEditors = p.unfinishedEditors()
-	failure.noteFolder = p.staging
-	return failure
-}
-
-// unfinishedEditors returns the folders of this version whose installation was not finished, here or elsewhere.
-func (p place) unfinishedEditors() []string {
-	folders, err := p.note().Unfinished()
-	if err != nil {
-		return nil
-	}
-	return folders
 }
 
 func (s setup) checkSpace(place place, wanted release) error {

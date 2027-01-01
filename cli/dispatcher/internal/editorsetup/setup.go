@@ -161,9 +161,9 @@ func (s setup) install(ctx context.Context, version string, report func(string))
 		remarks = append(remarks, fmt.Sprintf("Unity Hub cannot add modules to this Editor, because its list of them could not be written: %v", err))
 	}
 	if err := place.clear(); err != nil {
-		return Installed{}, place.withUnfinished(leftoverError(wanted.version, place.staging, err))
+		return Installed{}, leftoverError(wanted.version, place.leftover(), err, joinLines(remarks))
 	}
-	for _, folder := range place.unfinishedEditors() {
+	for _, folder := range place.note().Unfinished() {
 		remarks = append(remarks, folder+" holds an Editor of this version whose installation was not finished. Delete it to free several GB.")
 	}
 	return Installed{Version: wanted.version, Remark: joinLines(remarks)}, nil

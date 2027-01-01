@@ -78,9 +78,9 @@ func (i *installing) put(ctx context.Context, place place, wanted release, repor
 		return fmt.Sprintf("Unity's installer reported a problem at its end, although all files are there: %v. "+
 			"If this Editor does not work, install it anew with Unity Hub (https://unity.com/download).", runErr), nil
 	case errors.Is(runErr, errNotConfirmed):
-		return "", errors.Join(notConfirmedError(wanted.version), place.note().DropFinished())
+		return "", errors.Join(notConfirmedError(wanted.version), place.forgetMissing())
 	default:
-		return "", errors.Join(installerFailedError(wanted.version, runErr), place.note().DropFinished())
+		return "", errors.Join(installerFailedError(wanted.version, runErr), place.forgetMissing())
 	}
 }
 

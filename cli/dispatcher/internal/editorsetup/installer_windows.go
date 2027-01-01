@@ -205,20 +205,28 @@ Write-Output ($encoded -join '|')`
 
 // checkWindowsSigner asks Windows who signed the installer.
 func checkWindowsSigner(ctx context.Context, packagePath string) error {
-	directory, err := windows.GetSystemDirectory()
+	answer, err := runSignatureScript(ctx, signatureScript, packagePath)
 	if err != nil {
 		return err
 	}
+	return windowsSignerError(answer)
+}
+
+func runSignatureScript(ctx context.Context, script string, packagePath string) (string, error) {
+	directory, err := windows.GetSystemDirectory()
+	if err != nil {
+		return "", err
+	}
 	// Why the full path: this program decides which file gets administrator rights, and PATH could lead to another one.
 	program := filepath.Join(directory, "WindowsPowerShell", "v1.0", "powershell.exe")
-	command := exec.CommandContext(ctx, program, "-NoProfile", "-NonInteractive", "-Command", signatureScript)
+	command := exec.CommandContext(ctx, program, "-NoProfile", "-NonInteractive", "-Command", script)
 	command.Env = signatureEnvironment(os.Environ(), packagePath)
 	command.WaitDelay = outputPatience
 	var problems bytes.Buffer
 	command.Stderr = &problems
 	answer, err := command.Output()
 	if err != nil {
-		return commandError(string(answer)+problems.String(), err)
+		return "", commandError(string(answer)+problems.String(), err)
 	}
-	return windowsSignerError(string(answer))
+	return string(answer), nil
 }

@@ -100,8 +100,16 @@ func fakeMachine(goos string, files map[string]string) machine {
 			return io.NopCloser(strings.NewReader(content)), nil
 		},
 		exists: func(path string) bool {
-			_, ok := files[path]
-			return ok
+			if _, ok := files[path]; ok || goos != "windows" {
+				return ok
+			}
+			// A folder is there when a file in it is, and Windows knows several spellings of one path.
+			for file := range files {
+				if strings.HasPrefix(pathKey(file)+"/", pathKey(path)+"/") {
+					return true
+				}
+			}
+			return false
 		},
 	}
 }

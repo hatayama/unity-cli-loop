@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,19 +125,15 @@ func TestInstallOnWindowsFailsWithoutACompleteEditor(t *testing.T) {
 
 			_, err := unity.install(context.Background(), wantedVersion)
 
-			failure := asCLIError(t, err)
+			failure, packagePath := asCLIError(t, err), filepath.Join(unity.stagingFolder(), windowsPackageName)
 			if failure.ErrorCode != "UNITY_EDITOR_INSTALL_FAILED" || !strings.Contains(failure.Message, testCase.want) || failure.Retryable {
 				t.Fatalf("got %+v, want something about %q", failure, testCase.want)
 			}
-			if failure.Details["DownloadFolder"] != unity.stagingFolder() || !exists(filepath.Join(unity.stagingFolder(), windowsPackageName)) {
+			if failure.Details["Download"] != packagePath || !exists(packagePath) {
 				t.Fatalf("the download is of use, and the reader has to know that it stays: %+v", failure)
 			}
 			if hasNote := exists(filepath.Join(unity.stagingFolder(), "installer-started")); hasNote != testCase.wantNote {
 				t.Fatalf("there is a note: %t, want %t", hasNote, testCase.wantNote)
-			}
-			// Why it matters: the note is in the folder that the reader may delete.
-			if saysSo := strings.Contains(strings.Join(failure.NextActions, " "), "that is not complete, and only"); saysSo != testCase.wantNote {
-				t.Fatalf("says what else to delete: %t, want %t: %q", saysSo, testCase.wantNote, failure.NextActions)
 			}
 
 			installer.installed, installer.err = whole, nil
@@ -191,7 +188,7 @@ func TestInstallCannotStopUnitysInstaller(t *testing.T) {
 	if failure.ErrorCode != "INTERRUPTED" || !failure.SafeToRetry || !strings.Contains(failure.Message, "goes on without it") {
 		t.Fatalf("got %+v", failure)
 	}
-	if _, isNamed := failure.Details["DownloadFolder"]; isNamed {
+	if _, isNamed := failure.Details["Download"]; isNamed {
 		t.Fatalf("nobody needs the download any more: %+v", failure)
 	}
 
@@ -229,7 +226,7 @@ func TestInstallOnWindowsStartsNoInstallerForACallerWhoHasStopped(t *testing.T) 
 	})
 
 	failure := asCLIError(t, err)
-	if failure.ErrorCode != "INTERRUPTED" || failure.Details["DownloadFolder"] != unity.stagingFolder() || len(installer.starts) != 0 {
+	if failure.ErrorCode != "INTERRUPTED" || failure.Details["Download"] != filepath.Join(unity.stagingFolder(), windowsPackageName) || len(installer.starts) != 0 {
 		t.Fatalf("got %+v after %d starts", failure, len(installer.starts))
 	}
 }
@@ -251,10 +248,53 @@ func TestInstallOnWindowsPassesOnWhatTheInstallerComplainsAbout(t *testing.T) {
 	}
 }
 
+func TestInstallOnWindowsPassesOnTheComplaintWhenTheCleanupFailsToo(t *testing.T) {
+	// Verifies that the exit code of the installer is not lost when the package cannot be deleted either, and that the
+	// reader is told to delete that file and not the folder with the note.
+	skipWithoutPermissions(t)
+	unity, installer := newFakeWindows(t)
+	installer.err = installerExitError{code: 2}
+	installer.whileRunning = func(string) { _ = os.Chmod(unity.stagingFolder(), 0o555) }
+	t.Cleanup(func() { _ = os.Chmod(unity.stagingFolder(), 0o755) })
+
+	_, err := unity.install(context.Background(), wantedVersion)
+
+	failure := asCLIError(t, err)
+	if !strings.Contains(failure.Message, "is installed") || !strings.Contains(fmt.Sprint(failure.Details["Cause"]), "exit code 2") ||
+		!strings.Contains(failure.NextActions[0], filepath.Join(unity.stagingFolder(), windowsPackageName)) {
+		t.Fatalf("got %+v", failure)
+	}
+}
+
+func TestInstallOnWindowsTouchesNothingOfOthersWhileTheNoteCannotBeRead(t *testing.T) {
+	// Verifies that a note whose content is not known makes neither the folder of somebody else a place for an Editor, nor
+	// the Editor of somebody else one that gets the list of modules from an interrupted installation.
+	unity, installer := newFakeWindows(t)
+	// A folder in the place of the note can be opened, but not read.
+	if err := errors.Join(writeFile(unity.editorFile("Unity.exe"), nil), os.MkdirAll(filepath.Join(unity.stagingFolder(), "installer-started"), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := unity.install(context.Background(), wantedVersion)
+
+	if failure := asCLIError(t, err); !strings.Contains(failure.Message, "cannot be found in it") || len(installer.starts) != 0 {
+		t.Fatalf("got %+v after %d starts", failure, len(installer.starts))
+	}
+
+	modules := filepath.Join(unity.stagingFolder(), "modules.json")
+	if err := errors.Join(writeFile(unity.editorFile("Uninstall.exe"), nil), writeFile(modules, nil)); err != nil {
+		t.Fatal(err)
+	}
+	unity.setup.deleteLeftovers(wantedVersion, unity.editorFile("Unity.exe"))
+	if exists(filepath.Join(unity.setup.folder, wantedVersion, "modules.json")) {
+		t.Fatal("the Editor of somebody else has a new list of modules")
+	}
+}
+
 func TestInstallOnWindowsRemembersAnIncompleteEditorInAnotherFolder(t *testing.T) {
 	// Verifies that an Editor which was left half installed does not begin to look installed when the same version is
-	// installed to another folder, chosen in Unity Hub since then, that the reader learns of it each time something can be
-	// deleted, and that something else in the new folder is not taken for what an installation has left there.
+	// installed to another folder, chosen in Unity Hub since then, that the reader learns of it, and that something else in
+	// the new folder is not taken for what an installation has left there.
 	unity, installer := newFakeWindows(t)
 	whole := installer.installed
 	installer.installed, installer.err = []string{"Unity.exe"}, installerExitError{code: 2}
@@ -276,17 +316,10 @@ func TestInstallOnWindowsRemembersAnIncompleteEditorInAnotherFolder(t *testing.T
 	if err := os.RemoveAll(filepath.Dir(somethingElse)); err != nil {
 		t.Fatal(err)
 	}
-	halfFolder := filepath.Dir(filepath.Dir(halfEditor))
-	installer.installed, installer.err = nil, errNotConfirmed
-	_, err = unity.install(context.Background(), wantedVersion)
-	if failure := asCLIError(t, err); !strings.Contains(failure.NextActions[len(failure.NextActions)-1], halfFolder+" holds an Editor that is not complete") {
-		t.Fatalf("got %+v", failure)
-	}
-	installer.installed, installer.err = whole, nil
 	if _, err := unity.install(context.Background(), wantedVersion); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(unity.remark, halfFolder) {
+	if !strings.Contains(unity.remark, filepath.Dir(filepath.Dir(halfEditor))) {
 		t.Fatalf("got the remark %q", unity.remark)
 	}
 
@@ -326,7 +359,7 @@ func TestInstallOnWindowsReportsAnInterruptionBeforeTheInstallerAsOne(t *testing
 	_, err := unity.install(ctx, wantedVersion)
 
 	failure := asCLIError(t, err)
-	if failure.ErrorCode != "INTERRUPTED" || strings.Contains(failure.Message, "goes on") || failure.Details["DownloadFolder"] != unity.stagingFolder() {
+	if failure.ErrorCode != "INTERRUPTED" || strings.Contains(failure.Message, "goes on") || failure.Details["Download"] != filepath.Join(unity.stagingFolder(), windowsPackageName) {
 		t.Fatalf("got %+v", failure)
 	}
 }

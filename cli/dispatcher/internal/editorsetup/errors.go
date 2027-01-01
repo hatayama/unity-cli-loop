@@ -31,14 +31,11 @@ type Error struct {
 	isInterruption bool
 	// isPackageUseless is true when no later attempt can go on from what was downloaded.
 	isPackageUseless bool
-	// leftDownloadIn is the folder with a download that the next attempt goes on from, and empty when there is none.
-	// leftDownloadOf is its version.
-	leftDownloadIn string
+	// leftDownload is the file that the next attempt goes on from, and empty when there is none. Why not the folder it is
+	// in: on Windows there is also the note about Editors that are not complete. leftDownloadOf is its version.
+	leftDownload   string
 	leftDownloadOf string
-	// unfinishedEditors are the folders of Editors that are not complete, and only noteFolder says so.
-	unfinishedEditors []string
-	noteFolder        string
-	cause             error
+	cause          error
 }
 
 func (err Error) Error() string {
@@ -70,17 +67,12 @@ func (err Error) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
 	if err.cause != nil {
 		result.Details["Cause"] = err.cause.Error()
 	}
-	if err.leftDownloadIn != "" {
-		result.Details["DownloadFolder"] = err.leftDownloadIn
+	if err.leftDownload != "" {
+		result.Details["Download"] = err.leftDownload
 		result.NextActions = append(result.NextActions[:len(result.NextActions):len(result.NextActions)],
-			fmt.Sprintf("What was downloaded stays in Details.DownloadFolder, and the same command goes on from there. "+
+			fmt.Sprintf("What was downloaded stays in Details.Download, and the same command goes on from there. "+
 				"If you gave `create-project` no version, add `--editor-version %s`: a newer one may be out by then. "+
-				"Delete that folder only when this Unity is not wanted any more.", err.leftDownloadOf))
-	}
-	if len(err.unfinishedEditors) > 0 {
-		result.NextActions = append(result.NextActions, fmt.Sprintf(
-			"%s holds an Editor that is not complete, and only %s says so. Before you delete the second one, delete the first.",
-			strings.Join(err.unfinishedEditors, " and "), err.noteFolder))
+				"Delete that file only when this Unity is not wanted any more.", err.leftDownloadOf))
 	}
 	return result
 }
@@ -156,10 +148,15 @@ func revokedError(version string, cause error) Error {
 	}
 }
 
-func leftoverError(version string, folder string, cause error) Error {
+// leftoverError reports a complete Editor whose installation has left something large at path. remark is what the user
+// should know about the Editor, or empty.
+func leftoverError(version string, path string, cause error, remark string) Error {
+	if remark != "" {
+		cause = fmt.Errorf("%w\n%s", cause, remark)
+	}
 	return Error{
 		message: fmt.Sprintf("%s is installed, but the files its installation needed could not be deleted.", editorName(version)),
-		actions: []string{deleteAction(folder), "Then run the same command again: it goes on with the installed Editor."},
+		actions: []string{deleteAction(path), "Then run the same command again: it goes on with the installed Editor."},
 		cause:   cause,
 	}
 }

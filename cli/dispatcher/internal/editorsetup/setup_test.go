@@ -318,7 +318,7 @@ func TestInstallGoesOnFromAnInterruptedDownload(t *testing.T) {
 	_, err := unity.install(ctx, wantedVersion)
 
 	failure := asCLIError(t, err)
-	if failure.ErrorCode != "INTERRUPTED" || !failure.SafeToRetry || failure.Details["DownloadFolder"] != unity.stagingFolder() {
+	if failure.ErrorCode != "INTERRUPTED" || !failure.SafeToRetry || failure.Details["Download"] != filepath.Join(unity.stagingFolder(), macPackageName) {
 		t.Fatalf("got %+v", failure)
 	}
 	if names := namesIn(t, unity.setup.folder); !slices.Equal(names, []string{filepath.Base(unity.stagingFolder())}) {
@@ -567,7 +567,7 @@ func (unity *fakeUnity) assertLeft(t *testing.T, failure clierrors.CLIError, wan
 	if names := namesIn(t, unity.stagingFolder()); !slices.Equal(names, left) {
 		t.Fatalf("left %q, want %q", names, left)
 	}
-	_, isNamed := failure.Details["DownloadFolder"]
+	_, isNamed := failure.Details["Download"]
 	saysHow := strings.Contains(strings.Join(failure.NextActions, " "), "--editor-version "+wantedVersion)
 	if isNamed != wanted || saysHow != wanted {
 		t.Fatalf("the error does not match what is left: %+v", failure)
@@ -678,7 +678,7 @@ func TestInstallSaysWhatItCouldNotDelete(t *testing.T) {
 					t.Errorf("the message lacks %q: %+v", want, failure)
 				}
 			}
-			if _, isNamed := failure.Details["DownloadFolder"]; isNamed || !strings.Contains(strings.Join(failure.NextActions, " "), unity.stagingFolder()) {
+			if _, isNamed := failure.Details["Download"]; isNamed || !strings.Contains(strings.Join(failure.NextActions, " "), unity.stagingFolder()) {
 				t.Errorf("the reader has to delete the folder, not to go on from it: %+v", failure)
 			}
 			hasEditor := exists(filepath.Join(unity.setup.folder, wantedVersion, macExecutable))

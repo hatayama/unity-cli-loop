@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -64,46 +63,69 @@ func (n InstallerNote) Add(editorFolder string) error {
 	return n.write(append(folders, editorFolder))
 }
 
-// Names reports whether uloop has started an installer for the Editor with this executable. Why it does so for every
-// Editor when the note cannot be read: to ask for one more file does less harm than to start half an Editor.
+// Names reports whether uloop has started an installer for the Editor with this executable.
 func (n InstallerNote) Names(executable string) bool {
 	folders, err := n.folders()
-	return err != nil || slices.ContainsFunc(folders, func(folder string) bool {
-		return pathKey(n.fileOf(folder, "Unity.exe")) == pathKey(executable)
-	})
+	return err == nil && slices.ContainsFunc(folders, func(folder string) bool { return n.isExecutableOf(folder, executable) })
 }
 
 // IsUnfinished reports whether the note names the Editor with this executable, and its installer has not written its last
-// file yet.
+// file yet. When the note cannot be read, each Editor without that file counts: to ask for one more file does less harm
+// than to start half an Editor.
 func (n InstallerNote) IsUnfinished(executable string) bool {
-	folder := executable[:strings.LastIndexAny(executable, `\/`)+1]
-	return n.Names(executable) && !n.machine.exists(folder+lastInstalledFileName)
-}
-
-// Unfinished returns the folders of the Editors that are not complete.
-func (n InstallerNote) Unfinished() ([]string, error) {
 	folders, err := n.folders()
-	return slices.DeleteFunc(folders, n.isDone), err
+	if err != nil {
+		folder := executable[:strings.LastIndexAny(executable, `\/`)+1]
+		return n.machine.exists(executable) && !n.machine.exists(folder+lastInstalledFileName)
+	}
+	return slices.ContainsFunc(folders, func(folder string) bool {
+		return n.isExecutableOf(folder, executable) && n.isHalf(folder)
+	})
 }
 
-// DropFinished takes the Editors out of the note that are complete or gone, and deletes the note with the last one. It
-// must not be called while an installer runs.
+// Unfinished returns the folders with Editors that are not complete.
+func (n InstallerNote) Unfinished() []string {
+	folders, err := n.folders()
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(folders, func(folder string) bool { return !n.isHalf(folder) })
+}
+
+// Drop takes one Editor out of the note.
+func (n InstallerNote) Drop(editorFolder string) error {
+	return n.keep(func(folder string) bool { return pathKey(folder) != pathKey(editorFolder) })
+}
+
+// DropFinished takes the complete Editors out of the note. Why not those whose folder is missing: it can be on a disk that
+// is not connected now.
 func (n InstallerNote) DropFinished() error {
-	left, err := n.Unfinished()
+	return n.keep(func(folder string) bool { return !n.isComplete(folder) })
+}
+
+// keep leaves only the folders in the note that isWanted accepts, and deletes the note with the last one.
+func (n InstallerNote) keep(isWanted func(folder string) bool) error {
+	folders, err := n.folders()
 	if err != nil {
 		return err
 	}
-	if len(left) == 0 {
+	folders = slices.DeleteFunc(folders, func(folder string) bool { return !isWanted(folder) })
+	if len(folders) == 0 {
 		return os.RemoveAll(n.path)
 	}
-	return n.write(left)
+	return n.write(folders)
 }
 
-// isDone reports whether nothing is left to say about the Editor in a folder. Why the disk is looked for: while it is not
-// connected, nobody knows.
-func (n InstallerNote) isDone(editorFolder string) bool {
-	isGone := !n.machine.exists(editorFolder) && n.machine.exists(filepath.VolumeName(editorFolder)+string(filepath.Separator))
-	return isGone || n.machine.exists(n.fileOf(editorFolder, lastInstalledFileName))
+func (n InstallerNote) isComplete(editorFolder string) bool {
+	return n.machine.exists(n.fileOf(editorFolder, lastInstalledFileName))
+}
+
+func (n InstallerNote) isHalf(editorFolder string) bool {
+	return n.machine.exists(editorFolder) && !n.isComplete(editorFolder)
+}
+
+func (n InstallerNote) isExecutableOf(editorFolder string, executable string) bool {
+	return pathKey(n.fileOf(editorFolder, "Unity.exe")) == pathKey(executable)
 }
 
 func (n InstallerNote) fileOf(editorFolder string, name string) string {
