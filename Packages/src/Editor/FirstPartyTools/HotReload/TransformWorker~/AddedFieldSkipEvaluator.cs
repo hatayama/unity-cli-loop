@@ -129,6 +129,18 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
+        // Why both: the source tells which accessor of a visible property is hidden, and only the
+        // compiled type tells that the edit is what makes a member visible.
+        SyntaxNode[] roots = { initializer };
+        if (InaccessibleAccessScanner.SubtreeHasInaccessibleMemberAccess(semanticModel, roots)
+            || WidenedMemberUseGuard.FindSkipReasonOrNull(
+                semanticModel,
+                roots,
+                new AddedEventLookup(home, sourceUnit, semanticModel)) != null)
+        {
+            return true;
+        }
+
         foreach (SyntaxNode node in initializer.DescendantNodesAndSelf())
         {
             if (NameofRules.IsInsideNameofArgument(node))

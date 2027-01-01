@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
@@ -18,6 +19,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal int Digits { get; set; } = 4;
 
         public int OnlySetHidden { get; internal set; } = 5;
+
+        public static int ReadHidden { internal get; set; } = 17;
+
+        public List<int> Filled { internal get; set; } = new List<int>();
+
+        internal static HotReloadWidenedMemberCall Call = () => 24;
+
+        internal static HotReloadWidenedMemberChoice Choice = HotReloadWidenedMemberChoice.Some;
+
+        internal static List<HotReloadWidenedMemberItem> Items = new List<HotReloadWidenedMemberItem> { new HotReloadWidenedMemberItem() };
 
         internal event Action<int> Changed;
 
@@ -50,6 +61,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal int Method(string text)
         {
             return text.Length;
+        }
+
+        private static int Same()
+        {
+            return 18;
         }
 
         protected int ProtectedMethod()
@@ -113,6 +129,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             get { return Last; }
             internal set { Last = value; }
         }
+    }
+
+    /// <summary>
+    /// A list whose element can be counted from the end once an edit makes its length public.
+    /// </summary>
+    public sealed class HotReloadWidenedMemberHiddenLength
+    {
+        internal int Length => 1;
+
+        public int this[int index] => index + 19;
+    }
+
+    /// <summary>
+    /// A delegate and an enum that an edit makes public.
+    /// </summary>
+    internal delegate int HotReloadWidenedMemberCall();
+
+    internal enum HotReloadWidenedMemberChoice
+    {
+        None,
+        Some = 25
+    }
+
+    /// <summary>
+    /// A class that an edit makes public, for lists of it.
+    /// </summary>
+    internal sealed class HotReloadWidenedMemberItem
+    {
+        public int Number = 20;
     }
 
     /// <summary>

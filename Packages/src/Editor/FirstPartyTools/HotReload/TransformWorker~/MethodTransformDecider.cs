@@ -110,7 +110,7 @@ internal static class MethodTransformDecider
             return MethodTransformDecision.Skip(baseCallSkip);
         }
 
-        MethodTransformDecision decision = DecideBodyShape(
+        MethodTransformDecision decision = DecideBodyShapeWithinReach(
             typeSymbol,
             methodDeclaration,
             methodSymbol,
@@ -128,6 +128,42 @@ internal static class MethodTransformDecider
         }
 
         return decision;
+    }
+
+    // Why after the shape decision: it tells whether the whole body runs in the shim assembly, or only
+    // its closures do.
+    private static MethodTransformDecision DecideBodyShapeWithinReach(
+        INamedTypeSymbol typeSymbol,
+        MethodDeclarationSyntax methodDeclaration,
+        IMethodSymbol methodSymbol,
+        SyntaxNode bodyNode,
+        SemanticModel semanticModel,
+        INamedTypeSymbol compiledType,
+        AddedMemberAccessLookup addedMemberAccess,
+        AddedEventLookup addedEvents,
+        IAssemblySymbol targetAssembly)
+    {
+        MethodTransformDecision decision = DecideBodyShape(
+            typeSymbol,
+            methodDeclaration,
+            methodSymbol,
+            bodyNode,
+            semanticModel,
+            compiledType,
+            addedMemberAccess,
+            addedEvents,
+            targetAssembly);
+        if (decision.SkipReason != null)
+        {
+            return decision;
+        }
+
+        bool runsElsewhereAsAWhole = decision.UsesDelegation || IsAsyncOrIterator(methodDeclaration, bodyNode);
+        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
+            semanticModel,
+            runsElsewhereAsAWhole ? new List<SyntaxNode> { bodyNode } : FindClosureBodies(bodyNode),
+            addedEvents);
+        return widenedUseReason == null ? decision : MethodTransformDecision.Skip(widenedUseReason);
     }
 
     // Picks transplant, closure-scoped accessors, delegation, or an access skip for a body that
@@ -161,18 +197,6 @@ internal static class MethodTransformDecider
         // Why delegation is forced: a transplanted shim body still has to compile as C#, and C#
         // rejects raising or reading an event outside its declaring type whatever its visibility.
         bool eventAccessorsRequired = EventAccessorRules.BodyRequiresEventAccessors(bodyNode, semanticModel, addedEvents);
-
-        bool isDelegatedAsAWhole = isAsyncOrIterator
-            || eventAccessorsRequired
-            || (closureInaccessible && methodDeclaration == null);
-        WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
-            semanticModel,
-            isDelegatedAsAWhole ? new List<SyntaxNode> { bodyNode } : closures,
-            addedEvents);
-        if (widenedUseReason != null)
-        {
-            return MethodTransformDecision.Skip(widenedUseReason);
-        }
 
         if (!closureInaccessible && !asyncIteratorInaccessible && !eventAccessorsRequired)
         {
