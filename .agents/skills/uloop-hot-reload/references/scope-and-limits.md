@@ -79,7 +79,7 @@ field an earlier reload already added never reaches a value the side table alrea
 it runs only where the field has not been read yet. That reload names those fields in
 `Warnings`; the way to reach the existing instances is to assign the value inside a patched
 method, rename the field, or run `uloop compile`.
-To apply such a field without compiling, declare it
+To apply such a field without compiling (an added nested type needs a compile in any case), declare it
 without an initializer — it starts at `default(T)` — and assign it inside the patched
 method instead; for a reference type, guard that with
 `if (_field == null) { _field = new List<int>(); }`. `??=` is not rewritable and keeps

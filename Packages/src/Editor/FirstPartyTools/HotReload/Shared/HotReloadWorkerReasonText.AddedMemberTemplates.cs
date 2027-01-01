@@ -160,7 +160,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "instead - an added field without an initializer applies without compiling and starts "
                     + "at default(T); for a reference type, guard the assignment with "
                     + "'if (_field == null) { _field = ...; }' ('??=' is not rewritable). "
-                    + "Or run 'uloop compile'.",
+                    + "Or run 'uloop compile', which an added nested type needs in any case.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut,

@@ -19,19 +19,15 @@ internal static class CallerNames
     internal static bool MayBeAskedForIn(
         SemanticModel semanticModel,
         PatchBindingCompilation patchBinding,
-        IAssemblySymbol targetAssembly,
         SyntaxNode code)
     {
         // Why two bindings, also where the first one finds a member: the patch's alone sees the non-public
-        // members of a file that the reload was not given, and may prefer one of those. It sees those of
-        // other assemblies as well, which the patch itself cannot use.
-        SemanticModel patchModel = patchBinding.ModelFor(semanticModel.SyntaxTree);
+        // members of a file that the reload was not given, and may prefer one of those.
+        // Why it counts for members of every assembly, although some have none that the patch can use:
+        // it can use those of an assembly that this reload made, or that grants it access.
+        SemanticModel[] bindings = { semanticModel, patchBinding.ModelFor(semanticModel.SyntaxTree) };
         return code.DescendantNodesAndSelf()
-            .SelectMany(node => ParametersLeftOutAt(semanticModel, node).Concat(
-                ParametersLeftOutAt(patchModel, node).Where(parameter => PatchBindingPickComparison.IsOfThePatchedAssembly(
-                    parameter.ContainingSymbol,
-                    patchModel.Compilation,
-                    targetAssembly))))
+            .SelectMany(node => bindings.SelectMany(binding => ParametersLeftOutAt(binding, node)))
             .Any(parameter => parameter.GetAttributes().Any(
                 attribute => attribute.AttributeClass?.ToDisplayString() == CallerMemberNameAttribute));
     }

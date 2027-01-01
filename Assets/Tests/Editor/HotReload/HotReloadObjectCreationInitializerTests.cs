@@ -197,7 +197,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase("private HotReloadUnpassedHiddenOverload _value = new HotReloadUnpassedHiddenOverload(1);")]
         [TestCase("private HotReloadUnpassedHiddenAddOverload _value = new HotReloadUnpassedHiddenAddOverload { 1 };")]
-        [TestCase("private HotReloadUnpassedHiddenCallerNameAdd _value = new HotReloadUnpassedHiddenCallerNameAdd { 1 };")]
         [TestCase("private HotReloadUnpassedCallerNameAdd _value = new HotReloadUnpassedCallerNameAdd { { 1, \"given\" } };")]
         public async Task Run_HiddenOverloadOfReferencedAssembly_RunsThePublicOne(string fieldDeclaration)
         {
@@ -214,17 +213,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: an element that leaves out the name of the calling member is refused for that reason,
-        /// also when a hidden overload of a referenced project assembly would not ask for the name.
+        /// also when only one of a public and a hidden overload of a referenced project assembly asks
+        /// for the name: which one the patch sees depends on what that assembly grants.
         /// </summary>
-        [TestCase("{ 1 }")]
-        [TestCase("{ { 1, \"given\" }, 2 }")]
-        public async Task Run_ElementLeavesTheCallerNameOut_SkipsTheReader(string elements)
+        [TestCase("HotReloadUnpassedCallerNameAdd", "{ 1 }")]
+        [TestCase("HotReloadUnpassedCallerNameAdd", "{ { 1, \"given\" }, 2 }")]
+        [TestCase("HotReloadUnpassedHiddenCallerNameAdd", "{ 1 }")]
+        public async Task Run_ElementLeavesTheCallerNameOut_SkipsTheReader(string type, string elements)
         {
             HotReloadOrchestratorResult result = await RunSourceAtAsync(
                 ResolveCrossAssemblyHostPath(),
                 WithEditedRead(
                     File.ReadAllText(ResolveCrossAssemblyHostPath()).Replace("\r\n", "\n"),
-                    "private HotReloadUnpassedCallerNameAdd _value = new HotReloadUnpassedCallerNameAdd " + elements + ";",
+                    "private " + type + " _value = new " + type + " " + elements + ";",
                     "return _value.Chosen;"));
 
             Assert.That(FindSkippedReason(result), Does.Contain("[CallerMemberName]"), Describe(result));
@@ -313,6 +314,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         "private object _value = " + creation + ";",
                         "return _value == null ? 0 : 1;")
                     .Replace(original, replacement));
+
+            Assert.That(FindSkippedReason(result), Does.Contain(RefusalFragment), Describe(result));
+            Assert.That(new HotReloadObjectCreationHost().Read(), Is.EqualTo(-1), Describe(result));
+        }
+
+        /// <summary>
+        /// What: a creation that takes its type from the field is refused as well when that type has
+        /// an argument that the same edit adds as a nested type.
+        /// </summary>
+        [Test]
+        public async Task Run_CreationWithoutANameOfAnAddedNestedType_SkipsTheReader()
+        {
+            HotReloadOrchestratorResult result = await RunSourceAsync(
+                WithEditedRead(
+                        ReadFixture(),
+                        "private System.Collections.Generic.List<AddedNested> _value = new();",
+                        "return _value == null ? 0 : 1;")
+                    .Replace(NestedDeclaration, AddedNestedDeclaration));
 
             Assert.That(FindSkippedReason(result), Does.Contain(RefusalFragment), Describe(result));
             Assert.That(new HotReloadObjectCreationHost().Read(), Is.EqualTo(-1), Describe(result));

@@ -300,7 +300,7 @@ internal static class AddedFieldClassifier
         // Why the caller names: the initializer runs in whichever member reads the value first, and the
         // compiler would fill in the name of that one.
         if (initializer != null
-            && CallerNames.MayBeAskedForIn(semanticModel, sourceUnit.PatchBinding, home.AssemblySymbol, initializer))
+            && CallerNames.MayBeAskedForIn(semanticModel, sourceUnit.PatchBinding, initializer))
         {
             return AddedFieldStoreAvailability.InitializerLeavesCallerNameOut;
         }

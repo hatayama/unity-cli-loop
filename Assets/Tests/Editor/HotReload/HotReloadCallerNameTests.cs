@@ -187,6 +187,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a use of a hidden method of a class that the same edit adds gives the name as well.
+        /// </summary>
+        [Test]
+        public async Task Run_NameLeftOutForAHiddenMethodOfAnAddedClass_IsTheNameOfTheMethod()
+        {
+            const string nextType = "public interface IHotReloadCallerNameRunner<T>\n";
+            await ApplyAsync(
+                "Run",
+                "return \"compiled Run\";",
+                "return HotReloadCallerNameAddedClass.Who();",
+                compiledDeclaration: nextType,
+                editedDeclaration: "public static class HotReloadCallerNameAddedClass\n    {\n"
+                    + "        internal static string Who([CallerMemberName] string name = \"\") { return name; }\n    }\n\n    "
+                    + nextType);
+
+            Assert.That(new HotReloadCallerNameHost().Run(), Is.EqualTo("Run"));
+        }
+
+        /// <summary>
         /// What: the accessors of a property give the name of the property, as the compiler does, and
         /// not the one of the accessor.
         /// </summary>

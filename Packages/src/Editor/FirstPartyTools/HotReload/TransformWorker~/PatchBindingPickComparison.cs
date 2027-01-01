@@ -50,7 +50,7 @@ internal static class PatchBindingPickComparison
             return FirstHiddenCandidateOrNull(patchInfo.CandidateSymbols, use, null);
         }
 
-        if (!IsOfThePatchedAssembly(patchPick, use.PatchModel.Compilation, use.TargetAssembly))
+        if (!IsOfThePatchedAssembly(patchPick, use))
         {
             return IsReachable(patchPick, use)
                 ? RunDeclaredParameterFitOrNull(patchPick, use)
@@ -156,7 +156,7 @@ internal static class PatchBindingPickComparison
         foreach (ISymbol candidate in candidates)
         {
             if (IsMember(candidate)
-                && IsOfThePatchedAssembly(candidate, use.PatchModel.Compilation, use.TargetAssembly)
+                && IsOfThePatchedAssembly(candidate, use)
                 && !IsSameMember(candidate, use.UnityPick)
                 && !IsReachable(candidate, use)
                 && MayApply(candidate, use, patchPickOrNull))
@@ -176,7 +176,7 @@ internal static class PatchBindingPickComparison
     {
         foreach (ISymbol member in use.PatchModel.GetMemberGroup(use.Node))
         {
-            if (!IsOfThePatchedAssembly(member, use.PatchModel.Compilation, use.TargetAssembly)
+            if (!IsOfThePatchedAssembly(member, use)
                 || IsSameMember(member, patchPick)
                 || IsSameMember(member, use.UnityPick)
                 || IsReachable(member, use)
@@ -231,20 +231,17 @@ internal static class PatchBindingPickComparison
     // Why only the run's source and the target assembly: the patch's compile makes every member
     // public in the target assembly alone, while this compilation imports every member of every
     // reference, so a private member of another assembly here is one the patch never sees.
-    internal static bool IsOfThePatchedAssembly(
-        ISymbol member,
-        Compilation patchCompilation,
-        IAssemblySymbol targetAssembly)
+    private static bool IsOfThePatchedAssembly(ISymbol member, PatchUse use)
     {
         IAssemblySymbol assembly = member.ContainingAssembly;
         return assembly != null
-            && (SymbolEqualityComparer.Default.Equals(assembly, patchCompilation.Assembly)
-                || IsTargetAssembly(assembly, targetAssembly));
+            && (SymbolEqualityComparer.Default.Equals(assembly, use.PatchModel.Compilation.Assembly)
+                || IsTargetAssembly(assembly, use));
     }
 
-    private static bool IsTargetAssembly(IAssemblySymbol assembly, IAssemblySymbol targetAssembly)
+    private static bool IsTargetAssembly(IAssemblySymbol assembly, PatchUse use)
     {
-        return targetAssembly != null && assembly.Identity.Equals(targetAssembly.Identity);
+        return use.TargetAssembly != null && assembly.Identity.Equals(use.TargetAssembly.Identity);
     }
 
     // Why a member of the target assembly that every type of it may reach counts as reachable
@@ -254,14 +251,14 @@ internal static class PatchBindingPickComparison
     {
         Compilation compilation = use.PatchModel.Compilation;
         if (member.ContainingAssembly != null
-            && IsTargetAssembly(member.ContainingAssembly, use.TargetAssembly)
+            && IsTargetAssembly(member.ContainingAssembly, use)
             && HiddenMemberPickGuard.IsReachableFromTheWholeAssembly(member))
         {
             return true;
         }
 
         if (member.ContainingAssembly != null
-            && IsTargetAssembly(member.ContainingAssembly, use.TargetAssembly)
+            && IsTargetAssembly(member.ContainingAssembly, use)
             && member.DeclaredAccessibility == Accessibility.ProtectedAndInternal
             && HiddenMemberPickGuard.IsReachableFromTheWholeAssembly(member.ContainingType)
             && IsProtectedReachable(member, use))

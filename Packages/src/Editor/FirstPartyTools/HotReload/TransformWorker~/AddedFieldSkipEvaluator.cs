@@ -200,7 +200,13 @@ internal static class AddedFieldSkipEvaluator
     private static bool NamesAddedNestedType(SemanticModel semanticModel, SyntaxNode node, WorkerTypeHome home)
     {
         return node is SimpleNameSyntax
-            && semanticModel.GetSymbolInfo(node).Symbol is INamedTypeSymbol { ContainingType: not null } type
+            && semanticModel.GetSymbolInfo(node).Symbol is INamedTypeSymbol type
+            && IsAddedNestedType(type, home);
+    }
+
+    private static bool IsAddedNestedType(INamedTypeSymbol type, WorkerTypeHome home)
+    {
+        return type.ContainingType != null
             && !type.DeclaringSyntaxReferences.IsEmpty
             && home.FindCompiledType(type.OriginalDefinition) == null;
     }
@@ -354,7 +360,8 @@ internal static class AddedFieldSkipEvaluator
             }
         }
 
-        if (namedType.ContainingType != null && !IsVisibleAsCompiled(namedType.ContainingType, home))
+        if (IsAddedNestedType(namedType, home)
+            || (namedType.ContainingType != null && !IsVisibleAsCompiled(namedType.ContainingType, home)))
         {
             return false;
         }
