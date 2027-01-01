@@ -175,16 +175,8 @@ internal static class InaccessibleAccessScanner
             return false;
         }
 
-        // Why unreduce: a reduced extension call (x.M()) is not MethodKind.Ordinary, so an
-        // inaccessible one was never counted and its body was transplanted unchanged.
-        if (AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation) is not IMethodSymbol invokedMethod)
-        {
-            return false;
-        }
-
-        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
-        return methodSymbol.MethodKind == MethodKind.Ordinary
-            && AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol);
+        ISymbol invokedSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation);
+        return AccessorCallRules.FindTargetOutOfReachOrNull(invokedSymbol) != null;
     }
 
     // The use is x[i], or the [i] of x?[i].
