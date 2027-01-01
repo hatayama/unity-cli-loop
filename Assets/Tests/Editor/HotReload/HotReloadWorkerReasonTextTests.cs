@@ -831,7 +831,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
                 NoArgs,
-                "inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.");
+                "inaccessible member that takes or returns a ref struct has no accessor rewrite shape.");
+            yield return Case(
+                HotReloadWorkerReasonCode.AccessorTooManyParametersNoShape,
+                NoArgs,
+                "inaccessible member with more than 16 parameters, its instance counted as one, has no accessor rewrite shape.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorRefOutInParameterNotRewritten,
                 NoArgs,

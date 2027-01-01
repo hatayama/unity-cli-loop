@@ -340,11 +340,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a property getter whose lambda calls a 'this ref' extension method the same reload
-        /// adds is Skipped with the ref/out/in accessor reason, since accessor bodies get no
-        /// added-member lookup, keeps its compiled value, and no row is Failed.
+        /// adds is Patched and calls it directly, as a lambda of a method does, and no row is Failed.
         /// </summary>
         [Test]
-        public async Task Run_GetterLambdaCallToAddedRefExtension_IsSkippedWithTheRefReason()
+        public async Task Run_GetterLambdaCallToAddedRefExtension_IsPatched()
         {
             HotReloadPublicClassExtensionCallHost host = new HotReloadPublicClassExtensionCallHost();
             Assert.That(host.ClosureGetterValue, Is.EqualTo(7310));
@@ -355,9 +354,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             AssertNoFailedRow(result);
             HotReloadMethodOutcome outcome = FindOutcome(result, "get_ClosureGetterValue");
-            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-            Assert.That(outcome.Reason, Does.Contain("inaccessible method calls with ref/out/in parameters are not rewritten"));
-            Assert.That(host.ClosureGetterValue, Is.EqualTo(7310));
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(host.ClosureGetterValue, Is.EqualTo(8306));
         }
 
         /// <summary>

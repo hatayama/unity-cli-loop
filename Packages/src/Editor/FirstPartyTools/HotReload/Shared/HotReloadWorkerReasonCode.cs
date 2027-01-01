@@ -133,6 +133,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         AccessorRefReturningMethodNoShape,
         AccessorConditionalMethodNotRewritten,
         AccessorRefLikeSignatureNoShape,
+        AccessorTooManyParametersNoShape,
         AccessorRefOutInParameterNotRewritten,
         AccessorNamedArgumentNotRewritten,
         AccessorOptionalOrParamsArgumentNotRewritten,

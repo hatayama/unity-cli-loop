@@ -241,7 +241,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
-                Plain("inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.", 0));
+                Plain("inaccessible member that takes or returns a ref struct has no accessor rewrite shape.", 0));
+            templates.Add(
+                HotReloadWorkerReasonCode.AccessorTooManyParametersNoShape,
+                Plain(
+                    "inaccessible member with more than 16 parameters, its instance counted as one, has no accessor "
+                    + "rewrite shape.",
+                    0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefOutInParameterNotRewritten,
                 Plain(

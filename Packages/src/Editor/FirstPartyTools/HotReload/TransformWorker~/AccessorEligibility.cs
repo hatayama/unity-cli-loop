@@ -115,6 +115,12 @@ internal static class AccessorEligibility
 
         foreach (AccessorEntry entry in built.Entries)
         {
+            rejectReason = entry.FindDelegateShapeRejectReasonOrNull();
+            if (rejectReason != null)
+            {
+                return false;
+            }
+
             if (entry.TryGetVisibilityFailure(targetAssembly, out rejectReason))
             {
                 return false;

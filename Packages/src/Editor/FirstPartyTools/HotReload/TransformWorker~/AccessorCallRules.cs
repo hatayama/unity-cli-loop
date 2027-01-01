@@ -64,12 +64,6 @@ internal static class AccessorCallRules
             return false;
         }
 
-        rejectReason = FindDelegateCallRejectReason(methodSymbol);
-        if (rejectReason != null)
-        {
-            return false;
-        }
-
         rejectReason = FindArgumentRejectReason(semanticModel, invocation, invokedMethod, methodSymbol);
         if (rejectReason != null)
         {
@@ -171,38 +165,5 @@ internal static class AccessorCallRules
         }
 
         return null;
-    }
-
-    // What: refuses a method whose call an accessor delegate cannot carry. Only asked for a
-    // method the compiled assembly holds; a method added in the same reload is called directly.
-    private static WorkerReason FindDelegateCallRejectReason(IMethodSymbol methodSymbol)
-    {
-        // Why refuse: the accessor is a Func or Action, and a ref struct cannot be a generic
-        // type argument, so the shim would not compile. Parameters count too: a call that passes a
-        // Span or ReadOnlySpan binds, and its delegate would not compile either.
-        if (HasRefLikeSignature(methodSymbol))
-        {
-            return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape);
-        }
-
-        return null;
-    }
-
-    private static bool HasRefLikeSignature(IMethodSymbol methodSymbol)
-    {
-        if (methodSymbol.ReturnType.IsRefLikeType)
-        {
-            return true;
-        }
-
-        foreach (IParameterSymbol parameter in methodSymbol.Parameters)
-        {
-            if (parameter.Type.IsRefLikeType)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

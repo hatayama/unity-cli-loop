@@ -68,6 +68,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             ["{countedE}"] = new[] { "OpenCounted", "HiddenCounted" },
             ["{countedM}"] = new[] { "OpenCountUp", "HiddenCountUp" },
             ["{countedX}"] = new[] { "OpenCountUpTwice", "HiddenCountUpTwice" },
+            ["{text}"] = new[] { "OpenText", "HiddenText" },
+            ["{fifteenM}"] = new[] { "OpenFifteen", "HiddenFifteen" },
+            ["{sixteenM}"] = new[] { "OpenSixteen", "HiddenSixteen" },
+            ["{staticSixteenM}"] = new[] { "OpenStaticSixteen", "HiddenStaticSixteen" },
+            ["{voidSixteenM}"] = new[] { "OpenVoidSixteen", "HiddenVoidSixteen" },
             ["{structF}"] = new[] { "OpenNumber", "HiddenNumber" },
             ["{structP}"] = new[] { "OpenDigits", "HiddenDigits" },
             ["{structM}"] = new[] { "OpenDouble", "HiddenDouble" },
@@ -292,6 +297,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "int Raise<T>() where T : IHotReloadMemberUseCounted, new() { return new T().{countedM}(); } got = Raise<HotReloadMemberUseCountedValue>();", now => now.Got = 1),
             new Use("+ +", "int Raise<T>(System.Func<T> make) where T : struct, IHotReloadMemberUseCounted { return make().{countedM}(); } int asked = 0; got = Raise(() => { asked++; return default(HotReloadMemberUseCountedValue); }); got = got * 10 + asked;", now => now.Got = 11),
             new Use("+ +", "int Raise<T>(T counted) where T : struct, IHotReloadMemberUseCounted { return counted.{countedX}(); } got = Raise(default(HotReloadMemberUseCountedValue));", now => now.Got = 2),
+
+            // Members that no delegate, or only just one, can carry
+            new Use("+ -", "got = other.{text}.Length;", now => now.Got = 4),
+            new Use("+ +", "got = other.{fifteenM}(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);", now => now.Got = 16),
+            new Use("+ -", "got = other.{sixteenM}(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);", now => now.Got = 17),
+            new Use("+ +", "got = HotReloadMemberUseHost.{staticSixteenM}(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);", now => now.Got = 17),
+            new Use("+ -", "int before = other.OpenField; other.{voidSixteenM}(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16); got = other.OpenField; other.OpenField = before;", now => now.Got = 17),
 
             // Members of a struct
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structF};", now => { }),

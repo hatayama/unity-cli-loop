@@ -80,6 +80,57 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             remove { }
         }
 
+        // Members at the edge of what a delegate can carry.
+        public ReadOnlySpan<char> OpenText
+        {
+            get { return "abcd"; }
+        }
+
+        public int OpenFifteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15)
+        {
+            return a1 + a15;
+        }
+
+        public int OpenSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        public static int OpenStaticSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        public void OpenVoidSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            OpenField = a1 + a16;
+        }
+
+        private ReadOnlySpan<char> HiddenText
+        {
+            get { return "abcd"; }
+        }
+
+        private int HiddenFifteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15)
+        {
+            return a1 + a15;
+        }
+
+        private int HiddenSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        private static int HiddenStaticSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        private void HiddenVoidSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            OpenField = a1 + a16;
+        }
+
         public int OpenDetached
         {
             get { return 5; }

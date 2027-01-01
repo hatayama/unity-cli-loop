@@ -21,6 +21,9 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 /// </summary>
 internal sealed class AccessorEntry
 {
+    // What the largest Func and Action take.
+    private const int MaxDelegateParameterCount = 16;
+
     public AccessorKind Kind { get; private set; }
 
     public string RegistryKey { get; private set; }
@@ -143,6 +146,52 @@ internal sealed class AccessorEntry
 
         reason = null;
         return false;
+    }
+
+    /// <summary>
+    /// What: the reason no delegate can carry this accessor, or null when one can. It would fail the
+    /// shim compile, and with it every other edit of the file.
+    /// </summary>
+    public WorkerReason FindDelegateShapeRejectReasonOrNull()
+    {
+        if (EnumerateDelegateTypeArguments().Any(type => type.IsRefLikeType))
+        {
+            return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape);
+        }
+
+        IMethodSymbol called = CalledMethodOrNull();
+        return called != null && EnumerateDelegateParameterTypes(called).Count > MaxDelegateParameterCount
+            ? WorkerReason.Of(HotReloadWorkerReasonCode.AccessorTooManyParametersNoShape)
+            : null;
+    }
+
+    private IEnumerable<ITypeSymbol> EnumerateDelegateTypeArguments()
+    {
+        IMethodSymbol called = CalledMethodOrNull();
+        if (called == null)
+        {
+            return new[] { Kind == AccessorKind.FieldRef ? FieldSymbol.Type : EventSymbol.Type };
+        }
+
+        List<ITypeSymbol> types = EnumerateDelegateParameterTypes(called);
+        if (!called.ReturnsVoid)
+        {
+            types.Add(called.ReturnType);
+        }
+
+        return types;
+    }
+
+    // The method that the delegate calls, or null for an accessor that refers to a field.
+    private IMethodSymbol CalledMethodOrNull()
+    {
+        return Kind switch
+        {
+            AccessorKind.MethodDelegate => MethodSymbol,
+            AccessorKind.PropertyGetter => PropertySymbol.GetMethod,
+            AccessorKind.PropertySetter => PropertySymbol.SetMethod,
+            _ => null
+        };
     }
 
     private bool AllowsNonPublicDeclaringClass(IAssemblySymbol targetAssembly)
