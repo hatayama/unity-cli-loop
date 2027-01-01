@@ -14,7 +14,7 @@
 | Permission | None, when the user may write to `/Applications/Unity/Hub/Editor` or to the folder chosen in Unity Hub's settings | **When the download is ready, Windows usually asks whether Unity's installer may make changes. Only a person at the machine can confirm it** |
 | Modules | Can be added in Unity Hub afterwards | Can be added in Unity Hub only when the user may write to the folder of the Editors, which is not so for the default one. For a project that needs modules, ask the user to install the Editor with Unity Hub |
 
-**On Windows, tell the user before you start** that the dialog will come and that it should name Unity as the publisher. If nobody confirms it, the command fails and the download stays, so the next try gets to the dialog soon.
+**On Windows, tell the user before you start** that the dialog will come and that it should name Unity as the publisher. If nobody confirms it within about two minutes, the command fails and the download stays, so the next try gets to the dialog soon.
 
 ## It takes minutes
 
