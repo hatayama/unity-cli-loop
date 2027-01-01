@@ -226,7 +226,7 @@ internal static class AccessorAccessRegistrar
             return false;
         }
 
-        return TryRegisterUseOutsideAssignment(
+        bool registered = TryRegisterUseOutsideAssignment(
             semanticModel,
             memberAccess,
             AccessibilityRules.BoundSymbolOrNull(semanticModel, memberAccess)
@@ -234,6 +234,16 @@ internal static class AccessorAccessRegistrar
             plan,
             addedMemberAccess,
             out rejectReason);
+
+        // Why refuse: the receiver of 'x?.A.B' is '.A', which stands for nothing outside the
+        // conditional access, so it cannot be handed to an accessor.
+        if (registered && AddedCallSiteGuard.IsConditionalAccessReceiverSpine(memberAccess.Expression))
+        {
+            rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape);
+            return false;
+        }
+
+        return registered;
     }
 
     internal static bool TryRegisterSimpleName(
@@ -409,24 +419,32 @@ internal static class AccessorAccessRegistrar
             return false;
         }
 
-        if (EventAccessorRules.IsSubscriptionAssignment(assignment))
+        IMethodSymbol unreachableAccessor =
+            EventAccessorRules.FindUnreachableSubscriptionAccessorOrNull(assignment, eventSymbol);
+        bool isSubscription = EventAccessorRules.IsSubscriptionAssignment(assignment);
+        if (isSubscription && unreachableAccessor == null)
         {
-            // += / -= stay on the publicized add/remove accessors, which keep the
-            // compiler's Interlocked.CompareExchange loop. Nothing to register.
+            // The shim can keep this += or -= as written.
             return false;
         }
 
-        if (!EventAccessorRules.IsBackingFieldWrite(assignment))
+        if (!isSubscription && !EventAccessorRules.IsBackingFieldWrite(assignment))
         {
             rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorEventCompoundAssignmentNoShape);
             return false;
         }
 
-        // Why: the backing field of a struct instance has no field ref to bind.
+        // Why: neither the backing field nor an accessor of a struct instance can be bound.
         if (AccessibilityRules.NeedsStructInstanceReceiver(eventSymbol))
         {
             rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorStructMemberNoShape);
             return false;
+        }
+
+        if (isSubscription)
+        {
+            plan.GetOrAddMethod(unreachableAccessor);
+            return true;
         }
 
         plan.GetOrAddEventBackingField(eventSymbol);

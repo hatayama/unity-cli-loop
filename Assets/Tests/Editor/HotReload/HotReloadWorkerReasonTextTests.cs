@@ -477,6 +477,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 NoArgs,
                 "Added fields cannot be passed by ref, out, or in. Run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedFieldConditionalAccess,
+                NoArgs,
+                "Conditional access to an added field ('a?.F') is skipped; the store read needs the instance. "
+                + "Test 'a' for null and read 'a.F' instead, which the store rewrite handles. "
+                + "Run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedFieldConsumedWrite,
                 NoArgs,
                 "The value of an assignment to an added field is consumed; the store write returns void. "

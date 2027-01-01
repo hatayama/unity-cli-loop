@@ -182,7 +182,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return BaseCallShimRewrite.Rewrite(this, node, (IMethodSymbol)invokedSymbol, BaseCallStandIns, _targetType);
         }
 
-        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(node))
+        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(node.Expression))
         {
             // Why not rewrite the spine invocation: ExtractReceiver cannot recover a
             // MemberBinding/ElementBinding receiver and would emit a parse-invalid shim.
@@ -359,6 +359,12 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             && AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByWrite(propertySymbol)))
         {
             return HarmonyAccessors.RewritePropertyAssignment(node, propertySymbol);
+        }
+
+        if (leftSymbol is IEventSymbol subscribedEvent
+            && EventAccessorRules.FindUnreachableSubscriptionAccessorOrNull(node, subscribedEvent) is IMethodSymbol accessor)
+        {
+            return HarmonyAccessors.RewriteEventSubscription(node, accessor);
         }
 
         if (leftSymbol is IEventSymbol eventSymbol

@@ -70,6 +70,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             await AssertEffectAsync(use, outcome, -2, (own, other) => own.InAsync(other));
         }
 
+        /// <summary>
+        /// What: a plain body that reads a hidden event runs as ordinary code of another assembly as
+        /// well, so its subscriptions to hidden events have to be rewritten too.
+        /// </summary>
+        [Test]
+        public async Task Run_SubscriptionBesideAReadOfTheEvent_ChangesTheHandlers()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "InClosure",
+                "return -1;",
+                "HiddenEvent += HotReloadMemberUseHost.Ignore; other.HiddenEvent -= HotReloadMemberUseHost.Ignore; "
+                + "return HiddenEvent.GetInvocationList().Length * 100 + other.HiddenEvent.GetInvocationList().Length;");
+            HotReloadMemberUseHost own = HotReloadMemberUseHost.WithSeed(OwnSeed);
+            HotReloadMemberUseHost other = HotReloadMemberUseHost.WithSeed(OtherSeed);
+            int expected = (own.Values()["HiddenEvent"] + 1) * 100 + other.Values()["HiddenEvent"] - 1;
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(own.InClosure(other), Is.EqualTo(expected));
+        }
+
         private static IEnumerable<HotReloadMemberUseTable.Cell> ClosureCells()
         {
             return HotReloadMemberUseTable.CellsIn(HotReloadMemberUseTable.Places.Closure);
@@ -107,10 +127,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 case HotReloadMemberUseTable.Refused:
                 case HotReloadMemberUseTable.RefusedWithoutNeed:
                     Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-                    return;
-                case HotReloadMemberUseTable.FailsToCompile:
-                    Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Failed), outcome.Reason);
-                    Assert.That(outcome.Reason, Does.Match("CS[0-9]{4}:"));
                     return;
                 default:
                     throw new AssertionException("Unknown mark: " + mark);

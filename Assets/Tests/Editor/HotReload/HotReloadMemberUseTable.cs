@@ -25,9 +25,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>Known limit: refused although every accessor it calls is within reach.</summary>
         internal const string RefusedWithoutNeed = "o";
 
-        /// <summary>Known fault: not refused, and the code made from it does not compile.</summary>
-        internal const string FailsToCompile = "c";
-
         /// <summary>Known fault: reported as applied, and out of reach when it runs.</summary>
         internal const string FailsWhenItRuns = "r";
 
@@ -59,9 +56,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             ["{conditionalM}"] = new[] { "OpenConditional", "HiddenConditional" },
             ["{made}"] = new[] { "0", "'0'" },
             ["{E}"] = new[] { "OpenEvent", "HiddenEvent" },
+            ["{staticE}"] = new[] { "OpenStaticEvent", "HiddenStaticEvent" },
+            ["{keptE}"] = new[] { "OpenKeptEvent", "HiddenKeptEvent" },
             ["{structF}"] = new[] { "OpenNumber", "HiddenNumber" },
             ["{structP}"] = new[] { "OpenDigits", "HiddenDigits" },
             ["{structM}"] = new[] { "OpenDouble", "HiddenDouble" },
+            ["{structE}"] = new[] { "OpenStructEvent", "HiddenStructEvent" },
 
             // open, hidden, open in a hidden class
             ["{X}"] = new[] { "OpenExtension", "HiddenExtension", "ExtensionOfHiddenClass" },
@@ -116,8 +116,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // Properties: after a null check, in a pattern, in an initializer, as a name
             new Use("+ - + -", "got = other?.{P} ?? 3;", now => now.Got = now.Other),
             new Use("+ - + -", "HotReloadMemberUseHost none = null; got = none?.{P} ?? 3;", now => now.Got = 3),
-            new Use("+ c + c", "got = other?.Self.{P} ?? 3;", now => now.Got = now.Other),
-            new Use("+ c + c", "HotReloadMemberUseHost[] all = { other }; got = all?[0].{P} ?? 3;", now => now.Got = now.Other),
+            new Use("+ - + -", "got = other?.Self.{P} ?? 3;", now => now.Got = now.Other),
+            new Use("+ - + -", "HotReloadMemberUseHost[] all = { other }; got = all?[0].{P} ?? 3;", now => now.Got = now.Other),
             new Use("+ - + -", "got = other is { {P}: var read } ? read : 3;", now => now.Got = now.Other),
             new Use("+ + - -", "made = new HotReloadMemberUseHost { {P} = 5 };", now => now.Made = 5),
             new Use("o o - -", "made = new HotReloadMemberUseHost { Self = { {P} = 5 } };", now => now.Made = 5),
@@ -144,6 +144,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ + + +", "got = other.{Q}?.Number ?? 3;", now => now.Got = now.Other),
             new Use("+ + + +", "other.{Q} = null; got = other.{Q}?.Number ?? 3;", now => { now.Got = 3; now.Other = -1; }),
             new Use("+ - + -", "got = other?.{Q}.Number ?? 3;", now => now.Got = now.Other),
+            new Use("+ - + -", "got = other?.Self.{Q}.Number ?? 3;", now => now.Got = now.Other),
             new Use("+ - - -", "other.{Q} ??= new HotReloadMemberUsePart(5);", now => { }),
             new Use("+ - - -", "other.{Q} = null; other.{Q} ??= new HotReloadMemberUsePart(5);", now => now.Other = 5),
             new Use("+ - + -", "got = other is { {Q}: { Number: var read } } ? read : 3;", now => now.Got = now.Other),
@@ -173,7 +174,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "ref int place = ref other.{F}; place = 5;", now => now.Other = 5, Places.Closure),
             new Use("+ +", "System.Threading.Interlocked.Add(ref other.{F}, 5);", now => now.Other += 5),
             new Use("+ -", "got = other?.{F} ?? 3;", now => now.Got = now.Other),
-            new Use("+ c", "got = other?.Self.{F} ?? 3;", now => now.Got = now.Other),
+            new Use("+ -", "got = other?.Self.{F} ?? 3;", now => now.Got = now.Other),
+            new Use("+ +", "got = other?.OpenMethod({F}) - other.OpenMethod(0) ?? 3;", now => now.Got = now.Own),
             new Use("+ -", "made = new HotReloadMemberUseHost { {F} = 5 };", now => now.Made = 5),
             new Use("+ -", "got = other is { {F}: var read } ? read : 3;", now => now.Got = now.Other),
             new Use("+ -", "other.{F} = await System.Threading.Tasks.Task.FromResult(5);", now => now.Other = 5, Places.Async),
@@ -230,15 +232,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "HotReloadMemberUseHost item = new({made}); got = item.MadeWith;", now => now.Got = 1 + now.Column),
 
             // Events, whose value is the number of handlers
-            new Use("+ r", "other.{E} += value => { };", now => now.Other++),
-            new Use("+ r", "{E} += value => { };", now => now.Own++),
-            new Use("+ r", "other.{E} -= HotReloadMemberUseHost.Ignore;", now => now.Other--),
+            new Use("+ +", "other.{E} += value => { };", now => now.Other++),
+            new Use("+ +", "{E} += value => { };", now => now.Own++),
+            new Use("+ +", "(other.{E}) += value => { };", now => now.Other++),
+            new Use("+ +", "other.{E} -= HotReloadMemberUseHost.Ignore;", now => now.Other--),
+            new Use("+ +", "{E} -= HotReloadMemberUseHost.Ignore;", now => now.Own--),
+            new Use("+ +", "System.Action add = () => other.{E} += value => { }; add();", now => now.Other++),
+            new Use("+ +", "other.{E} += value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other++; }),
+            new Use("+ +", "other.{E} += await System.Threading.Tasks.Task.FromResult<System.Action<int>>(value => { });", now => now.Other++, Places.Async),
+            new Use("+ +", "{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; {staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseHost.{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; HotReloadMemberUseHost.{staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
+            new Use("+ +", "other.{keptE} += value => { };", now => now.Other++),
+            new Use("+ +", "{keptE} -= HotReloadMemberUseHost.Ignore;", now => now.Own--),
             new Use("+ +", "other.{E} = null;", now => now.Other = 0),
             new Use("+ +", "got = other.{E}.GetInvocationList().Length;", now => now.Got = now.Other),
             new Use("+ +", "other.{E} = value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other = 1; }),
             new Use("+ +", "other.{E} = value => got += value; other.{E}?.Invoke(3);", now => { now.Got = 3; now.Other = 1; }),
             new Use("+ +", "{E} = value => got = 9; other.{E} = null; other.{E}?.Invoke(3);", now => { now.Own = 1; now.Other = 0; }),
             new Use("- -", "got = other?.{E}?.GetInvocationList().Length ?? 3;", now => now.Got = now.Other),
+            new Use("- -", "got = other?.Self.{E}?.GetInvocationList().Length ?? 3;", now => now.Got = now.Other),
             new Use("- -", "other.{E} ??= value => { };", now => { }),
             new Use("o o", "got = nameof({E}) == \"{E}\" ? 1 : 0;", now => now.Got = 1),
 
@@ -248,6 +260,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structP};", now => { }),
             new Use("+ -", "HotReloadMemberUseValue value = default; value.{structP} = 5; got = 1;", now => now.Got = 1),
             new Use("+ -", "HotReloadMemberUseValue value = default; got = value.{structM}(4);", now => now.Got = 8),
+            new Use("+ -", "HotReloadMemberUseValue value = default; value.{structE} += HotReloadMemberUseHost.Ignore; got = 1;", now => now.Got = 1),
         };
 
         /// <summary>

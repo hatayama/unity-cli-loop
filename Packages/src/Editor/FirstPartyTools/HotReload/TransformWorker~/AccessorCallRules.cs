@@ -44,7 +44,7 @@ internal static class AccessorCallRules
         // Why refuse here: the shim rewrite leaves a call on a conditional-access spine as written,
         // anywhere down its receiver chain, so registering it would transplant a direct call the
         // shim cannot make.
-        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(invocation))
+        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(invocation.Expression))
         {
             rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape);
             return false;

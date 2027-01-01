@@ -58,6 +58,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         AddedFieldFieldTypeUnresolved,
         AddedFieldIncrementNotNumeric,
         AddedFieldRefOutIn,
+        AddedFieldConditionalAccess,
         AddedFieldConsumedWrite,
         AddedFieldDoubleEvalReceiver,
         AddedFieldDeconstructionTarget,

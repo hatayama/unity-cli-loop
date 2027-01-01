@@ -37,6 +37,11 @@ internal static class AddedFieldSkipEvaluator
             return WorkerReason.Of(HotReloadWorkerReasonCode.AddedFieldPropertyPattern, patternPath);
         }
 
+        if (AddedFieldBodyScan.BodyReachesAddedFieldConditionally(bodyNode, semanticModel, addedFieldCatalog))
+        {
+            return WorkerReason.Of(HotReloadWorkerReasonCode.AddedFieldConditionalAccess);
+        }
+
         if (AddedFieldBodyScan.BodyPassesAddedFieldByRef(bodyNode, semanticModel, addedFieldCatalog))
         {
             return WorkerReason.Of(HotReloadWorkerReasonCode.AddedFieldRefOutIn);

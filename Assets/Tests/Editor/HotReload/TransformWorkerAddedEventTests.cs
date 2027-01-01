@@ -260,6 +260,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: raising an added event at the end of a conditional access is skipped too, because
+        /// what the event is read from means nothing outside that access.
+        /// </summary>
+        [TestCase("Self()?.Changed?.Invoke(value);")]
+        [TestCase("Self()?.Self().Changed?.Invoke(value);")]
+        public async Task Classify_RaiseThroughConditionalReceiver_IsSkipped(string raise)
+        {
+            TransformWorkerClientResult result = await RunAsync(
+                WithRaiseBody(WithAddedEvent(AddedEvent), raise),
+                ReadOnDisk(SubscriberFileName));
+
+            AssertSkippedWith(result, "RaiseExisting", HotReloadWorkerReasonCode.EventConditionalReceiver);
+        }
+
+        /// <summary>
         /// What: '??=' on an added event is skipped with the added-field '??=' reason before the
         /// rewrite is reached.
         /// </summary>

@@ -114,7 +114,7 @@ internal sealed class HarmonyAccessorShimRewrite
             ExpressionSyntax receiver = propertySymbol.IsStatic ? null : _rewriter.VisitReceiver(receiverSyntax);
             return CreateDelegateInvocation(
                     entry.DelegateFieldName,
-                    BuildPropertyAccessorArguments(receiver))
+                    BuildAccessorArguments(receiver))
                 .WithTriviaFrom(triviaSource);
         }
 
@@ -177,27 +177,42 @@ internal sealed class HarmonyAccessorShimRewrite
         {
             return CreateDelegateInvocation(
                     setter.DelegateFieldName,
-                    BuildPropertyAccessorArguments(visitedReceiver, visitedRight))
+                    BuildAccessorArguments(visitedReceiver, visitedRight))
                 .WithTriviaFrom(node);
         }
 
         AccessorEntry getter = _rewriter._accessorPlan.GetOrAddPropertyGetter(propertySymbol);
         ExpressionSyntax getCall = CreateDelegateInvocation(
             getter.DelegateFieldName,
-            BuildPropertyAccessorArguments(visitedReceiver));
+            BuildAccessorArguments(visitedReceiver));
         SyntaxKind binaryKind = ShimBodyRewriter.GetCompoundAssignmentBinaryKind(node.Kind());
         ExpressionSyntax combined = AddedFieldShimRewrite.CombineCompoundOperands(binaryKind, getCall, visitedRight);
         return CreateDelegateInvocation(
                 setter.DelegateFieldName,
-                BuildPropertyAccessorArguments(
+                BuildAccessorArguments(
                     visitedReceiver,
                     AddedFieldShimRewrite.CastToAssignedType(combined, propertySymbol.Type)))
             .WithTriviaFrom(node);
     }
 
+    /// <summary>
+    /// The call of the add or remove accessor that stands for a '+=' or '-=' on an event.
+    /// </summary>
+    internal SyntaxNode RewriteEventSubscription(AssignmentExpressionSyntax node, IMethodSymbol accessor)
+    {
+        ExpressionSyntax visitedReceiver = accessor.IsStatic
+            ? null
+            : _rewriter.VisitReceiver(_rewriter.ExtractReceiver(node.Left));
+        ExpressionSyntax visitedHandler = (ExpressionSyntax)_rewriter.Visit(node.Right);
+        return CreateDelegateInvocation(
+                _rewriter._accessorPlan.GetOrAddMethod(accessor).DelegateFieldName,
+                BuildAccessorArguments(visitedReceiver, visitedHandler))
+            .WithTriviaFrom(node);
+    }
+
     // The delegate type of a static accessor has no receiver parameter (AccessorEntry leaves the
     // declaring type out of it), so passing one would make the shim fail to compile.
-    private static ExpressionSyntax[] BuildPropertyAccessorArguments(
+    private static ExpressionSyntax[] BuildAccessorArguments(
         ExpressionSyntax visitedReceiver,
         params ExpressionSyntax[] values)
     {

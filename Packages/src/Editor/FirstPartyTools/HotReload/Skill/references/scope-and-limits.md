@@ -87,7 +87,8 @@ deconstruction into the field (`(_field, other) = pair;` — assign it in its ow
 evaluated twice, and a write to a member of a value-type added field or an instance method
 call on it (copy the field into a local, change the local, and assign it back). A property
 pattern that names the field (`x is { _field: 0 }`, or a link of `{ A.B: 0 }`) is refused
-too; read the same member path outside the pattern instead (`x._field == 0`, `x.A.B == 0`). When every
+too; read the same member path outside the pattern instead (`x._field == 0`, `x.A.B == 0`). So is
+conditional access to it (`x?._field`): write `x == null ? 0 : x._field`. When every
 method that assigns such a field is `Skipped` but a
 method that reads it was applied, a `Warnings` entry names the field, the skipped
 writers and the reader: the reader sees `default(T)`. Fix the skip reason and reload

@@ -179,6 +179,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.AddedFieldRefOutIn,
                 Plain("Added fields cannot be passed by ref, out, or in.", 0).EndingWith(CompileCallToAction));
             templates.Add(
+                HotReloadWorkerReasonCode.AddedFieldConditionalAccess,
+                // Why name the null check: the store rewrite handles the plain read, so that edit
+                // applies without a compile.
+                Plain(
+                    "Conditional access to an added field ('a?.F') is skipped; the store read needs the instance. "
+                    + "Test 'a' for null and read 'a.F' instead, which the store rewrite handles.",
+                    0).EndingWith(CompileCallToAction));
+            templates.Add(
                 HotReloadWorkerReasonCode.AddedFieldConsumedWrite,
                 Plain(
                     "The value of an assignment to an added field is consumed; the store write returns void.",

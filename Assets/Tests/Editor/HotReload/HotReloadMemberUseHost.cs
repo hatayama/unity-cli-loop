@@ -50,6 +50,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private event Action<int> HiddenEvent;
 
+        public static event Action<int> OpenStaticEvent;
+
+        private static event Action<int> HiddenStaticEvent;
+
+        // Events that keep their handlers in a field that is no event.
+        public event Action<int> OpenKeptEvent
+        {
+            add { _openKept += value; }
+            remove { _openKept -= value; }
+        }
+
+        private event Action<int> HiddenKeptEvent
+        {
+            add { _hiddenKept += value; }
+            remove { _hiddenKept -= value; }
+        }
+
+        private Action<int> _openKept;
+
+        private Action<int> _hiddenKept;
+
         public HotReloadMemberUseHost()
             : this(0, 0)
         {
@@ -99,6 +120,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             for (int index = 0; index < 5 + seed / 1000; index++)
             {
                 HiddenEvent += Ignore;
+            }
+
+            for (int index = 0; index < 9 + seed / 1000; index++)
+            {
+                OpenKeptEvent += Ignore;
+            }
+
+            for (int index = 0; index < 13 + seed / 1000; index++)
+            {
+                HiddenKeptEvent += Ignore;
             }
         }
 
@@ -352,6 +383,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ["ExtensionOfHiddenClass"] = this.ExtensionOfHiddenClass(1),
                 ["OpenEvent"] = OpenEvent?.GetInvocationList().Length ?? 0,
                 ["HiddenEvent"] = HiddenEvent?.GetInvocationList().Length ?? 0,
+                ["OpenStaticEvent"] = OpenStaticEvent?.GetInvocationList().Length ?? 0,
+                ["HiddenStaticEvent"] = HiddenStaticEvent?.GetInvocationList().Length ?? 0,
+                ["OpenKeptEvent"] = _openKept?.GetInvocationList().Length ?? 0,
+                ["HiddenKeptEvent"] = _hiddenKept?.GetInvocationList().Length ?? 0,
             };
         }
 
@@ -397,6 +432,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public struct HotReloadMemberUseValue
     {
+        public event Action<int> OpenStructEvent;
+
+        internal event Action<int> HiddenStructEvent;
+
         public int OpenNumber;
 
         internal int HiddenNumber;
