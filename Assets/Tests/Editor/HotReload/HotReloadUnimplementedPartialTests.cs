@@ -121,30 +121,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a call is applied when no source ever held the implementation that the running
-        /// assembly holds, as with a source generator.
+        /// What: a call is refused when this edit turns an ordinary method into a declaration that no
+        /// part implements.
         /// </summary>
         [Test]
-        public async Task Run_CallOfAMethodThatOnlyTheCompiledTypeImplements_IsApplied()
+        public async Task Run_CallOfAnOrdinaryMethodMadeADeclaration_IsRefused()
         {
-            string withoutImplementation = Regex.Replace(
-                File.ReadAllText(PathOf(HostFileName)),
-                @"partial void DeletedHere\(ref int number\) \{[^}]*\}",
-                string.Empty);
-            string editedPath = HotReloadTestSourceWriter.WriteEditedSource(
-                "UnimplementedPartial.cs",
-                withoutImplementation.Replace("return -1;", "int number = 1; DeletedHere(ref number); return number;"));
-            TransformWorkerInputDto input = TransformWorkerClientTests.BuildInputForSource(
-                editedPath,
-                "Assets/Tests/Editor/HotReload/" + HostFileName,
-                withoutImplementation);
-            input.changedSiblingScanComplete = true;
-            TransformWorkerClientResult result =
-                await HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync(input, CancellationToken.None);
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "return -1;",
+                "int number = 1; Ordinary(ref number); return number;",
+                "private void Ordinary(ref int number) { number += 90; }",
+                "partial void Ordinary(ref int number);");
+
+            AssertRefused(outcome, "Ordinary(ref int)");
+        }
+
+        /// <summary>
+        /// What: a call is applied when no source ever held the implementation that the running
+        /// assembly holds, as with a source generator, also when a source holds the one of an overload.
+        /// </summary>
+        [TestCase("DeletedHere")]
+        [TestCase("Overloaded")]
+        [TestCase("Required")]
+        public async Task Run_CallOfAMethodThatOnlyTheCompiledTypeImplements_IsApplied(string method)
+        {
+            TransformWorkerClientResult result = await CallMethodThatNoSourceImplementsAsync(method, hasSnapshot: true);
 
             Assert.That(result.Success, Is.True, result.ErrorMessage);
             Assert.That(result.Output.skipped.Select(row => row.method), Has.None.Contains(".Run("));
             Assert.That(result.Output.entries.Select(entry => entry.methodName), Has.Member("Run"));
+        }
+
+        /// <summary>
+        /// What: when the source of the last compile is not known, the same call is refused, because the
+        /// edit may have deleted the implementation. One that the type does not compile without is called.
+        /// </summary>
+        [TestCase("DeletedHere", true)]
+        [TestCase("Required", false)]
+        public async Task Run_CallOfAMethodWhoseImplementationMayBeDeleted_IsRefused(string method, bool isRefused)
+        {
+            TransformWorkerClientResult result = await CallMethodThatNoSourceImplementsAsync(method, hasSnapshot: false);
+
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(result.Output.skipped.Any(row => row.method.Contains(".Run(")), Is.EqualTo(isRefused));
+            Assert.That(result.Output.entries.Any(entry => entry.methodName == "Run"), Is.Not.EqualTo(isRefused));
+        }
+
+        private static async Task<TransformWorkerClientResult> CallMethodThatNoSourceImplementsAsync(string method, bool hasSnapshot)
+        {
+            string compiled = File.ReadAllText(PathOf(HostFileName));
+            string withoutImplementation = Regex.Replace(
+                compiled,
+                @"partial void " + method + @"\(ref int number\) \{[^}]*\}",
+                string.Empty);
+            Assert.That(withoutImplementation, Is.Not.EqualTo(compiled), "Precondition: the implementation must be in the file.");
+            string editedPath = HotReloadTestSourceWriter.WriteEditedSource(
+                "UnimplementedPartial.cs",
+                withoutImplementation.Replace("return -1;", "int number = 1; " + method + "(ref number); return number;"));
+            TransformWorkerInputDto input = TransformWorkerClientTests.BuildInputForSource(
+                editedPath,
+                "Assets/Tests/Editor/HotReload/" + HostFileName,
+                hasSnapshot ? withoutImplementation : null);
+            input.changedSiblingScanComplete = true;
+            return await HotReloadCompositionRoot.Services.TransformWorkerClient.RunAsync(input, CancellationToken.None);
         }
 
         /// <summary>
@@ -178,6 +218,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a partial method that the edit turns into an ordinary one is edited, not removed.
+        /// </summary>
+        [Test]
+        public async Task Run_DeclarationAndImplementationMergedIntoOneMethod_IsNotReportedAsRemoved()
+        {
+            HotReloadOrchestratorResult result = await RunAsync(
+                OtherFileName,
+                "number += 82;",
+                "number += 83;",
+                "partial void Merged(ref int number);\n\n        partial void Merged(ref int number)",
+                "private void Merged(ref int number)");
+
+            Assert.That(result.Methods.Select(row => row.Method), Has.Exactly(1).Contains("Merged("));
+            Assert.That(result.Warnings, Has.None.Contains("no longer call them"));
+        }
+
+        /// <summary>
         /// What: a reload of the file that declares a partial method keeps the applied edit of its
         /// implementation in another file.
         /// </summary>
@@ -199,7 +256,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
             Assert.That(outcome.Reason, Does.Contain("." + named + "'"));
-            Assert.That(outcome.Reason, Does.Contain("no part of the edited type implements"));
+            Assert.That(outcome.Reason, Does.Contain("whose implementation hot reload does not find"));
         }
 
         // Changes one body of the host and, when given, one declaration.

@@ -14,6 +14,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         partial void DeletedHere(ref int number);
 
+        partial void Overloaded(ref int number);
+
+        partial void Merged(ref int number);
+
+        partial void Merged(ref int number)
+        {
+            number += 82;
+        }
+
         partial void Implemented(ref int number);
 
         partial void Implemented(ref int number)

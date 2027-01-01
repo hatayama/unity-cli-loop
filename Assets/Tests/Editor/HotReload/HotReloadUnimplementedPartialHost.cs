@@ -16,6 +16,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         partial void DeletedHere(ref int number) { number += 60; }
 
+        partial void Overloaded(ref int number) { number += 80; }
+
+        partial void Overloaded(ref long number);
+
+        partial void Overloaded(ref long number) { number += 81; }
+
+        private partial void Required(ref int number);
+
+        private partial void Required(ref int number) { number += 91; }
+
+        private void Ordinary(ref int number) { number += 90; }
+
         public int Run()
         {
             return -1;

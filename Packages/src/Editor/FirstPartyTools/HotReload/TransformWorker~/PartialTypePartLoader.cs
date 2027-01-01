@@ -67,7 +67,7 @@ internal static class PartialTypePartLoader
             changedPartPathByTypeMetadataName,
             everyPartialTypeUnverified: false,
             new SnapshotPartialImplementations(
-                input.Sources.Select(source => source.SnapshotSource).Where(source => source != null).ToArray(),
+                input.Sources.Select(source => source.SnapshotSource).ToArray(),
                 parseOptions));
     }
 

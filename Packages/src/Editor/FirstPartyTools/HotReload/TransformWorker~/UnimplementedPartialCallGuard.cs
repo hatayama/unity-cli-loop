@@ -23,7 +23,7 @@ internal static class UnimplementedPartialCallGuard
             .OfType<InvocationExpressionSyntax>()
             .Select(call => semanticModel.GetSymbolInfo(call).Symbol?.OriginalDefinition)
             .OfType<IMethodSymbol>()
-            .FirstOrDefault(method => IsUnimplemented(method, compiledTypes, partialTypeParts));
+            .FirstOrDefault(method => IsUnimplemented(method, compiledTypes, partialTypeParts, semanticModel.Compilation));
         return unimplemented == null
             ? null
             : WorkerReason.Of(
@@ -37,7 +37,8 @@ internal static class UnimplementedPartialCallGuard
     private static bool IsUnimplemented(
         IMethodSymbol method,
         AddedEventLookup compiledTypes,
-        PartialTypeParts partialTypeParts)
+        PartialTypeParts partialTypeParts,
+        Compilation compilation)
     {
         if (!method.IsPartialDefinition || method.PartialImplementationPart != null)
         {
@@ -47,6 +48,6 @@ internal static class UnimplementedPartialCallGuard
         INamedTypeSymbol compiledType = compiledTypes.FindCompiledDeclaringTypeOrNull(method.ContainingType);
         return compiledType == null
             || CompiledMemberMatcher.FindCompiledOrdinaryMethod(compiledType, method) == null
-            || partialTypeParts.ImplementedBeforeTheEdit.Hold(method);
+            || partialTypeParts.ImplementedBeforeTheEdit.MayHold(method, compilation);
     }
 }

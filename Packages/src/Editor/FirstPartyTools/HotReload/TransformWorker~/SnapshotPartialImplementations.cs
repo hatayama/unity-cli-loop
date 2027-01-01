@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
-/// Which partial methods the files of a run implemented at the last compile. The running assembly
-/// keeps an implementation that the edit deletes, and looks the same as one that a source generator
-/// wrote: only the sources of the last compile tell the two apart.
+/// Which methods the files of a run held a body for at the last compile. The running assembly keeps
+/// the body of a partial method that the edit deletes, and looks the same as with one that a source
+/// generator wrote: only the sources of the last compile tell the two apart.
 /// </summary>
 internal sealed class SnapshotPartialImplementations
 {
@@ -16,9 +16,13 @@ internal sealed class SnapshotPartialImplementations
         Array.Empty<string>(),
         CSharpParseOptions.Default);
 
-    private readonly Lazy<IReadOnlyList<MethodDeclarationSyntax>> _implementations;
+    private readonly string[] _knownSources;
+    private readonly bool _isEverySourceKnown;
+    private readonly CSharpParseOptions _parseOptions;
 
-    // Why read on the first question: nearly every run has no call that asks it.
+    private IReadOnlyList<IMethodSymbol> _implementations;
+
+    /// <param name="snapshotSources">The source of each file, or null for one that is not known.</param>
     internal SnapshotPartialImplementations(
         IReadOnlyList<string> snapshotSources,
         CSharpParseOptions parseOptions)
@@ -28,44 +32,53 @@ internal sealed class SnapshotPartialImplementations
             throw new ArgumentNullException(nameof(snapshotSources));
         }
 
-        _implementations = new Lazy<IReadOnlyList<MethodDeclarationSyntax>>(
-            () => snapshotSources.SelectMany(source => ReadImplementations(source, parseOptions)).ToArray());
+        _knownSources = snapshotSources.Where(source => source != null).ToArray();
+        _isEverySourceKnown = _knownSources.Length == snapshotSources.Count;
+        _parseOptions = parseOptions;
     }
 
     /// <summary>
-    /// Whether one of the files implemented the method. Compared by name and by the number of
-    /// parameters and type parameters, because both parts may spell the same type differently.
+    /// Whether one of the files held a body for the method, or may have: the source of a file is not
+    /// always known. Only a method that compiles without a body counts as one that may have lost it.
     /// </summary>
-    internal bool Hold(IMethodSymbol definition)
+    /// <param name="compilation">What the edited sources are bound in.</param>
+    internal bool MayHold(IMethodSymbol definition, Compilation compilation)
+    {
+        // Why read on the first question: nearly every run has no call that asks it.
+        _implementations ??= ReadImplementations(compilation);
+        return _implementations.Any(implementation => AccessibilityRules.HaveTheSameSignature(implementation, definition))
+            || (!_isEverySourceKnown && MayStayUnimplemented(definition));
+    }
+
+    // Why bound: both parts may spell the same type differently. Why the global usings of the
+    // compilation: the files may name types through them.
+    private IReadOnlyList<IMethodSymbol> ReadImplementations(Compilation compilation)
+    {
+        SyntaxTree[] snapshotTrees = _knownSources
+            .Select(source => CSharpSyntaxTree.ParseText(source, _parseOptions))
+            .ToArray();
+        Compilation snapshot = compilation.RemoveAllSyntaxTrees()
+            .AddSyntaxTrees(compilation.SyntaxTrees.Where(tree => tree.FilePath == WorkerGlobalUsingBindingTree.TreePath))
+            .AddSyntaxTrees(snapshotTrees);
+        return snapshotTrees.SelectMany(tree => ReadImplementations(snapshot.GetSemanticModel(tree))).ToArray();
+    }
+
+    private static IEnumerable<IMethodSymbol> ReadImplementations(SemanticModel snapshotModel)
+    {
+        return snapshotModel.SyntaxTree.GetRoot()
+            .DescendantNodes(node => node is not BlockSyntax)
+            .OfType<MethodDeclarationSyntax>()
+            .Where(method => method.Body != null || method.ExpressionBody != null)
+            .Select(method => snapshotModel.GetDeclaredSymbol(method))
+            .Where(method => method != null);
+    }
+
+    // The language asks for a body as soon as a partial method has an access modifier.
+    private static bool MayStayUnimplemented(IMethodSymbol definition)
     {
         return definition.DeclaringSyntaxReferences
             .Select(reference => reference.GetSyntax())
             .OfType<MethodDeclarationSyntax>()
-            .Any(declaration => _implementations.Value.Any(implementation => IsImplementationOf(implementation, declaration)));
-    }
-
-    private static IEnumerable<MethodDeclarationSyntax> ReadImplementations(
-        string snapshotSource,
-        CSharpParseOptions parseOptions)
-    {
-        return CSharpSyntaxTree.ParseText(snapshotSource, parseOptions)
-            .GetRoot()
-            .DescendantNodes(node => node is not BlockSyntax)
-            .OfType<MethodDeclarationSyntax>()
-            .Where(method => method.Modifiers.Any(SyntaxKind.PartialKeyword)
-                && (method.Body != null || method.ExpressionBody != null));
-    }
-
-    private static bool IsImplementationOf(
-        MethodDeclarationSyntax implementation,
-        MethodDeclarationSyntax declaration)
-    {
-        return implementation.Identifier.ValueText == declaration.Identifier.ValueText
-            && implementation.ParameterList.Parameters.Count == declaration.ParameterList.Parameters.Count
-            && implementation.Arity == declaration.Arity
-            && implementation.Parent is TypeDeclarationSyntax implementingType
-            && declaration.Parent is TypeDeclarationSyntax declaringType
-            && WorkerSyntaxIndex.BuildTypeMetadataNameFromSyntax(implementingType)
-                == WorkerSyntaxIndex.BuildTypeMetadataNameFromSyntax(declaringType);
+            .All(declaration => !declaration.Modifiers.Any(modifier => SyntaxFacts.IsAccessibilityModifier(modifier.Kind())));
     }
 }

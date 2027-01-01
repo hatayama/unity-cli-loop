@@ -48,7 +48,7 @@ internal static class WorkerSyntaxIndex
 
     // Why told apart: a file may hold both the declaration and the implementation of a partial
     // method, and two members of one key leave the file without a baseline.
-    private static bool IsPartialDefinition(MethodDeclarationSyntax methodDeclaration)
+    internal static bool IsPartialDefinition(MethodDeclarationSyntax methodDeclaration)
     {
         return methodDeclaration.Body == null
             && methodDeclaration.ExpressionBody == null

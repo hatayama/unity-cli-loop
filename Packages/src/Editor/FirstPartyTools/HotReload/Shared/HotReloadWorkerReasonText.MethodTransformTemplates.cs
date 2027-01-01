@@ -161,9 +161,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
                 Plain(
-                    "Calls the partial method '{0}', which no part of the edited type implements. The compiler "
-                    + "leaves such a call out, and hot reload does not. Leave the call out of the edit, implement "
-                    + "the method, or run 'uloop compile'.",
+                    "Calls the partial method '{0}', whose implementation hot reload does not find in the edited "
+                    + "source. Without one the compiler leaves such a call out, and hot reload does not. Leave the "
+                    + "call out of the edit, implement the method, or run 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
