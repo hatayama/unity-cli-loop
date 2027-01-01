@@ -13,37 +13,12 @@ internal sealed class AddedMemberAccessLookup
     private readonly INamedTypeSymbol _compiledType;
     private readonly AddedPropertyCatalog _addedPropertyCatalog;
     private readonly AddedEventLookup _addedEvents;
-    private readonly bool _isForPropertyAccessorBody;
 
-    /// <summary>The lookup for the body of an ordinary method.</summary>
-    public static AddedMemberAccessLookup ForMethodBody(
+    public AddedMemberAccessLookup(
         INamedTypeSymbol typeSymbol,
         INamedTypeSymbol compiledType,
         AddedPropertyCatalog addedPropertyCatalog,
         AddedEventLookup addedEvents)
-    {
-        return new AddedMemberAccessLookup(typeSymbol, compiledType, addedPropertyCatalog, addedEvents, false);
-    }
-
-    /// <summary>
-    /// The lookup for the body of a property accessor. There only the store-backed events are
-    /// rewritten directly; every other member out of reach goes through the accessor plan.
-    /// </summary>
-    public static AddedMemberAccessLookup ForPropertyAccessorBody(
-        INamedTypeSymbol typeSymbol,
-        INamedTypeSymbol compiledType,
-        AddedPropertyCatalog addedPropertyCatalog,
-        AddedEventLookup addedEvents)
-    {
-        return new AddedMemberAccessLookup(typeSymbol, compiledType, addedPropertyCatalog, addedEvents, true);
-    }
-
-    private AddedMemberAccessLookup(
-        INamedTypeSymbol typeSymbol,
-        INamedTypeSymbol compiledType,
-        AddedPropertyCatalog addedPropertyCatalog,
-        AddedEventLookup addedEvents,
-        bool isForPropertyAccessorBody)
     {
         if (typeSymbol == null)
         {
@@ -64,15 +39,13 @@ internal sealed class AddedMemberAccessLookup
         _addedEvents = addedEvents;
         _compiledType = compiledType;
         _addedPropertyCatalog = addedPropertyCatalog;
-        _isForPropertyAccessorBody = isForPropertyAccessorBody;
     }
 
     // Why the compiled match and not the added-method catalog: the catalog fills in declaration
     // order, so a caller declared above its added callee would not find the callee yet.
     public bool IsAddedMethod(IMethodSymbol methodSymbol)
     {
-        if (_isForPropertyAccessorBody
-            || _compiledType == null
+        if (_compiledType == null
             || methodSymbol == null
             || methodSymbol.MethodKind != MethodKind.Ordinary
             || !SymbolEqualityComparer.Default.Equals(methodSymbol.ContainingType, _typeSymbol))
@@ -95,8 +68,7 @@ internal sealed class AddedMemberAccessLookup
     // a generic method is left to the generic-method reason, which every call form meets.
     public bool IsAddedExtensionMethod(IMethodSymbol methodSymbol)
     {
-        if (_isForPropertyAccessorBody
-            || methodSymbol == null
+        if (methodSymbol == null
             || !methodSymbol.IsExtensionMethod
             || methodSymbol.IsGenericMethod
             || methodSymbol.MethodKind != MethodKind.Ordinary
@@ -118,8 +90,7 @@ internal sealed class AddedMemberAccessLookup
     // method bodies is decided. Another type's may not be yet, so only this type is asked.
     public bool IsAddedProperty(IPropertySymbol propertySymbol)
     {
-        if (_isForPropertyAccessorBody
-            || propertySymbol == null
+        if (propertySymbol == null
             || !SymbolEqualityComparer.Default.Equals(propertySymbol.ContainingType, _typeSymbol))
         {
             return false;

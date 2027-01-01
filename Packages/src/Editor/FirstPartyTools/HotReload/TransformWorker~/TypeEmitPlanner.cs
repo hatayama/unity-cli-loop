@@ -81,7 +81,7 @@ internal static class TypeEmitPlanner
                 addedFieldCatalog,
                 skipped,
                 shimNames);
-            typeState.AddedMemberAccess = AddedMemberAccessLookup.ForMethodBody(
+            typeState.AddedMemberAccess = new AddedMemberAccessLookup(
                 typeSymbol,
                 typeState.CompiledType,
                 addedPropertyCatalog,

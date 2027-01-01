@@ -137,7 +137,7 @@ internal static class AddedPropertyAccessorGuard
             return null;
         }
 
-        AddedMemberAccessLookup addedMemberAccess = AddedMemberAccessLookup.ForPropertyAccessorBody(
+        AddedMemberAccessLookup addedMemberAccess = new AddedMemberAccessLookup(
             typeState.TypeSymbol,
             typeState.CompiledType,
             addedPropertyCatalog,
