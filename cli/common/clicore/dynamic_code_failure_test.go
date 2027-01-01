@@ -43,7 +43,14 @@ func TestWaitForToolReadinessStopsAtAnAnswerThatStaysAFailure(t *testing.T) {
 // they would have been over.
 func TestWaitForToolReadinessCountsAgainFromTheFailureAfterASuccess(t *testing.T) {
 	wait := newReadinessDialogWait(func(elapsed time.Duration) error {
-		return dynamicCodeFailedAnswer{message: "a file is missing", ranBefore: elapsed == 60*time.Second}
+		probes := 0
+		return runReadinessProbes(func() error {
+			probes++
+			if elapsed == 60*time.Second && probes == 1 {
+				return nil
+			}
+			return failedAnswer("a file is missing")
+		})
 	})
 
 	err := waitForToolReadinessWithDeps(context.Background(), t.TempDir(), readinessDialogTestTimeout, wait.deps())
@@ -207,5 +214,14 @@ func TestDynamicCodeUnavailableErrorAsACommandPrintsIt(t *testing.T) {
 	}
 	if cause, _ := cliErr.Details["Cause"].(string); !strings.Contains(cause, "a file is missing") {
 		t.Fatalf("Details = %v", cliErr.Details)
+	}
+	if strings.Contains(strings.Join(cliErr.NextActions, " "), "may have run") {
+		t.Fatalf("launch sent no snippet of the caller: %v", cliErr.NextActions)
+	}
+
+	cliErr = clierrors.ClassifyError(err, clierrors.ErrorContext{Command: ExecuteDynamicCodeCommandName})
+
+	if !strings.Contains(cliErr.NextActions[0], "may have run") {
+		t.Fatalf("nothing says that the snippet may have run: %v", cliErr.NextActions)
 	}
 }

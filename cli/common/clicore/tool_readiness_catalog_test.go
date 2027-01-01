@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hatayama/unity-cli-loop/common/clitest"
 	"github.com/hatayama/unity-cli-loop/common/tools"
 )
 
@@ -21,6 +22,32 @@ func writeToolCatalogForTest(t *testing.T, projectRoot string, content string, m
 	}
 	if err := os.Chtimes(path, modified, modified); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Verifies that a tool turned off in the settings is not available although tools.json, which Unity writes only when it
+// loads its scripts, still lists it, and that it is available again once it is turned on.
+func TestExecuteDynamicCodeIsNotAvailableWhileItIsTurnedOff(t *testing.T) {
+	projectRoot := createReadinessUnityProject(t)
+	settings := filepath.Join(uloopSettingsDir, toolSettingsFile)
+	writeToolCatalogForTest(t, projectRoot, `{"tools":[{"name":"execute-dynamic-code"}]}`, time.Now().Add(-time.Minute))
+	availability := newExecuteDynamicCodeAvailability(projectRoot, isExecuteDynamicCodeListed)
+
+	for _, step := range []struct {
+		disabled string
+		want     bool
+	}{
+		{disabled: `[]`, want: true},
+		{disabled: `["execute-dynamic-code"]`, want: false},
+		{disabled: `["compile"]`, want: true},
+	} {
+		clitest.WriteProjectFile(t, projectRoot, settings, `{"disabledTools":`+step.disabled+`}`)
+		if got := availability.get(); got != step.want {
+			t.Errorf("turned off %s: a wait says available = %v", step.disabled, got)
+		}
+		if got := isExecuteDynamicCodeAvailable(projectRoot); got != step.want {
+			t.Errorf("turned off %s: a single look says available = %v", step.disabled, got)
+		}
 	}
 }
 

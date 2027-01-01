@@ -221,6 +221,16 @@ func executeDynamicCodeReadinessProbeParams() map[string]any {
 }
 
 func isExecuteDynamicCodeAvailable(projectRoot string) bool {
+	return !isExecuteDynamicCodeTurnedOff(projectRoot) && isExecuteDynamicCodeListed(projectRoot)
+}
+
+// isExecuteDynamicCodeTurnedOff reads the settings. Why the catalog is not enough: Unity writes it when it loads its
+// scripts, so it still lists a tool that was turned off since, which the Editor refuses.
+func isExecuteDynamicCodeTurnedOff(projectRoot string) bool {
+	return IsToolDisabledByToolSettings(ExecuteDynamicCodeCommandName, LoadDisabledTools(projectRoot))
+}
+
+func isExecuteDynamicCodeListed(projectRoot string) bool {
 	cache, err := LoadTools(projectRoot)
 	if err != nil {
 		return true

@@ -28,6 +28,10 @@ func (err DynamicCodeUnavailableError) Error() string {
 }
 
 func (err DynamicCodeUnavailableError) ToCLIError(context clierrors.ErrorContext) clierrors.CLIError {
+	nextActions := []string{}
+	if context.Command == ExecuteDynamicCodeCommandName {
+		nextActions = append(nextActions, "The snippet was sent before the wait and may have run: check what it changed before you run it again.")
+	}
 	return clierrors.CLIError{
 		ErrorCode: clierrors.ErrorCodeDynamicCodeUnavailable,
 		Phase:     clierrors.ErrorPhaseExecution,
@@ -38,11 +42,11 @@ func (err DynamicCodeUnavailableError) ToCLIError(context clierrors.ErrorContext
 		SafeToRetry: false,
 		ProjectRoot: FirstNonEmpty(context.ProjectRoot, err.ProjectRoot),
 		Command:     context.Command,
-		NextActions: []string{
-			"Read Details.Cause and remove the cause; the Editor log may have more about it.",
+		NextActions: append(nextActions,
+			"Read Details.Cause and remove the cause. `uloop execute-dynamic-code --code \"return 1;\"` shows Unity's whole answer.",
 			"Until then, execute-dynamic-code and hot-reload may fail. Other commands may work: the Editor keeps running.",
 			"Run `uloop launch` afterwards to check that Unity is ready.",
-		},
+		),
 		Details: map[string]any{"Cause": err.Answer.Error()},
 	}
 }

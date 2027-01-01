@@ -9,8 +9,9 @@ import (
 	"github.com/hatayama/unity-cli-loop/common/tools"
 )
 
-// executeDynamicCodeAvailability answers whether the project's tool catalog lists execute-dynamic-code,
-// reading the catalog again only when the project's tools.json changes.
+// executeDynamicCodeAvailability answers whether the Editor takes execute-dynamic-code: the project's tool catalog
+// lists it, and the project's settings do not turn it off. It reads the catalog again only when the project's
+// tools.json changes, and the settings, a small file, every time.
 // Why: the readiness wait asks on every poll, and reading the catalog scans every package's skill
 // directories, which keeps a share of a core busy for the whole wait on a project with many packages.
 // tools.json is what Unity rewrites when its tools change, so an unchanged file means the same answer.
@@ -34,6 +35,10 @@ func newExecuteDynamicCodeAvailability(projectRoot string, read func(projectRoot
 }
 
 func (availability *executeDynamicCodeAvailability) get() bool {
+	return !isExecuteDynamicCodeTurnedOff(availability.projectRoot) && availability.isListed()
+}
+
+func (availability *executeDynamicCodeAvailability) isListed() bool {
 	stamp := readToolCatalogStamp(availability.projectRoot)
 	if availability.known && stamp.same(availability.stamp) {
 		return availability.available
@@ -59,7 +64,7 @@ func (stamp toolCatalogStamp) same(other toolCatalogStamp) bool {
 // newCatalogCachingReadinessProbe returns a probe sequence for one readiness wait on projectRoot that
 // reads the tool catalog only when it changes.
 func newCatalogCachingReadinessProbe(projectRoot string) func(ctx context.Context, projectRoot string) error {
-	availability := newExecuteDynamicCodeAvailability(projectRoot, isExecuteDynamicCodeAvailable)
+	availability := newExecuteDynamicCodeAvailability(projectRoot, isExecuteDynamicCodeListed)
 	return func(ctx context.Context, root string) error {
 		return probeToolReadinessSequenceWith(ctx, root, availability.get())
 	}
