@@ -122,8 +122,8 @@ internal sealed class HarmonyAccessorShimRewrite
     }
 
     /// <summary>
-    /// The accessor call that stands for a call of an ordinary method out of reach, or null when
-    /// the call is none and is kept as written.
+    /// The accessor call that stands for a call of an ordinary method out of reach, or null for any
+    /// other call, of which only the parts still have to be rewritten.
     /// </summary>
     internal SyntaxNode RewriteInaccessibleCallOrNull(InvocationExpressionSyntax node, ISymbol invokedSymbol)
     {
