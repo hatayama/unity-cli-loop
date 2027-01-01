@@ -40,7 +40,7 @@ func (err DynamicCodeUnavailableError) ToCLIError(context clierrors.ErrorContext
 		Command:     context.Command,
 		NextActions: []string{
 			"Read Details.Cause and remove the cause; the Editor log may have more about it.",
-			"Until then, execute-dynamic-code and hot-reload do not work. Other commands may: the Editor keeps running.",
+			"Until then, execute-dynamic-code does not work, and hot-reload may not apply edits. Other commands may work: the Editor keeps running.",
 			"Run `uloop launch` afterwards to check that Unity is ready.",
 		},
 		Details: map[string]any{"Cause": err.Answer.Error()},
@@ -53,6 +53,8 @@ type dynamicCodeFailedAnswer struct {
 	message string
 	// reason is the line of the answer that says why, or empty.
 	reason string
+	// ranBefore is whether Unity ran the C# of an earlier probe of the same sequence, so that it does not always fail.
+	ranBefore bool
 }
 
 func (answer dynamicCodeFailedAnswer) Error() string {
@@ -111,15 +113,15 @@ func newDynamicCodeFailureWatch(now func() time.Time) *dynamicCodeFailureWatch {
 }
 
 // Observe is called after each probe that found the Editor not ready, with that probe's failure. It returns a
-// DynamicCodeUnavailableError once the same failed answer has come for dynamicCodeFailurePatience without anything else in
-// between, and nil otherwise.
+// DynamicCodeUnavailableError once answers with the same message have come for dynamicCodeFailurePatience without anything
+// else in between, and nil otherwise. Call it as soon as the answer is there: the time until the call counts.
 func (watch *dynamicCodeFailureWatch) Observe(projectRoot string, probeErr error) error {
 	var answer dynamicCodeFailedAnswer
 	if !errors.As(probeErr, &answer) {
 		watch.failing = false
 		return nil
 	}
-	if !watch.failing || watch.message != answer.message {
+	if !watch.failing || answer.ranBefore || watch.message != answer.message {
 		watch.failing = true
 		watch.message = answer.message
 		watch.since = watch.now()

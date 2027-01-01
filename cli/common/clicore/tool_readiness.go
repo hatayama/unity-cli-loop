@@ -110,13 +110,16 @@ func waitForToolReadinessWithDeps(ctx context.Context, projectRoot string, timeo
 			if exitErr := exitWatch.Observe(timeoutContext, err); exitErr != nil {
 				return exitErr
 			}
+			// Why before the look: the look takes time in which Unity was not asked.
+			lastingErr := failureWatch.Observe(projectRoot, err)
 			// Why after the checks above: each of them ends the wait with a more exact answer.
 			if dialogErr := lookout.Look(timeoutContext, err); dialogErr != nil {
 				return dialogErr
 			}
-			// Why abort: what keeps failing the same way is not the start, and only the caller can remove the cause.
-			if failureErr := failureWatch.Observe(projectRoot, err); failureErr != nil {
-				return failureErr
+			// Why abort: what keeps failing the same way is not the start, and only the caller can remove the cause. Why
+			// not for a caller that gave up: it gets its own cancellation below.
+			if lastingErr != nil && ctx.Err() == nil {
+				return lastingErr
 			}
 			lastErr = err
 		}
@@ -167,12 +170,22 @@ func ProbeToolReadinessSequence(ctx context.Context, projectRoot string) error {
 
 // probeToolReadinessSequenceWith is ProbeToolReadinessSequence with the catalog answer already read.
 func probeToolReadinessSequenceWith(ctx context.Context, projectRoot string, executeDynamicCodeAvailable bool) error {
+	return runReadinessProbes(func() error { return probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable) })
+}
+
+// runReadinessProbes returns the first failure of toolReadinessProbeCount probes.
+func runReadinessProbes(probe func() error) error {
 	for probeIndex := 0; probeIndex < toolReadinessProbeCount; probeIndex++ {
-		if err := probeToolReadiness(ctx, projectRoot, executeDynamicCodeAvailable); err != nil {
+		err := probe()
+		var answer dynamicCodeFailedAnswer
+		if errors.As(err, &answer) {
+			answer.ranBefore = probeIndex > 0
+			return answer
+		}
+		if err != nil {
 			return err
 		}
 	}
-
 	return nil
 }
 
