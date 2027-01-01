@@ -1,6 +1,10 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+
+using static io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.HotReloadCallerNameTargets;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -33,12 +37,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public static string ChosenOf([CallerMemberName] string name = "", int number = 0)
         {
-            return "optional";
+            return "optional " + name;
         }
 
         public static string ChosenOf(string name)
         {
             return "required";
+        }
+
+        public static string EitherOf([CallerMemberName] string name = "", int number = 0)
+        {
+            return "first " + name;
+        }
+
+        public static string EitherOf(string name, bool flag = false)
+        {
+            return "second " + name;
+        }
+
+        public static string RunExplicitly([CallerMemberName] string name = "")
+        {
+            return "static " + name;
         }
 
         public static object ObjectOf([CallerMemberName] object name = null)
@@ -53,12 +72,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public static string ChosenOn(this int item, [CallerMemberName] string name = "", int number = 0)
         {
-            return "optional";
+            return "optional " + name;
         }
 
         public static string ChosenOn(this int item, string name)
         {
             return "required";
+        }
+
+        public static string ChosenInTwo(this int item, [CallerMemberName] string name = "", int number = 0)
+        {
+            return "optional " + name;
+        }
+
+        public static string NameOnDynamic(this int item, [CallerMemberName] dynamic name = null)
+        {
+            return item + (string)name;
+        }
+
+        public static string OnRef(this ref int item)
+        {
+            return "extension";
+        }
+
+        public static string OnRef(long number, [CallerMemberName] string name = "")
+        {
+            return "no extension";
         }
 
         public static string NameOnRef(this ref int item, [CallerMemberName] string name = "")
@@ -83,6 +122,45 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A second class with an extension method of the same name.
+    /// </summary>
+    public static class HotReloadCallerNameSecondTargets
+    {
+        public static string ChosenInTwo(this int item, string name)
+        {
+            return "required";
+        }
+    }
+
+    /// <summary>
+    /// A collection whose members, called by the compiler, say which member used them.
+    /// </summary>
+    public sealed class HotReloadCallerNameList : IEnumerable
+    {
+        public string Said { get; private set; }
+
+        public int this[int index, [CallerMemberName] string name = ""]
+        {
+            set { Said = index + name + value; }
+        }
+
+        public void Add(int item, [CallerMemberName] string name = "")
+        {
+            Said = item + name;
+        }
+
+        public string Select(Func<int, int> selector, [CallerMemberName] string name = "")
+        {
+            return selector(1) + name;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            throw new NotSupportedException();
+        }
+    }
+
+    /// <summary>
     /// A class whose construction and indexer say which member used them.
     /// </summary>
     public sealed class HotReloadCallerNameMade
@@ -96,6 +174,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public int Number { get; set; }
 
+        public static HotReloadCallerNameMade Make([CallerMemberName] string name = "")
+        {
+            return new HotReloadCallerNameMade(name);
+        }
+
         public string this[int index, [CallerMemberName] string name = ""]
         {
             get { return index + name; }
@@ -103,13 +186,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
-    /// A class whose constructor and indexer have an overload that giving the name would choose.
+    /// A class whose members have an overload that giving the name would choose.
     /// </summary>
     public sealed class HotReloadCallerNameChosen
     {
         public HotReloadCallerNameChosen([CallerMemberName] string name = "", int number = 0)
         {
-            Kind = "optional";
+            Kind = "optional " + name;
         }
 
         public HotReloadCallerNameChosen(string name)
@@ -119,13 +202,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public string Kind { get; }
 
-        public string this[int index, [CallerMemberName] string name = "", int number = 0] => "optional";
+        public string this[int index, [CallerMemberName] string name = "", int number = 0] => "optional " + name;
 
         public string this[int index, string name] => "required";
 
         public string Call([CallerMemberName] string name = "", int number = 0)
         {
-            return "optional";
+            return "optional " + name;
         }
 
         public string Call(string name)
@@ -140,6 +223,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     public interface IHotReloadCallerNameRunner<T>
     {
         string RunExplicitly();
+
+        string System();
     }
 
     /// <summary>
@@ -157,6 +242,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         string IHotReloadCallerNameRunner<Task<string>>.RunExplicitly()
         {
             return "compiled RunExplicitly";
+        }
+
+        string IHotReloadCallerNameRunner<Task<string>>.System()
+        {
+            return "compiled System";
+        }
+
+        public override string ToString()
+        {
+            return "compiled ToString";
         }
 
         public Task<string> RunAsync()

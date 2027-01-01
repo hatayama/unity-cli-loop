@@ -79,12 +79,29 @@ internal static class CompiledMemberMatcher
     /// <summary>
     /// The compiled member that still runs for a field, an event, a constructor, an accessor or an
     /// ordinary method of the edited source. Null when the edit adds the member or changes its
-    /// signature or type, which takes it out of the compiled type as well.
+    /// signature, or the type of any but an accessor, which takes it out of the compiled type as well.
     /// </summary>
     internal static ISymbol FindRunningMemberOrNull(INamedTypeSymbol compiledType, ISymbol sourceMember)
     {
-        return compiledType.GetMembers(sourceMember.Name)
-            .FirstOrDefault(compiled => IsRunningMemberOf(compiled, sourceMember));
+        return sourceMember is IMethodSymbol { AssociatedSymbol: IPropertySymbol property } accessor
+            ? FindRunningAccessorOrNull(compiledType, accessor, property)
+            : compiledType.GetMembers(sourceMember.Name)
+                .FirstOrDefault(compiled => IsRunningMemberOf(compiled, sourceMember));
+    }
+
+    // Why whatever the type: the compiled property still owns the name when the edit gives it
+    // another type, and the patch calls its accessors.
+    private static IMethodSymbol FindRunningAccessorOrNull(
+        INamedTypeSymbol compiledType,
+        IMethodSymbol accessor,
+        IPropertySymbol property)
+    {
+        IPropertySymbol running = compiledType.GetMembers(property.Name)
+            .OfType<IPropertySymbol>()
+            .FirstOrDefault(compiled => compiled.IsStatic == property.IsStatic
+                && compiled.Parameters.Select(CecilTypeNames.ToParameterSignatureComparisonName)
+                    .SequenceEqual(property.Parameters.Select(CecilTypeNames.ToParameterSignatureComparisonName)));
+        return accessor.MethodKind == MethodKind.PropertyGet ? running?.GetMethod : running?.SetMethod;
     }
 
     private static bool IsRunningMemberOf(ISymbol compiled, ISymbol source)

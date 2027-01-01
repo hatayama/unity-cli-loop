@@ -27,7 +27,6 @@ internal static class OrdinaryMethodQueue
         bool hasBaseline,
         Dictionary<string, MethodDeclarationSyntax> snapshotMethodMap,
         Dictionary<string, MethodDeclarationSyntax> plainCurrentMethodMap,
-        CompilationUnitSyntax root,
         List<UsingDirectiveSyntax> assemblyGlobalUsings,
         List<ShimTypeBuilder> shimTypes,
         AddedMethodCatalog addedMethodCatalog,
@@ -187,7 +186,6 @@ internal static class OrdinaryMethodQueue
             syntaxMethodKey,
             parameterTypeFullNames,
             typeState,
-            root,
             assemblyGlobalUsings,
             shimTypes,
             addedMethodCatalog,
@@ -406,7 +404,6 @@ internal static class OrdinaryMethodQueue
         string syntaxMethodKey,
         string[] parameterTypeFullNames,
         TypeEmitState typeState,
-        CompilationUnitSyntax root,
         List<UsingDirectiveSyntax> assemblyGlobalUsings,
         List<ShimTypeBuilder> shimTypes,
         AddedMethodCatalog addedMethodCatalog,
@@ -417,17 +414,14 @@ internal static class OrdinaryMethodQueue
         List<WorkerRemovedMethodSignature> removedMethodSignatures,
         ShimNameAllocator shimNames)
     {
-        ShimTypeBuilder shimType = OrdinaryMethodShimTypes.EnsureShimType(
+        ShimPlacement shim = ShimPlacement.Choose(
             typeState,
-            root,
+            methodSymbol,
+            (SyntaxNode)methodDeclaration.Body ?? methodDeclaration.ExpressionBody,
             assemblyGlobalUsings,
             shimTypes,
             shimNames);
-        // Why the interface member's name: an explicit implementation's own name is dotted
-        // (Ns.IFoo.Run), which is not a legal shim identifier.
         bool isExplicitImplementation = methodDeclaration.ExplicitInterfaceSpecifier != null;
-        string shimMethodName = shimNames.NextShimMethodName(
-            isExplicitImplementation ? typeState.SourceUnit.ExplicitImplementations.ImplementedMemberName(methodSymbol) : methodSymbol.Name);
 
         FileLinePositionSpan originalSpan = methodDeclaration.GetLocation().GetLineSpan();
         QueuedShimMethod queued = new QueuedShimMethod
@@ -435,9 +429,9 @@ internal static class OrdinaryMethodQueue
             MethodDeclaration = methodDeclaration,
             MethodSymbol = methodSymbol,
             Decision = decision,
-            ShimMethodName = shimMethodName,
+            ShimMethodName = shim.MethodName,
             EntryMethodName = ResolveEntryMethodName(isExplicitImplementation, isAddedMethod, typeState, methodSymbol),
-            ShimType = shimType,
+            ShimType = shim.ShimType,
             SourceStartLine = originalSpan.StartLinePosition.Line + 1,
             SourceEndLine = originalSpan.EndLinePosition.Line + 1,
             ParameterTypeFullNames = parameterTypeFullNames,
@@ -464,9 +458,7 @@ internal static class OrdinaryMethodQueue
                 new AddedMethodBinding
                 {
                     MethodKey = methodKey,
-                    ShimTypeName = shimType.ShimTypeName,
-                    ShimMethodName = shimMethodName,
-                    NamespaceName = shimType.NamespaceName,
+                    Shim = shim,
                     IsStatic = methodSymbol.IsStatic,
                     ParameterCount = methodSymbol.Parameters.Length
                 });

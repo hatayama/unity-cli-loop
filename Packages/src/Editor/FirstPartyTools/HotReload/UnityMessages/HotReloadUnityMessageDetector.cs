@@ -17,9 +17,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // receiver parameter name is the only contract between them.
         internal const string ReceiverParameterName = "__uloopInstance";
 
-        // Keep in sync with TransformWorker~/ShimNameAllocator.NextShimMethodName. Every shim the
-        // worker emits is named after the member plus this marker and a number, so the name Unity
-        // dispatches on is only recoverable by taking that suffix back off.
+        // Keep in sync with TransformWorker~/ShimNameAllocator.NextShimMethodName. A shim is named
+        // after the member plus this marker and a number, so the name Unity dispatches on is only
+        // recoverable by taking that suffix back off. ShimPlacement leaves the suffix out where the
+        // body has the compiler fill in the name of its member.
         internal const string ShimMethodNameMarker = "__shim";
 
         /// <summary>What a shim method is, as far as Unity's message dispatch is concerned.</summary>
@@ -32,7 +33,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
         /// <summary>
         /// The member name behind a shim method: the shim's own name without the marker and number
-        /// the worker appended. A name the worker did not produce is returned unchanged.
+        /// the worker appended. A name without them is returned unchanged.
         /// </summary>
         internal static string ResolveMemberName(MethodInfo shim)
         {

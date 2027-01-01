@@ -129,13 +129,13 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
-        // Why both: the source tells which accessor of a visible property is hidden, and only the
-        // compiled type tells that the edit is what makes a member visible.
-        SyntaxNode[] roots = { initializer };
-        if (InaccessibleAccessScanner.SubtreeHasInaccessibleMemberAccess(semanticModel, roots)
+        // Why the caller names: the lambda runs in whichever member reads the field first, and the
+        // compiler would fill in the name of that one.
+        if (CallerNames.MayBeAskedForIn(semanticModel, sourceUnit.PatchBinding, initializer)
             || WidenedMemberUseGuard.FindSkipReasonOrNull(
                 semanticModel,
-                roots,
+                initializer,
+                runsElsewhereAsAWhole: true,
                 new AddedEventLookup(home, sourceUnit, semanticModel)) != null)
         {
             return true;
@@ -153,7 +153,7 @@ internal static class AddedFieldSkipEvaluator
                 return true;
             }
 
-            if (LeavesHiddenCandidateUnbound(semanticModel, node))
+            if (LeavesHiddenCandidateUnbound(semanticModel, node) || CallsHiddenAccessor(semanticModel, node))
             {
                 return true;
             }
@@ -192,6 +192,14 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return false;
+    }
+
+    // Why beside the check of the property itself: a visible property may have a hidden accessor.
+    private static bool CallsHiddenAccessor(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return node is SimpleNameSyntax
+            && AccessibilityRules.BoundSymbolOrNull(semanticModel, node) is IPropertySymbol property
+            && AssignmentTargetRules.CallsAccessorOutOfReach(property, AssignmentTargetRules.AccessedExpression(node));
     }
 
     // Why fail closed: a call or construction passing a BCL type a referenced assembly also declares

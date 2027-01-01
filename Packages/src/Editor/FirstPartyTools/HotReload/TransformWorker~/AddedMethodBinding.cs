@@ -19,11 +19,7 @@ internal sealed class AddedMethodBinding
 {
     public string MethodKey { get; set; }
 
-    public string ShimTypeName { get; set; }
-
-    public string ShimMethodName { get; set; }
-
-    public string NamespaceName { get; set; }
+    public ShimPlacement Shim { get; set; }
 
     public bool IsStatic { get; set; }
 

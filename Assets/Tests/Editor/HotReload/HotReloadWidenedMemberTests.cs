@@ -45,6 +45,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal static int StaticField", "public static int StaticField", "StaticField", 2, "StaticField")]
         [TestCase("internal int Digits", "public int Digits", "Digits", 4, "Digits")]
         [TestCase("internal int Digits", "public int Digits", "Digits += 2", 6, "Digits")]
+        [TestCase("internal int Digits", "public long Digits", "(int)Digits", 4, "Digits")]
+        [TestCase("internal int this[", "public long this[", "(int)this[1]", 8, "this[int]")]
         [TestCase("internal set;", "set;", "OnlySetHidden = 3", 3, "OnlySetHidden")]
         [TestCase("internal int this[", "public int this[", "this[1]", 8, "this[int]")]
         [TestCase("internal int Method(int", "public int Method(int", "Method(1)", 9, "Method(int)")]
@@ -58,6 +60,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal delegate int", "public delegate int", "Call.Invoke()", 24, "HotReloadWidenedMemberCall")]
         [TestCase("internal sealed class", "public sealed class", "Items[0].Number", 20, "HotReloadWidenedMemberItem")]
         [TestCase("internal sealed class", "public sealed class", "Items.First().Number", 20, "HotReloadWidenedMemberItem")]
+        [TestCase("internal sealed class", "public sealed class", "-Amount", 41, "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "Amount * 2", 84, "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "Amount ? 46 : 0", 46, "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "((string)Amount).Length + 47", 49, "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "Math.Sign(Math.Max(Amount, 1L)) + 48", 49, "HotReloadWidenedMemberAmount")]
         public async Task Run_MemberMadePublic_IsRefusedOnlyInALambda(
             string compiled,
             string edited,
@@ -109,6 +116,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal set { Last", "set { Last", "return new HotReloadWidenedMemberTail { [0] = 5 }.Last;", "this[int]")]
         [TestCase("internal int Length", "public int Length", "return new HotReloadWidenedMemberHiddenLength()[^1];", "Length")]
         [TestCase("internal get; set; } = new", "get; set; } = new", "return new HotReloadWidenedMemberHost { Filled = { 1 } }.RunValue;", "Filled")]
+        [TestCase("internal sealed class", "public sealed class", "int sum = 1; sum += Amount; return sum;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "var amount = Amount; amount++; return 1;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "var amount = Amount; ++amount; return 1;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "long number = Amount; return (int)number;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal sealed class", "public sealed class", "while (Amount) { return 1; } return 2;", "HotReloadWidenedMemberAmount")]
+        [TestCase("internal int Select", "public int Select", "return from n in Source select n;", "Select(System.Func<int, int>)")]
         public async Task Run_MethodMadePublicCalledByTheCompiler_IsRefusedInALambda(string compiled, string edited, string statements, string named)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
@@ -119,6 +132,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "Func<int> run = () => { " + statements + " }; return run();");
 
             AssertRefused(outcome, named);
+        }
+
+        /// <summary>
+        /// What: a lambda may not call an operator or a conversion of a class that is not public either,
+        /// also where no operator stands in the source.
+        /// </summary>
+        [TestCase("return -Amount;")]
+        [TestCase("long number = Amount; return (int)number;")]
+        [TestCase("while (Amount) { return 1; } return 2;")]
+        [TestCase("int sum = 1; sum += Amount; return sum;")]
+        public async Task Run_OperatorOfAHiddenClassInALambda_IsRefused(string statements)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "internal sealed class",
+                "internal sealed class",
+                "return -1;",
+                "Func<int> run = () => { " + statements + " }; return run();");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
         }
 
         /// <summary>
@@ -201,6 +234,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("(from n in new[] { 1 } join m in new[] { 1 } on n equals Field select m).First()", null)]
         [TestCase("(from n in new[] { 1 }.Select(k => k + Field) select n).First()", null)]
         [TestCase("new[] { 1 }.Select(k => (from n in new[] { Field } select n).First()).First()", null)]
+        [TestCase("((Func<IEnumerable<int>>)(() => from n in new[] { Field } select n))().First()", null)]
+        [TestCase("((Func<IEnumerable<int>>)(() => { return from n in new[] { Field } select n; }))().First()", null)]
+        [TestCase("(from n in new[] { 1 } from m in (from k in new[] { Field } select k) select m).First()", null)]
         public async Task Run_QueryUsesAMemberMadePublic_IsRefusedOnlyInItsLambdas(string query, int? expected)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync("Run", "internal int Field", "public int Field", "return -1;", "return " + query + ";");
@@ -209,6 +245,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 AssertRefused(outcome, "Field");
                 return;
             }
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadWidenedMemberHost().Run(), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// What: the method itself calls the operators of its query, and only the lambdas that they
+        /// take run elsewhere.
+        /// </summary>
+        [TestCase("from n in Source select n + 50", 51)]
+        [TestCase("(from n in new[] { from k in Source select k + 51 } select n).First()", 52)]
+        public async Task Run_QueryCallsAnOperatorMadePublic_IsApplied(string query, int expected)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync("Run", "internal int Select", "public int Select", "return -1;", "return " + query + ";");
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             Assert.That(new HotReloadWidenedMemberHost().Run(), Is.EqualTo(expected));
@@ -236,20 +286,40 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: an added field does not start with the value of such a member, nor with one whose
         /// getter is hidden, because its initializer runs in the patch.
         /// </summary>
-        [TestCase("internal static int StaticField", "public static int StaticField", "StaticField")]
-        [TestCase("internal get; set; } = 17", "get; set; } = 17", "ReadHidden")]
-        [TestCase("internal get; set; } = 17", "internal get; set; } = 17", "ReadHidden")]
-        public async Task Run_AddedFieldStartsWithAMemberOutOfReach_IsRefused(string compiled, string edited, string member)
+        [TestCase("internal static int StaticField", "public static int StaticField", "int _seed = HotReloadWidenedMemberHost.StaticField")]
+        [TestCase("internal static int StaticField", "public static int StaticField", "IEnumerable<int> _seed = from n in new[] { HotReloadWidenedMemberHost.StaticField } select n")]
+        [TestCase("internal get; set; } = 17", "get; set; } = 17", "int _seed = HotReloadWidenedMemberHost.ReadHidden")]
+        [TestCase("internal get; set; } = 17", "internal get; set; } = 17", "int _seed = HotReloadWidenedMemberHost.ReadHidden")]
+        public async Task Run_AddedFieldStartsWithAMemberOutOfReach_IsRefused(string compiled, string edited, string field)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
                 "get_Length",
                 compiled,
                 edited,
                 "public int Length => 1;",
-                "private int _seed = HotReloadWidenedMemberHost." + member + ";\n\n        public int Length => _seed;");
+                "private " + field + ";\n\n        public int Length => _seed == null ? 0 : 1;");
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
             Assert.That(outcome.Reason, Does.Contain("_seed"));
+        }
+
+        /// <summary>
+        /// What: an added field may start with the type object of a class that is not public, which no
+        /// runtime check stands before.
+        /// </summary>
+        [TestCase("internal sealed class")]
+        [TestCase("public sealed class")]
+        public async Task Run_AddedFieldStartsWithAHiddenTypeObject_IsApplied(string edited)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "internal sealed class",
+                edited,
+                "        public int Run()\n        {\n            return -1;",
+                "        private Type _seed = typeof(HotReloadWidenedMemberItem);\n\n        public int Run()\n        {\n            return _seed.Name.Length;");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadWidenedMemberHost().Run(), Is.EqualTo(26));
         }
 
         private static void AssertRefused(HotReloadMethodOutcome outcome, string named)

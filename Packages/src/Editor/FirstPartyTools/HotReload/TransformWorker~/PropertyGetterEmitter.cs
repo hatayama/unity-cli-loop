@@ -32,7 +32,6 @@ internal static class PropertyGetterEmitter
         ShimNameAllocator shimNames)
     {
         SemanticModel semanticModel = typeState.SourceUnit.SemanticModel;
-        CompilationUnitSyntax root = typeState.SourceUnit.BindingRoot;
         BaselineSnapshotState baseline = typeState.SourceUnit.Baseline;
         foreach (PropertyDeclarationSyntax propertyDeclaration in typeState.TypeDeclaration.Members
             .OfType<PropertyDeclarationSyntax>())
@@ -75,17 +74,16 @@ internal static class PropertyGetterEmitter
                 continue;
             }
 
-            typeState.CurrentShimType = AppendPropertyGetterEntry(
+            AppendPropertyGetterEntry(
+                typeState,
                 typeState.SourceUnit.ExplicitImplementations,
                     propertyDeclaration,
                     typeState.TypeDeclaration,
                     typeState.TypeSymbol,
                     typeState.CompiledType,
                     typeState.AddedEvents,
-                    typeState.CallerNames,
                     typeState.TypeMetadataNameFromSyntax,
                     semanticModel,
-                    root,
                     typeState.SourceUnit.Input.ProjectRelativePath,
                     input,
                     // Why no baseline for a retained type: the snapshot the comparison would read
@@ -99,7 +97,6 @@ internal static class PropertyGetterEmitter
                     unchangedMethods,
                     shimTypes,
                     shimNames,
-                    typeState.CurrentShimType,
                     assemblyGlobalUsings,
                     addedMethodCatalog,
                     addedFieldCatalog,
@@ -113,17 +110,16 @@ internal static class PropertyGetterEmitter
     }
 
     // What: emit a get_<Name> entry / unchanged row / skip for one property with a getter body.
-    internal static ShimTypeBuilder AppendPropertyGetterEntry(
+    private static void AppendPropertyGetterEntry(
+            TypeEmitState typeState,
             ExplicitImplementationMatcher explicitImplementations,
             PropertyDeclarationSyntax propertyDeclaration,
             TypeDeclarationSyntax typeDeclaration,
             INamedTypeSymbol typeSymbol,
             INamedTypeSymbol compiledType,
             AddedEventLookup addedEvents,
-            CallerNameArguments callerNames,
             string typeMetadataNameFromSyntax,
             SemanticModel semanticModel,
-            CompilationUnitSyntax root,
             string sourceProjectRelativePath,
             WorkerInput input,
             bool hasBaseline,
@@ -134,7 +130,6 @@ internal static class PropertyGetterEmitter
             List<WorkerUnchangedMethod> unchangedMethods,
             List<ShimTypeBuilder> shimTypes,
             ShimNameAllocator shimNames,
-            ShimTypeBuilder currentShimType,
             List<UsingDirectiveSyntax> assemblyGlobalUsings,
             AddedMethodCatalog addedMethodCatalog,
             AddedFieldCatalog addedFieldCatalog,
@@ -148,7 +143,7 @@ internal static class PropertyGetterEmitter
         IPropertySymbol propertySymbol = semanticModel.GetDeclaredSymbol(propertyDeclaration);
         if (propertySymbol == null || propertySymbol.GetMethod == null)
         {
-            return currentShimType;
+            return;
         }
 
         string propertyKey = AddedPropertyCatalog.FormatPropertyKey(
@@ -156,14 +151,14 @@ internal static class PropertyGetterEmitter
             propertySymbol.Name);
         if (addedPropertyCatalog.IsClassifiedAdded(propertyKey))
         {
-            return currentShimType;
+            return;
         }
 
         (bool hasGetterBody, AccessorDeclarationSyntax getAccessor) =
             PropertyGetterClassifier.TryGetPropertyGetterBody(propertyDeclaration);
         if (!hasGetterBody)
         {
-            return currentShimType;
+            return;
         }
 
         IMethodSymbol getterSymbol = propertySymbol.GetMethod;
@@ -178,7 +173,7 @@ internal static class PropertyGetterEmitter
             getterSymbol.Arity);
         if (input.ExcludedMethodKeys.Contains(methodKey))
         {
-            return currentShimType;
+            return;
         }
 
         if (PropertyGetterClassifier.TryRecordUnchangedPropertyGetter(
@@ -194,7 +189,7 @@ internal static class PropertyGetterEmitter
             parameterTypeFullNames,
             unchangedMethods))
         {
-            return currentShimType;
+            return;
         }
 
         WorkerReason unpatchableGetter = PropertyGetterClassifier.DescribeUnpatchableGetterOrNull(
@@ -210,7 +205,7 @@ internal static class PropertyGetterEmitter
                 Method = WorkerMethodKeys.FormatRowLabel(explicitImplementations, compiledType, getterSymbol),
                 Reason = unpatchableGetter
             });
-            return currentShimType;
+            return;
         }
 
         // Why body stays on the property tree: SemanticModel rejects nodes re-parented onto a
@@ -237,7 +232,7 @@ internal static class PropertyGetterEmitter
             skipped);
         if (skipGetter)
         {
-            return currentShimType;
+            return;
         }
 
         // Why the same guard as an ordinary method: a getter of a file pulled back in whose body no
@@ -261,14 +256,13 @@ internal static class PropertyGetterEmitter
                     Method = WorkerMethodKeys.FormatRowLabel(explicitImplementations, compiledType, getterSymbol),
                     Reason = siblingSkip
                 });
-                return currentShimType;
+                return;
             }
         }
 
-        return EmitPropertyGetterShim(
-            explicitImplementations,
+        EmitPropertyGetterShim(
+            typeState,
             propertyDeclaration,
-            typeDeclaration,
             typeSymbol,
             getterSymbol,
             getterBodyNode,
@@ -277,13 +271,10 @@ internal static class PropertyGetterEmitter
             getterRowName,
             parameterTypeFullNames,
             semanticModel,
-            callerNames,
-            root,
             sourceProjectRelativePath,
             entries,
             shimTypes,
             shimNames,
-            currentShimType,
             assemblyGlobalUsings,
             addedMethodCatalog,
             addedFieldCatalog,
@@ -291,10 +282,9 @@ internal static class PropertyGetterEmitter
             homeAssemblyName);
     }
 
-    internal static ShimTypeBuilder EmitPropertyGetterShim(
-            ExplicitImplementationMatcher explicitImplementations,
+    private static void EmitPropertyGetterShim(
+            TypeEmitState typeState,
             PropertyDeclarationSyntax propertyDeclaration,
-            TypeDeclarationSyntax typeDeclaration,
             INamedTypeSymbol typeSymbol,
             IMethodSymbol getterSymbol,
             SyntaxNode getterBodyNode,
@@ -303,30 +293,23 @@ internal static class PropertyGetterEmitter
             string getterRowName,
             string[] parameterTypeFullNames,
             SemanticModel semanticModel,
-            CallerNameArguments callerNames,
-            CompilationUnitSyntax root,
             string sourceProjectRelativePath,
             List<WorkerEntry> entries,
             List<ShimTypeBuilder> shimTypes,
             ShimNameAllocator shimNames,
-            ShimTypeBuilder currentShimType,
             List<UsingDirectiveSyntax> assemblyGlobalUsings,
             AddedMethodCatalog addedMethodCatalog,
             AddedFieldCatalog addedFieldCatalog,
             AddedPropertyCatalog addedPropertyCatalog,
             string homeAssemblyName)
     {
-        currentShimType = EnsureShimType(
-            currentShimType,
-            typeSymbol,
-            typeDeclaration,
-            root,
-            sourceProjectRelativePath,
+        ShimPlacement shim = ShimPlacement.Choose(
+            typeState,
+            getterSymbol,
+            getterBodyNode,
+            assemblyGlobalUsings,
             shimTypes,
-            shimNames,
-            assemblyGlobalUsings);
-
-        string shimMethodName = shimNames.NextShimMethodName(ShimBaseName(explicitImplementations, getterSymbol));
+            shimNames);
 
         // Why narrow to the get accessor beside a bodied set or init: the setter gets an entry of
         // its own, and a Skipped init body must not resolve to the getter's patch, so the getter
@@ -348,7 +331,7 @@ internal static class PropertyGetterEmitter
         int sourceEndLine = originalSpan.EndLinePosition.Line + 1;
 
         AccessorPlan rewritePlan = decision.UsesDelegation
-            ? currentShimType.AccessorPlan
+            ? shim.ShimType.AccessorPlan
             : null;
         MethodDeclarationSyntax rewrittenMethod = RewritePropertyGetterBody(
             propertyDeclaration,
@@ -356,12 +339,11 @@ internal static class PropertyGetterEmitter
             getterSymbol,
             typeSymbol,
             semanticModel,
-            callerNames,
             rewritePlan,
             addedMethodCatalog,
             addedFieldCatalog,
             addedPropertyCatalog);
-        currentShimType.AddMethod(rewrittenMethod, shimMethodName);
+        shim.ShimType.AddMethod(rewrittenMethod, shim.MethodName);
 
         entries.Add(new WorkerEntry
         {
@@ -370,8 +352,8 @@ internal static class PropertyGetterEmitter
             MethodName = getterRowName,
             ParameterTypeFullNames = parameterTypeFullNames,
             GenericArity = getterSymbol.Arity,
-            ShimTypeName = currentShimType.ShimTypeName,
-            ShimMethodName = shimMethodName,
+            ShimTypeName = shim.ShimType.ShimTypeName,
+            ShimMethodName = shim.MethodName,
             PatchKind = decision.PatchKind,
             CalledAddedMethodKeys = AddedCallSiteGuard.CollectCalledAddedMethodKeys(
                 getterBodyNode,
@@ -387,48 +369,6 @@ internal static class PropertyGetterEmitter
             // and the row is the only place the Editor learns which assembly to look in.
             HomeAssemblyName = homeAssemblyName
         });
-
-        return currentShimType;
-    }
-
-    // What: the name a shim of the accessor is built from. An explicit accessor's own name holds the
-    // interface name with dots, which is not a legal identifier, so its shim takes the interface
-    // accessor's name.
-    internal static string ShimBaseName(ExplicitImplementationMatcher explicitImplementations, IMethodSymbol accessorSymbol)
-    {
-        return explicitImplementations.IsExplicitImplementation(accessorSymbol)
-            ? explicitImplementations.ImplementedMemberName(accessorSymbol)
-            : accessorSymbol.Name;
-    }
-
-    // What: the shim type this type's accessor shims go into, created on the first one.
-    internal static ShimTypeBuilder EnsureShimType(
-        ShimTypeBuilder currentShimType,
-        INamedTypeSymbol typeSymbol,
-        TypeDeclarationSyntax typeDeclaration,
-        CompilationUnitSyntax root,
-        string sourceProjectRelativePath,
-        List<ShimTypeBuilder> shimTypes,
-        ShimNameAllocator shimNames,
-        List<UsingDirectiveSyntax> assemblyGlobalUsings)
-    {
-        if (currentShimType != null)
-        {
-            return currentShimType;
-        }
-
-        string shimTypeName = shimNames.NextShimTypeName(typeSymbol.Name);
-        string namespaceName = typeSymbol.ContainingNamespace == null
-            || typeSymbol.ContainingNamespace.IsGlobalNamespace
-            ? string.Empty
-            : typeSymbol.ContainingNamespace.ToDisplayString();
-        ShimTypeBuilder shimType = new ShimTypeBuilder(
-            shimTypeName,
-            namespaceName,
-            WorkerUsingCollector.CollectUsingsForType(root, typeDeclaration, assemblyGlobalUsings),
-            sourceProjectRelativePath);
-        shimTypes.Add(shimType);
-        return shimType;
     }
 
     // What: rewrite a getter body while it is still in the bound tree, then wrap as a shim method.
@@ -438,7 +378,6 @@ internal static class PropertyGetterEmitter
         IMethodSymbol getterSymbol,
         INamedTypeSymbol targetType,
         SemanticModel semanticModel,
-        CallerNameArguments callerNames,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
@@ -446,7 +385,6 @@ internal static class PropertyGetterEmitter
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             semanticModel,
-            callerNames,
             targetType,
             accessorPlan,
             addedMethodCatalog,

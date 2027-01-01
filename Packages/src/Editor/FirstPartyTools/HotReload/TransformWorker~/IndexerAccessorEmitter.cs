@@ -138,27 +138,22 @@ internal static class IndexerAccessorEmitter
             return;
         }
 
-        typeState.CurrentShimType = PropertyGetterEmitter.EnsureShimType(
-            typeState.CurrentShimType,
-            typeState.TypeSymbol,
-            typeState.TypeDeclaration,
-            typeState.SourceUnit.BindingRoot,
-            sourceProjectRelativePath,
+        ShimPlacement shim = ShimPlacement.Choose(
+            typeState,
+            accessorSymbol,
+            target.Accessor.BodyNode,
+            assemblyGlobalUsings,
             shimTypes,
-            shimNames,
-            assemblyGlobalUsings);
-        ShimTypeBuilder shimType = typeState.CurrentShimType;
-        string shimMethodName = shimNames.NextShimMethodName(accessorSymbol.Name);
+            shimNames);
         MethodDeclarationSyntax rewrittenMethod = RewriteAccessorBody(
             target,
             typeState.TypeSymbol,
             typeState.SourceUnit.SemanticModel,
-            typeState.CallerNames,
-            decision.UsesDelegation ? shimType.AccessorPlan : null,
+            decision.UsesDelegation ? shim.ShimType.AccessorPlan : null,
             addedMethodCatalog,
             addedFieldCatalog,
             addedPropertyCatalog);
-        shimType.AddMethod(rewrittenMethod, shimMethodName);
+        shim.ShimType.AddMethod(rewrittenMethod, shim.MethodName);
 
         // Why the accessor's own span: the other accessor of the same indexer gets an entry of its
         // own, and overlapping spans leave compile-error attribution and pause-point resolution
@@ -171,8 +166,8 @@ internal static class IndexerAccessorEmitter
             MethodName = accessorSymbol.Name,
             ParameterTypeFullNames = parameterTypeFullNames,
             GenericArity = accessorSymbol.Arity,
-            ShimTypeName = shimType.ShimTypeName,
-            ShimMethodName = shimMethodName,
+            ShimTypeName = shim.ShimType.ShimTypeName,
+            ShimMethodName = shim.MethodName,
             PatchKind = decision.PatchKind,
             CalledAddedMethodKeys = AddedCallSiteGuard.CollectCalledAddedMethodKeys(
                 target.Accessor.BodyNode,
@@ -254,7 +249,6 @@ internal static class IndexerAccessorEmitter
         IndexerAccessorTarget target,
         INamedTypeSymbol targetType,
         SemanticModel semanticModel,
-        CallerNameArguments callerNames,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
@@ -262,7 +256,6 @@ internal static class IndexerAccessorEmitter
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             semanticModel,
-            callerNames,
             targetType,
             accessorPlan,
             addedMethodCatalog,

@@ -73,7 +73,7 @@ internal static class AddedPropertyEmitter
         method = ShimMethodFactory.ToShimMethod(method, accessorSymbol);
         // Why the receiver check here too, though the store already refuses a null instance: the
         // check must come before the counter, or a null-receiver call would count as a run.
-        typeState.CurrentShimType.AddAddedMemberMethod(method, accessor.ShimMethodName, accessorSymbol);
+        accessor.Shim.ShimType.AddAddedMemberMethod(method, accessor.Shim.MethodName, accessorSymbol);
         entries.Add(CreateAccessorEntry(typeState, binding, accessor, Array.Empty<string>()));
     }
 
@@ -91,7 +91,7 @@ internal static class AddedPropertyEmitter
             arguments);
         // Why a block and not an arrow: a synthesized accessor carries no source line, so a
         // braced body keeps every emitted store accessor delimited in the shim source.
-        return SyntaxFactory.MethodDeclaration(binding.Declaration.Type.WithoutTrivia(), accessor.ShimMethodName)
+        return SyntaxFactory.MethodDeclaration(binding.Declaration.Type.WithoutTrivia(), accessor.Shim.MethodName)
             .WithParameterList(SyntaxFactory.ParameterList())
             .WithBody(SyntaxFactory.Block(SyntaxFactory.ReturnStatement(invocation)));
     }
@@ -110,7 +110,7 @@ internal static class AddedPropertyEmitter
             arguments);
         return SyntaxFactory.MethodDeclaration(
                 SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword)),
-                accessor.ShimMethodName)
+                accessor.Shim.MethodName)
             .WithParameterList(CreateSetterParameterList(binding.Declaration.Type))
             .WithBody(SyntaxFactory.Block(SyntaxFactory.ExpressionStatement(invocation)));
     }
@@ -138,8 +138,7 @@ internal static class AddedPropertyEmitter
         return AddedFieldShimRewrite.CreateAddedFieldInitializer(new AddedFieldBinding
         {
             FieldType = binding.ValueType,
-            Initializer = binding.Initializer,
-            InitializerToRun = binding.InitializerToRun
+            Initializer = binding.Initializer
         });
     }
 
@@ -173,9 +172,9 @@ internal static class AddedPropertyEmitter
             addedPropertyCatalog,
             addedMethodCatalog,
             addedFieldCatalog);
-        typeState.CurrentShimType.AddAddedMemberMethod(
+        accessor.Shim.ShimType.AddAddedMemberMethod(
             shimMethod,
-            accessor.ShimMethodName,
+            accessor.Shim.MethodName,
             isGetter ? binding.Symbol.GetMethod : binding.Symbol.SetMethod);
         entries.Add(CreateAccessorEntry(
             typeState,
@@ -206,8 +205,8 @@ internal static class AddedPropertyEmitter
                 ? Array.Empty<string>()
                 : new[] { CecilTypeNames.ToCecilFullName(binding.ValueType) },
             GenericArity = 0,
-            ShimTypeName = accessor.ShimTypeName,
-            ShimMethodName = accessor.ShimMethodName,
+            ShimTypeName = accessor.Shim.ShimType.ShimTypeName,
+            ShimMethodName = accessor.Shim.MethodName,
             PatchKind = PatchKinds.AddedMethod,
             CalledAddedMethodKeys = calledAddedMethodKeys,
             SourceStartLine = span.StartLinePosition.Line + 1,
@@ -229,11 +228,10 @@ internal static class AddedPropertyEmitter
         // The guard decides this before caller rewrites; emission must retain the same plan so
         // private compiled members are not emitted as illegal direct shim access.
         AccessorPlan accessorPlan = decision.UsesDelegation
-            ? typeState.CurrentShimType.AccessorPlan
+            ? accessor.Shim.ShimType.AccessorPlan
             : null;
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             typeState.SourceUnit.SemanticModel,
-            typeState.CallerNames,
             typeState.TypeSymbol,
             accessorPlan,
             addedMethodCatalog,
@@ -250,7 +248,7 @@ internal static class AddedPropertyEmitter
                 isGetter
                     ? propertyType
                     : SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword)),
-                accessor.ShimMethodName)
+                accessor.Shim.MethodName)
             .WithParameterList(isGetter ? SyntaxFactory.ParameterList() : CreateSetterParameterList(propertyType));
         method = ApplyBody(method, rewrittenBody);
         IMethodSymbol accessorSymbol = isGetter ? binding.Symbol.GetMethod : binding.Symbol.SetMethod;
@@ -283,7 +281,7 @@ internal static class AddedPropertyEmitter
             .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken));
     }
 
-    private static SyntaxNode GetAccessorBody(PropertyDeclarationSyntax declaration, bool getter)
+    internal static SyntaxNode GetAccessorBody(PropertyDeclarationSyntax declaration, bool getter)
     {
         if (getter && declaration.ExpressionBody != null)
         {

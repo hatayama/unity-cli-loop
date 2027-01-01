@@ -30,6 +30,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal static List<HotReloadWidenedMemberItem> Items = new List<HotReloadWidenedMemberItem> { new HotReloadWidenedMemberItem() };
 
+        internal static HotReloadWidenedMemberAmount Amount = new HotReloadWidenedMemberAmount();
+
+        internal static HotReloadWidenedMemberSource Source = new HotReloadWidenedMemberSource();
+
         internal event Action<int> Changed;
 
         private event Action Unwatched;
@@ -158,6 +162,63 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     internal sealed class HotReloadWidenedMemberItem
     {
         public int Number = 20;
+    }
+
+    /// <summary>
+    /// A class that an edit makes public, whose operators the compiler calls.
+    /// </summary>
+    internal sealed class HotReloadWidenedMemberAmount
+    {
+        public static int operator -(HotReloadWidenedMemberAmount amount)
+        {
+            return 41;
+        }
+
+        public static int operator *(HotReloadWidenedMemberAmount amount, int factor)
+        {
+            return 42 * factor;
+        }
+
+        public static int operator +(int sum, HotReloadWidenedMemberAmount amount)
+        {
+            return sum + 43;
+        }
+
+        public static HotReloadWidenedMemberAmount operator ++(HotReloadWidenedMemberAmount amount)
+        {
+            return null;
+        }
+
+        public static implicit operator long(HotReloadWidenedMemberAmount amount)
+        {
+            return 44;
+        }
+
+        public static explicit operator string(HotReloadWidenedMemberAmount amount)
+        {
+            return "45";
+        }
+
+        public static bool operator true(HotReloadWidenedMemberAmount amount)
+        {
+            return true;
+        }
+
+        public static bool operator false(HotReloadWidenedMemberAmount amount)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// What a query reads from, with a method that an edit makes public.
+    /// </summary>
+    public sealed class HotReloadWidenedMemberSource
+    {
+        internal int Select(Func<int, int> selector)
+        {
+            return selector(1);
+        }
     }
 
     /// <summary>

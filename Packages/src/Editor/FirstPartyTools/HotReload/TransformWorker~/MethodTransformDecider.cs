@@ -162,7 +162,8 @@ internal static class MethodTransformDecider
         bool runsElsewhereAsAWhole = decision.UsesDelegation || IsAsyncOrIterator(methodDeclaration, bodyNode);
         WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
             semanticModel,
-            runsElsewhereAsAWhole ? new List<SyntaxNode> { bodyNode } : FindClosureBodies(bodyNode),
+            bodyNode,
+            runsElsewhereAsAWhole,
             addedEvents);
         return widenedUseReason == null ? decision : MethodTransformDecision.Skip(widenedUseReason);
     }

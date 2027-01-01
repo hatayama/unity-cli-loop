@@ -128,29 +128,24 @@ internal static class PropertySetterEmitter
             return;
         }
 
-        typeState.CurrentShimType = PropertyGetterEmitter.EnsureShimType(
-            typeState.CurrentShimType,
-            typeState.TypeSymbol,
-            typeState.TypeDeclaration,
-            typeState.SourceUnit.BindingRoot,
-            sourceProjectRelativePath,
+        ShimPlacement shim = ShimPlacement.Choose(
+            typeState,
+            setterSymbol,
+            setterBodyNode,
+            assemblyGlobalUsings,
             shimTypes,
-            shimNames,
-            assemblyGlobalUsings);
-        ShimTypeBuilder shimType = typeState.CurrentShimType;
-        string shimMethodName = shimNames.NextShimMethodName(PropertyGetterEmitter.ShimBaseName(typeState.SourceUnit.ExplicitImplementations, setterSymbol));
+            shimNames);
         MethodDeclarationSyntax rewrittenMethod = RewritePropertySetterBody(
             property,
             setterBodyNode,
             setterSymbol,
             typeState.TypeSymbol,
             typeState.SourceUnit.SemanticModel,
-            typeState.CallerNames,
-            decision.UsesDelegation ? shimType.AccessorPlan : null,
+            decision.UsesDelegation ? shim.ShimType.AccessorPlan : null,
             addedMethodCatalog,
             addedFieldCatalog,
             addedPropertyCatalog);
-        shimType.AddMethod(rewrittenMethod, shimMethodName);
+        shim.ShimType.AddMethod(rewrittenMethod, shim.MethodName);
 
         // Why the set accessor's own span: the getter entry of the same property takes the get
         // accessor's span, and overlapping spans leave compile-error attribution and pause-point
@@ -163,8 +158,8 @@ internal static class PropertySetterEmitter
             MethodName = setterRowName,
             ParameterTypeFullNames = parameterTypeFullNames,
             GenericArity = setterSymbol.Arity,
-            ShimTypeName = shimType.ShimTypeName,
-            ShimMethodName = shimMethodName,
+            ShimTypeName = shim.ShimType.ShimTypeName,
+            ShimMethodName = shim.MethodName,
             PatchKind = decision.PatchKind,
             CalledAddedMethodKeys = AddedCallSiteGuard.CollectCalledAddedMethodKeys(
                 setterBodyNode,
@@ -271,7 +266,6 @@ internal static class PropertySetterEmitter
         IMethodSymbol setterSymbol,
         INamedTypeSymbol targetType,
         SemanticModel semanticModel,
-        CallerNameArguments callerNames,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
@@ -279,7 +273,6 @@ internal static class PropertySetterEmitter
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
             semanticModel,
-            callerNames,
             targetType,
             accessorPlan,
             addedMethodCatalog,

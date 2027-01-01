@@ -13,50 +13,64 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 internal static class WidenedMemberUseGuard
 {
     /// <summary>
-    /// The reason to skip a body whose <paramref name="roots"/> run in another assembly, or null when
-    /// they use no such member. Of a query among the roots, only what runs in its lambdas counts.
+    /// The reason to skip code that uses such a member in another assembly, or null when it does not.
     /// </summary>
+    /// <param name="runsElsewhereAsAWhole">
+    /// Whether all of the code runs in another assembly, or only its closures.
+    /// </param>
     internal static WorkerReason FindSkipReasonOrNull(
         SemanticModel semanticModel,
-        IEnumerable<SyntaxNode> roots,
+        SyntaxNode code,
+        bool runsElsewhereAsAWhole,
         AddedEventLookup compiledTypes)
     {
-        foreach (SyntaxNode node in roots.SelectMany(NodesThatRunElsewhere))
-        {
-            if (NameofRules.IsInsideNameofArgument(node))
-            {
-                continue;
-            }
-
-            ISymbol widened = MembersUsedAt(semanticModel, node)
-                .Select(member => FindWidenedOrNull(member, compiledTypes))
-                .FirstOrDefault(symbol => symbol != null);
-            if (widened != null)
-            {
-                return WorkerReason.Of(
-                    HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse,
-                    widened.ToDisplayString());
-            }
-        }
-
-        return null;
+        ISymbol widened = (runsElsewhereAsAWhole
+                ? code.DescendantNodesAndSelf().SelectMany(node => MembersUsedAt(semanticModel, node))
+                : MethodTransformDecider.FindClosureBodies(code)
+                    .SelectMany(closure => MembersUsedByClosure(semanticModel, closure)))
+            .Select(member => FindWidenedOrNull(member, compiledTypes))
+            .FirstOrDefault(symbol => symbol != null);
+        return widened == null
+            ? null
+            : WorkerReason.Of(HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse, widened.ToDisplayString());
     }
 
-    private static IEnumerable<SyntaxNode> NodesThatRunElsewhere(SyntaxNode root)
+    private static IEnumerable<ISymbol> MembersUsedByClosure(SemanticModel semanticModel, SyntaxNode closure)
     {
-        if (root is not QueryExpressionSyntax query)
-        {
-            return root.DescendantNodesAndSelf();
-        }
-
-        HashSet<ExpressionSyntax> ownSources = new HashSet<ExpressionSyntax>(SourcesReadBeforeTheLambdas(query));
-        return query.DescendantNodesAndSelf(node => node is not ExpressionSyntax source || !ownSources.Contains(source))
-            .Where(node => node is not ExpressionSyntax source || !ownSources.Contains(source));
+        return closure is QueryExpressionSyntax query && !StandsInAClosure(query)
+            ? MembersUsedByTheLambdasOf(semanticModel, query)
+            : closure.DescendantNodesAndSelf().SelectMany(node => MembersUsedAt(semanticModel, node));
     }
 
-    // Why these: a query is a chain of calls that take its clauses as lambdas, and only the receiver
-    // of the first call and the sequence given to a join are evaluated where the query stands.
-    private static IEnumerable<ExpressionSyntax> SourcesReadBeforeTheLambdas(QueryExpressionSyntax query)
+    private static bool StandsInAClosure(SyntaxNode node)
+    {
+        return node.Ancestors().Any(
+            ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+    }
+
+    // A query is a chain of calls that take its clauses as lambdas. The code around it makes those
+    // calls and evaluates the sequences that they start from, and only the lambdas run elsewhere.
+    private static IEnumerable<ISymbol> MembersUsedByTheLambdasOf(
+        SemanticModel semanticModel,
+        QueryExpressionSyntax query)
+    {
+        HashSet<SyntaxNode> ownSources = new HashSet<SyntaxNode>(SourcesReadBeforeTheLambdas(query));
+        return query.DescendantNodes(node => !ownSources.Contains(node))
+            .Where(node => !ownSources.Contains(node) && !IsCallOfTheChain(query, node))
+            .SelectMany(node => MembersUsedAt(semanticModel, node));
+    }
+
+    // Why not a later from clause: a type given in it is converted to inside a lambda.
+    private static bool IsCallOfTheChain(QueryExpressionSyntax query, SyntaxNode node)
+    {
+        bool isCall = node is QueryClauseSyntax or SelectOrGroupClauseSyntax or OrderingSyntax;
+        return isCall
+            && (node is not FromClauseSyntax || node == query.FromClause)
+            && node.FirstAncestorOrSelf<QueryExpressionSyntax>() == query;
+    }
+
+    // The receiver of the first call, and the sequences given to joins.
+    private static IEnumerable<SyntaxNode> SourcesReadBeforeTheLambdas(QueryExpressionSyntax query)
     {
         yield return query.FromClause.Expression;
         for (QueryBodySyntax body = query.Body; body != null; body = body.Continuation?.Body)
@@ -70,9 +84,11 @@ internal static class WidenedMemberUseGuard
 
     private static IEnumerable<ISymbol> MembersUsedAt(SemanticModel semanticModel, SyntaxNode node)
     {
-        return MembersNamedAt(semanticModel, node)
-            .Where(member => member != null)
-            .Concat(ImplicitCallTargets.FindCalledMethods(semanticModel, node));
+        return NameofRules.IsInsideNameofArgument(node)
+            ? Enumerable.Empty<ISymbol>()
+            : MembersNamedAt(semanticModel, node)
+                .Where(member => member != null)
+                .Concat(ImplicitCallTargets.FindCalledMethods(semanticModel, node));
     }
 
     // What of the symbol that the node names it calls: the running accessors have a visibility each,

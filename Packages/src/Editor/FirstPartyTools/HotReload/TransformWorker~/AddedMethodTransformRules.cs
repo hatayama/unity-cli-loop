@@ -135,7 +135,8 @@ internal static class AddedMethodTransformRules
 
         WorkerReason widenedUseReason = WidenedMemberUseGuard.FindSkipReasonOrNull(
             semanticModel,
-            new[] { methodBodyNode },
+            methodBodyNode,
+            runsElsewhereAsAWhole: true,
             addedEvents);
         if (widenedUseReason != null)
         {

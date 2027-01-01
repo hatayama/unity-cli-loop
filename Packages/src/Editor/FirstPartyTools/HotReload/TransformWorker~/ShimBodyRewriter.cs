@@ -30,7 +30,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     internal readonly AddedFieldShimRewrite AddedFields;
     internal readonly AddedPropertyShimRewrite AddedProperties;
     internal readonly HarmonyAccessorShimRewrite HarmonyAccessors;
-    private readonly CallerNameArguments _callerNames;
     private readonly ClosureAccessorScope _closureScope;
 
     // Null for every body that cannot host a base call; the decider skipped those bodies already.
@@ -40,7 +39,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     // transplanted body); null rewrites every inaccessible access the plan covers.
     public ShimBodyRewriter(
         SemanticModel semanticModel,
-        CallerNameArguments callerNames,
         INamedTypeSymbol targetType,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
@@ -49,7 +47,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         SyntaxNode closureScopeBody = null)
     {
         _semanticModel = semanticModel;
-        _callerNames = callerNames;
         _targetType = targetType;
         _accessorPlan = accessorPlan;
         _addedMethodCatalog = addedMethodCatalog ?? new AddedMethodCatalog();
@@ -207,21 +204,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             ?? base.VisitInvocationExpression(node);
     }
 
-    public override SyntaxNode VisitArgumentList(ArgumentListSyntax node)
-    {
-        return _callerNames.AddToArguments(node, (ArgumentListSyntax)base.VisitArgumentList(node));
-    }
-
-    public override SyntaxNode VisitBracketedArgumentList(BracketedArgumentListSyntax node)
-    {
-        return _callerNames.AddToIndex(node, (BracketedArgumentListSyntax)base.VisitBracketedArgumentList(node));
-    }
-
-    public override SyntaxNode VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
-    {
-        return _callerNames.AddToCreation(node, (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node));
-    }
-
     private ExpressionSyntax TryFoldNameofAddedMember(InvocationExpressionSyntax nameofInvocation)
     {
         if (nameofInvocation.ArgumentList.Arguments.Count != 1)
@@ -276,18 +258,6 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         bool isStaticCall,
         AddedMethodBinding binding)
     {
-        // Why the resolved namespace: a type from the global namespace gets a synthesized one,
-        // so naming the shim without it would not compile.
-        string qualifiedShimType = "global::"
-            + ShimNamespaceNames.ResolveShimNamespaceName(binding.NamespaceName)
-            + "."
-            + binding.ShimTypeName;
-        ExpressionSyntax shimTypeExpression = SyntaxFactory.ParseTypeName(qualifiedShimType);
-        ExpressionSyntax shimAccess = SyntaxFactory.MemberAccessExpression(
-            SyntaxKind.SimpleMemberAccessExpression,
-            shimTypeExpression,
-            SyntaxFactory.IdentifierName(binding.ShimMethodName));
-
         List<ArgumentSyntax> arguments = new List<ArgumentSyntax>();
         if (!isStaticCall)
         {
@@ -303,10 +273,13 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             arguments.Add(receiverArgument);
         }
 
-        arguments.AddRange(((ArgumentListSyntax)Visit(node.ArgumentList)).Arguments);
+        foreach (ArgumentSyntax argument in node.ArgumentList.Arguments)
+        {
+            arguments.Add((ArgumentSyntax)Visit(argument));
+        }
 
         return SyntaxFactory.InvocationExpression(
-                shimAccess,
+                binding.Shim.CreateReference(),
                 SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)))
             .WithTriviaFrom(node);
     }
@@ -545,7 +518,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         (bool owned, bool isStatic, INamedTypeSymbol containingType) ownership = HarmonyAccessors.ResolveOwnedMember(symbol);
         if (!ownership.owned)
         {
-            return rewritten;
+            return ShimNameClash.QualifyOrNull(_semanticModel, rewritten, node.SpanStart, symbol) ?? rewritten;
         }
 
         return HarmonyAccessorShimRewrite.QualifyOwnedMemberAccess(rewritten, ownership.isStatic, ownership.containingType);
