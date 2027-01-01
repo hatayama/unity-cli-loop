@@ -43,6 +43,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // open, hidden
             ["{F}"] = new[] { "OpenField", "HiddenField" },
             ["{static}"] = new[] { "OpenStatic", "HiddenStatic" },
+            ["{staticP}"] = new[] { "OpenStaticDigits", "HiddenStaticDigits" },
             ["{const}"] = new[] { "OpenConst", "HiddenConst" },
             ["{ref}"] = new[] { "OpenRef", "HiddenRef" },
             ["{call}"] = new[] { "OpenCall", "HiddenCall" },
@@ -83,22 +84,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ + + +", "other.{P} = 5;", now => now.Other = 5),
             new Use("+ + + +", "{P} = 5;", now => now.Own = 5),
             new Use("+ + + +", "(other.{P}) = 5;", now => now.Other = 5),
+            new Use("+ + + +", "other.{P} = {P};", now => now.Other = now.Own),
             new Use("+ + - -", "got = other.{P} = 5;", now => now.Got = now.Other = 5),
             new Use("+ + + +", "System.Action set = () => other.{P} = 5; set();", now => now.Other = 5),
             new Use("+ + - -", "System.Func<int> set = () => other.{P} = 5; got = set();", now => now.Got = now.Other = 5),
             new Use("+ + + +", "void Set() => other.{P} = 5; Set();", now => now.Other = 5),
+            new Use("+ + - -", "int Set() => other.{P} = 5; got = Set();", now => now.Got = now.Other = 5),
 
             // Properties: reading and writing in one
             new Use("+ - + +", "other.{P} += 5;", now => now.Other += 5),
             new Use("+ - + +", "other.{P} -= 5;", now => now.Other -= 5),
-            new Use("+ - + +", "other.{P} *= 5;", now => now.Other *= 5),
+            new Use("+ - + +", "other.{P} *= 2 + 3;", now => now.Other *= 5),
             new Use("+ - + +", "other.{P} /= 5;", now => now.Other /= 5),
-            new Use("+ - + +", "other.{P} %= 5;", now => now.Other %= 5),
-            new Use("+ - + +", "other.{P} &= 5;", now => now.Other &= 5),
-            new Use("+ - + +", "other.{P} |= 5;", now => now.Other |= 5),
+            new Use("+ - + +", "other.{P} %= 7;", now => now.Other %= 7),
+            new Use("+ - + +", "other.{P} &= 8;", now => now.Other &= 8),
+            new Use("+ - + +", "other.{P} |= 33;", now => now.Other |= 33),
             new Use("+ - + +", "other.{P} ^= 5;", now => now.Other ^= 5),
             new Use("+ - + +", "other.{P} <<= 5;", now => now.Other <<= 5),
             new Use("+ - + +", "other.{P} >>= 5;", now => now.Other >>= 5),
+            new Use("+ - + +", "{P} += 5;", now => now.Own += 5),
+            new Use("+ - + +", "this.{P} += 5;", now => now.Own += 5),
             new Use("+ - - -", "(other.Self.{P}) += 5;", now => now.Other += 5),
             new Use("+ - - -", "got = other.{P} += 5;", now => now.Got = now.Other += 5),
             new Use("+ - - -", "other.{P}++;", now => now.Other++),
@@ -154,11 +159,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "int rest; (other.{ref}, rest) = (5, 1);", now => now.Other = 5),
             new Use("+ -", "ref int place = ref other.{ref}; place = 5;", now => now.Other = 5, Places.Closure),
 
-            // Fields
+            // Fields, and static properties
             new Use("+ +", "got = other.{F};", now => now.Got = now.Other),
             new Use("+ +", "got = {F};", now => now.Got = now.Own),
             new Use("+ +", "other.{F} = 5;", now => now.Other = 5),
             new Use("+ +", "{F} = 5;", now => now.Own = 5),
+            new Use("+ +", "other.{F} = {F};", now => now.Other = now.Own),
             new Use("+ +", "got = other.{F} = 5;", now => now.Got = now.Other = 5),
             new Use("+ +", "other.{F} += 5;", now => now.Other += 5),
             new Use("+ +", "other.{F}++;", now => now.Other++),
@@ -175,6 +181,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ r", "System.Func<int, int> @nameof = value => value; got = @nameof(other.{F});", now => now.Got = now.Other),
             new Use("+ +", "got = {static};", now => now.Got = now.Own),
             new Use("+ +", "got = HotReloadMemberUseHost.{static};", now => now.Got = now.Own),
+            new Use("+ +", "got = {staticP};", now => now.Got = now.Own),
+            new Use("+ +", "got = HotReloadMemberUseHost.{staticP};", now => now.Got = now.Own),
+            new Use("+ +", "{staticP} += 5; got = {staticP}; {staticP} -= 5;", now => now.Got = now.Own + 5),
             new Use("+ +", "got = {const};", now => now.Got = now.Own),
             new Use("+ +", "got = HotReloadMemberUseHost.{const};", now => now.Got = now.Own),
 
@@ -188,6 +197,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             // Methods
             new Use("+ +", "got = other.{M}(1);", now => now.Got = now.Other),
             new Use("+ +", "got = {M}(1);", now => now.Got = now.Own),
+            new Use("+ +", "got = other.{M}({M}(1));", now => now.Got = now.Other - 1 + now.Own),
             new Use("+ -", "got = other?.{M}(1) ?? 3;", now => now.Got = now.Other),
             new Use("+ -", "got = other?.Self.{M}(1) ?? 3;", now => now.Got = now.Other),
             new Use("+ -", "HotReloadMemberUseHost[] all = { other }; got = all?[0].{M}(1) ?? 3;", now => now.Got = now.Other),
@@ -204,9 +214,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "got = other.{paramsM}(1, 2);", now => now.Got = now.Other + 1),
             new Use("+ -", "int one = 1; got = other.{byRefM}(ref one);", now => now.Got = now.Other),
             new Use("+ -", "got = other.{genericM}(1);", now => now.Got = now.Other),
+            new Use("+ -", "System.Func<int, int> call = {genericM}<int>; got = call(1);", now => now.Got = now.Own),
             new Use("+ -", "got = other.{spanM}(new[] { 1 });", now => now.Got = now.Other),
             new Use("+ -", "got = other.{refM}();", now => now.Got = now.Other),
-            new Use("+ -", "other.{conditionalM}(++got);", now => { }),
+            new Use("+ o", "other.{conditionalM}(++got);", now => { }),
 
             // Extension methods
             new Use("+ + +", "got = other.{X}(1);", now => now.Got = now.Other),
@@ -215,8 +226,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ + +", "got = {staticX}(other, 1);", now => now.Got = now.Other),
 
             // Constructors
-            new Use("+ -", "got = new HotReloadMemberUseHost({made}).MadeWith;", now => now.Got = 1),
-            new Use("+ -", "HotReloadMemberUseHost item = new({made}); got = item.MadeWith;", now => now.Got = 1),
+            new Use("+ -", "got = new HotReloadMemberUseHost({made}).MadeWith;", now => now.Got = 1 + now.Column),
+            new Use("+ -", "HotReloadMemberUseHost item = new({made}); got = item.MadeWith;", now => now.Got = 1 + now.Column),
 
             // Events, whose value is the number of handlers
             new Use("+ r", "other.{E} += value => { };", now => now.Other++),
@@ -226,7 +237,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "got = other.{E}.GetInvocationList().Length;", now => now.Got = now.Other),
             new Use("+ +", "other.{E} = value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other = 1; }),
             new Use("+ +", "other.{E} = value => got += value; other.{E}?.Invoke(3);", now => { now.Got = 3; now.Other = 1; }),
-            new Use("+ +", "other.{E} = null; other.{E}?.Invoke(3);", now => now.Other = 0),
+            new Use("+ +", "{E} = value => got = 9; other.{E} = null; other.{E}?.Invoke(3);", now => { now.Own = 1; now.Other = 0; }),
             new Use("- -", "got = other?.{E}?.GetInvocationList().Length ?? 3;", now => now.Got = now.Other),
             new Use("- -", "other.{E} ??= value => { };", now => { }),
             new Use("o o", "got = nameof({E}) == \"{E}\" ? 1 : 0;", now => now.Got = 1),
@@ -261,6 +272,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         use.Statements.Replace(placeholder, member),
                         marks[column],
                         member.Substring(member.LastIndexOf('.') + 1),
+                        column,
                         use.Change);
                 }
             }
@@ -296,14 +308,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         internal sealed class Values
         {
-            internal Values(int own, int other, int made)
+            internal Values(int column, int own, int other, int made)
             {
+                Column = column;
                 Own = own;
                 Other = other;
                 _made = made;
             }
 
             private int _made;
+
+            /// <summary>The place of the member in its row, from 0.</summary>
+            internal int Column { get; }
 
             internal int Got { get; set; }
 
@@ -333,11 +349,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         internal sealed class Cell
         {
-            internal Cell(string statements, string mark, string member, Action<Values> change)
+            internal Cell(string statements, string mark, string member, int column, Action<Values> change)
             {
                 Statements = statements;
                 Mark = mark;
                 Member = member;
+                Column = column;
                 Change = change;
             }
 
@@ -346,6 +363,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             internal string Mark { get; }
 
             internal string Member { get; }
+
+            internal int Column { get; }
 
             internal Action<Values> Change { get; }
 

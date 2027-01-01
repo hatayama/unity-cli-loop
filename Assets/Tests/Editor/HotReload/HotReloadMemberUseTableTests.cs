@@ -117,7 +117,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
         }
 
-        // Calls the method and compares every value of both instances, and of the one it made.
+        // Calls the method and compares every value of both instances, and of the one it made. A use
+        // that fails when it runs is done once it has failed because of the member it names.
         private static async Task AssertEffectAsync(
             HotReloadMemberUseTable.Cell use,
             HotReloadMethodOutcome outcome,
@@ -140,6 +141,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             int got = await call(own, other);
 
             HotReloadMemberUseTable.Values expected = new HotReloadMemberUseTable.Values(
+                use.Column,
                 ValueOrZero(ownValues, use.Member),
                 ValueOrZero(otherValues, use.Member),
                 ValueOrZero(madeValues, use.Member));

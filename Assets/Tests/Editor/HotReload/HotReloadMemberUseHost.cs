@@ -12,8 +12,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// bodies of <see cref="InClosure"/> and <see cref="InAsync"/> with uses of these members.
     /// </summary>
     /// <remarks>
-    /// Every member has a value of its own, which also depends on the seed of the instance, so that
-    /// a use of the wrong member or of the wrong instance shows.
+    /// Every member has a value of its own, and instance members also differ with the seed, so that a
+    /// use of the wrong member or of the wrong instance shows. The value of an event is how many
+    /// handlers it has; a property that returns a delegate has the value of the field it reads.
     /// </remarks>
     public sealed class HotReloadMemberUseHost
     {
@@ -24,6 +25,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public static int OpenStatic = 9;
 
         private static int HiddenStatic = 10;
+
+        public static int OpenStaticDigits { get; set; } = 81;
+
+        private static int HiddenStaticDigits { get; set; } = 82;
 
         // One slot for each indexer, property and method that reads and writes an int in here.
         private readonly int[] _slots = new int[8];
@@ -86,9 +91,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             OpenCall = added => seed + 41 + added;
             HiddenCall = added => seed + 42 + added;
-            OpenEvent += Ignore;
-            HiddenEvent += Ignore;
-            HiddenEvent += Ignore;
+            for (int index = 0; index < 1 + seed / 1000; index++)
+            {
+                OpenEvent += Ignore;
+            }
+
+            for (int index = 0; index < 5 + seed / 1000; index++)
+            {
+                HiddenEvent += Ignore;
+            }
         }
 
         /// <summary>Which constructor was called: 0 the one without parameters, 1 open, 2 hidden.</summary>
@@ -294,6 +305,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ["HiddenConst"] = HiddenConst,
                 ["OpenStatic"] = OpenStatic,
                 ["HiddenStatic"] = HiddenStatic,
+                ["OpenStaticDigits"] = OpenStaticDigits,
+                ["HiddenStaticDigits"] = HiddenStaticDigits,
                 ["OpenField"] = OpenField,
                 ["HiddenField"] = HiddenField,
                 ["Open"] = Open,
