@@ -174,12 +174,17 @@ func TestWaitForToolReadinessWithTimeoutDoesNotEndDuringACompile(t *testing.T) {
 		return &unityprocess.UnityProcess{Pid: 77}, nil
 	}
 
+	timeout := 500 * time.Millisecond
+	startedAt := time.Now()
 	err := WaitForToolReadinessWithTimeout(
-		context.Background(), projectRoot, 500*time.Millisecond, nil, DefaultDialogLookSchedule(), findEditor)
+		context.Background(), projectRoot, timeout, nil, DefaultDialogLookSchedule(), findEditor)
 
 	var notResponding clierrors.UnityServerNotRespondingError
 	if !errors.As(err, &notResponding) || !errors.Is(notResponding.Cause, errEditorCompilesOrImports) {
 		t.Fatalf("err = %v, want the end of the time with the compile as the cause", err)
+	}
+	if waited := time.Since(startedAt); waited < timeout {
+		t.Fatalf("the wait ended after %s, before its %s were up", waited, timeout)
 	}
 }
 
