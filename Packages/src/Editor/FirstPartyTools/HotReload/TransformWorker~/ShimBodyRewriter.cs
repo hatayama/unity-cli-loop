@@ -204,6 +204,35 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             ?? base.VisitInvocationExpression(node);
     }
 
+    public override SyntaxNode VisitArgumentList(ArgumentListSyntax node)
+    {
+        ArgumentListSyntax visited = (ArgumentListSyntax)base.VisitArgumentList(node);
+        return visited.AddArguments(FindOmittedCallerNames(node));
+    }
+
+    public override SyntaxNode VisitBracketedArgumentList(BracketedArgumentListSyntax node)
+    {
+        BracketedArgumentListSyntax visited = (BracketedArgumentListSyntax)base.VisitBracketedArgumentList(node);
+        return visited.AddArguments(FindOmittedCallerNames(node));
+    }
+
+    public override SyntaxNode VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
+    {
+        ObjectCreationExpressionSyntax visited = (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node);
+        // 'new T { ... }' has no argument list to visit, and its constructor can take a name as well.
+        ArgumentSyntax[] names = node.ArgumentList == null
+            ? CallerNameArguments.FindOmitted(_semanticModel, node, default)
+            : System.Array.Empty<ArgumentSyntax>();
+        return names.Length == 0 ? visited : visited.AddArgumentListArguments(names);
+    }
+
+    private ArgumentSyntax[] FindOmittedCallerNames(BaseArgumentListSyntax list)
+    {
+        return list.Parent is ExpressionSyntax use
+            ? CallerNameArguments.FindOmitted(_semanticModel, use, list.Arguments)
+            : System.Array.Empty<ArgumentSyntax>();
+    }
+
     private ExpressionSyntax TryFoldNameofAddedMember(InvocationExpressionSyntax nameofInvocation)
     {
         if (nameofInvocation.ArgumentList.Arguments.Count != 1)
@@ -285,10 +314,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             arguments.Add(receiverArgument);
         }
 
-        foreach (ArgumentSyntax argument in node.ArgumentList.Arguments)
-        {
-            arguments.Add((ArgumentSyntax)Visit(argument));
-        }
+        arguments.AddRange(((ArgumentListSyntax)Visit(node.ArgumentList)).Arguments);
 
         return SyntaxFactory.InvocationExpression(
                 shimAccess,
