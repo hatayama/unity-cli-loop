@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -92,10 +93,14 @@ internal static class AssignmentTargetRules
             || (ReadsWhatItFills(assignment) && AccessibilityRules.IsInaccessibleAccessor(property.GetMethod));
     }
 
-    // Why not for `P = { }`: with nothing to fill, the compiler calls no accessor at all.
+    // Why not for `P = { }` or `P = { Q = { } }`: with nothing to fill, the compiler calls no
+    // accessor at all.
     private static bool ReadsWhatItFills(AssignmentExpressionSyntax assignment)
     {
-        return assignment.Right is InitializerExpressionSyntax filled && filled.Expressions.Count > 0;
+        return assignment.Right is InitializerExpressionSyntax filled
+            && filled.Expressions.Any(element => element is not AssignmentExpressionSyntax inner
+                || !IsNestedInitializer(inner)
+                || ReadsWhatItFills(inner));
     }
 
     private static bool IsWrittenThroughGetter(IPropertySymbol property)

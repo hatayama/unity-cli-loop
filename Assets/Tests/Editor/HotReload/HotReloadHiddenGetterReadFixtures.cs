@@ -45,6 +45,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             set { _part = value; }
         }
 
+        public HotReloadHiddenGetterReadPart PartWithoutSetter => _part;
+
         public int PartNumber => _part.Number;
 
         public int ItemSum => _items.Count == 0 ? 0 : _items[0];
@@ -102,6 +104,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return read();
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int FillHiddenPartWithNothingFurtherIn()
+        {
+            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { Part = { Inner = { } } };
+            Func<int> read = () => make().PartNumber + 7651;
+            return read();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public int FillPartWithoutSetter()
+        {
+            Func<HotReloadHiddenGetterReadHost> make = () => new HotReloadHiddenGetterReadHost { PartWithoutSetter = { Number = 7801 } };
+            return make().PartNumber;
+        }
+
         // Why the private field read: it alone sends the closure to the accessor rewrite, which
         // judges the initializer and the indexer beside it once more.
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -119,5 +136,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     public sealed class HotReloadHiddenGetterReadPart
     {
         public int Number { get; set; }
+
+        public HotReloadHiddenGetterReadPart Inner { get; set; }
     }
 }

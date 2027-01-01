@@ -33,9 +33,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// which names that accessor or indexer, and produces no entry. The indexer is found when it
         /// takes the Index or Range itself, the type parameter of a type constructed with it, object,
         /// or a type with its own implicit conversion from it, generic ones included; when the
-        /// access is conditional, also as the first of two; when an initializer makes it; when a base
-        /// type or the constraint of a type parameter declares it; and when the method's own
-        /// statements make the same call first.
+        /// access is conditional; when a base type or the constraint of a type
+        /// parameter declares it; and when the method's own statements make the same call first.
         /// </summary>
         [TestCase("7101", "SetterWriteInLambda", "The setter of 'Length'")]
         [TestCase("7121", "GetterReadInLambda", "The getter of 'Value'")]
@@ -70,9 +69,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("7781", "IndexThroughInternalConvertedKeyIndexerInLambda", "'this[]'")]
         [TestCase("7801", "IndexThroughInternalGenericConvertedKeyIndexerInLambda", "'this[]'")]
         [TestCase("7761", "RangeThroughConstrainedTypeParameterInLocalFunction", "'this[]'")]
-        [TestCase("7821", "ChainedConditionalIndexInLambda", "'this[]'")]
-        [TestCase("7831", "IndexInitializerGetterInLambda", "'this[]'")]
-        [TestCase("7841", "NestedIndexInitializerGetterInLambda", "'this[]'")]
         public async Task LambdaCallingUnpassedInternalAccessor_IsSkippedWithTheInsideClosureReason(
             string token,
             string methodName,

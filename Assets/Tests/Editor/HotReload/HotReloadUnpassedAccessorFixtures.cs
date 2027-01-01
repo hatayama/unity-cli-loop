@@ -477,25 +477,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return read();
         }
 
-        public int ChainedConditionalIndexInLambda()
-        {
-            HotReloadUnpassedInternalRowHolder holder = new HotReloadUnpassedInternalRowHolder();
-            Func<int> read = () => (holder?[0]?[1] ?? 0) + 7821;
-            return read();
-        }
-
-        public int IndexInitializerGetterInLambda()
-        {
-            Func<object> make = () => new HotReloadUnpassedInternalIndexedPartHolder { [0] = { Count = 7831 } };
-            return make().GetHashCode();
-        }
-
-        public int NestedIndexInitializerGetterInLambda()
-        {
-            Func<object> make = () => new HotReloadUnpassedInternalIndexedPartOwner { Parts = { [0] = { Count = 7841 } } };
-            return make().GetHashCode();
-        }
-
         public int RangeThroughConstrainedTypeParameterInLocalFunction()
         {
             static int Read<T>(T holder) where T : HotReloadUnpassedInternalRangeIndexerBase

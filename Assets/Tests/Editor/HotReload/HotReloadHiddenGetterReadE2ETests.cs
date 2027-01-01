@@ -57,11 +57,26 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a closure that fills what a public property without a setter returns stays
+        /// skipped, although it calls no getter out of reach.
+        /// </summary>
+        // Why pinned: letting it through has to wait until every use inside the braces is judged.
+        [Test]
+        public async Task Run_ClosureFillingAPropertyWithoutASetter_StaysSkipped()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync("FillPartWithoutSetter", 7801);
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.Contain(InitializerReason));
+        }
+
+        /// <summary>
         /// What: the same uses with a getter every type may call, and a nested initializer that
         /// fills nothing and so calls no getter, are patched and run the edited body.
         /// </summary>
         [TestCase("ReadOpenIndexer", 7201, 7206)]
         [TestCase("FillHiddenPartWithNothing", 7601, 7602)]
+        [TestCase("FillHiddenPartWithNothingFurtherIn", 7651, 7652)]
         [TestCase("FillOpenPartBesideAHiddenRead", 7701, 7706)]
         public async Task Run_ClosureCallingNoHiddenGetter_IsPatched(string methodName, int compiled, int edited)
         {

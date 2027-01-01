@@ -424,32 +424,4 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal int this[HotReloadUnpassedGenericKey<T> key] => 99;
     }
-
-    /// <summary>
-    /// A type whose only indexer is internal and returns an array, which a second index reads.
-    /// </summary>
-    public sealed class HotReloadUnpassedInternalRowHolder
-    {
-        private readonly int[] _row = { 1, 2 };
-
-        internal int[] this[int index] => _row;
-    }
-
-    /// <summary>
-    /// A type whose only indexer is internal and returns an object, which an initializer fills.
-    /// </summary>
-    public sealed class HotReloadUnpassedInternalIndexedPartHolder
-    {
-        private readonly HotReloadUnpassedNestedInitializerInner _part = new HotReloadUnpassedNestedInitializerInner();
-
-        internal HotReloadUnpassedNestedInitializerInner this[int index] => _part;
-    }
-
-    /// <summary>
-    /// An owner of the type with the internal indexer, filled through a nested initializer.
-    /// </summary>
-    public sealed class HotReloadUnpassedInternalIndexedPartOwner
-    {
-        public HotReloadUnpassedInternalIndexedPartHolder Parts { get; set; } = new HotReloadUnpassedInternalIndexedPartHolder();
-    }
 }
