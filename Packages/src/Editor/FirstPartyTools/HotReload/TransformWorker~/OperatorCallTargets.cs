@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -14,8 +15,37 @@ internal static class OperatorCallTargets
     internal static IEnumerable<IMethodSymbol> FindCalledOperators(SemanticModel semanticModel, SyntaxNode node)
     {
         return node is ExpressionSyntax expression
-            ? OperationsOf(semanticModel, expression).SelectMany(OperatorsCalledBy).Where(method => method != null)
+            ? OperationsOf(semanticModel, expression)
+                .SelectMany(operation => OperatorsCalledBy(semanticModel, operation))
+                .Where(method => method != null)
             : Enumerable.Empty<IMethodSymbol>();
+    }
+
+    /// <summary>
+    /// The conversions that the compiler calls to turn a value of one type into another. Those of a
+    /// tuple are the ones of its elements.
+    /// </summary>
+    internal static IEnumerable<IMethodSymbol> FindConversionOperators(
+        Compilation compilation,
+        ITypeSymbol from,
+        ITypeSymbol to)
+    {
+        if (from == null || to == null)
+        {
+            return Enumerable.Empty<IMethodSymbol>();
+        }
+
+        if (WithoutNullable(from) is INamedTypeSymbol { IsTupleType: true } fromTuple
+            && WithoutNullable(to) is INamedTypeSymbol { IsTupleType: true } toTuple)
+        {
+            return fromTuple.TupleElements
+                .Zip(toTuple.TupleElements, (fromElement, toElement) =>
+                    FindConversionOperators(compilation, fromElement.Type, toElement.Type))
+                .SelectMany(operators => operators);
+        }
+
+        IMethodSymbol conversion = compilation.ClassifyConversion(from, to).MethodSymbol;
+        return conversion == null ? Enumerable.Empty<IMethodSymbol>() : new[] { conversion };
     }
 
     // The operation that the expression stands for, and those that the compiler wraps around its
@@ -33,13 +63,26 @@ internal static class OperatorCallTargets
         }
     }
 
-    private static IEnumerable<IMethodSymbol> OperatorsCalledBy(IOperation operation)
+    private static IEnumerable<IMethodSymbol> OperatorsCalledBy(SemanticModel semanticModel, IOperation operation)
     {
         return operation switch
         {
+            // Why again by the types when it names none: it does not name the ones of tuple elements.
+            IConversionOperation { OperatorMethod: null } conversion => FindConversionOperators(
+                semanticModel.Compilation,
+                conversion.Operand.Type,
+                conversion.Type),
             IConversionOperation conversion => new[] { conversion.OperatorMethod },
             IUnaryOperation unary => new[] { unary.OperatorMethod },
             IBinaryOperation binary => new[] { binary.OperatorMethod },
+            ITupleBinaryOperation comparison => EveryOperatorOf(comparison.LeftOperand.Type)
+                .Concat(EveryOperatorOf(comparison.RightOperand.Type)),
+            ICoalesceOperation coalesce => FindConversionOperators(
+                semanticModel.Compilation,
+                WithoutNullable(coalesce.Value.Type),
+                coalesce.Type),
+            // A value without such an operator counts as a number that it converts to and from.
+            IIncrementOrDecrementOperation { OperatorMethod: null } step => EveryOperatorOf(step.Target.Type),
             IIncrementOrDecrementOperation step => new[] { step.OperatorMethod },
             ICompoundAssignmentOperation assignment => new[]
             {
@@ -49,5 +92,29 @@ internal static class OperatorCallTargets
             },
             _ => Enumerable.Empty<IMethodSymbol>()
         };
+    }
+
+    // For an expression that does not tell which operators it calls. Those of a tuple are the ones of its
+    // elements. Why every one is enough: an operator is always public, so the visibility of the type that
+    // declares it decides for all of them.
+    private static IEnumerable<IMethodSymbol> EveryOperatorOf(ITypeSymbol type)
+    {
+        ITypeSymbol operand = WithoutNullable(type);
+        if (operand is INamedTypeSymbol { IsTupleType: true } tuple)
+        {
+            return tuple.TupleElements.SelectMany(element => EveryOperatorOf(element.Type));
+        }
+
+        return operand == null
+            ? Enumerable.Empty<IMethodSymbol>()
+            : operand.GetMembers().OfType<IMethodSymbol>().Where(
+                method => method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion);
+    }
+
+    private static ITypeSymbol WithoutNullable(ITypeSymbol type)
+    {
+        return type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } } nullable
+            ? nullable.TypeArguments[0]
+            : type;
     }
 }

@@ -49,7 +49,8 @@ inlined, before any type of the artifact becomes active.
   `public` member exposing an `internal` type). `uloop compile` is the real check.
 - Body edits of, and members added to, an introduced `internal` or modifier-less type end as on
   a `public` introduced type, and what other types add that names it stays applied. A lambda,
-  local function, or query expression that uses a compiled `internal` type is `Skipped` on both.
+  a local function, or a part of a query that runs once per element is `Skipped` on both when it
+  uses a compiled `internal` type.
 - A member another type adds cannot use a non-public member of an introduced type until
   `uloop compile`. It is `Skipped` on every reload: with `Added members of other types cannot
   use '…', a non-public member of a type hot reload introduced` when the reload edits that type,

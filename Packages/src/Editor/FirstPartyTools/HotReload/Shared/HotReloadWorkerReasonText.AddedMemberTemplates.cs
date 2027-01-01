@@ -163,6 +163,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "Or run 'uloop compile'.",
                     1));
             templates.Add(
+                HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut,
+                Plain(
+                    "The initializer of '{0}' leaves out the argument of a [CallerMemberName] parameter. Hot reload "
+                    + "runs the initializer in whichever member reads '{0}' first, so the compiler would fill in the "
+                    + "name of that one. Write the name out as an argument, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.AddedFieldFieldTypeNotExternallyVisible,
                 Plain("Added field type is not visible to the shim assembly.", 0).EndingWith(CompileCallToAction));
             templates.Add(

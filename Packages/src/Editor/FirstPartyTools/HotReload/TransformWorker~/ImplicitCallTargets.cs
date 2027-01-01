@@ -116,7 +116,12 @@ internal static class ImplicitCallTargets
             case CommonForEachStatementSyntax forEach:
                 return ForEachTargets(semanticModel, forEach);
             case AssignmentExpressionSyntax assignment when IsDeconstruction(assignment):
-                return DeconstructionTargets(semanticModel.GetDeconstructionInfo(assignment));
+                return DeconstructionTargets(semanticModel.GetDeconstructionInfo(assignment))
+                    .Concat(ConversionTargets(
+                        semanticModel,
+                        semanticModel.GetTypeInfo(assignment.Right).Type,
+                        assignment.Left,
+                        DeconstructionConstruct));
             case InitializerExpressionSyntax initializer
                 when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
                 return CollectionInitializerTargets(semanticModel, initializer);
@@ -125,7 +130,9 @@ internal static class ImplicitCallTargets
             case OrderingSyntax ordering:
                 return Single(semanticModel.GetSymbolInfo(ordering).Symbol, QueryConstruct);
             case QueryClauseSyntax queryClause:
-                return QueryClauseTargets(semanticModel.GetQueryClauseInfo(queryClause));
+                return Single(semanticModel.GetQueryClauseInfo(queryClause).OperationInfo.Symbol, QueryConstruct);
+            case TypeSyntax type when FindClauseConvertingToOrNull(type) is QueryClauseSyntax converting:
+                return Single(semanticModel.GetQueryClauseInfo(converting).CastInfo.Symbol, QueryConstruct);
             case RecursivePatternSyntax pattern when pattern.PositionalPatternClause != null:
                 return Single(
                     (semanticModel.GetOperation(pattern) as IRecursivePatternOperation)?.DeconstructSymbol,
@@ -240,6 +247,28 @@ internal static class ImplicitCallTargets
                 yield return target;
             }
         }
+
+        ExpressionSyntax variable = (forEach as ForEachStatementSyntax)?.Type
+            ?? ((ForEachVariableStatementSyntax)forEach).Variable;
+        foreach ((IMethodSymbol, string) target in ConversionTargets(
+                     semanticModel, info.ElementType, variable, ForEachConstruct))
+        {
+            yield return target;
+        }
+    }
+
+    // The conversions of a value that the compiler stores in the variables that a node declares or names.
+    private static IEnumerable<(IMethodSymbol, string)> ConversionTargets(
+        SemanticModel semanticModel,
+        ITypeSymbol valueType,
+        ExpressionSyntax variables,
+        string construct)
+    {
+        return OperatorCallTargets.FindConversionOperators(
+                semanticModel.Compilation,
+                valueType,
+                semanticModel.GetTypeInfo(variables).Type)
+            .Select(method => (method, construct));
     }
 
     // Why the left side decides: `(a, b) = x` and `var (a, b) = x` deconstruct, and a tuple
@@ -252,6 +281,14 @@ internal static class ImplicitCallTargets
 
     private static IEnumerable<(IMethodSymbol, string)> DeconstructionTargets(DeconstructionInfo info)
     {
+        // Why nothing else of a single value: Roslyn throws when it is asked for the parts of one that
+        // a user-defined conversion stores.
+        if (info.Conversion is Conversion conversion)
+        {
+            yield return (conversion.MethodSymbol, DeconstructionConstruct);
+            yield break;
+        }
+
         yield return (info.Method, DeconstructionConstruct);
         foreach (DeconstructionInfo nested in info.Nested)
         {
@@ -397,10 +434,16 @@ internal static class ImplicitCallTargets
         return semanticModel.GetTypeInfo(operand).Type?.SpecialType == SpecialType.System_Int32;
     }
 
-    private static IEnumerable<(IMethodSymbol, string)> QueryClauseTargets(QueryClauseInfo info)
+    // The clause whose elements the compiler converts because it names their type. Why apart from the
+    // call for the clause itself: that one may stand outside the lambda that converts.
+    private static QueryClauseSyntax FindClauseConvertingToOrNull(TypeSyntax type)
     {
-        yield return (info.CastInfo.Symbol as IMethodSymbol, QueryConstruct);
-        yield return (info.OperationInfo.Symbol as IMethodSymbol, QueryConstruct);
+        return type.Parent switch
+        {
+            FromClauseSyntax from when from.Type == type => from,
+            JoinClauseSyntax join when join.Type == type => join,
+            _ => null
+        };
     }
 
     // Why only these resource types: the compiler that builds the patch (the Unity installation's)

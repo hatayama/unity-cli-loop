@@ -14,23 +14,29 @@ internal sealed class SnapshotPartialImplementations
 {
     internal static readonly SnapshotPartialImplementations None = new SnapshotPartialImplementations(
         Array.Empty<string>(),
+        Array.Empty<SyntaxTree>(),
         CSharpParseOptions.Default);
 
     private readonly string[] _knownSources;
     private readonly bool _isEverySourceKnown;
+    private readonly IReadOnlyList<SyntaxTree> _otherParts;
     private readonly CSharpParseOptions _parseOptions;
 
     private IReadOnlyList<IMethodSymbol> _implementations;
 
     /// <param name="snapshotSources">The source of each file, or null for one that is not known.</param>
+    /// <param name="otherParts">The unchanged parts of the types, from files outside the run.</param>
     internal SnapshotPartialImplementations(
         IReadOnlyList<string> snapshotSources,
+        IReadOnlyList<SyntaxTree> otherParts,
         CSharpParseOptions parseOptions)
     {
         if (snapshotSources == null)
         {
             throw new ArgumentNullException(nameof(snapshotSources));
         }
+
+        _otherParts = otherParts ?? throw new ArgumentNullException(nameof(otherParts));
 
         _knownSources = snapshotSources.Where(source => source != null).ToArray();
         _isEverySourceKnown = _knownSources.Length == snapshotSources.Count;
@@ -51,7 +57,7 @@ internal sealed class SnapshotPartialImplementations
     }
 
     // Why bound: both parts may spell the same type differently. Why the global usings of the
-    // compilation: the files may name types through them.
+    // compilation and the other parts: the files may name types through them.
     private IReadOnlyList<IMethodSymbol> ReadImplementations(Compilation compilation)
     {
         SyntaxTree[] snapshotTrees = _knownSources
@@ -59,6 +65,7 @@ internal sealed class SnapshotPartialImplementations
             .ToArray();
         Compilation snapshot = compilation.RemoveAllSyntaxTrees()
             .AddSyntaxTrees(compilation.SyntaxTrees.Where(tree => tree.FilePath == WorkerGlobalUsingBindingTree.TreePath))
+            .AddSyntaxTrees(_otherParts)
             .AddSyntaxTrees(snapshotTrees);
         return snapshotTrees.SelectMany(tree => ReadImplementations(snapshot.GetSemanticModel(tree))).ToArray();
     }

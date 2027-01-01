@@ -8,5 +8,6 @@ internal enum AddedFieldStoreAvailability
     StructHost,
     ValueTypeUnresolved,
     ValueTypeNotExternallyVisible,
+    InitializerLeavesCallerNameOut,
     InitializerNotEmittable
 }

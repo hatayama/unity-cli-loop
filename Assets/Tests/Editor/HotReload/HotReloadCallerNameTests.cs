@@ -65,7 +65,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("return new HotReloadCallerNameMade { Number = 1 }.Name;", "Run")]
         [TestCase("HotReloadCallerNameMade made = new(); return made.Name;", "Run")]
         [TestCase("return new HotReloadCallerNameMade()[2];", "2Run")]
+        [TestCase("return new HotReloadCallerNameMade(\"given\")[2];", "2Run")]
         [TestCase("HotReloadCallerNameMade made = new(); return made?[2];", "2Run")]
+        [TestCase("HotReloadCallerNameMade made = new(\"given\"); return made?[2];", "2Run")]
         [TestCase("return new HotReloadCallerNameList { 1 }.Said;", "1Run")]
         [TestCase("return new HotReloadCallerNameList { [1] = 9 }.Said;", "1Run9")]
         [TestCase("return from n in new HotReloadCallerNameList() select n;", "1Run")]
@@ -77,6 +79,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("string Call([CallerMemberName] string @event = \"\") => @event; return Call();", "Run")]
         [TestCase("return HotReloadCallerNameOther.NameInside();", "Run")]
         [TestCase("return 3.NameInsideOn();", "3Run")]
+        [TestCase("return HotReloadCallerNameOther.PickedInside(\"a\");", "aRun")]
         [TestCase("return AddedNameOf();", "Run")]
         [TestCase("return AddedCaller();", "AddedCaller")]
         [TestCase("return AddedTitle;", "AddedTitle")]
@@ -130,16 +133,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: an added field or property whose initializer leaves the name out is refused, because
-        /// the initializer runs in whichever member reads the value first. One that gives the name is
-        /// applied.
+        /// the initializer runs in whichever member reads the value first. The reason says so, and
+        /// names the member. One that gives the name is applied, also when it leaves out another
+        /// argument.
         /// </summary>
-        [TestCase("private string _added = NameOf();", "_added", false)]
-        [TestCase("private static string Added = NameOf();", "Added", false)]
-        [TestCase("private Func<string> _added = () => NameOf();", "_added()", false)]
-        [TestCase("private HotReloadCallerNameMade _added = new HotReloadCallerNameMade { };", "_added.Name", false)]
-        [TestCase("private string Added { get; } = NameOf();", "Added", false)]
-        [TestCase("private string _added = NameOf(\"given\");", "_added", true)]
-        public async Task Run_NameLeftOutInTheInitializerOfAnAddedMember_IsRefused(string member, string use, bool applies)
+        [TestCase("private string _added = NameOf();", "_added", null)]
+        [TestCase("private static string Added = NameOf();", "Added", null)]
+        [TestCase("private Func<string> _added = () => NameOf();", "_added()", null)]
+        [TestCase("private HotReloadCallerNameMade _added = new HotReloadCallerNameMade { };", "_added.Name", null)]
+        [TestCase("private string Added { get; } = NameOf();", "Added", null)]
+        [TestCase("private string _added = NameAfter(1, text: \"a\");", "_added", null)]
+        [TestCase("private string _added = NameOf(\"given\");", "_added", "given")]
+        [TestCase("private string _added = NameAfter(1, name: \"given\");", "_added", "1nonegiven")]
+        [TestCase("private string Added { get; } = NameAfter(1, name: \"given\");", "Added", "1nonegiven")]
+        [TestCase("private string _added = EitherOf(\"given\", number: 1);", "_added", "first given")]
+        [TestCase("private string _added = ChosenOf(number: 1, name: \"given\");", "_added", "optional given")]
+        public async Task Run_NameLeftOutInTheInitializerOfAnAddedMember_IsRefused(string member, string use, string expected)
         {
             HotReloadMethodOutcome outcome = await EditAsync(
                 "Run",
@@ -147,11 +156,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "return " + use + ";",
                 member + "\n");
 
-            Assert.That(
-                outcome.Kind,
-                Is.EqualTo(applies ? HotReloadMethodOutcomeKind.Patched : HotReloadMethodOutcomeKind.Skipped),
-                outcome.Reason);
-            Assert.That(new HotReloadCallerNameHost().Run(), Is.EqualTo(applies ? "given" : "compiled Run"));
+            if (expected == null)
+            {
+                Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped));
+                Assert.That(outcome.Reason, Does.Contain("'" + use.Split('.', '(')[0] + "'"));
+                Assert.That(outcome.Reason, Does.Contain("[CallerMemberName]"));
+                return;
+            }
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadCallerNameHost().Run(), Is.EqualTo(expected));
         }
 
         /// <summary>
@@ -216,15 +230,44 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: an explicit interface implementation named like a namespace still reaches the
-        /// namespace by that name, which it does not hide in the source.
+        /// namespace by that name, which it does not hide in the source: in its own code, in a lambda,
+        /// and in the initializer of an added field that it reads.
         /// </summary>
-        [Test]
-        public async Task Run_NameLeftOutInAnImplementationNamedLikeANamespace_IsApplied()
+        [TestCase("", "return System.Math.Max(1, 2) + NameOf();")]
+        [TestCase("", "return global::System.Math.Max(1, 2) + NameOf();")]
+        [TestCase("", "Func<string> run = () => System.Math.Max(1, 2) + NameOf(); return run();")]
+        [TestCase("private int _added = System.Math.Max(1, 2);\n", "return _added + NameOf();")]
+        [TestCase("private int[] _added = { System.Math.Max(1, 2) };\n", "return _added[0] + NameOf();")]
+        [TestCase("private System.Collections.Generic.List<System.Int32> _added = new System.Collections.Generic.List<System.Int32>(System.Math.Max(1, 2));\n", "return _added.Capacity + NameOf();")]
+        [TestCase("private int Added { get; } = System.Math.Max(1, 2);\n", "return Added + NameOf();")]
+        [TestCase("private string _added = nameof(HotReloadGlobalNamespaceHost);\n", "return (_added.Length - 26) + NameOf();")]
+        [TestCase("private string _added = nameof(System.Math);\n", "return (_added.Length - 2) + NameOf();")]
+        public async Task Run_NameLeftOutInAnImplementationNamedLikeANamespace_IsApplied(string addedMember, string body)
         {
-            await ApplyAsync("System", "return \"compiled System\";", "return System.Math.Max(1, 2) + NameOf();");
+            await ApplyAsync("System", "return \"compiled System\";", body, addedMember);
 
             IHotReloadCallerNameRunner<Task<string>> host = new HotReloadCallerNameHost();
             Assert.That(host.System(), Is.EqualTo("2System"));
+        }
+
+        /// <summary>
+        /// What: an extension method gives its own name, and a call of it written like one of an
+        /// instance method keeps its meaning.
+        /// </summary>
+        [TestCase("NameOn(this int item", "return 3.NameOn();")]
+        [TestCase("NameOnRef(this ref int item", "int number = 3; return number.NameOnRef();")]
+        [TestCase("NameOnIn(this in int item", "return 3.NameOnIn();")]
+        public async Task Run_NameLeftOutInAnExtensionMethod_IsTheNameOfThatMethod(string method, string body)
+        {
+            string declaration = "string " + method + ", [CallerMemberName] string name = \"\")\n        {\n            return ";
+            await ApplyAsync(
+                "Run",
+                "return \"compiled Run\";",
+                body,
+                compiledDeclaration: declaration + "item + name;",
+                editedDeclaration: declaration + "item + NameOf();");
+
+            Assert.That(new HotReloadCallerNameHost().Run(), Is.EqualTo("3" + method.Substring(0, method.IndexOf('('))));
         }
 
         /// <summary>

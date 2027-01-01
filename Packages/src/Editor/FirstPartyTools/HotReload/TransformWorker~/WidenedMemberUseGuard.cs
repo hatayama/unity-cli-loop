@@ -27,59 +27,13 @@ internal static class WidenedMemberUseGuard
         ISymbol widened = (runsElsewhereAsAWhole
                 ? code.DescendantNodesAndSelf().SelectMany(node => MembersUsedAt(semanticModel, node))
                 : MethodTransformDecider.FindClosureBodies(code)
-                    .SelectMany(closure => MembersUsedByClosure(semanticModel, closure)))
+                    .SelectMany(closure => closure.DescendantNodesAndSelf())
+                    .SelectMany(node => MembersUsedAt(semanticModel, node)))
             .Select(member => FindWidenedOrNull(member, compiledTypes))
             .FirstOrDefault(symbol => symbol != null);
         return widened == null
             ? null
             : WorkerReason.Of(HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse, widened.ToDisplayString());
-    }
-
-    private static IEnumerable<ISymbol> MembersUsedByClosure(SemanticModel semanticModel, SyntaxNode closure)
-    {
-        return closure is QueryExpressionSyntax query && !StandsInAClosure(query)
-            ? MembersUsedByTheLambdasOf(semanticModel, query)
-            : closure.DescendantNodesAndSelf().SelectMany(node => MembersUsedAt(semanticModel, node));
-    }
-
-    private static bool StandsInAClosure(SyntaxNode node)
-    {
-        return node.Ancestors().Any(
-            ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
-    }
-
-    // A query is a chain of calls that take its clauses as lambdas. The code around it makes those
-    // calls and evaluates the sequences that they start from, and only the lambdas run elsewhere.
-    private static IEnumerable<ISymbol> MembersUsedByTheLambdasOf(
-        SemanticModel semanticModel,
-        QueryExpressionSyntax query)
-    {
-        HashSet<SyntaxNode> ownSources = new HashSet<SyntaxNode>(SourcesReadBeforeTheLambdas(query));
-        return query.DescendantNodes(node => !ownSources.Contains(node))
-            .Where(node => !ownSources.Contains(node) && !IsCallOfTheChain(query, node))
-            .SelectMany(node => MembersUsedAt(semanticModel, node));
-    }
-
-    // Why not a later from clause: a type given in it is converted to inside a lambda.
-    private static bool IsCallOfTheChain(QueryExpressionSyntax query, SyntaxNode node)
-    {
-        bool isCall = node is QueryClauseSyntax or SelectOrGroupClauseSyntax or OrderingSyntax;
-        return isCall
-            && (node is not FromClauseSyntax || node == query.FromClause)
-            && node.FirstAncestorOrSelf<QueryExpressionSyntax>() == query;
-    }
-
-    // The receiver of the first call, and the sequences given to joins.
-    private static IEnumerable<SyntaxNode> SourcesReadBeforeTheLambdas(QueryExpressionSyntax query)
-    {
-        yield return query.FromClause.Expression;
-        for (QueryBodySyntax body = query.Body; body != null; body = body.Continuation?.Body)
-        {
-            foreach (JoinClauseSyntax join in body.Clauses.OfType<JoinClauseSyntax>())
-            {
-                yield return join.InExpression;
-            }
-        }
     }
 
     private static IEnumerable<ISymbol> MembersUsedAt(SemanticModel semanticModel, SyntaxNode node)

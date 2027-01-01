@@ -101,7 +101,10 @@ internal static class AddedPropertyClassifier
 
         if (candidate.Binding.IsAuto)
         {
-            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(candidate.Binding, addedFieldCatalog);
+            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(
+                candidate.Binding,
+                typeState.SourceUnit.SemanticModel,
+                addedFieldCatalog);
         }
 
         // Why the getter name is taken first: the accessors are numbered getter before setter,

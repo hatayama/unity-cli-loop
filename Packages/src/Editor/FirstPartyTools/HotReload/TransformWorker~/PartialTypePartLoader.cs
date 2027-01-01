@@ -68,6 +68,7 @@ internal static class PartialTypePartLoader
             everyPartialTypeUnverified: false,
             new SnapshotPartialImplementations(
                 input.Sources.Select(source => source.SnapshotSource).ToArray(),
+                bindingOnlyTrees,
                 parseOptions));
     }
 

@@ -4,6 +4,14 @@ using System.Threading.Tasks;
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
+    /// An enum with the name of one inside of the class.
+    /// </summary>
+    public enum HotReloadUnimplementedPartialKind
+    {
+        None
+    }
+
+    /// <summary>
     /// The part whose bodies the tests edit. No part implements the partial method declared here.
     /// </summary>
     public partial class HotReloadUnimplementedPartialHost
@@ -25,6 +33,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private partial void Required(ref int number);
 
         private partial void Required(ref int number) { number += 91; }
+
+        partial void Nested(HotReloadUnimplementedPartialKind kind, ref int number);
+
+        partial void Nested(HotReloadUnimplementedPartialKind kind, ref int number) { number += 92; }
 
         private void Ordinary(ref int number) { number += 90; }
 

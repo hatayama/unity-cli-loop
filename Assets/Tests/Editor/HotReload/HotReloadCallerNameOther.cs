@@ -22,6 +22,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return "required";
         }
 
+        public static string PickedInside(object item)
+        {
+            return "public";
+        }
+
+        internal static string PickedInside(string item, [CallerMemberName] string name = "")
+        {
+            return item + name;
+        }
+
         internal static string NameInsideOn(this int item, [CallerMemberName] string name = "")
         {
             return item + name;

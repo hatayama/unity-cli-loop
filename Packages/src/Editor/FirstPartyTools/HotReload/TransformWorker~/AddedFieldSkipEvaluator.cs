@@ -129,10 +129,7 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
-        // Why the caller names: the lambda runs in whichever member reads the field first, and the
-        // compiler would fill in the name of that one.
-        if (CallerNames.MayBeAskedForIn(semanticModel, sourceUnit.PatchBinding, initializer)
-            || WidenedMemberUseGuard.FindSkipReasonOrNull(
+        if (WidenedMemberUseGuard.FindSkipReasonOrNull(
                 semanticModel,
                 initializer,
                 runsElsewhereAsAWhole: true,
@@ -153,7 +150,9 @@ internal static class AddedFieldSkipEvaluator
                 return true;
             }
 
-            if (LeavesHiddenCandidateUnbound(semanticModel, node) || CallsHiddenAccessor(semanticModel, node))
+            if (LeavesHiddenCandidateUnbound(semanticModel, node)
+                || CallsHiddenAccessor(semanticModel, node)
+                || ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null)
             {
                 return true;
             }

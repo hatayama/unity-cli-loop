@@ -56,6 +56,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         AddedMethodUsesIntroducedTypeNonPublicMember,
         AddedFieldStructHost,
         AddedFieldInitializerNotLiteralOrExternalStatic,
+        AddedMemberInitializerLeavesCallerNameOut,
         AddedFieldFieldTypeNotExternallyVisible,
         AddedFieldFieldTypeUnresolved,
         AddedFieldIncrementNotNumeric,

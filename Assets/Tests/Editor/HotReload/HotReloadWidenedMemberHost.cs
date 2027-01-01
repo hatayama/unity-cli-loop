@@ -34,6 +34,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal static HotReloadWidenedMemberSource Source = new HotReloadWidenedMemberSource();
 
+        internal static HotReloadWidenedMemberCastable Castable = new HotReloadWidenedMemberCastable();
+
         internal event Action<int> Changed;
 
         private event Action Unwatched;
@@ -218,6 +220,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal int Select(Func<int, int> selector)
         {
             return selector(1);
+        }
+
+        internal int SelectMany(Func<int, int[]> source, Func<int, int, int> project)
+        {
+            return project(1, source(1)[0]);
+        }
+    }
+
+    /// <summary>
+    /// What a query reads from as numbers, with a conversion that an edit makes public.
+    /// </summary>
+    public sealed class HotReloadWidenedMemberCastable
+    {
+        internal IEnumerable<T> Cast<T>()
+        {
+            return new[] { 53 }.Cast<T>();
+        }
+    }
+
+    /// <summary>
+    /// A number that an edit makes public, which counts through its conversions.
+    /// </summary>
+    internal struct HotReloadWidenedMemberStep
+    {
+        public static implicit operator int(HotReloadWidenedMemberStep step)
+        {
+            return 54;
+        }
+
+        public static implicit operator HotReloadWidenedMemberStep(int number)
+        {
+            return default(HotReloadWidenedMemberStep);
         }
     }
 

@@ -218,9 +218,17 @@ internal static class ShimMethodFactory
 
         foreach (ParameterSyntax originalParameter in rewrittenOriginal.ParameterList.Parameters)
         {
-            parameters.Add(originalParameter.WithoutTrivia());
+            parameters.Add(WithoutThis(originalParameter.WithoutTrivia()));
         }
 
         return SyntaxFactory.SeparatedList(parameters);
+    }
+
+    // Why no shim is an extension method: one that bears the name of its member would stand beside the
+    // compiled member, and a call of either as an instance method would be ambiguous.
+    private static ParameterSyntax WithoutThis(ParameterSyntax parameter)
+    {
+        return parameter.WithModifiers(SyntaxFactory.TokenList(
+            parameter.Modifiers.Where(modifier => !modifier.IsKind(SyntaxKind.ThisKeyword))));
     }
 }

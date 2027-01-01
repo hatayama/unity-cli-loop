@@ -475,6 +475,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "'if (_field == null) { _field = ...; }' ('??=' is not rewritable). "
                 + "Or run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut,
+                new[] { "_cache" },
+                "The initializer of '_cache' leaves out the argument of a [CallerMemberName] parameter. Hot reload "
+                + "runs the initializer in whichever member reads '_cache' first, so the compiler would fill in the "
+                + "name of that one. Write the name out as an argument, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedFieldFieldTypeNotExternallyVisible,
                 NoArgs,
                 "Added field type is not visible to the shim assembly. Run 'uloop compile'.");

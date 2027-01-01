@@ -6,6 +6,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public partial class HotReloadUnimplementedPartialHost
     {
+        public enum HotReloadUnimplementedPartialKind
+        {
+            None
+        }
+
         partial void Plain();
 
         static partial void Shared(int number);

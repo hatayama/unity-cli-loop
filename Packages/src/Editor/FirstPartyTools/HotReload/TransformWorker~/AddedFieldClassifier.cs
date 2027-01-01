@@ -147,7 +147,8 @@ internal static class AddedFieldClassifier
             FieldType = eventSymbol.Type,
             IsStatic = eventSymbol.IsStatic,
             IsEvent = true,
-            Initializer = variable.Initializer != null ? variable.Initializer.Value : null
+            Initializer = variable.Initializer?.Value,
+            InitializerToRun = ShimNameClash.SpellOutOrNull(semanticModel, variable.Initializer?.Value)
         };
         AddedFieldStoreAvailability availability = EvaluateStoreAvailability(
             typeState.TypeSymbol,
@@ -189,7 +190,8 @@ internal static class AddedFieldClassifier
             IsConst = fieldSymbol.IsConst,
             HasSerializationAttribute = AddedFieldSkipEvaluator.FieldHasSerializationAttribute(fieldDeclaration),
             ConstantValue = fieldSymbol.HasConstantValue ? fieldSymbol.ConstantValue : null,
-            Initializer = variable.Initializer != null ? variable.Initializer.Value : null
+            Initializer = variable.Initializer?.Value,
+            InitializerToRun = ShimNameClash.SpellOutOrNull(semanticModel, variable.Initializer?.Value)
         };
 
         WorkerReason declarationChangeReason = CompiledMemberMatcher.TryBuildCompiledFieldDeclarationChangeReason(
@@ -295,6 +297,14 @@ internal static class AddedFieldClassifier
             return AddedFieldStoreAvailability.ValueTypeNotExternallyVisible;
         }
 
+        // Why the caller names: the initializer runs in whichever member reads the value first, and the
+        // compiler would fill in the name of that one.
+        if (initializer != null
+            && CallerNames.MayBeAskedForIn(semanticModel, sourceUnit.PatchBinding, initializer))
+        {
+            return AddedFieldStoreAvailability.InitializerLeavesCallerNameOut;
+        }
+
         if (initializer != null
             && AddedFieldSkipEvaluator.InitializerCannotEmitInShimLambda(
                 initializer,
@@ -327,6 +337,8 @@ internal static class AddedFieldClassifier
                     unresolvedType.ToDisplayString());
             case AddedFieldStoreAvailability.ValueTypeNotExternallyVisible:
                 return WorkerReason.Of(HotReloadWorkerReasonCode.AddedFieldFieldTypeNotExternallyVisible);
+            case AddedFieldStoreAvailability.InitializerLeavesCallerNameOut:
+                return WorkerReason.Of(HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut, fieldName);
             default:
                 return WorkerReason.Of(
                     HotReloadWorkerReasonCode.AddedFieldInitializerNotLiteralOrExternalStatic,

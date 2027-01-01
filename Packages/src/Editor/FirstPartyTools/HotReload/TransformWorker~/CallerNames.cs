@@ -13,9 +13,8 @@ internal static class CallerNames
     private const string CallerMemberNameAttribute = "System.Runtime.CompilerServices.CallerMemberNameAttribute";
 
     /// <summary>
-    /// Whether the code leaves out an argument of a member with such a parameter. True as well when
-    /// it leaves out another one, and when only one of several overloads that it may mean has such a
-    /// parameter: a name too many is harmless, and one too few is not.
+    /// Whether the code leaves out the argument of such a parameter. True as well when only one of
+    /// several overloads that it may mean has one: a name too many is harmless, and one too few is not.
     /// </summary>
     internal static bool MayBeAskedForIn(
         SemanticModel semanticModel,
@@ -24,8 +23,8 @@ internal static class CallerNames
     {
         return code.DescendantNodesAndSelf()
             .SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
-                .Concat(MembersUsedWithArgumentsLeftOut(semanticModel, patchBinding, node)))
-            .SelectMany(ParametersOf)
+                .SelectMany(ParametersOf)
+                .Concat(ParametersLeftOutBy(semanticModel, patchBinding, node)))
             .Any(parameter => parameter.GetAttributes().Any(
                 attribute => attribute.AttributeClass?.ToDisplayString() == CallerMemberNameAttribute));
     }
@@ -57,7 +56,7 @@ internal static class CallerNames
         return member as IMethodSymbol;
     }
 
-    private static IEnumerable<ISymbol> MembersUsedWithArgumentsLeftOut(
+    private static IEnumerable<IParameterSymbol> ParametersLeftOutBy(
         SemanticModel semanticModel,
         PatchBindingCompilation patchBinding,
         SyntaxNode node)
@@ -68,31 +67,38 @@ internal static class CallerNames
             and not ElementBindingExpressionSyntax
             and not ImplicitElementAccessSyntax)
         {
-            return Enumerable.Empty<ISymbol>();
+            return Enumerable.Empty<IParameterSymbol>();
         }
 
-        int givenCount = node.ChildNodes().OfType<BaseArgumentListSyntax>().FirstOrDefault()?.Arguments.Count ?? 0;
+        ArgumentSyntax[] arguments = node.ChildNodes()
+            .OfType<BaseArgumentListSyntax>()
+            .SelectMany(list => list.Arguments)
+            .ToArray();
         return MembersThatMayBeMeantBy(semanticModel, patchBinding, node)
-            .Where(member => ParametersOf(member).Count() > givenCount);
+            .SelectMany(ParametersOf)
+            .Where(parameter => !IsGiven(parameter, arguments));
     }
 
-    // Why the patch's binding too: it alone sees a non-public member of a file that the reload was
-    // not given.
+    private static bool IsGiven(IParameterSymbol parameter, ArgumentSyntax[] arguments)
+    {
+        return arguments.Any(argument => argument.NameColon?.Name.Identifier.ValueText == parameter.Name)
+            || (parameter.Ordinal < arguments.Length && arguments[parameter.Ordinal].NameColon == null);
+    }
+
+    // Why the patch's binding too, also where this one finds a member: it alone sees the non-public
+    // members of a file that the reload was not given, and may prefer one of those.
     private static IEnumerable<ISymbol> MembersThatMayBeMeantBy(
         SemanticModel semanticModel,
         PatchBindingCompilation patchBinding,
         SyntaxNode node)
     {
-        SymbolInfo info = semanticModel.GetSymbolInfo(node);
-        if (info.Symbol != null)
-        {
-            return new[] { info.Symbol };
-        }
+        return MembersIn(semanticModel.GetSymbolInfo(node))
+            .Concat(MembersIn(patchBinding.ModelFor(semanticModel.SyntaxTree).GetSymbolInfo(node)));
+    }
 
-        SymbolInfo patchInfo = patchBinding.ModelFor(semanticModel.SyntaxTree).GetSymbolInfo(node);
-        return patchInfo.Symbol != null
-            ? info.CandidateSymbols.Append(patchInfo.Symbol)
-            : info.CandidateSymbols.Concat(patchInfo.CandidateSymbols);
+    private static IEnumerable<ISymbol> MembersIn(SymbolInfo info)
+    {
+        return info.Symbol == null ? info.CandidateSymbols : new[] { info.Symbol };
     }
 
     private static IEnumerable<IParameterSymbol> ParametersOf(ISymbol member)

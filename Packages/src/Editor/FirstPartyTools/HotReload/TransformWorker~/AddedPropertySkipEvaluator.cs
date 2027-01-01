@@ -77,6 +77,8 @@ internal static class AddedPropertySkipEvaluator
                 return null;
             case AddedFieldStoreAvailability.StructHost:
                 return WorkerReason.Of(HotReloadWorkerReasonCode.AddedPropertyStructHost);
+            case AddedFieldStoreAvailability.InitializerLeavesCallerNameOut:
+                return WorkerReason.Of(HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut, symbol.Name);
             case AddedFieldStoreAvailability.InitializerNotEmittable:
                 return WorkerReason.Of(HotReloadWorkerReasonCode.AddedPropertyInitializerNotEmittable);
             default:
@@ -91,9 +93,11 @@ internal static class AddedPropertySkipEvaluator
     // may never touch.
     internal static void RegisterAutoPropertyStore(
         AddedPropertyBinding binding,
+        SemanticModel semanticModel,
         AddedFieldCatalog addedFieldCatalog)
     {
         binding.Initializer = binding.Declaration.Initializer?.Value;
+        binding.InitializerToRun = ShimNameClash.SpellOutOrNull(semanticModel, binding.Initializer);
 
         // Why not AddAddedSyntaxKey: the field syntax-key set drives field drift stripping,
         // while the property declaration is already registered as an added property key.
@@ -106,7 +110,8 @@ internal static class AddedPropertySkipEvaluator
             FieldType = binding.ValueType,
             IsStatic = binding.IsStatic,
             IsConst = false,
-            Initializer = binding.Initializer
+            Initializer = binding.Initializer,
+            InitializerToRun = binding.InitializerToRun
         });
         addedFieldCatalog.MarkStoreRewrite(binding.PropertyKey);
     }

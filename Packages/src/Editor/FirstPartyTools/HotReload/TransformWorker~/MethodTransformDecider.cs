@@ -431,9 +431,7 @@ internal static class MethodTransformDecider
             }
             else if (node is QueryExpressionSyntax queryExpression)
             {
-                // Query clauses compile to display-class methods that JIT normally; treat the
-                // whole query (including the source expression) as a closure body.
-                bodies.Add(queryExpression);
+                bodies.AddRange(QueryLambdaParts.Find(queryExpression));
             }
         }
 
