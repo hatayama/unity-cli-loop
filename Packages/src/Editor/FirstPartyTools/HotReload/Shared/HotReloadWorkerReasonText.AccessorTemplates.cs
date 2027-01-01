@@ -50,8 +50,8 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                 Plain(
-                    "Subscribes to the event '{0}', which this edit adds or changes; the compiled assembly has no "
-                    + "such event yet, so the subscription cannot bind until 'uloop compile'.",
+                    "Subscribes to the event '{0}', which this edit adds or changes; the compiled assembly does not "
+                    + "have the event as it is declared now, so the subscription needs 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.EventNameof,

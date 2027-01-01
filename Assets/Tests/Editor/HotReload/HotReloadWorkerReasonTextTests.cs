@@ -662,7 +662,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                 new[] { "Ns.Publisher.Changed" },
                 "Subscribes to the event 'Ns.Publisher.Changed', which this edit adds or changes; the compiled "
-                + "assembly has no such event yet, so the subscription cannot bind until 'uloop compile'.");
+                + "assembly does not have the event as it is declared now, so the subscription needs 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.EventNameof,
                 NoArgs,

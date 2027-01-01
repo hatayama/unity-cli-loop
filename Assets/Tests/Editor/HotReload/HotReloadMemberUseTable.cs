@@ -251,7 +251,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "other.{E} += value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other++; }),
             // The handler's own HiddenField is 1012, that of "other" is 2012.
             new Use("+ +", "other.{E} += value => got = value + HiddenField; other.{E}(3);", now => { now.Got = 1015; now.Other++; }),
-            new Use("+ +", "HotReloadMemberUseBox<int> filled = new HotReloadMemberUseBox<int>(); filled.{itemE} += value => { }; got = filled.HandlerCount;", now => now.Got = 1),
+            new Use("+ +", "HotReloadMemberUseBox<int> filled = new HotReloadMemberUseBox<int>(); filled.{itemE} += value => { }; got = filled.HandlerCount;", now => now.Got = now.Column == 0 ? 100 : 1000),
             new Use("+ +", "other.{E} += await System.Threading.Tasks.Task.FromResult<System.Action<int>>(value => { });", now => now.Other++, Places.Async),
             new Use("+ +", "{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; {staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
             new Use("+ +", "HotReloadMemberUseHost.{staticE} += HotReloadMemberUseHost.Ignore; got = {staticE}.GetInvocationList().Length; HotReloadMemberUseHost.{staticE} -= HotReloadMemberUseHost.Ignore;", now => now.Got = 1),
@@ -290,7 +290,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "ref T First<T>(T[] all) => ref all[0]; void Raise<T>(T[] all) where T : struct, IHotReloadMemberUseCounted { First(all).{countedM}(); } HotReloadMemberUseCountedValue[] values = new HotReloadMemberUseCountedValue[1]; Raise(values); got = values[0].Count;", now => now.Got = 1),
             new Use("+ +", "int Raise<T>() where T : struct, IHotReloadMemberUseCounted { return default(T).{countedM}(); } got = Raise<HotReloadMemberUseCountedValue>();", now => now.Got = 1),
             new Use("+ +", "int Raise<T>() where T : IHotReloadMemberUseCounted, new() { return new T().{countedM}(); } got = Raise<HotReloadMemberUseCountedValue>();", now => now.Got = 1),
-            new Use("+ +", "int Raise<T>(System.Func<T> make) where T : struct, IHotReloadMemberUseCounted { return make().{countedM}(); } got = Raise(() => default(HotReloadMemberUseCountedValue));", now => now.Got = 1),
+            new Use("+ +", "int Raise<T>(System.Func<T> make) where T : struct, IHotReloadMemberUseCounted { return make().{countedM}(); } int asked = 0; got = Raise(() => { asked++; return default(HotReloadMemberUseCountedValue); }); got = got * 10 + asked;", now => now.Got = 11),
             new Use("+ +", "int Raise<T>(T counted) where T : struct, IHotReloadMemberUseCounted { return counted.{countedX}(); } got = Raise(default(HotReloadMemberUseCountedValue));", now => now.Got = 2),
 
             // Members of a struct

@@ -519,10 +519,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         internal T HiddenBoxField;
 
-        /// <summary>How many handlers the events of this box have together.</summary>
+        /// <summary>How many handlers the events of this box have, one decimal digit for each event.</summary>
         public int HandlerCount =>
-            (OpenBoxEvent?.GetInvocationList().Length ?? 0) + (HiddenBoxEvent?.GetInvocationList().Length ?? 0)
-            + (OpenItemEvent?.GetInvocationList().Length ?? 0) + (HiddenItemEvent?.GetInvocationList().Length ?? 0);
+            (OpenBoxEvent?.GetInvocationList().Length ?? 0) + (10 * (HiddenBoxEvent?.GetInvocationList().Length ?? 0))
+            + (100 * (OpenItemEvent?.GetInvocationList().Length ?? 0)) + (1000 * (HiddenItemEvent?.GetInvocationList().Length ?? 0));
 
         /// <summary>
         /// A nested class, whose type has the type parameter on the type around it only.
@@ -533,6 +533,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             internal int HiddenLidField;
         }
+    }
+
+    /// <summary>
+    /// A class that no accessor delegate can name.
+    /// </summary>
+    internal static class HotReloadMemberUseHiddenReader
+    {
+        public static int ReadInLambda => -4;
     }
 
     /// <summary>

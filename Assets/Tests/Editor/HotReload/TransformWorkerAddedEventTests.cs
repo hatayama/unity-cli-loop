@@ -424,6 +424,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("event Action<int> Existing;", "static event Action<int> Existing;", "HotReloadAddedEventPublisher.Existing += value => { };")]
         [TestCase("event Action<int> Existing;", "event Action<long> Existing;", "publisher.Existing += value => { };")]
         [TestCase("event Action<(int First, int Second)>", "event Action<(int Second, int First)>", "publisher.ExistingPair += pair => { };")]
+        [TestCase("HotReloadAddedEventPairHost<TFirst, TSecond>", "HotReloadAddedEventPairHost<TSecond, TFirst>", "new HotReloadAddedEventPairHost<int, string>().FirstEvent += value => { };")]
         [TestCase("event Action<int> HiddenHostEvent;", "event Action<long> HiddenHostEvent;", "new HotReloadAddedEventHiddenPublisher().HiddenHostEvent += value => { };")]
         public async Task Classify_SubscriptionToAnEventOfAnotherSignature_IsSkipped(
             string compiled,

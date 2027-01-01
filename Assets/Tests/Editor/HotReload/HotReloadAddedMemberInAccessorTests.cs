@@ -41,7 +41,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: a lambda of a compiled property's getter calls an added method in any form.
         /// </summary>
         [TestCase("AddedOptional()", 4)]
-        [TestCase("AddedOut(out int second) + second", 5)]
+        [TestCase("AddedOut(out int second) + second", 7)]
         [TestCase("this.AddedExtension()", 6)]
         public async Task Run_AddedMethodCalledInALambdaOfAGetter_IsApplied(string call, int expected)
         {
@@ -55,7 +55,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a lambda of an added property's getter does so too.
+        /// What: a lambda of a getter reads an added property without an accessor, so it is applied
+        /// also in a class that no accessor could name.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedPropertyReadInALambdaOfAGetterOfAHiddenClass_IsApplied()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "get_ReadInLambda",
+                "public static int ReadInLambda => -4;",
+                "private static int AddedStatic { get { return 8; } }\n\n"
+                + "        public static int ReadInLambda { get { System.Func<int> run = () => AddedStatic; return run(); } }");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(HotReloadMemberUseHiddenReader.ReadInLambda, Is.EqualTo(8));
+        }
+
+        /// <summary>
+        /// What: a lambda of an added property's getter calls an added method in any form too.
         /// </summary>
         [Test]
         public async Task Run_AddedMethodCalledInALambdaOfAnAddedGetter_IsApplied()
@@ -87,7 +104,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 .Replace(
                     MemberAnchor,
                     "        private int AddedOptional(int value = 4) { return value; }\n\n"
-                    + "        private int AddedOut(out int second) { second = 1; return 4; }\n\n"
+                    + "        private int AddedOut(out int second) { second = 3; return 4; }\n\n"
                     + "        private int AddedDigits { get { System.Func<int> run = () => AddedOptional(); return run(); } }\n\n"
                     + MemberAnchor)
                 .Replace(

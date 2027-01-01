@@ -42,20 +42,27 @@ internal sealed class AddedEventLookup
             return false;
         }
 
-        // Why the display form of the type: it has the names of tuple elements, and a handler that
-        // reads one of them is bound again against the compiled event.
-        string editedType = edited.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         foreach (ISymbol member in compiledType.GetMembers(edited.Name))
         {
             if (member is IEventSymbol compiledEvent
                 && compiledEvent.IsStatic == edited.IsStatic
-                && compiledEvent.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == editedType)
+                && IsDeclaredAlike(compiledEvent.Type, edited.Type))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    // Why two forms: only the signature name tells the type parameters of the declaring type apart by
+    // position, and only the display form has the names of tuple elements. A handler that reads one
+    // of them is bound again against the compiled event, where the name may stand for another value.
+    private static bool IsDeclaredAlike(ITypeSymbol compiled, ITypeSymbol edited)
+    {
+        return CecilTypeNames.ToSignatureComparisonName(compiled) == CecilTypeNames.ToSignatureComparisonName(edited)
+            && compiled.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                == edited.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
     }
 
     /// <summary>

@@ -68,6 +68,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A publisher whose events depend on the order of its type parameters.
+    /// </summary>
+    public sealed class HotReloadAddedEventPairHost<TFirst, TSecond>
+    {
+        public event Action<TFirst> FirstEvent;
+
+        public int HandlerCount => FirstEvent?.GetInvocationList().Length ?? 0;
+    }
+
+    /// <summary>
     /// A publisher that code in another assembly cannot name, whose event already exists.
     /// </summary>
     internal sealed class HotReloadAddedEventHiddenPublisher
