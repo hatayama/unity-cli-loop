@@ -130,6 +130,12 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return base.VisitInvocationExpression(node);
         }
 
+        // Why before the rewrites: each of them makes a call that the compiler does not leave out.
+        if (ConditionalCalls.IsLeftOut(_semanticModel, node))
+        {
+            return ConditionalCalls.CreateNoCall().WithTriviaFrom(node);
+        }
+
         ISymbol invokedSymbol = AccessibilityRules.BoundSymbolOrNull(_semanticModel, node);
         if (BaseCallShimRewrite.IsBaseCall(node))
         {
@@ -158,6 +164,21 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 
         return HarmonyAccessors.RewriteInaccessibleCallOrNull(node, invokedSymbol)
             ?? base.VisitInvocationExpression(node);
+    }
+
+    public override SyntaxNode VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
+    {
+        // Why the whole expression: the compiler leaves out the receiver along with the call, which
+        // the rewrite of the call alone could not.
+        ExpressionSyntax last = node.WhenNotNull;
+        while (last is ConditionalAccessExpressionSyntax inner)
+        {
+            last = inner.WhenNotNull;
+        }
+
+        return last is InvocationExpressionSyntax call && ConditionalCalls.IsLeftOut(_semanticModel, call)
+            ? ConditionalCalls.CreateNoCall().WithTriviaFrom(node)
+            : base.VisitConditionalAccessExpression(node);
     }
 
     private ExpressionSyntax TryFoldNameofAddedMember(InvocationExpressionSyntax nameofInvocation)

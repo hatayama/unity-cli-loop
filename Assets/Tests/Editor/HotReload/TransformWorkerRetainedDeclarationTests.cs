@@ -192,8 +192,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string DependentSource =
             "namespace Example { public class Dependent { public int Read() { return new Retained().Compute(); } } }";
 
-        // The region opens above the retained declaration and closes inside it, so blanking the
-        // declaration takes the closing directive with it and leaves the text unparseable.
+        // The region opens above the retained declaration and closes inside it, so taking the
+        // declaration out of the file takes the closing directive with it.
         private const string UnbalancedRegionSource =
             "namespace Example\n"
             + "{\n"
@@ -394,12 +394,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a preprocessor region that closes inside the retained declaration makes the
-        /// blanked text unparseable, and the run fails instead of transforming the file against a
-        /// tree the parser had to guess at.
+        /// What: a preprocessor region that closes inside the retained declaration does not keep the
+        /// rest of the file from being transformed.
         /// </summary>
         [Test]
-        public async Task Transform_BlankedDeclarationLeavesUnbalancedRegion_FailsRun()
+        public async Task Transform_RegionClosesInsideTheRetainedDeclaration_TransformsTheRest()
         {
             HotReloadRetainedArtifactFixture fixture =
                 await HotReloadRetainedArtifactFixture.CreateAsync("UnbalancedRegion", UnbalancedRegionSource);
@@ -408,8 +407,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 fixture,
                 new[] { fixture.CreateRecordedArtifact(fixture.RetainedFingerprint) });
 
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.Output, Is.Null.Or.Property("entries").Empty);
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(FindReadEntry(result), Is.Not.Null);
+            Assert.That(result.Output.shimSource, Does.Contain("Retained.Value + 1"));
         }
 
         /// <summary>

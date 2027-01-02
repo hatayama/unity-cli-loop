@@ -36,7 +36,7 @@ internal static class IntroducedTypeFingerprint
         IReadOnlyList<MemberDeclarationSyntax> memberNodes = IntroducedTypeMemberRegions.CollectMembers(declaration);
 
         string headerHash = ComputeHash(BuildHeaderInput(declaration, memberNodes, typeSymbol, semanticModel, walker));
-        string definesHash = ComputeHash(BuildDefinesInput(defineSymbols));
+        string definesHash = ComputeHash(BuildDefinesInput(defineSymbols, FileSymbols.LinesFor(declaration.SyntaxTree)));
 
         string typeMetadataName = CecilTypeNames.ToMetadataName(typeSymbol);
         IReadOnlyList<string> keys = CollectOrderedMemberKeys(memberNodes, typeMetadataName);
@@ -215,7 +215,7 @@ internal static class IntroducedTypeFingerprint
         }
     }
 
-    private static string BuildDefinesInput(IReadOnlyList<string> defineSymbols)
+    private static string BuildDefinesInput(IReadOnlyList<string> defineSymbols, string fileSymbolLines)
     {
         StringBuilder input = new StringBuilder();
         foreach (string defineSymbol in defineSymbols.OrderBy(symbol => symbol, StringComparer.Ordinal))
@@ -223,6 +223,8 @@ internal static class IntroducedTypeFingerprint
             AppendValue(input, defineSymbol);
         }
 
+        // Why needed: the same text of a type can call other methods under other symbols.
+        AppendValue(input, fileSymbolLines);
         return input.ToString();
     }
 

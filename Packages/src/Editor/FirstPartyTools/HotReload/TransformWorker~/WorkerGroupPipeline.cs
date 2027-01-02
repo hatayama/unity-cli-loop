@@ -479,7 +479,9 @@ internal static class WorkerGroupPipeline
 
         return new WorkerOutput
         {
-            ShimSource = ShimSourceEmitter.Emit(shimTypes),
+            ShimSource = ShimSourceEmitter.Emit(
+                shimTypes,
+                FileSymbols.DefinedByAnyOf(units.Where(unit => unit.SyntaxTree != null).Select(unit => unit.SyntaxTree))),
             Entries = entries.ToArray(),
             Skipped = skipped.ToArray(),
             Files = files,

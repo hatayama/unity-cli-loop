@@ -34,12 +34,12 @@ internal static class IntroducedTypeBindingRewriter
             return;
         }
 
-        StringBuilder builder = new StringBuilder(unit.SyntaxTree.GetText().ToString());
+        StringBuilder builder = CopiedSource.TextOfFile(unit.Root);
         // Why blanking first: it keeps every length, so each promotion still finds its token at the
         // position the loaded tree gives it.
         foreach (BaseTypeDeclarationSyntax declaration in removable)
         {
-            BlankSpan(builder, declaration.Span);
+            CopiedSource.Blank(builder, declaration.Span);
         }
 
         // Why from the end: a promotion changes the length of the text after it, and applying the
@@ -55,9 +55,8 @@ internal static class IntroducedTypeBindingRewriter
             parseOptions,
             unit.Input.SourcePath,
             bindingParseErrors);
-        // A preprocessor region that starts outside the declaration and ends inside it leaves the
-        // blanked text unparseable. The run stops rather than transforming a file whose binding
-        // tree is a guess: the caller advances to revert and compile whenever a run succeeds.
+        // The run stops rather than transforming a file whose binding tree is a guess: the caller
+        // advances to revert and compile whenever a run succeeds.
         if (bindingTree == null || bindingParseErrors.Count > 0)
         {
             return;
@@ -80,18 +79,5 @@ internal static class IntroducedTypeBindingRewriter
         }
 
         return promotions;
-    }
-
-    private static void BlankSpan(StringBuilder builder, TextSpan span)
-    {
-        for (int index = span.Start; index < span.End; index++)
-        {
-            if (builder[index] == '\n' || builder[index] == '\r')
-            {
-                continue;
-            }
-
-            builder[index] = ' ';
-        }
     }
 }

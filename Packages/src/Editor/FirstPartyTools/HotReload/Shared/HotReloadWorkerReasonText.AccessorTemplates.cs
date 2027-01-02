@@ -228,12 +228,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.AccessorRefReturningMethodNoShape,
                 Plain("inaccessible methods that return by ref have no accessor rewrite shape.", 0));
             templates.Add(
-                HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten,
-                Plain(
-                    "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them "
-                    + "when the condition symbol is not defined.",
-                    0));
-            templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
                 Plain("inaccessible member that takes or returns a ref struct has no accessor rewrite shape.", 0));
             templates.Add(

@@ -22,12 +22,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>The use is refused, because no rewrite of it would work.</summary>
         internal const string Refused = "-";
 
-        /// <summary>Known limit: refused although every accessor it calls is within reach.</summary>
-        internal const string RefusedWithoutNeed = "o";
-
-        /// <summary>Known fault: reported as applied, and out of reach when it runs.</summary>
-        internal const string FailsWhenItRuns = "r";
-
         // For each placeholder, the member that stands for each column of the table.
         private static readonly Dictionary<string, string[]> Members = new Dictionary<string, string[]>
         {
@@ -252,7 +246,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "System.Func<int, int> call = {genericM}<int>; got = call(1);", now => now.Got = now.Own),
             new Use("+ -", "got = other.{spanM}(new[] { 1 });", now => now.Got = now.Other),
             new Use("+ -", "got = other.{refM}();", now => now.Got = now.Other),
-            new Use("+ o", "other.{conditionalM}(++got);", now => { }),
+            new Use("+ +", "other.{conditionalM}(++got);", now => { }),
 
             // Extension methods
             new Use("+ + +", "got = other.{X}(1);", now => now.Got = now.Other),

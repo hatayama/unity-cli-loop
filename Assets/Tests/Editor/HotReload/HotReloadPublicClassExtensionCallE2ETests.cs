@@ -153,6 +153,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: the same call in a lambda is omitted as well, also for an extension method.
+        /// </summary>
+        [TestCase("7321", "ClosureCallsConditionalInternalExtension")]
+        [TestCase("7331", "ClosureCallsConditionalInternalMethod")]
+        public async Task Run_ClosureCallingConditionalInternalMethod_IsPatchedAndTheCallStaysOmitted(string token, string methodName)
+        {
+            HotReloadOrchestratorResult result = await RunEditedFixtureAsync(token, "8" + token.Substring(1));
+
+            AssertKind(result, methodName, HotReloadMethodOutcomeKind.Patched);
+            HotReloadPublicClassExtensionCallHost host = new HotReloadPublicClassExtensionCallHost();
+            Assert.That(typeof(HotReloadPublicClassExtensionCallHost).GetMethod(methodName).Invoke(host, null), Is.EqualTo(0));
+        }
+
+        /// <summary>
         /// What: a lambda that calls an internal extension method on a null receiver passes the
         /// null through the accessor to the method, as the compiled call does.
         /// </summary>
@@ -355,11 +369,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a lambda that calls a [Conditional] method added to the host in the same reload is
-        /// Skipped with the [Conditional] reason, because the added-method call would run the
-        /// method where the compiler omits it, and the call stays omitted.
+        /// Patched, and the call stays omitted.
         /// </summary>
         [Test]
-        public async Task Run_ClosureCallingAddedConditionalMethod_IsSkippedAndTheCallStaysOmitted()
+        public async Task Run_ClosureCallingAddedConditionalMethod_IsPatchedAndTheCallStaysOmitted()
         {
             HotReloadPublicClassExtensionCallHost host = new HotReloadPublicClassExtensionCallHost();
             Assert.That(host.ClosureCallsConditionalInternalMethod(), Is.EqualTo(0));
@@ -373,10 +386,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "HotReloadPublicClassInternalExtensions.TraceOrdinary(RecordTraceArgument(7331))",
                 "AddedTrace(RecordTraceArgument(7332))");
 
-            AssertSkippedWithReason(
-                result,
-                "ClosureCallsConditionalInternalMethod",
-                "inaccessible [Conditional] method calls are not rewritten");
+            AssertKind(result, "ClosureCallsConditionalInternalMethod", HotReloadMethodOutcomeKind.Patched);
             AssertNoFailedRow(result);
             Assert.That(host.ClosureCallsConditionalInternalMethod(), Is.EqualTo(0));
         }

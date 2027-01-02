@@ -163,15 +163,6 @@ internal static class AccessorCallRules
             return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorRefReturningMethodNoShape);
         }
 
-        // Why refuse: the accessor call is an ordinary delegate call, so it would run the method
-        // and evaluate its arguments where the compiler omits the call. Why before the added-method
-        // exemption: the added-method rewrite also runs the call (measured), so an added
-        // [Conditional] method is refused too.
-        if (BaseCallRules.IsConditional(methodSymbol))
-        {
-            return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten);
-        }
-
         return null;
     }
 }

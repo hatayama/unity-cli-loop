@@ -76,14 +76,12 @@ internal static class NonPublicExtensionClassBind
     /// What: the reason an accessor may not bind <paramref name="methodSymbol"/>, the unreduced
     /// method the worker bound <paramref name="invocation"/> to, or null when it may. Only a method of
     /// a class that is not public is checked; the reason is the one the class would get if the
-    /// accessor could not name it, or the [Conditional] one.
+    /// accessor could not name it.
     /// </summary>
     /// <remarks>
     /// Why at the call: when the bound method's class is not public, the worker's binding may have
     /// stood a compiled twin in for the call, and an accessor of a non-public class binds the method
-    /// it is given, so it must be the one the edited source calls. Why read [Conditional] from
-    /// the edited overload: a twin carries the attributes of the last compile, and an edit that makes
-    /// the method conditional means the compiler omits the call.
+    /// it is given, so it must be the one the edited source calls.
     /// </remarks>
     internal static WorkerReason FindRejectReasonOrNull(
         SemanticModel semanticModel,
@@ -95,17 +93,27 @@ internal static class NonPublicExtensionClassBind
             return null;
         }
 
-        IMethodSymbol edited = EditedOverloadOrNull(semanticModel, invocation, methodSymbol);
-        if (edited == null)
-        {
-            return WorkerReason.Of(
+        return EditedOverloadOrNull(semanticModel, invocation, methodSymbol) == null
+            ? WorkerReason.Of(
                 HotReloadWorkerReasonCode.AccessorSignatureTypeNotVisible,
-                methodSymbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
-        }
-
-        return BaseCallRules.IsConditional(edited)
-            ? WorkerReason.Of(HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten)
+                methodSymbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
             : null;
+    }
+
+    /// <summary>
+    /// The unreduced method that the edited source calls, where the worker bound the call to
+    /// <paramref name="called"/>. A compiled twin that stands in for it carries the attributes of the
+    /// last compile.
+    /// </summary>
+    internal static IMethodSymbol EditedFormOf(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol called)
+    {
+        IMethodSymbol method = AccessibilityRules.UnreducedMethod(called);
+        return method.IsExtensionMethod && !AccessibilityRules.IsExternallyVisibleType(method.ContainingType)
+            ? EditedOverloadOrNull(semanticModel, invocation, method) ?? method
+            : method;
     }
 
     /// <summary>
