@@ -477,6 +477,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 NoArgs,
                 "Added fields cannot be passed by ref, out, or in. Run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedFieldConditionalAccess,
+                NoArgs,
+                "Conditional access to an added field ('a?.F') is skipped; the store read needs the instance. "
+                + "Test 'a' for null and read 'a.F' instead, which the store rewrite handles. "
+                + "Run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedFieldConsumedWrite,
                 NoArgs,
                 "The value of an assignment to an added field is consumed; the store write returns void. "
@@ -655,8 +661,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return Case(
                 HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                 new[] { "Ns.Publisher.Changed" },
-                "Subscribes to the event 'Ns.Publisher.Changed', which this edit adds; the compiled "
-                + "assembly has no such event yet, so the subscription cannot bind until 'uloop compile'.");
+                "Subscribes to the event 'Ns.Publisher.Changed', which this edit adds or changes; the compiled "
+                + "assembly does not have the event as it is declared now, so the subscription needs 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.EventNameof,
                 NoArgs,
@@ -800,7 +806,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape,
                 NoArgs,
-                "inaccessible member access via conditional access has no rewrite shape.");
+                "inaccessible member access via conditional access has no rewrite shape. "
+                + "Testing the receiver for null first and writing the use without '?' removes this obstacle.");
+            yield return Case(
+                HotReloadWorkerReasonCode.AccessorLocalFunctionTypeParameterNoShape,
+                new[] { "T" },
+                "inaccessible member used through the type parameter 'T' of a generic local function has no "
+                + "accessor rewrite shape. A local function that names the concrete type is rewritten, "
+                + "if the member can be used on that type without a cast.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorPropertyPatternNoShape,
                 new[] { "Secret", "Inner.Secret" },
@@ -818,7 +831,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
                 NoArgs,
-                "inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.");
+                "inaccessible member that takes or returns a ref struct has no accessor rewrite shape.");
+            yield return Case(
+                HotReloadWorkerReasonCode.AccessorTooManyParametersNoShape,
+                NoArgs,
+                "inaccessible member with more than 16 parameters, its instance counted as one, has no accessor rewrite shape.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorRefOutInParameterNotRewritten,
                 NoArgs,

@@ -136,7 +136,7 @@ internal static class PropertyGetterClassifier
             accessorBodyNode,
             semanticModel,
             compiledType,
-            addedMemberAccess: null,
+            new AddedMemberAccessLookup(typeSymbol, compiledType, addedPropertyCatalog, addedEvents),
             addedEvents,
             partialTypeParts,
             targetAssembly,

@@ -40,4 +40,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             _received += value;
         }
     }
+
+    /// <summary>
+    /// Compiled class that code in another assembly cannot name, so a getter of it that needs an
+    /// accessor delegate is refused and one that needs none is applied.
+    /// </summary>
+    internal static class HotReloadAddedEventHiddenSubscriber
+    {
+        public static int WireCount => 0;
+    }
 }

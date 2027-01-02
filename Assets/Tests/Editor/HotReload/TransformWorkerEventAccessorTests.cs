@@ -15,7 +15,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// <summary>
     /// Worker coverage for methods that raise, read, or clear a field-like event: they become
     /// delegation entries whose event access is rewritten to a Harmony backing-field accessor,
-    /// while += / -= keep using the publicized add/remove accessors.
+    /// while += / -= keep using the event's own add/remove accessors.
     /// </summary>
     public class TransformWorkerEventAccessorTests
     {
@@ -195,8 +195,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: when a body both subscribes and raises, the subscription keeps the publicized
-        /// add accessor (preserving Interlocked semantics) while only the raise goes through the
+        /// What: when a body both subscribes to a public event and raises it, the subscription stays
+        /// as written (preserving Interlocked semantics) while only the raise goes through the
         /// backing-field accessor.
         /// </summary>
         [Test]

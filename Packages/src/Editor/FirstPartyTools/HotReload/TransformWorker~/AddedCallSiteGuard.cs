@@ -122,7 +122,7 @@ internal static class AddedCallSiteGuard
             // Why the receiver spine (not a WhenNotNull ancestor walk): other?.Inner.AddedPing()
             // and other?.Get().AddedPing() walk left to a MemberBinding. An ancestor walk also
             // matches argument-list / lambda invocations that are ordinary rewrite targets.
-            if (IsConditionalAccessReceiverSpine(invocation)
+            if (IsConditionalAccessReceiverSpine(invocation.Expression)
                 && addedMethodCatalog.IsClassifiedAdded(calledKey))
             {
                 return (WorkerReason.Of(HotReloadWorkerReasonCode.AddedMethodConditionalAccess), null);
@@ -289,15 +289,17 @@ internal static class AddedCallSiteGuard
         return false;
     }
 
+    // What: whether the expression starts at the '.A' or '[0]' of a conditional access around it
+    // ('.A.B' of 'x?.A.B()'), so that it means nothing on its own.
     // Why unknown→false: MemberBinding/ElementBinding can appear as the leftmost receiver
     // only along MemberAccess / ElementAccess / Invocation / postfix ! / ConditionalAccess /
     // Parenthesized. Cast / new / await / ternary / literals are complete expressions;
     // ExtractReceiver splices them as valid source. Returning true here would skip ordinary
     // calls with a "conditional access" reason and would suppress accessor rewrite of private
-    // methods on those receivers (fields would still rewrite — VisitMemberAccess has no guard).
-    internal static bool IsConditionalAccessReceiverSpine(InvocationExpressionSyntax invocation)
+    // methods on those receivers.
+    internal static bool IsConditionalAccessReceiverSpine(ExpressionSyntax expression)
     {
-        ExpressionSyntax current = invocation.Expression;
+        ExpressionSyntax current = expression;
         while (current != null)
         {
             if (current is MemberBindingExpressionSyntax || current is ElementBindingExpressionSyntax)

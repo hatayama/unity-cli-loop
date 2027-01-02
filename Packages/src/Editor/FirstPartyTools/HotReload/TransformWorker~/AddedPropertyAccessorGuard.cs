@@ -137,6 +137,11 @@ internal static class AddedPropertyAccessorGuard
             return null;
         }
 
+        AddedMemberAccessLookup addedMemberAccess = new AddedMemberAccessLookup(
+            typeState.TypeSymbol,
+            typeState.CompiledType,
+            addedPropertyCatalog,
+            typeState.AddedEvents);
         MethodTransformDecision decision = MethodTransformDecider.DecideMethodTransform(
             typeState.TypeDeclaration,
             typeState.TypeSymbol,
@@ -145,7 +150,7 @@ internal static class AddedPropertyAccessorGuard
             bodyNode,
             typeState.SourceUnit.SemanticModel,
             typeState.CompiledType,
-            addedMemberAccess: null,
+            addedMemberAccess,
             typeState.AddedEvents,
             typeState.SourceUnit.PartialTypeParts,
             typeState.TargetAssembly,
@@ -161,7 +166,7 @@ internal static class AddedPropertyAccessorGuard
             bodyNode,
             typeState.SourceUnit.SemanticModel,
             decision,
-            addedMemberAccess: null,
+            addedMemberAccess,
             typeState.SourceUnit,
             typeState.TargetAssembly);
         if (decision.SkipReason != null)

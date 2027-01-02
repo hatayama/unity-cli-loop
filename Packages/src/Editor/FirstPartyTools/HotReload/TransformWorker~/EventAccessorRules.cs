@@ -18,7 +18,7 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 
 /// <summary>
 /// What: decides how a body's field-like event uses are handled — rewritten through the event's
-/// backing field, left on the publicized add/remove accessors, or skipped.
+/// backing field, left to the event's own add/remove accessors, or skipped.
 /// </summary>
 internal static class EventAccessorRules
 {
@@ -75,7 +75,7 @@ internal static class EventAccessorRules
     private static WorkerReason EvaluateStoreBackedUseSkipReason(EventUse use)
     {
         // 'a?.E' has no receiver name the store call could take, for a subscription as for a read.
-        if (use.Node is MemberBindingExpressionSyntax)
+        if (HasConditionalReceiver(use.Node))
         {
             return WorkerReason.Of(HotReloadWorkerReasonCode.EventConditionalReceiver);
         }
@@ -106,14 +106,18 @@ internal static class EventAccessorRules
     {
         if (use.IsSubscription)
         {
-            if (!addedEvents.IsAddedInThisEdit(use.EventSymbol))
+            if (!addedEvents.LacksCompiledEvent(use.EventSymbol))
             {
                 return null;
             }
 
             // Why the visibility reason first: it is the one a reader can act on without a
-            // compile, while the added-event reason only says the event is new.
-            return DescribeInvisibleEvent(use.EventSymbol)
+            // compile, while the added-event reason only says the event is new. Why not for an event
+            // in the place of a compiled member: the store refuses that one in a public type too.
+            WorkerReason invisible = addedEvents.ReplacesCompiledMember(use.EventSymbol)
+                ? null
+                : DescribeInvisibleEvent(use.EventSymbol);
+            return invisible
                 ?? WorkerReason.Of(
                     HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                     use.EventSymbol.ContainingType.ToDisplayString() + "." + use.EventSymbol.Name);
@@ -126,7 +130,7 @@ internal static class EventAccessorRules
 
         // 'a?.E' binds the event on a receiver the shim has no name for, so the accessor
         // call cannot be built and the raw event access would reach the shim source.
-        if (use.Node is MemberBindingExpressionSyntax)
+        if (HasConditionalReceiver(use.Node))
         {
             return WorkerReason.Of(HotReloadWorkerReasonCode.EventConditionalReceiver);
         }
@@ -143,7 +147,7 @@ internal static class EventAccessorRules
 
     /// <summary>
     /// What: whether an assignment writes the event's backing field (E = handler) rather than
-    /// subscribing to it. += / -= keep the publicized add/remove accessors so the compiler's
+    /// subscribing to it. += / -= call the event's own add/remove accessor, so the compiler's
     /// Interlocked.CompareExchange loop is preserved.
     /// </summary>
     internal static bool IsBackingFieldWrite(AssignmentExpressionSyntax assignment)
@@ -155,6 +159,25 @@ internal static class EventAccessorRules
     {
         return assignment.IsKind(SyntaxKind.AddAssignmentExpression)
             || assignment.IsKind(SyntaxKind.SubtractAssignmentExpression);
+    }
+
+    /// <summary>
+    /// The add or remove accessor that the assignment calls and that other assemblies cannot reach,
+    /// or null when the assignment is no '+=' or '-=' or its accessor is within reach.
+    /// </summary>
+    internal static IMethodSymbol FindUnreachableSubscriptionAccessorOrNull(
+        AssignmentExpressionSyntax assignment,
+        IEventSymbol eventSymbol)
+    {
+        if (!IsSubscriptionAssignment(assignment))
+        {
+            return null;
+        }
+
+        IMethodSymbol accessor = assignment.IsKind(SyntaxKind.AddAssignmentExpression)
+            ? eventSymbol.AddMethod
+            : eventSymbol.RemoveMethod;
+        return AccessibilityRules.IsInaccessibleAccessor(accessor) ? accessor : null;
     }
 
     /// <summary>
@@ -188,6 +211,13 @@ internal static class EventAccessorRules
         }
 
         return assignment.Kind();
+    }
+
+    // 'a?.E', and 'a?.B.E', whose receiver '.B' means nothing outside the conditional access.
+    private static bool HasConditionalReceiver(SyntaxNode eventUseNode)
+    {
+        return eventUseNode is ExpressionSyntax expression
+            && AddedCallSiteGuard.IsConditionalAccessReceiverSpine(expression);
     }
 
     private static bool IsPassedByRef(SyntaxNode eventUseNode)

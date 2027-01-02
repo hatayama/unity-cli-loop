@@ -21,6 +21,9 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 /// </summary>
 internal sealed class AccessorEntry
 {
+    // What the largest Func and Action take.
+    private const int MaxDelegateParameterCount = 16;
+
     public AccessorKind Kind { get; private set; }
 
     public string RegistryKey { get; private set; }
@@ -126,6 +129,12 @@ internal sealed class AccessorEntry
                 continue;
             }
 
+            reason = AccessorTypeParameterRules.FindSignatureRejectReasonOrNull(typeSymbol);
+            if (reason != null)
+            {
+                return true;
+            }
+
             if (!AccessibilityRules.IsExternallyVisibleType(typeSymbol))
             {
                 reason = WorkerReason.Of(
@@ -137,6 +146,52 @@ internal sealed class AccessorEntry
 
         reason = null;
         return false;
+    }
+
+    /// <summary>
+    /// What: the reason no delegate can carry this accessor, or null when one can. It would fail the
+    /// shim compile, and with it every other edit of the file.
+    /// </summary>
+    public WorkerReason FindDelegateShapeRejectReasonOrNull()
+    {
+        if (EnumerateDelegateTypeArguments().Any(type => type.IsRefLikeType))
+        {
+            return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape);
+        }
+
+        IMethodSymbol called = CalledMethodOrNull();
+        return called != null && EnumerateDelegateParameterTypes(called).Count > MaxDelegateParameterCount
+            ? WorkerReason.Of(HotReloadWorkerReasonCode.AccessorTooManyParametersNoShape)
+            : null;
+    }
+
+    private IEnumerable<ITypeSymbol> EnumerateDelegateTypeArguments()
+    {
+        IMethodSymbol called = CalledMethodOrNull();
+        if (called == null)
+        {
+            return new[] { Kind == AccessorKind.FieldRef ? FieldSymbol.Type : EventSymbol.Type };
+        }
+
+        List<ITypeSymbol> types = EnumerateDelegateParameterTypes(called);
+        if (!called.ReturnsVoid)
+        {
+            types.Add(called.ReturnType);
+        }
+
+        return types;
+    }
+
+    // The method that the delegate calls, or null for an accessor that refers to a field.
+    private IMethodSymbol CalledMethodOrNull()
+    {
+        return Kind switch
+        {
+            AccessorKind.MethodDelegate => MethodSymbol,
+            AccessorKind.PropertyGetter => PropertySymbol.GetMethod,
+            AccessorKind.PropertySetter => PropertySymbol.SetMethod,
+            _ => null
+        };
     }
 
     private bool AllowsNonPublicDeclaringClass(IAssemblySymbol targetAssembly)
@@ -342,22 +397,32 @@ internal sealed class AccessorEntry
             ? delegateParameterTypes
             : delegateParameterTypes.GetRange(1, delegateParameterTypes.Count - 1);
         string typeArray = BuildTypeArrayLiteral(methodLookupTypes);
-        // virtualCall must stay true for virtual/override/abstract instance members so a derived
-        // override is dispatched; non-virtual private/internal targets keep false (exact method).
-        bool virtualCall = !methodSymbol.IsStatic
-            && (methodSymbol.IsVirtual || methodSymbol.IsOverride || methodSymbol.IsAbstract);
-        string virtualCallLiteral = virtualCall ? "true" : "false";
-        // Why not null: Harmony then uses Func<> generic arguments including TResult as
-        // DynamicMethod parameters, so Func<Host,T> becomes T(Host,T) and bind fails.
-        string delegateArgs = BuildTypeArrayLiteral(delegateParameterTypes);
-        return DelegateFieldName + " = global::HarmonyLib.AccessTools.MethodDelegate<"
+        // Why Harmony's default of a virtual call stands for every instance member, as it does for the
+        // C# compiler: an override is dispatched, a non-virtual member is still the exact method, and
+        // the members of an interface bind no other way.
+        string bound = "global::HarmonyLib.AccessTools.MethodDelegate<"
             + delegateType + ">(global::HarmonyLib.AccessTools.Method("
             + declaringTypeExpression + ", \"" + EscapeStringLiteral(metadataName) + "\", "
-            + typeArray + "), null, " + virtualCallLiteral + ", " + delegateArgs + ");";
+            + typeArray + "))";
+        return methodSymbol.IsStatic
+            ? DelegateFieldName + " = " + bound + ";"
+            : BuildInstanceCheckedBind(delegateType, bound, delegateParameterTypes.Count, methodSymbol.ReturnsVoid);
+    }
+
+    // Why the instance is checked: a delegate runs an instance method without an instance too, where
+    // the compiled call throws. Why in here and not where the accessor is called: the compiled call
+    // evaluates its arguments before it throws.
+    private string BuildInstanceCheckedBind(string delegateType, string bound, int parameterCount, bool returnsVoid)
+    {
+        string parameters = string.Join(", ", Enumerable.Range(0, parameterCount).Select(index => "__a" + index));
+        return "{ " + delegateType + " __bound = " + bound + "; "
+            + DelegateFieldName + " = (" + parameters + ") => { "
+            + "if (__a0 is null) { throw new global::System.NullReferenceException(); } "
+            + (returnsVoid ? "" : "return ") + "__bound(" + parameters + "); }; }";
     }
 
     // Open-delegate parameter types: declaring type first for instance methods, then each
-    // method parameter. Excludes Func TResult so Harmony arity matches the delegate Invoke.
+    // method parameter.
     private static List<ITypeSymbol> EnumerateDelegateParameterTypes(IMethodSymbol methodSymbol)
     {
         List<ITypeSymbol> types = new List<ITypeSymbol>();

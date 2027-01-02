@@ -44,7 +44,7 @@ internal static class AccessorCallRules
         // Why refuse here: the shim rewrite leaves a call on a conditional-access spine as written,
         // anywhere down its receiver chain, so registering it would transplant a direct call the
         // shim cannot make.
-        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(invocation))
+        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(invocation.Expression))
         {
             rejectReason = WorkerReason.Of(HotReloadWorkerReasonCode.AccessorConditionalAccessNoShape);
             return false;
@@ -58,15 +58,8 @@ internal static class AccessorCallRules
 
         // The added-method rewrite calls the shim with the argument list as written, so no delegate
         // has to carry the arguments and the compiled type has no such method to bind one to.
-        if (addedMemberAccess != null
-            && (addedMemberAccess.IsAddedMethod(methodSymbol)
-                || addedMemberAccess.IsAddedExtensionMethod(methodSymbol)))
-        {
-            return false;
-        }
-
-        rejectReason = FindDelegateCallRejectReason(methodSymbol);
-        if (rejectReason != null)
+        if (addedMemberAccess.IsAddedMethod(methodSymbol)
+            || addedMemberAccess.IsAddedExtensionMethod(methodSymbol))
         {
             return false;
         }
@@ -172,38 +165,5 @@ internal static class AccessorCallRules
         }
 
         return null;
-    }
-
-    // What: refuses a method whose call an accessor delegate cannot carry. Only asked for a
-    // method the compiled assembly holds; a method added in the same reload is called directly.
-    private static WorkerReason FindDelegateCallRejectReason(IMethodSymbol methodSymbol)
-    {
-        // Why refuse: the accessor is a Func or Action, and a ref struct cannot be a generic
-        // type argument, so the shim would not compile. Parameters count too: a call that passes a
-        // Span or ReadOnlySpan binds, and its delegate would not compile either.
-        if (HasRefLikeSignature(methodSymbol))
-        {
-            return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape);
-        }
-
-        return null;
-    }
-
-    private static bool HasRefLikeSignature(IMethodSymbol methodSymbol)
-    {
-        if (methodSymbol.ReturnType.IsRefLikeType)
-        {
-            return true;
-        }
-
-        foreach (IParameterSymbol parameter in methodSymbol.Parameters)
-        {
-            if (parameter.Type.IsRefLikeType)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

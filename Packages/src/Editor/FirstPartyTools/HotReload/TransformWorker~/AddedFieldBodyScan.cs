@@ -46,6 +46,26 @@ internal static class AddedFieldBodyScan
         return null;
     }
 
+    // The field of 'a?.F' and 'a?.B.F': the store call needs the instance, and what stands there
+    // means nothing outside the conditional access.
+    internal static bool BodyReachesAddedFieldConditionally(
+        SyntaxNode bodyNode,
+        SemanticModel semanticModel,
+        AddedFieldCatalog addedFieldCatalog)
+    {
+        foreach (ExpressionSyntax expression in bodyNode.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+        {
+            if (expression is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
+                && AddedCallSiteGuard.IsConditionalAccessReceiverSpine(expression)
+                && IsStoreAddedField(semanticModel, expression, addedFieldCatalog))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal static bool BodyPassesAddedFieldByRef(
         SyntaxNode bodyNode,
         SemanticModel semanticModel,

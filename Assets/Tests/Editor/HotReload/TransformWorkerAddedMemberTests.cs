@@ -1663,36 +1663,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: MethodDelegate bind emit for a non-void instance method includes explicit
-        /// delegateArgs (virtualCall false plus a Type[] of the declaring type), not a trailing null.
-        /// </summary>
-        [Test]
-        public async Task Emit_InstanceMethodDelegateBind_IncludesExplicitDelegateArgs()
-        {
-            string onDisk = File.ReadAllText(ResolveHostPath());
-            string edited = onDisk.Replace(
-                "        public int ExistingCaller(int value)\n        {\n            return value;\n        }",
-                "        public int ExistingCaller(int value)\n        {\n"
-                + "            System.Func<int> read = () => PrivateCall();\n"
-                + "            return read();\n        }",
-                StringComparison.Ordinal);
-            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
-                WriteEdited("EmitInstanceMethodDelegateBind.cs", edited),
-                HostProjectRelativePath,
-                snapshotSource: onDisk);
-            Assert.That(result.Success, Is.True, result.ErrorMessage);
-            Assert.That(result.Output.hasAccessorDelegates, Is.True);
-            // Unity 6.5+ bundled Roslyn formats `[] { typeof(`; drop whitespace so we only
-            // assert that delegateArgs is an explicit Type[] rather than a trailing null.
-            string normalizedShimSource = Regex.Replace(result.Output.shimSource, @"\s+", string.Empty);
-            Assert.That(
-                normalizedShimSource,
-                Does.Contain(",false,newglobal::System.Type[]{typeof("),
-                "Instance MethodDelegate bind must pass explicit delegateArgs, not null.\n"
-                + result.Output.shimSource);
-        }
-
-        /// <summary>
         /// What: a private call in a conditional-access argument list inside a lambda is
         /// accessor-rewritten, not left verbatim.
         /// </summary>

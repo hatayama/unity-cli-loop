@@ -87,7 +87,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("6181", "ClosureCallsRefNonPublicClassExtension", "inaccessible method calls with ref/out/in parameters are not rewritten")]
         [TestCase("6191", "ClosureCallsInNonPublicClassExtension", "inaccessible method calls with ref/out/in parameters are not rewritten")]
         [TestCase("6201", "ClosureCallsConditionalNonPublicClassExtension", "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them when the condition symbol is not defined.")]
-        [TestCase("6211", "ClosureCallsRefLikeReturningNonPublicClassExtension", "inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.")]
+        [TestCase("6211", "ClosureCallsRefLikeReturningNonPublicClassExtension", "inaccessible member that takes or returns a ref struct has no accessor rewrite shape.")]
         [TestCase("6221", "ClosureHoldsNonPublicClassExtensionMethodGroup", "inaccessible extension method used as a method group (not called) has no accessor rewrite shape.")]
         [TestCase("6231", "ClosureNamesTheNonPublicClassOutsideACall", "body uses a type that is not visible from an external assembly: global::" + Namespace + ".HotReloadNonPublicClassExtensions")]
         [TestCase("6241", "ClosureCallsOrdinaryStaticMethodOfNonPublicClass", "accessor signature type is not visible from an external assembly: global::" + Namespace + ".HotReloadNonPublicClassExtensions")]

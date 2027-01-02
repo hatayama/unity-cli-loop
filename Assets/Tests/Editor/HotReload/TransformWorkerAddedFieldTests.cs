@@ -1044,6 +1044,57 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: conditional access to an added field, directly or further along the access, skips
+        /// with a dedicated reason, because the store read has no instance to take.
+        /// </summary>
+        [TestCase("Inner?.AddedCount")]
+        [TestCase("Inner?.Inner.AddedCount")]
+        [TestCase("Inner?.Get().AddedCount")]
+        [TestCase("Inner?[0].AddedCount")]
+        public async Task Skip_ConditionalAccessToAddedField_UsesDedicatedReason(string read)
+        {
+            TransformWorkerClientResult result = await RunCallerOfAddedCountAsync(
+                "AddedFieldConditionally.cs",
+                "            return " + read + " ?? value;\n");
+
+            AssertHasSkip(result, nameof(HotReloadAddedMemberHost.ExistingCaller), "Conditional access to an added field");
+        }
+
+        /// <summary>
+        /// What: an added field that is only an argument of a conditional call has an instance of its
+        /// own, so the method applies.
+        /// </summary>
+        [Test]
+        public async Task Emit_AddedFieldAsArgumentOfAConditionalCall_IsReadFromTheStore()
+        {
+            TransformWorkerClientResult result = await RunCallerOfAddedCountAsync(
+                "AddedFieldInConditionalCall.cs",
+                "            return Inner?.ExistingFail(Inner.AddedCount) ?? value;\n");
+
+            Assert.That(result.Output.skipped, Is.Empty);
+            Assert.That(
+                result.Output.shimSource,
+                Does.Match("Inner\\?\\.ExistingFail\\([^\\n]*\\(__uloopInstance\\.Inner, \"[^\"]*::AddedCount\""));
+        }
+
+        private static async Task<TransformWorkerClientResult> RunCallerOfAddedCountAsync(
+            string editedFileName,
+            string body)
+        {
+            string onDisk = File.ReadAllText(ResolveHostPath());
+            string edited = WithHostMembers(onDisk, "public int AddedCount;").Replace(
+                ExistingCallerOriginal,
+                "        public int ExistingCaller(int value)\n        {\n" + body + "        }",
+                StringComparison.Ordinal);
+            TransformWorkerClientResult result = await RunWorkerOnSourceAsync(
+                WriteEdited(editedFileName, edited),
+                HostProjectRelativePath,
+                snapshotSource: onDisk);
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            return result;
+        }
+
+        /// <summary>
         /// What: a deconstruction into an added field, named bare or through another instance,
         /// skips with a dedicated reason, because the store write is a call that cannot stand as a
         /// deconstruction target, so the shim would not compile.

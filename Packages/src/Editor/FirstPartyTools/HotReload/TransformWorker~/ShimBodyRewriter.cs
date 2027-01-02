@@ -182,7 +182,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return BaseCallShimRewrite.Rewrite(this, node, (IMethodSymbol)invokedSymbol, BaseCallStandIns, _targetType);
         }
 
-        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(node))
+        if (AddedCallSiteGuard.IsConditionalAccessReceiverSpine(node.Expression))
         {
             // Why not rewrite the spine invocation: ExtractReceiver cannot recover a
             // MemberBinding/ElementBinding receiver and would emit a parse-invalid shim.
@@ -346,11 +346,14 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             return addedPropertyWrite;
         }
 
-        if (!AppliesAccessorRewrite(node))
-        {
-            return base.VisitAssignmentExpression(node);
-        }
+        SyntaxNode accessorWrite = AppliesAccessorRewrite(node)
+            ? RewriteThroughAccessorOrNull(node)
+            : null;
+        return accessorWrite ?? base.VisitAssignmentExpression(node);
+    }
 
+    private SyntaxNode RewriteThroughAccessorOrNull(AssignmentExpressionSyntax node)
+    {
         // Why not the setter: a ref-returning property has none, and a write through the
         // reference its accessible getter returns needs no setter delegate to be built.
         ISymbol leftSymbol = _semanticModel.GetSymbolInfo(node.Left).Symbol;
@@ -359,6 +362,12 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
             && AccessibilityRules.IsInaccessibleAccessor(AssignmentTargetRules.AccessorCalledByWrite(propertySymbol)))
         {
             return HarmonyAccessors.RewritePropertyAssignment(node, propertySymbol);
+        }
+
+        if (leftSymbol is IEventSymbol subscribedEvent
+            && EventAccessorRules.FindUnreachableSubscriptionAccessorOrNull(node, subscribedEvent) is IMethodSymbol accessor)
+        {
+            return HarmonyAccessors.RewriteEventSubscription(node, accessor);
         }
 
         if (leftSymbol is IEventSymbol eventSymbol
@@ -388,7 +397,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
                 .WithTriviaFrom(node);
         }
 
-        return base.VisitAssignmentExpression(node);
+        return null;
     }
 
     public override SyntaxNode VisitPrefixUnaryExpression(PrefixUnaryExpressionSyntax node)

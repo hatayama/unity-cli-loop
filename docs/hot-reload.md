@@ -500,7 +500,7 @@ Wire details:
   reaches.
 - Still skipped in v2: bodies using internal types as types (above), private accesses with no
   accessor-delegate shape (conditional access, indexers, and the other condition-b cases in
-  the skill), and event add/remove on inaccessible events.
+  the skill).
 
 ## Convergence and Lifecycle
 

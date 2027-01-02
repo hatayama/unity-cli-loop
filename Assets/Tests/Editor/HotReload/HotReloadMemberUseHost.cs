@@ -50,6 +50,103 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private event Action<int> HiddenEvent;
 
+        public static event Action<int> OpenStaticEvent;
+
+        private static event Action<int> HiddenStaticEvent;
+
+        // Events that keep their handlers in a field that is no event.
+        public event Action<int> OpenKeptEvent
+        {
+            add { _openKept += value; }
+            remove { _openKept -= value; }
+        }
+
+        private event Action<int> HiddenKeptEvent
+        {
+            add { _hiddenKept += value; }
+            remove { _hiddenKept -= value; }
+        }
+
+        // Members that never touch their instance, so that only the call can notice a missing one.
+        public event Action<int> OpenDetachedEvent
+        {
+            add { }
+            remove { }
+        }
+
+        private event Action<int> HiddenDetachedEvent
+        {
+            add { }
+            remove { }
+        }
+
+        // Members at the edge of what a delegate can carry.
+        public ReadOnlySpan<char> OpenText
+        {
+            get { return "abcd"; }
+        }
+
+        public int OpenFifteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15)
+        {
+            return a1 + a15;
+        }
+
+        public int OpenSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        public static int OpenStaticSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        public void OpenVoidSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            OpenField = a1 + a16;
+        }
+
+        private ReadOnlySpan<char> HiddenText
+        {
+            get { return "abcd"; }
+        }
+
+        private int HiddenFifteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15)
+        {
+            return a1 + a15;
+        }
+
+        private int HiddenSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        private static int HiddenStaticSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            return a1 + a16;
+        }
+
+        private void HiddenVoidSixteen(int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16)
+        {
+            OpenField = a1 + a16;
+        }
+
+        public int OpenDetached
+        {
+            get { return 5; }
+            set { }
+        }
+
+        private int HiddenDetached
+        {
+            get { return 5; }
+            set { }
+        }
+
+        private Action<int> _openKept;
+
+        private Action<int> _hiddenKept;
+
         public HotReloadMemberUseHost()
             : this(0, 0)
         {
@@ -99,6 +196,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             for (int index = 0; index < 5 + seed / 1000; index++)
             {
                 HiddenEvent += Ignore;
+            }
+
+            for (int index = 0; index < 9 + seed / 1000; index++)
+            {
+                OpenKeptEvent += Ignore;
+            }
+
+            for (int index = 0; index < 13 + seed / 1000; index++)
+            {
+                HiddenKeptEvent += Ignore;
             }
         }
 
@@ -197,6 +304,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return Seed + 52 + added;
         }
 
+        public int OpenDetachedMethod()
+        {
+            return 5;
+        }
+
+        private int HiddenDetachedMethod()
+        {
+            return 5;
+        }
+
         public static int OpenStaticMethod(int added)
         {
             return 53 + added;
@@ -286,6 +403,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
         }
 
+        /// <summary>Removes the handlers that a failed test left on the static events.</summary>
+        public static void ClearStaticEvents()
+        {
+            OpenStaticEvent = null;
+            HiddenStaticEvent = null;
+        }
+
         public static HotReloadMemberUseHost WithSeed(int seed)
         {
             return new HotReloadMemberUseHost(seed, 0);
@@ -352,6 +476,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 ["ExtensionOfHiddenClass"] = this.ExtensionOfHiddenClass(1),
                 ["OpenEvent"] = OpenEvent?.GetInvocationList().Length ?? 0,
                 ["HiddenEvent"] = HiddenEvent?.GetInvocationList().Length ?? 0,
+                ["OpenStaticEvent"] = OpenStaticEvent?.GetInvocationList().Length ?? 0,
+                ["HiddenStaticEvent"] = HiddenStaticEvent?.GetInvocationList().Length ?? 0,
+                ["OpenKeptEvent"] = _openKept?.GetInvocationList().Length ?? 0,
+                ["HiddenKeptEvent"] = _hiddenKept?.GetInvocationList().Length ?? 0,
             };
         }
 
@@ -397,6 +525,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public struct HotReloadMemberUseValue
     {
+        public event Action<int> OpenStructEvent;
+
+        internal event Action<int> HiddenStructEvent;
+
         public int OpenNumber;
 
         internal int HiddenNumber;
@@ -404,6 +536,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public int OpenDigits { get; set; }
 
         internal int HiddenDigits { get; set; }
+
+        /// <summary>How many handlers the events of this value have together.</summary>
+        public int HandlerCount =>
+            (OpenStructEvent?.GetInvocationList().Length ?? 0) + (HiddenStructEvent?.GetInvocationList().Length ?? 0);
 
         public int OpenDouble(int value)
         {
@@ -414,6 +550,150 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             return 2 * value;
         }
+    }
+
+    /// <summary>
+    /// A generic class, whose members take the type parameter of a generic local function that uses
+    /// them into their signature.
+    /// </summary>
+    public sealed class HotReloadMemberUseBox<T>
+    {
+        public event Action<int> OpenBoxEvent;
+
+        internal event Action<int> HiddenBoxEvent;
+
+        public event Action<T> OpenItemEvent;
+
+        internal event Action<T> HiddenItemEvent;
+
+        public T OpenBoxField;
+
+        internal T HiddenBoxField;
+
+        /// <summary>How many handlers the events of this box have, one decimal digit for each event.</summary>
+        public int HandlerCount =>
+            (OpenBoxEvent?.GetInvocationList().Length ?? 0) + (10 * (HiddenBoxEvent?.GetInvocationList().Length ?? 0))
+            + (100 * (OpenItemEvent?.GetInvocationList().Length ?? 0)) + (1000 * (HiddenItemEvent?.GetInvocationList().Length ?? 0));
+
+        /// <summary>
+        /// A nested class, whose type has the type parameter on the type around it only.
+        /// </summary>
+        public sealed class Lid
+        {
+            public int OpenLidField;
+
+            internal int HiddenLidField;
+        }
+    }
+
+    /// <summary>
+    /// A class that no accessor delegate can name.
+    /// </summary>
+    internal static class HotReloadMemberUseHiddenReader
+    {
+        public static int ReadInLambda => -4;
+    }
+
+    /// <summary>
+    /// An interface with an event within reach of other assemblies and one that is not.
+    /// </summary>
+    public interface IHotReloadMemberUseCounted
+    {
+        event Action<int> OpenCounted;
+
+        internal event Action<int> HiddenCounted;
+
+        int OpenCountUp();
+
+        internal int HiddenCountUp();
+    }
+
+    /// <summary>
+    /// A struct that counts the subscriptions to its events, which shows whether they reached this
+    /// value or a copy of it.
+    /// </summary>
+    public struct HotReloadMemberUseCountedValue : IHotReloadMemberUseCounted
+    {
+        public int Count { get; private set; }
+
+        public event Action<int> OpenCounted
+        {
+            add { Count++; }
+            remove { Count--; }
+        }
+
+        event Action<int> IHotReloadMemberUseCounted.HiddenCounted
+        {
+            add { Count++; }
+            remove { Count--; }
+        }
+
+        public int OpenCountUp()
+        {
+            return ++Count;
+        }
+
+        int IHotReloadMemberUseCounted.HiddenCountUp()
+        {
+            return ++Count;
+        }
+    }
+
+    /// <summary>
+    /// A class that counts the subscriptions to its events.
+    /// </summary>
+    public sealed class HotReloadMemberUseCountedObject : IHotReloadMemberUseCounted
+    {
+        public int Count { get; private set; }
+
+        public event Action<int> OpenCounted
+        {
+            add { Count++; }
+            remove { Count--; }
+        }
+
+        event Action<int> IHotReloadMemberUseCounted.HiddenCounted
+        {
+            add { Count++; }
+            remove { Count--; }
+        }
+
+        public int OpenCountUp()
+        {
+            return ++Count;
+        }
+
+        int IHotReloadMemberUseCounted.HiddenCountUp()
+        {
+            return ++Count;
+        }
+    }
+
+    /// <summary>
+    /// An interface with a private event and a getter with a body, the only code that can use it.
+    /// </summary>
+    public interface IHotReloadMemberUseDefault
+    {
+        int Subscriptions { get; set; }
+
+        Func<int> Subscribe
+        {
+            get { return () => -3; }
+        }
+
+        private event Action<int> HiddenDefaultEvent
+        {
+            add { Subscriptions++; }
+            remove { Subscriptions--; }
+        }
+    }
+
+    /// <summary>
+    /// Implements the interface without a getter of its own, so that the one with a body runs.
+    /// </summary>
+    public sealed class HotReloadMemberUseDefault : IHotReloadMemberUseDefault
+    {
+        public int Subscriptions { get; set; }
     }
 
     /// <summary>
@@ -430,6 +710,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal static int HiddenExtension(this HotReloadMemberUseHost host, int added)
         {
             return host.Seed + 72 + added;
+        }
+
+        public static int OpenCountUpTwice(this IHotReloadMemberUseCounted counted)
+        {
+            counted.OpenCountUp();
+            return counted.OpenCountUp();
+        }
+
+        internal static int HiddenCountUpTwice(this IHotReloadMemberUseCounted counted)
+        {
+            counted.OpenCountUp();
+            return counted.OpenCountUp();
         }
     }
 

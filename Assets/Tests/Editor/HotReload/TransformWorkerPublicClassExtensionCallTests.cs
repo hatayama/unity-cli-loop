@@ -64,7 +64,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("7281", "ClosureCallsParamsInternalExtensionWithNoElements", "inaccessible method calls with omitted optional or expanded params arguments")]
         [TestCase("7321", "ClosureCallsConditionalInternalExtension", "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them when the condition symbol is not defined.")]
         [TestCase("7331", "ClosureCallsConditionalInternalMethod", "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them when the condition symbol is not defined.")]
-        [TestCase("7361", "ClosureCallsRefLikeReturningInternalMethod", "inaccessible method with a ref struct parameter or return type has no accessor rewrite shape.")]
+        [TestCase("7361", "ClosureCallsRefLikeReturningInternalMethod", "inaccessible member that takes or returns a ref struct has no accessor rewrite shape.")]
         [TestCase("7291", "ClosureCallsParamsInternalMethodExpanded", "inaccessible method calls with omitted optional or expanded params arguments")]
         [TestCase("7161", "ClosureCallsGenericInternalExtension", "inaccessible generic method calls are not rewritten.")]
         [TestCase("7171", "ClosureCallsRefInternalExtension", "inaccessible method calls with ref/out/in parameters are not rewritten")]
