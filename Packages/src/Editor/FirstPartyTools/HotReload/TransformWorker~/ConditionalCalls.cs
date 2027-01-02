@@ -67,7 +67,9 @@ internal sealed class ConditionalCalls
     // another method then, and the call has to stay for the check that refuses the member.
     private bool IsChosenThroughAHiddenMember(SyntaxNode call, InvocationExpressionSyntax invocation)
     {
-        bool isLeftOutAnyway = AccessibilityRules.BoundSymbolOrNull(_semanticModel, invocation) is IMethodSymbol seen
+        // Why the enforcing binding: the worker's own one takes a private method of an edited class as well.
+        SemanticModel enforcingModel = AccessibilityRules.EnforcingModel(_semanticModel);
+        bool isLeftOutAnyway = enforcingModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol seen
             && LeavesOut(invocation, seen);
         return !isLeftOutAnyway
             && HiddenMemberPickGuard.FindOrNull(

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -13,29 +15,30 @@ using Microsoft.CodeAnalysis.Operations;
 internal static class UnnamedReceiver
 {
     /// <summary>
-    /// The type of the value that the compiler calls the method on, or the type that declares the method
-    /// where the value is not found.
+    /// The types of the values that the compiler calls the method on, of which a deconstruction can have
+    /// several. It is the type that declares the method where none is found.
     /// </summary>
     // Why not the first value of a fitting type in all of the code: a part of it can have one as well,
     // such as an element that the collection is filled with.
-    internal static ITypeSymbol FindTypeForCall(SemanticModel semanticModel, SyntaxNode node, IMethodSymbol called)
+    internal static IReadOnlyList<ITypeSymbol> FindTypesForCall(SemanticModel semanticModel, SyntaxNode node, IMethodSymbol called)
     {
-        return node switch
-        {
-            InitializerExpressionSyntax initializer => FindFilledTypeOrNull(semanticModel, initializer),
-            AssignmentExpressionSyntax assignment => FindTakenApartOrNull(
-                semanticModel.GetDeconstructionInfo(assignment), semanticModel.GetTypeInfo(assignment.Right).Type, called),
-            CommonForEachStatementSyntax forEach => FindLoopedTypeOrNull(semanticModel, forEach, called),
-            RecursivePatternSyntax pattern => FindMatchedTypeOrNull(semanticModel, pattern),
-            _ => FindNearestValue(semanticModel, node, called)
-        } is ITypeSymbol type && IsOrDerivesFrom(type, called.ContainingType)
-            ? type
-            : called.ContainingType;
+        ITypeSymbol[] types = (node switch
+            {
+                InitializerExpressionSyntax initializer => new[] { FindFilledTypeOrNull(semanticModel, initializer) },
+                AssignmentExpressionSyntax assignment => FindTakenApart(
+                    semanticModel.GetDeconstructionInfo(assignment), semanticModel.GetTypeInfo(assignment.Right).Type, called),
+                CommonForEachStatementSyntax forEach => FindLooped(semanticModel, forEach, called),
+                RecursivePatternSyntax pattern => new[] { FindMatchedTypeOrNull(semanticModel, pattern) },
+                _ => new[] { FindNearestValue(semanticModel, node, called) }
+            })
+            .Where(type => IsOrDerivesFrom(type, called.ContainingType))
+            .ToArray();
+        return types.Length == 0 ? new ITypeSymbol[] { called.ContainingType } : types;
     }
 
     /// <summary>
-    /// The type of the value whose member the name stands for in a property pattern or an object
-    /// initializer, or null for any other name.
+    /// The type of the value whose member the name stands for in a property pattern, an object
+    /// initializer or a 'with', or null for any other name.
     /// </summary>
     internal static ITypeSymbol FindTypeForNameOrNull(SemanticModel semanticModel, SyntaxNode name)
     {
@@ -44,7 +47,7 @@ internal static class UnnamedReceiver
             NameColonSyntax { Parent: SubpatternSyntax { Parent: { Parent: RecursivePatternSyntax pattern } } } =>
                 FindMatchedTypeOrNull(semanticModel, pattern),
             AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax initializer } assignment
-                when assignment.Left == name && initializer.IsKind(SyntaxKind.ObjectInitializerExpression) =>
+                when assignment.Left == name && !initializer.IsKind(SyntaxKind.CollectionInitializerExpression) =>
                 FindFilledTypeOrNull(semanticModel, initializer),
             _ => null
         };
@@ -57,6 +60,7 @@ internal static class UnnamedReceiver
         {
             BaseObjectCreationExpressionSyntax creation => semanticModel.GetTypeInfo(creation).Type,
             AssignmentExpressionSyntax assignment => semanticModel.GetTypeInfo(assignment.Left).Type,
+            WithExpressionSyntax copy => semanticModel.GetTypeInfo(copy.Expression).Type,
             _ => null
         };
     }
@@ -68,7 +72,7 @@ internal static class UnnamedReceiver
 
     // Why by what is called: the loop works on the sequence, on what walks through it, and on an element,
     // and the method can be one that several of them have.
-    private static ITypeSymbol FindLoopedTypeOrNull(
+    private static IEnumerable<ITypeSymbol> FindLooped(
         SemanticModel semanticModel,
         CommonForEachStatementSyntax forEach,
         IMethodSymbol called)
@@ -77,34 +81,32 @@ internal static class UnnamedReceiver
         if (info.GetEnumeratorMethod != null
             && SymbolEqualityComparer.Default.Equals(AccessibilityRules.UnreducedMethod(info.GetEnumeratorMethod), called))
         {
-            return semanticModel.GetTypeInfo(forEach.Expression).Type;
+            return new[] { semanticModel.GetTypeInfo(forEach.Expression).Type };
         }
 
         return (forEach is ForEachVariableStatementSyntax parts
-                ? FindTakenApartOrNull(semanticModel.GetDeconstructionInfo(parts), info.ElementType, called)
-                : null)
-            ?? info.GetEnumeratorMethod?.ReturnType;
+                ? FindTakenApart(semanticModel.GetDeconstructionInfo(parts), info.ElementType, called)
+                : Enumerable.Empty<ITypeSymbol>())
+            .Append(info.GetEnumeratorMethod?.ReturnType);
     }
 
-    // The type of the value that the deconstruction calls the method on: the whole one or a part of it.
-    private static ITypeSymbol FindTakenApartOrNull(DeconstructionInfo info, ITypeSymbol valueType, IMethodSymbol called)
+    // The types of the values that the deconstruction calls the method on: the whole one and parts of it.
+    private static IEnumerable<ITypeSymbol> FindTakenApart(DeconstructionInfo info, ITypeSymbol valueType, IMethodSymbol called)
     {
-        if (info.Method != null && SymbolEqualityComparer.Default.Equals(AccessibilityRules.UnreducedMethod(info.Method), called))
-        {
-            return valueType;
-        }
+        bool isCalled = info.Method != null
+            && SymbolEqualityComparer.Default.Equals(AccessibilityRules.UnreducedMethod(info.Method), called);
+        ITypeSymbol[] whole = isCalled ? new[] { valueType } : Array.Empty<ITypeSymbol>();
 
         // Why not the parts of a single value: Roslyn throws when it is asked for those of one that a
         // user-defined conversion stores.
         if (info.Conversion != null)
         {
-            return null;
+            return whole;
         }
 
         ITypeSymbol[] partTypes = ImplicitCallTargets.PartTypesOf(info, valueType);
-        return info.Nested
-            .Select((part, index) => FindTakenApartOrNull(part, partTypes.ElementAtOrDefault(index), called))
-            .FirstOrDefault(type => type != null);
+        return whole.Concat(info.Nested
+            .SelectMany((part, index) => FindTakenApart(part, partTypes.ElementAtOrDefault(index), called)));
     }
 
     // Why outwards from the node: the value that a clause of a query works on stands beside it.

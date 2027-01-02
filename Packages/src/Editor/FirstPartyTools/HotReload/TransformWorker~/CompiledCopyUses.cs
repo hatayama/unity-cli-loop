@@ -194,7 +194,7 @@ internal sealed class CompiledCopyUses
                     ? edited.Append(EditedWholeOrNull(type)).SelectMany(form => FindExtensionMethods(form, name))
                     : Enumerable.Empty<ISymbol>());
             })
-            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull));
+            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull) && !FitsTheValueWorse(added, seenOrNull));
     }
 
     private IEnumerable<ISymbol> FindExtensionMethods(ITypeSymbol typeOrNull, string name)
@@ -211,6 +211,17 @@ internal sealed class CompiledCopyUses
         return CompiledCopyTypeMapper.MentionsTypeTheRunDeclares(type, _semanticModel.Compilation, _targetAssembly)
             ? CompiledCopyTypeMapper.MapOrNull(type, _semanticModel.Compilation, _targetAssembly)
             : null;
+    }
+
+    // Whether the added extension method takes the value alone, as the other one does, and as a type that the
+    // other one is more special than. The compiler stays with the other one then.
+    private bool FitsTheValueWorse(ISymbol added, ISymbol seenOrNull)
+    {
+        return DefinitionOf(added) is IMethodSymbol { IsExtensionMethod: true, Parameters: { Length: 1 } taken }
+            && seenOrNull != null
+            && DefinitionOf(seenOrNull) is IMethodSymbol { IsExtensionMethod: true, Parameters: { Length: 1 } takenInstead }
+            && _semanticModel.Compilation.ClassifyCommonConversion(takenInstead[0].Type, taken[0].Type)
+                is { IsImplicit: true, IsIdentity: false };
     }
 
     private static bool IsSameMember(ISymbol member, ISymbol otherOrNull)
@@ -236,16 +247,14 @@ internal sealed class CompiledCopyUses
             IMethodSymbol method => AccessibilityRules.UnreducedMethod(method),
             _ => member
         };
-        if (member is ITypeSymbol || member.DeclaringSyntaxReferences.IsEmpty)
-        {
-            return false;
-        }
 
-        // Why an extension method counts without its class: the edit may add both.
-        return _targetAssembly.GetTypeByMetadataName(ConstDriftCollector.ToReflectionMetadataName(declared.ContainingType))
-            is INamedTypeSymbol compiledType
-                ? CompiledMemberMatcher.FindRunningMemberOrNull(compiledType, declared.OriginalDefinition) == null
-                : IsCalledOnAValue(member);
+        // Why not one of a class that the edit adds as a whole: that class is compiled against the last
+        // compile, so its extension methods take such a value.
+        return member is not ITypeSymbol
+            && !member.DeclaringSyntaxReferences.IsEmpty
+            && _targetAssembly.GetTypeByMetadataName(ConstDriftCollector.ToReflectionMetadataName(declared.ContainingType))
+                is INamedTypeSymbol compiledType
+            && CompiledMemberMatcher.FindRunningMemberOrNull(compiledType, declared.OriginalDefinition) == null;
     }
 
     private INamedTypeSymbol EditedFormOrNull(ITypeSymbol type)

@@ -90,4 +90,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             host.Keep(number);
         }
     }
+    /// <summary>
+    /// Keeps a better match that is conditional to itself, in the file that the tests edit.
+    /// </summary>
+    public static class HotReloadConditionalCallSink
+    {
+        public static void Send(object value)
+        {
+        }
+
+        public static void SendOne()
+        {
+            Send(1);
+        }
+
+        [Conditional("ULOOP_CONDITIONAL_CALL_TEST")]
+        private static void Send(int value)
+        {
+        }
+    }
 }

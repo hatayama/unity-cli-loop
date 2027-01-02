@@ -409,8 +409,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new[] { "Outer.Inner.Add(int)" },
                 "Uses the added member 'Outer.Inner.Add(int)' with a value from code that this reload was not "
                 + "given, where a member of the last compile would run in its place. Assign the value to a "
-                + "variable declared with the edited class, not with 'var', and use that variable, or run "
-                + "'uloop compile'.");
+                + "variable declared with the edited class, not with 'var', and use that variable, calling a "
+                + "method by its name, or run 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },

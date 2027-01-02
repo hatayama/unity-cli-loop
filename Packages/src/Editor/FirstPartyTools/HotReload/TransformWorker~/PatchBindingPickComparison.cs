@@ -97,15 +97,15 @@ internal static class PatchBindingPickComparison
 
         bool IsHidden(IMethodSymbol method, IMethodSymbol called)
         {
-            PatchUse use = new PatchUse(
-                patchModel, node, targetAssembly, null, enclosingType, UnnamedReceiver.FindTypeForCall(patchModel, node, called));
-            return IsOfThePatchedAssembly(method, use) && !IsReachable(method, use);
+            return UnnamedReceiver.FindTypesForCall(patchModel, node, called)
+                .Select(type => new PatchUse(patchModel, node, targetAssembly, null, enclosingType, type))
+                .Any(use => IsOfThePatchedAssembly(method, use) && !IsReachable(method, use));
         }
 
         // Down to the one that declares the method: an overload of a class below it comes first.
         IEnumerable<ITypeSymbol> TypesAskedBefore(IMethodSymbol called)
         {
-            for (ITypeSymbol type = UnnamedReceiver.FindTypeForCall(patchModel, node, called); type != null; type = type.BaseType)
+            for (ITypeSymbol type = UnnamedReceiver.FindTypesForCall(patchModel, node, called)[0]; type != null; type = type.BaseType)
             {
                 yield return type;
                 if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, called.ContainingType.OriginalDefinition))

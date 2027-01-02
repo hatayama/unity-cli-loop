@@ -47,6 +47,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public int Mark = 8;
 
+        public static int Current => 1;
+
+        public static void Log(object value)
+        {
+        }
+
+        public int Take(Func<object> make)
+        {
+            return 1;
+        }
+
+        public HotReloadCompilerCalledBase Where(Func<int, bool> test, int skipped = 0)
+        {
+            return this;
+        }
+
         public static int Kind()
         {
             return 1;
@@ -122,6 +138,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             return -3;
         }
+    }
+
+    /// <summary>
+    /// A record that reads its own member.
+    /// </summary>
+    public record HotReloadCompilerCalledRecord
+    {
+        public int Mark = 1;
+
+        public int ReadMark()
+        {
+            return Mark;
+        }
+    }
+
+    /// <summary>
+    /// Inherits that member.
+    /// </summary>
+    public record HotReloadCompilerCalledRecordHeir : HotReloadCompilerCalledRecord
+    {
+        public const int Nothing = 0;
     }
 
     /// <summary>

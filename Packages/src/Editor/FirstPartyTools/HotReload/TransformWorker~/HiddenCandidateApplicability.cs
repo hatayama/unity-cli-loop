@@ -216,9 +216,10 @@ internal static class HiddenCandidateApplicability
         IAssemblySymbol targetAssembly)
     {
         return semanticModel.Compilation.ClassifyCommonConversion(from, to).IsImplicit
-            || (CompiledCopyTypeMapper.MentionsTypeTheRunDeclares(from, semanticModel.Compilation, targetAssembly)
-                && (CompiledCopyTypeMapper.MapOrNull(from, semanticModel.Compilation, targetAssembly) is not ITypeSymbol edited
-                    || semanticModel.Compilation.ClassifyCommonConversion(edited, to).IsImplicit));
+            || CompiledCopyTypeMapper.SelfBasesAndInterfacesOf(from)
+                .Where(part => CompiledCopyTypeMapper.MentionsTypeTheRunDeclares(part, semanticModel.Compilation, targetAssembly))
+                .Any(part => CompiledCopyTypeMapper.MapOrNull(part, semanticModel.Compilation, targetAssembly) is not ITypeSymbol edited
+                    || semanticModel.Compilation.ClassifyCommonConversion(edited, to).IsImplicit);
     }
 
     // Why a params parameter takes any count from the required ones up: in its expanded form it

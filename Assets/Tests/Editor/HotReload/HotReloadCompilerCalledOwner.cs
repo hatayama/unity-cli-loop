@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
@@ -59,9 +60,21 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// Lets any code take it apart.
+    /// </summary>
+    public class HotReloadCompilerCalledParts
+    {
+        public void Deconstruct(out int first, out int second)
+        {
+            first = 1;
+            second = 2;
+        }
+    }
+
+    /// <summary>
     /// Has members for the classes that derive from it.
     /// </summary>
-    public class HotReloadCompilerCalledKeeper
+    public class HotReloadCompilerCalledKeeper : HotReloadCompilerCalledParts
     {
         public static int Kind()
         {
@@ -72,7 +85,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
         }
 
-        protected void Deconstruct(out int first, out int second)
+        protected new void Deconstruct(out int first, out int second)
         {
             first = 3;
             second = 4;
@@ -176,11 +189,41 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A sequence of the edited class whose types do not name it.
+    /// </summary>
+    public class HotReloadCompilerCalledWalk
+    {
+        private bool _isAtTheEnd;
+
+        public HotReloadCompilerCalledHost Current { get; } = new HotReloadCompilerCalledHost();
+
+        public HotReloadCompilerCalledWalk GetEnumerator()
+        {
+            return this;
+        }
+
+        public bool MoveNext()
+        {
+            bool moves = !_isAtTheEnd;
+            _isAtTheEnd = true;
+            return moves;
+        }
+    }
+
+    /// <summary>
     /// Hands out the classes, in a file that no reload of the tests is given.
     /// </summary>
     public class HotReloadCompilerCalledOwner
     {
         public HotReloadCompilerCalledHost Host { get; } = new HotReloadCompilerCalledHost();
+
+        public HotReloadCompilerCalledHost[] Several { get; } = { new HotReloadCompilerCalledHost() };
+
+        public List<HotReloadCompilerCalledHost> Listed { get; } = new List<HotReloadCompilerCalledHost> { new HotReloadCompilerCalledHost() };
+
+        public HotReloadCompilerCalledWalk Walk { get; } = new HotReloadCompilerCalledWalk();
+
+        public HotReloadCompilerCalledRecordHeir Record { get; } = new HotReloadCompilerCalledRecordHeir();
 
         public HotReloadCompilerCalledList List { get; } = new HotReloadCompilerCalledList();
 

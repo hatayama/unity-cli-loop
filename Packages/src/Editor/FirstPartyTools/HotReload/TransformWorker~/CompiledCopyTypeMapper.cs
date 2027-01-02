@@ -67,7 +67,7 @@ internal static class CompiledCopyTypeMapper
     }
 
     /// <summary>
-    /// Whether the value of the expression has such a type, or the expression is code for a delegate
+    /// Whether the value of the expression has such a type or one that derives from it, or the expression is code for a delegate
     /// that holds a value of one. What the worker says about a conversion of either is not what holds
     /// for the patch, which knows one type.
     /// </summary>
@@ -77,12 +77,33 @@ internal static class CompiledCopyTypeMapper
         IAssemblySymbol targetAssembly)
     {
         return semanticModel.GetTypeInfo(expression).Type is ITypeSymbol type
-            ? MentionsTypeTheRunDeclares(type, semanticModel.Compilation, targetAssembly)
+            ? IsOfTheLastCompile(type)
             : expression.ChildNodes()
                 .SelectMany(child => child.DescendantNodesAndSelf())
                 .OfType<ExpressionSyntax>()
-                .Any(part => semanticModel.GetTypeInfo(part).Type is ITypeSymbol partType
-                    && MentionsTypeTheRunDeclares(partType, semanticModel.Compilation, targetAssembly));
+                .Any(part => semanticModel.GetTypeInfo(part).Type is ITypeSymbol partType && IsOfTheLastCompile(partType));
+
+        bool IsOfTheLastCompile(ITypeSymbol valueType) =>
+            SelfBasesAndInterfacesOf(valueType)
+                .Any(part => MentionsTypeTheRunDeclares(part, semanticModel.Compilation, targetAssembly));
+    }
+
+    /// <summary>
+    /// The types that a value of the type is a value of as well, with the type itself.
+    /// </summary>
+    // Why they count: a class of a file outside the reload can derive from an edited one, and names it
+    // nowhere else.
+    internal static IEnumerable<ITypeSymbol> SelfBasesAndInterfacesOf(ITypeSymbol type)
+    {
+        for (ITypeSymbol current = type; current != null; current = current.BaseType)
+        {
+            yield return current;
+        }
+
+        foreach (INamedTypeSymbol implemented in type.AllInterfaces)
+        {
+            yield return implemented;
+        }
     }
 
     /// <summary>

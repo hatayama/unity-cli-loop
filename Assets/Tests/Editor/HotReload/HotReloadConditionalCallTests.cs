@@ -134,19 +134,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: an edit is refused where a private method, which the patch would call for the argument, makes
-        /// a call look like one that the compiler leaves out.
+        /// What: an edit is refused where a private method, which the patch would call in the place or for the
+        /// argument, makes a call look like one that the compiler leaves out.
         /// </summary>
-        [Test]
-        public async Task Run_PrivateMethodMakesACallConditional_IsRefused()
+        [TestCase("HotReloadConditionalCallUnpassed.Send(HotReloadConditionalCallUnpassed.Make(1));", "HotReloadConditionalCallUnpassed.Make(int)")]
+        [TestCase("int number = 0; HotReloadConditionalCallSink.Send(++number); Keep(number);", "HotReloadConditionalCallSink.Send(int)")]
+        public async Task Run_PrivateMethodMakesACallConditional_IsRefused(string statements, string named)
         {
-            HotReloadMethodOutcome outcome = await RunEditedAsync(
-                string.Empty,
-                "HotReloadConditionalCallUnpassed.Send(HotReloadConditionalCallUnpassed.Make(1));",
-                string.Empty);
+            HotReloadMethodOutcome outcome = await RunEditedAsync(string.Empty, statements, string.Empty);
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-            Assert.That(outcome.Reason, Does.Contain("HotReloadConditionalCallUnpassed.Make(int)"));
+            Assert.That(outcome.Reason, Does.Contain(named));
         }
 
         /// <summary>
