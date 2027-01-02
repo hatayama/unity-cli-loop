@@ -72,6 +72,14 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "names. Call it by name in a method body, or run 'uloop compile'.",
                     1));
             templates.Add(
+                HotReloadWorkerReasonCode.AddedMemberOnAValueOfTheLastCompile,
+                Plain(
+                    "Uses the added member '{0}' with a value from code that this reload was not given, where a "
+                    + "member of the last compile would run in its place. Assign the value to a variable "
+                    + "declared with the edited class, not with 'var', and use that variable, calling a method "
+                    + "by its name, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 // Why point at the callee's row instead of a compile: the callee was skipped in
                 // this same response, and its row names a fix that often needs no compile (such as

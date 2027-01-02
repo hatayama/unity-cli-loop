@@ -19,14 +19,16 @@ internal static class OutOfReachUseGuard
     /// <param name="runsElsewhereAsAWhole">
     /// Whether all of the code runs in another assembly, or only its closures.
     /// </param>
+    /// <param name="conditionalCalls">Tells the calls of the code that the compiler leaves out.</param>
     internal static WorkerReason FindSkipReasonOrNull(
         SemanticModel semanticModel,
         SyntaxNode code,
         bool runsElsewhereAsAWhole,
-        AddedEventLookup compiledTypes)
+        AddedEventLookup compiledTypes,
+        ConditionalCalls conditionalCalls)
     {
         return (runsElsewhereAsAWhole ? new[] { code } : FindLambdaParts(code))
-            .SelectMany(part => part.DescendantNodesAndSelf())
+            .SelectMany(conditionalCalls.FindNodesThatRun)
             .Where(node => !NameofRules.IsInsideNameofArgument(node))
             .Select(node => FindReasonAtOrNull(semanticModel, node, compiledTypes))
             .FirstOrDefault(reason => reason != null);
@@ -73,7 +75,7 @@ internal static class OutOfReachUseGuard
     // field unless it is subscribed to. Why no type: the Editor's Mono runtime checks the members that
     // code uses, with the type that declares them, but not a type that it only names, as in a cast,
     // a typeof or a type argument (measured).
-    private static IEnumerable<ISymbol> MembersNamedAt(SemanticModel semanticModel, SyntaxNode node)
+    internal static IEnumerable<ISymbol> MembersNamedAt(SemanticModel semanticModel, SyntaxNode node)
     {
         if (!CanMeanAMember(node))
         {

@@ -137,10 +137,24 @@ internal static class AddedMethodTransformRules
             semanticModel,
             methodBodyNode,
             runsElsewhereAsAWhole: true,
-            addedEvents);
+            addedEvents,
+            sourceUnit.ConditionalCalls);
         if (outOfReachReason != null)
         {
             return MethodTransformDecision.Skip(outOfReachReason);
+        }
+
+        ISymbol hidingMember = UnpassedHidingMemberLookup.FindAll(semanticModel, sourceUnit.PatchBinding, methodBodyNode)
+            .Select(found => found.Member)
+            .FirstOrDefault();
+        if (hidingMember != null)
+        {
+            return MethodTransformDecision.Skip(
+                WorkerReason.Of(
+                    HotReloadWorkerReasonCode.MethodTransformUnpassedInternalMemberOutOfReach,
+                    UnpassedHidingMemberLookup.Evidence,
+                    "'" + hidingMember.ContainingType.Name + "'",
+                    UnpassedInternalMemberUse.DescribeMember(hidingMember)));
         }
 
         if (current.UsesDelegation)

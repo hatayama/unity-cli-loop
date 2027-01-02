@@ -26,7 +26,7 @@ internal static class CallerNames
         // Why it counts for members of every assembly, although some have none that the patch can use:
         // it can use those of an assembly that this reload made, or that grants it access.
         SemanticModel[] bindings = { semanticModel, patchBinding.ModelFor(semanticModel.SyntaxTree) };
-        return code.DescendantNodesAndSelf()
+        return new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(code)
             .SelectMany(node => bindings.SelectMany(binding => ParametersLeftOutAt(binding, node)))
             .Any(parameter => parameter.GetAttributes().Any(
                 attribute => attribute.AttributeClass?.ToDisplayString() == CallerMemberNameAttribute));

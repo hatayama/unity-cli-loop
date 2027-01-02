@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -22,15 +23,30 @@ internal static class HiddenMemberPickGuard
     /// </summary>
     internal static HiddenMemberPick FindOrNull(
         SemanticModel semanticModel,
-        SyntaxNode bodyNode,
+        IEnumerable<SyntaxNode> nodesThatRun,
         IAssemblySymbol targetAssembly,
         PatchBindingCompilation patchBinding)
     {
         SemanticModel enforcingModel = null;
         SemanticModel patchModel = null;
-        foreach (SyntaxNode node in bodyNode.DescendantNodesAndSelf())
+        foreach (SyntaxNode node in nodesThatRun)
         {
-            if (node is not ExpressionSyntax || NameofRules.IsInsideNameofArgument(node))
+            if (NameofRules.IsInsideNameofArgument(node))
+            {
+                continue;
+            }
+
+            enforcingModel = enforcingModel ?? AccessibilityRules.EnforcingModel(semanticModel);
+            patchModel = patchModel ?? patchBinding.ModelFor(semanticModel.SyntaxTree);
+            ISymbol calledByTheCompiler = PatchBindingPickComparison.FindHiddenCompilerCallOrNull(patchModel, node, targetAssembly);
+            if (calledByTheCompiler != null)
+            {
+                return new HiddenMemberPick(
+                    WorkerReason.Of(HotReloadWorkerReasonCode.MethodTransformUseResolvesToHiddenMember, Display(calledByTheCompiler)),
+                    useReachesNoMember: false);
+            }
+
+            if (node is not ExpressionSyntax)
             {
                 continue;
             }
@@ -40,9 +56,7 @@ internal static class HiddenMemberPickGuard
             // overload is internal binds to nothing, while the patch sees every overload.
             SymbolInfo info = semanticModel.GetSymbolInfo(node);
             bool boundHere = info.Symbol != null || !info.CandidateSymbols.IsEmpty;
-            enforcingModel = enforcingModel ?? AccessibilityRules.EnforcingModel(semanticModel);
-            patchModel = patchModel ?? patchBinding.ModelFor(semanticModel.SyntaxTree);
-            ISymbol hidden = (boundHere ? FindHiddenPickOrNull(semanticModel, enforcingModel, node, info) : null)
+            ISymbol hidden = (boundHere ? FindHiddenPickOrNull(semanticModel, enforcingModel, node, info, targetAssembly) : null)
                 ?? PatchBindingPickComparison.FindHiddenPickOrNull(enforcingModel, patchModel, node, targetAssembly);
             if (hidden != null)
             {
@@ -67,7 +81,8 @@ internal static class HiddenMemberPickGuard
         SemanticModel semanticModel,
         SemanticModel enforcingModel,
         SyntaxNode node,
-        SymbolInfo info)
+        SymbolInfo info,
+        IAssemblySymbol targetAssembly)
     {
         if (info.Symbol != null)
         {
@@ -85,7 +100,7 @@ internal static class HiddenMemberPickGuard
         foreach (ISymbol candidate in info.CandidateSymbols)
         {
             if (!IsHiddenAt(semanticModel, node, candidate)
-                || !HiddenCandidateApplicability.MayApply(enforcingModel, node, candidate))
+                || !HiddenCandidateApplicability.MayApply(enforcingModel, node, candidate, targetAssembly))
             {
                 continue;
             }

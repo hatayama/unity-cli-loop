@@ -139,7 +139,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: an added field or property whose initializer leaves the name out is refused, because
         /// the initializer runs in whichever member reads the value first. The reason says so, and
         /// names the member. One that gives the name is applied, also when it leaves out another
-        /// argument.
+        /// argument, and so is one that leaves it out only in a call that the compiler leaves out.
         /// </summary>
         [TestCase("private string _added = NameOf();", "_added", null)]
         [TestCase("private static string Added = NameOf();", "Added", null)]
@@ -152,6 +152,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("private string Added { get; } = NameAfter(1, name: \"given\");", "Added", "1nonegiven")]
         [TestCase("private string _added = EitherOf(\"given\", number: 1);", "_added", "first given")]
         [TestCase("private string _added = ChosenOf(number: 1, name: \"given\");", "_added", "optional given")]
+        [TestCase("private Func<string> _added = () => { HotReloadConditionalCallUnpassed.Take(NameOf().Length); return \"given\"; };", "_added()", "given")]
         public async Task Run_NameLeftOutInTheInitializerOfAnAddedMember_IsRefused(string member, string use, string expected)
         {
             HotReloadMethodOutcome outcome = await EditAsync(

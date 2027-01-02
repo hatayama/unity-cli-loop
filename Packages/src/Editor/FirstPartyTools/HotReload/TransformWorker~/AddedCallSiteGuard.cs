@@ -275,7 +275,7 @@ internal static class AddedCallSiteGuard
         return AddedMethodCallResolver.StaticFormOf(resolvedMethod).OriginalDefinition;
     }
 
-    private static bool IsInvocationCalleeName(SimpleNameSyntax name)
+    internal static bool IsInvocationCalleeName(SimpleNameSyntax name)
     {
         if (name.Parent is InvocationExpressionSyntax invocation && invocation.Expression == name)
         {

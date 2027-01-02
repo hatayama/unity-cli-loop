@@ -195,6 +195,26 @@ internal sealed class UnpassedInternalMemberUse
     }
 
     /// <summary>
+    /// The use of <paramref name="member"/>, an internal member of a compiled type of the target
+    /// assembly, at <paramref name="node"/>, where the worker sees another member in its place. Why
+    /// only a static one counts as named by its bare name: the shim gets the name with its receiver, and
+    /// in place of that a static one gets the class of the member that the worker sees.
+    /// </summary>
+    internal static UnpassedInternalMemberUse ForHidingMember(
+        ISymbol member,
+        SyntaxNode node,
+        SyntaxNode bodyNode,
+        MethodDeclarationSyntax methodDeclarationOrNull,
+        MethodTransformDecision decision,
+        SemanticModel semanticModel)
+    {
+        // Why no extension method: the compiler calls one on a value, as for 'foreach'.
+        bool isSimpleNameLookup = member is { IsStatic: true } and not IMethodSymbol { IsExtensionMethod: true }
+            && HiddenMemberPickGuard.ReceiverExpressionOrNull(node) == null;
+        return ForCall(member, node, isSimpleNameLookup, bodyNode, methodDeclarationOrNull, decision, semanticModel);
+    }
+
+    /// <summary>
     /// The use of <paramref name="accessor"/>, an internal accessor of a public or protected
     /// property or indexer of a compiled type of the target assembly, by <paramref name="access"/>,
     /// which reads or writes that member with its receiver or, when
@@ -212,11 +232,11 @@ internal sealed class UnpassedInternalMemberUse
         return ForCall(accessor, access, isSimpleNameLookup, bodyNode, methodDeclarationOrNull, decision, semanticModel);
     }
 
-    // Why one shape for both: a call the compiler generates and an accessor call each run where the
-    // node that makes them runs, so only the name the reason prints and whether the call is named by
+    // Why one shape for all: a call the compiler generates, an accessor call and a field each run where the
+    // node that uses them runs, so only the name the reason prints and whether the call is named by
     // a bare name depend on the call, and an accessor names itself when it alone is internal.
     private static UnpassedInternalMemberUse ForCall(
-        IMethodSymbol method,
+        ISymbol member,
         SyntaxNode caller,
         bool isSimpleNameLookup,
         SyntaxNode bodyNode,
@@ -224,18 +244,26 @@ internal sealed class UnpassedInternalMemberUse
         MethodTransformDecision decision,
         SemanticModel semanticModel)
     {
-        Debug.Assert(method != null, "method must not be null.");
+        Debug.Assert(member != null, "member must not be null.");
         UseRunPlace runPlace = FindWhereTheUseMayRun(caller, bodyNode, methodDeclarationOrNull, decision, semanticModel);
         bool mayRunOutsideThePatchedMethod = runPlace != UseRunPlace.PatchedMethod;
         return new UnpassedInternalMemberUse(
-            method.ContainingType,
-            UnpassedInternalAccessorLookup.DescribeInternalAccessorOrNull(method)
-                ?? "'" + ImplicitCallTargets.DisplayName(method) + "'",
+            member.ContainingType,
+            DescribeMember(member),
             ChooseForm(runPlace, isSimpleNameLookup),
             isOfAPatchableKind: true,
             canBePatchedInPlace: !isSimpleNameLookup && !mayRunOutsideThePatchedMethod,
             mayRunOutsideThePatchedMethod,
             isSimpleNameLookup);
+    }
+
+    /// <summary>How a reason names this internal member; see <see cref="MemberArgument"/>.</summary>
+    internal static string DescribeMember(ISymbol member)
+    {
+        return member is IMethodSymbol method
+            ? UnpassedInternalAccessorLookup.DescribeInternalAccessorOrNull(method)
+                ?? "'" + ImplicitCallTargets.DisplayName(method) + "'"
+            : "'" + member.Name + "'";
     }
 
     // Why this order: in a state machine or a delegating shim, neither moving the use nor

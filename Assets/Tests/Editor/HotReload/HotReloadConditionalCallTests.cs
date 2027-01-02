@@ -87,6 +87,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("Note(int.TryParse(\"1\", out int one) & int.TryParse(\"2\", out int two) ? Count() : 0); one = 3; two = 4; Keep(one + two);")]
         [TestCase("Note((object)5 is int seen ? Count() : 0); seen = 7; Keep(seen);")]
         [TestCase("Note((object)\"\" is HotReloadConditionalCallHost seen ? 0 : Count()); seen = this; seen.Keep(7);")]
+        [TestCase("Note(new { Number = 1 } is var seen ? Count() : 0); seen = new { Number = 7 }; Keep(seen.Number);")]
+        [TestCase("Note(new[] { new { Number = 1 } } is var seen ? Count() : 0); seen = new[] { new { Number = 7 } }; Keep(seen[0].Number);")]
+        [TestCase("Note(new[,] { { new { Number = 1 } } } is var seen ? Count() : 0); seen = new[,] { { new { Number = 7 } } }; Keep(seen[0, 0].Number);")]
         [TestCase("Action run = () => { Note(int.TryParse(\"1\", out int seen) ? Count() : 0); seen = 7; Keep(seen); }; run();")]
         [TestCase("Note(int.TryParse(\"1\", out int _) ? Count() : 0); Keep(7);")]
         [TestCase("Note((object)5 switch { int seen => Count(), _ => 0 }); { Action<int> run = seen => Keep(seen); run(7); }")]
@@ -123,10 +126,35 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a call stays where another method of the name fits as well and is not conditional.
         /// </summary>
-        [Test]
-        public async Task Run_AnotherMethodMayBeMeant_KeepsTheCall()
+        [TestCase("HotReloadConditionalCallUnpassed.Put(this, Count());", 1)]
+        [TestCase("HotReloadConditionalCallUnpassed.Swap(this, HotReloadConditionalCallUnpassed.Another());", 0)]
+        public async Task Run_AnotherMethodMayBeMeant_KeepsTheCall(string statements, int counted)
         {
-            await AssertSumAsync(string.Empty, "HotReloadConditionalCallUnpassed.Put(this, Count());", string.Empty, 5);
+            await AssertSumAndCountAsync(string.Empty, statements, string.Empty, 5, counted);
+        }
+
+        /// <summary>
+        /// What: an edit is refused where a private method, which the patch would call in the place or for the
+        /// argument, makes a call look like one that the compiler leaves out.
+        /// </summary>
+        [TestCase("HotReloadConditionalCallUnpassed.Send(HotReloadConditionalCallUnpassed.Make(1));", "HotReloadConditionalCallUnpassed.Make(int)")]
+        [TestCase("int number = 0; HotReloadConditionalCallSink.Send(++number); Keep(number);", "HotReloadConditionalCallSink.Send(int)")]
+        public async Task Run_PrivateMethodMakesACallConditional_IsRefused(string statements, string named)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(string.Empty, statements, string.Empty);
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.Contain(named));
+        }
+
+        /// <summary>
+        /// What: the call of an added method on a value from another file, which hot reload finds by its name,
+        /// is left out like any other.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedMethodOnAValueOfAnotherFile_IsLeftOutToo()
+        {
+            await AssertSumAsync(string.Empty, "HotReloadConditionalCallUnpassed.Another().Added(Count());", AddedMethod.Replace("private", "public"), 0);
         }
 
         /// <summary>
@@ -276,18 +304,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             int expected,
             int counted)
         {
-            string path = PathOf("HotReloadConditionalCallHost.cs");
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { path },
-                WriteEdited(path, head, CompiledRun, added + "        public int Run()\n        {\n            " + statements + " return Sum;"),
-                CancellationToken.None);
-
-            HotReloadMethodOutcome outcome = result.Methods.Single(row => row.Method.Contains(".Run("));
+            HotReloadMethodOutcome outcome = await RunEditedAsync(head, statements, added);
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             HotReloadConditionalCallHost host = new HotReloadConditionalCallHost();
             Assert.That(host.Run(), Is.EqualTo(expected));
             Assert.That(host.Counted, Is.EqualTo(counted));
             return host;
+        }
+
+        private static async Task<HotReloadMethodOutcome> RunEditedAsync(string head, string statements, string added)
+        {
+            string path = PathOf("HotReloadConditionalCallHost.cs");
+            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { path },
+                WriteEdited(path, head, CompiledRun, added + "        public int Run()\n        {\n            " + statements + " return Sum;"),
+                CancellationToken.None);
+            return result.Methods.Single(row => row.Method.Contains(".Run("));
         }
 
         // The neighbor's file with a class that the edit adds, which the edited method calls.

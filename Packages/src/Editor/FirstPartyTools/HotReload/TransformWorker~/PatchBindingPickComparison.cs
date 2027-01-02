@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -63,6 +64,61 @@ internal static class PatchBindingPickComparison
         }
 
         return RunDeclaredParameterFitOrNull(patchPick, use);
+    }
+
+    /// <summary>
+    /// What: the method that the compiler would call in the patch for syntax that names none, such as a
+    /// deconstruction, where the code at <paramref name="node"/> cannot reach it and Unity's compiler
+    /// calls another one. Null otherwise.
+    /// </summary>
+    internal static ISymbol FindHiddenCompilerCallOrNull(
+        SemanticModel patchModel,
+        SyntaxNode node,
+        IAssemblySymbol targetAssembly)
+    {
+        ISymbol enclosing = patchModel.GetEnclosingSymbol(node.SpanStart);
+        INamedTypeSymbol enclosingType = enclosing as INamedTypeSymbol ?? enclosing?.ContainingType;
+        if (enclosingType == null)
+        {
+            return null;
+        }
+
+        return ImplicitCallTargets.FindCalledMethods(patchModel, node)
+                .FirstOrDefault(called => IsHidden(called, called))
+            ?? LoopMethodMadePublic.FindOrNull(patchModel, node, targetAssembly, isPublicInTheCopy: accessibility => true)
+            ?? ImplicitCallTargets.FindAddCalls(patchModel, node)
+                .Where(call => call.Method != null)
+                .SelectMany(call => TypesAskedBefore(call.Method)
+                    .SelectMany(type => type.GetMembers(call.Method.Name))
+                    .OfType<IMethodSymbol>()
+                    .Where(other => TakesTypeTheRunDeclares(other)
+                        && IsHidden(other, call.Method)
+                        && HiddenCandidateApplicability.MayTake(patchModel, call.Arguments, other, targetAssembly)))
+                .FirstOrDefault();
+
+        bool IsHidden(IMethodSymbol method, IMethodSymbol called)
+        {
+            return UnnamedReceiver.FindTypesForCall(patchModel, node, called)
+                .Select(type => new PatchUse(patchModel, node, targetAssembly, null, enclosingType, type))
+                .Any(use => IsOfThePatchedAssembly(method, use) && !IsReachable(method, use));
+        }
+
+        // Down to the one that declares the method: an overload of a class below it comes first.
+        IEnumerable<ITypeSymbol> TypesAskedBefore(IMethodSymbol called)
+        {
+            for (ITypeSymbol type = UnnamedReceiver.FindTypesForCall(patchModel, node, called)[0]; type != null; type = type.BaseType)
+            {
+                yield return type;
+                if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, called.ContainingType.OriginalDefinition))
+                {
+                    yield break;
+                }
+            }
+        }
+
+        // Why such a method although this binding calls another one: see RunDeclaredParameterFitOrNull.
+        bool TakesTypeTheRunDeclares(IMethodSymbol method) =>
+            CompiledCopyTypeMapper.HasParameterTypeTheRunDeclares(method, patchModel.Compilation, targetAssembly);
     }
 
     /// <summary>
@@ -233,9 +289,12 @@ internal static class PatchBindingPickComparison
                 || IsTargetAssembly(assembly, use));
     }
 
+    // Why one that hot reload made for an added class as well: the class is code of the target assembly, and
+    // the patch is compiled against a copy of it with the same changes.
     private static bool IsTargetAssembly(IAssemblySymbol assembly, PatchUse use)
     {
-        return use.TargetAssembly != null && assembly.Identity.Equals(use.TargetAssembly.Identity);
+        return use.TargetAssembly != null && assembly.Identity.Equals(use.TargetAssembly.Identity)
+            || IntroducedTypeAssemblies.Include(assembly);
     }
 
     // Why a member of the target assembly that every type of it may reach counts as reachable

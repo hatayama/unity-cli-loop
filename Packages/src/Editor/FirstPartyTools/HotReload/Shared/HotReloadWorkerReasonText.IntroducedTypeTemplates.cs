@@ -53,6 +53,20 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 HotReloadWorkerReasonCode.IntroducedTypeConstChanged,
                 Plain("Changed const requires a compile: {0} referenced by {1}", 2));
             templates.Add(
+                HotReloadWorkerReasonCode.IntroducedTypeAddedMemberOutsideAMethod,
+                Plain(
+                    "Introduced type requires a compile: {0} uses the added member '{1}' outside the body of an "
+                    + "ordinary method or a getter-only property, where a member of the last compile would run "
+                    + "in its place",
+                    2));
+            templates.Add(
+                HotReloadWorkerReasonCode.IntroducedTypeLoopMethodMadePublic,
+                Plain(
+                    "Introduced type requires a compile: {0} has a 'foreach' that would call '{1}', which "
+                    + "Unity's compiler passes over for the interface, since it is not public. To keep the type "
+                    + "in hot reload, loop over a variable of the interface type",
+                    2));
+            templates.Add(
                 HotReloadWorkerReasonCode.IntroducedTypeDelegate,
                 Plain("Delegate introduced type requires a compile: {0}", 1));
             templates.Add(

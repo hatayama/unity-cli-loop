@@ -961,8 +961,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: an existing method of a file brought back to re-bind its active patches, whose
         /// body subscribes an added method group to an event the host added, is Skipped rather
         /// than Failed once a later reload no longer brings the host back, and its reason names
-        /// the host file to pass. The host's raiser is kept Skipped (nameof of the event) so the
-        /// host has nothing active and comes back only for its retry.
+        /// the host file to pass. The host's raiser is kept Skipped (it reads the event through
+        /// '?.') so the host has nothing active and comes back only for its retry.
         /// </summary>
         [Test]
         public async Task Run_ReappliedSiblingBodyNoLongerBinds_IsSkippedAndNamesTheMissingFile()

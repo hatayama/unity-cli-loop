@@ -30,12 +30,15 @@ internal static class IntroducedTypeAddedMemberStubs
         List<string> fingerprintKeys = new List<string>();
         List<string> methodKeys = new List<string>();
         List<TextChange> bodyChanges = new List<TextChange>();
+        ISymbol replacedMember = null;
         for (int index = 0; index < memberIndex.OrderedKeys.Count; index++)
         {
             string memberKey = memberIndex.OrderedKeys[index];
             IMethodSymbol patchedMethod = FindPatchableMethod(members[index], memberKey, memberIndex, semanticModel);
             if (patchedMethod == null)
             {
+                replacedMember = replacedMember
+                    ?? classifier.FindReplacedWithoutAnErrorOrNull(new[] { members[index] }, semanticModel);
                 continue;
             }
 
@@ -63,12 +66,9 @@ internal static class IntroducedTypeAddedMemberStubs
             }
         }
 
-        if (fingerprintKeys.Count == 0)
-        {
-            return IntroducedTypeStubPlan.None;
-        }
-
-        return new IntroducedTypeStubPlan(fingerprintKeys, methodKeys, bodyChanges);
+        return fingerprintKeys.Count == 0 && replacedMember == null
+            ? IntroducedTypeStubPlan.None
+            : new IntroducedTypeStubPlan(fingerprintKeys, methodKeys, bodyChanges, replacedMember);
     }
 
     // The method whose patch replaces the member's body: the method itself, or the getter of a

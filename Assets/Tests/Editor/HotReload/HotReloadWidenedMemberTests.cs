@@ -81,6 +81,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a lambda that uses such a member only in a call that the compiler leaves out is applied.
+        /// </summary>
+        [Test]
+        public async Task Run_MemberMadePublicInACallThatIsLeftOut_IsApplied()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "internal int Method(int",
+                "public int Method(int",
+                "return -1;",
+                "Func<int> run = () => { HotReloadConditionalCallUnpassed.Take(Method(1)); return 9; }; return run();");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadWidenedMemberHost().Run(), Is.EqualTo(9));
+        }
+
+        /// <summary>
         /// What: a subscription to such an event is refused in a lambda, also when the event belongs to
         /// a generic class, and applied in the method's own statements.
         /// </summary>

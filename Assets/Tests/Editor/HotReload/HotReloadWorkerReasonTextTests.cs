@@ -405,6 +405,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "to the compiler, such as 'foreach' or a deconstruction; hot reload redirects only calls "
                 + "that the source names. Call it by name in a method body, or run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedMemberOnAValueOfTheLastCompile,
+                new[] { "Outer.Inner.Add(int)" },
+                "Uses the added member 'Outer.Inner.Add(int)' with a value from code that this reload was not "
+                + "given, where a member of the last compile would run in its place. Assign the value to a "
+                + "variable declared with the edited class, not with 'var', and use that variable, calling a "
+                + "method by its name, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },
                 "Calls the added method 'Outer.Inner.Ping()', which this reload skipped; the Skipped row "
@@ -957,6 +964,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadWorkerReasonCode.IntroducedTypeConstChanged,
                 new[] { "Example.Other.Limit", "Example.Type" },
                 "Changed const requires a compile: Example.Other.Limit referenced by Example.Type");
+            yield return Case(
+                HotReloadWorkerReasonCode.IntroducedTypeAddedMemberOutsideAMethod,
+                new[] { "Example.Type", "Example.Other.Length" },
+                "Introduced type requires a compile: Example.Type uses the added member 'Example.Other.Length' "
+                + "outside the body of an ordinary method or a getter-only property, where a member of the last "
+                + "compile would run in its place");
+            yield return Case(
+                HotReloadWorkerReasonCode.IntroducedTypeLoopMethodMadePublic,
+                new[] { "Example.Type", "Example.Other.GetEnumerator()" },
+                "Introduced type requires a compile: Example.Type has a 'foreach' that would call "
+                + "'Example.Other.GetEnumerator()', which Unity's compiler passes over for the interface, since "
+                + "it is not public. To keep the type in hot reload, loop over a variable of the interface type");
             yield return Case(
                 HotReloadWorkerReasonCode.IntroducedTypeDelegate,
                 new[] { "Example.Handler" },

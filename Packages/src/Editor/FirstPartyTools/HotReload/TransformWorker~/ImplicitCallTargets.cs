@@ -70,6 +70,21 @@ internal static class ImplicitCallTargets
             .Select(target => AccessibilityRules.UnreducedMethod(target.Method));
     }
 
+    /// <summary>
+    /// What a collection initializer passes to Add for each element, with the method that is called, or
+    /// null where none is found. Nothing for any other node.
+    /// </summary>
+    internal static IEnumerable<(ExpressionSyntax[] Arguments, IMethodSymbol Method)> FindAddCalls(
+        SemanticModel semanticModel,
+        SyntaxNode node)
+    {
+        return node is InitializerExpressionSyntax initializer && node.IsKind(SyntaxKind.CollectionInitializerExpression)
+            ? initializer.Expressions.Select(element => (
+                element is InitializerExpressionSyntax list ? list.Expressions.ToArray() : new[] { element },
+                semanticModel.GetCollectionInitializerSymbolInfo(element).Symbol as IMethodSymbol))
+            : Enumerable.Empty<(ExpressionSyntax[], IMethodSymbol)>();
+    }
+
     private static WorkerReason FindReasonOrNull(SemanticModel semanticModel, SyntaxNode node, out bool metMissingTarget)
     {
         metMissingTarget = false;
@@ -112,7 +127,7 @@ internal static class ImplicitCallTargets
                     assignment.Left);
             case InitializerExpressionSyntax initializer
                 when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
-                return CollectionInitializerTargets(semanticModel, initializer);
+                return FindAddCalls(semanticModel, initializer).Select(call => (call.Method, CollectionInitializerConstruct));
             case SelectOrGroupClauseSyntax selectOrGroup:
                 return Single(semanticModel.GetSymbolInfo(selectOrGroup).Symbol, QueryConstruct);
             case OrderingSyntax ordering:
@@ -292,8 +307,11 @@ internal static class ImplicitCallTargets
                 partTargets.ElementAtOrDefault(index))));
     }
 
+    /// <summary>
+    /// The types of the parts that the deconstruction takes the value into.
+    /// </summary>
     // Why the last parameters: the first one of an extension method is the value itself.
-    private static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
+    internal static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
     {
         if (info.Method != null)
         {
@@ -306,18 +324,6 @@ internal static class ImplicitCallTargets
         return valueType is INamedTypeSymbol { IsTupleType: true } tuple
             ? tuple.TupleElements.Select(element => element.Type).ToArray()
             : Array.Empty<ITypeSymbol>();
-    }
-
-    private static IEnumerable<(IMethodSymbol, string)> CollectionInitializerTargets(
-        SemanticModel semanticModel,
-        InitializerExpressionSyntax initializer)
-    {
-        foreach (ExpressionSyntax element in initializer.Expressions)
-        {
-            yield return (
-                semanticModel.GetCollectionInitializerSymbolInfo(element).Symbol as IMethodSymbol,
-                CollectionInitializerConstruct);
-        }
     }
 
     // The handler conversion the expression goes through, whether it is an argument, a local's

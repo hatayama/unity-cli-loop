@@ -134,12 +134,20 @@ internal static class AddedFieldSkipEvaluator
                 semanticModel,
                 initializer,
                 runsElsewhereAsAWhole: true,
-                compiledTypes) != null)
+                compiledTypes,
+                sourceUnit.ConditionalCalls) != null
+            || UnpassedHidingMemberLookup.FindAll(semanticModel, sourceUnit.PatchBinding, initializer).Any())
         {
             return true;
         }
 
-        foreach (SyntaxNode node in initializer.DescendantNodesAndSelf())
+        SyntaxNode[] nodesThatRun = sourceUnit.ConditionalCalls.FindNodesThatRun(initializer).ToArray();
+        if (CompiledCopyUseGuard.FindSkipReasonOrNull(nodesThatRun, semanticModel, home.AssemblySymbol) != null)
+        {
+            return true;
+        }
+
+        foreach (SyntaxNode node in nodesThatRun)
         {
             if (NameofRules.IsInsideNameofArgument(node))
             {
@@ -153,17 +161,9 @@ internal static class AddedFieldSkipEvaluator
                 return true;
             }
 
-            if (LeavesHiddenCandidateUnbound(semanticModel, node)
-                || CallsHiddenAccessor(semanticModel, node)
-                || LeavesCallOfAddedMemberToTheCompiler(semanticModel, node, compiledTypes)
-                || ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null)
-            {
-                return true;
-            }
-
             // Asked before the element's own kind is decided: an element that is itself a creation
-            // still reaches the collection through this Add.
-            if (HasUnreachableCollectionAdd(node, semanticModel, home))
+            // still reaches the collection through an Add.
+            if (CallsOutOfReach(semanticModel, node, home, compiledTypes))
             {
                 return true;
             }
@@ -195,6 +195,20 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return false;
+    }
+
+    // What the node calls without naming it, or names without a binding.
+    private static bool CallsOutOfReach(
+        SemanticModel semanticModel,
+        SyntaxNode node,
+        WorkerTypeHome home,
+        AddedEventLookup compiledTypes)
+    {
+        return LeavesHiddenCandidateUnbound(semanticModel, node)
+            || CallsHiddenAccessor(semanticModel, node)
+            || LeavesCallOfAddedMemberToTheCompiler(semanticModel, node, compiledTypes)
+            || ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null
+            || HasUnreachableCollectionAdd(node, semanticModel, home);
     }
 
     // Why beside the check of the names: the source names no method there, and the one of the compiled

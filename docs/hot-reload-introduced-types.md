@@ -45,6 +45,7 @@ declares it stays in the tree, the rest of the reload continues, and the respons
 | Type marked `[Serializable]` | `Serializable introduced type requires a compile: <type>` |
 | Type declaring a `[ModuleInitializer]` method | `Module initializer introduced type requires a compile: <type>` |
 | Internal, protected internal, or private protected override of a compiled or retained base member | `Internal override in an introduced type requires a compile: <type>.<member>` |
+| Use of an added member where hot reload cannot patch it, such as in a constructor or the value of a field, while the last compile has another member of that name | `Introduced type requires a compile: <type> uses the added member '<member>' …` |
 | Delegate | `Delegate introduced type requires a compile: <type>` |
 | Any other type kind | `Unsupported introduced type requires a compile: <type>` |
 | Nested type added to a type the assembly already holds | `Nested type requires a compile: <type>` |
