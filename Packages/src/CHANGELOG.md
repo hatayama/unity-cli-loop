@@ -1,5 +1,36 @@
 # Changelog
 
+## [3.48.0](https://github.com/hatayama/unity-cli-loop/compare/v3.47.0...v3.48.0) (2027-01-02)
+
+
+### Features
+
+* capture what any camera of the scene sees with screenshot --camera ([#3916](https://github.com/hatayama/unity-cli-loop/issues/3916)) ([77a9018](https://github.com/hatayama/unity-cli-loop/commit/77a9018dd52f20236102621ff07d4ea5c39902ae))
+* create a Unity project that is ready for uloop with one command ([#3928](https://github.com/hatayama/unity-cli-loop/issues/3928)) ([80e5ec1](https://github.com/hatayama/unity-cli-loop/commit/80e5ec1bb201328b14d8dc0367ebd052c86410d2))
+* run the EditMode and PlayMode tests with one run-tests command ([#3915](https://github.com/hatayama/unity-cli-loop/issues/3915)) ([e16b299](https://github.com/hatayama/unity-cli-loop/commit/e16b299ef90257b2763674d9a18711332e8be351))
+
+
+### Bug Fixes
+
+* a hot-reloaded edit of a short method shows in the running game ([#3922](https://github.com/hatayama/unity-cli-loop/issues/3922)) ([0c4fe72](https://github.com/hatayama/unity-cli-loop/commit/0c4fe72380ae8b7317524be6e27b76ebc82ccd22))
+* a rendering screenshot shows the scene as it is outside Play Mode ([#3918](https://github.com/hatayama/unity-cli-loop/issues/3918)) ([6673c8a](https://github.com/hatayama/unity-cli-loop/commit/6673c8a61441adc9ba0c0e2232a0efb5177f01ae))
+* hot reload applies += and -= on events other assemblies cannot reach ([#3941](https://github.com/hatayama/unity-cli-loop/issues/3941)) ([7a4d98c](https://github.com/hatayama/unity-cli-loop/commit/7a4d98c339a622e746535604d02870367bb59179))
+* hot reload applies conditional calls, nested initializers and classes among directives ([#3945](https://github.com/hatayama/unity-cli-loop/issues/3945)) ([4cbc0e3](https://github.com/hatayama/unity-cli-loop/commit/4cbc0e39eecb51681bbffc8d1c90c8dbf20a1122))
+* hot reload keeps the caller's name and refuses uses that would fail when they run ([#3943](https://github.com/hatayama/unity-cli-loop/issues/3943)) ([0cf55da](https://github.com/hatayama/unity-cli-loop/commit/0cf55dae6843b59ba9b465259a351f2c558cc3ee))
+* hot reload refuses a use that would reach another member than the source means ([#3947](https://github.com/hatayama/unity-cli-loop/issues/3947)) ([1abdb99](https://github.com/hatayama/unity-cli-loop/commit/1abdb9905aa4329393a6ed627773e22eb844dab9))
+* hot reload refuses an added member that only the compiler calls ([#3944](https://github.com/hatayama/unity-cli-loop/issues/3944)) ([48a914e](https://github.com/hatayama/unity-cli-loop/commit/48a914e1415b9f32bc83de60d45f34908869218b))
+* hot reload refuses two more kinds of getter use it cannot run ([#3936](https://github.com/hatayama/unity-cli-loop/issues/3936)) ([e928739](https://github.com/hatayama/unity-cli-loop/commit/e928739da49a9d820df265ebd2726a1fc2ee5e27))
+* hot reload works in a project with a long path on Windows ([#3924](https://github.com/hatayama/unity-cli-loop/issues/3924)) ([aa279c7](https://github.com/hatayama/unity-cli-loop/commit/aa279c70b0169f020fd1abaf25e8861d185592e7))
+* launch stops waiting for an Editor that answers but cannot run C# ([#3930](https://github.com/hatayama/unity-cli-loop/issues/3930)) ([3f61c2a](https://github.com/hatayama/unity-cli-loop/commit/3f61c2a146c0c2858beb61a5cda3cc788c3065a2))
+* run-tests finds the PlayMode tests on every run in Unity 6000.6 ([#3917](https://github.com/hatayama/unity-cli-loop/issues/3917)) ([b6cde7c](https://github.com/hatayama/unity-cli-loop/commit/b6cde7c7e8b06333228d05dcc9412ed74f1f8bd4))
+* the package's windows open in a project with a long path on Windows ([#3926](https://github.com/hatayama/unity-cli-loop/issues/3926)) ([3c13a18](https://github.com/hatayama/unity-cli-loop/commit/3c13a180b715ab41b73a04f664765556949bba5d))
+* the Recordings window's buttons keep their width while active ([#3927](https://github.com/hatayama/unity-cli-loop/issues/3927)) ([669b20d](https://github.com/hatayama/unity-cli-loop/commit/669b20df32a34b4c044e8f5feb7d3943e8fd75d8))
+
+
+### Performance Improvements
+
+* run-tests answers as soon as the tests and their cleanup are done ([#3914](https://github.com/hatayama/unity-cli-loop/issues/3914)) ([75a6a3a](https://github.com/hatayama/unity-cli-loop/commit/75a6a3afe42dba858ebec9c2528f86545eafa25d))
+
 ## [3.47.0](https://github.com/hatayama/unity-cli-loop/compare/v3.46.0...v3.47.0) (2026-12-29)
 
 
