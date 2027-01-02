@@ -105,12 +105,11 @@ internal static class ImplicitCallTargets
             case CommonForEachStatementSyntax forEach:
                 return ForEachTargets(semanticModel, forEach);
             case AssignmentExpressionSyntax assignment when IsDeconstruction(assignment):
-                return DeconstructionTargets(semanticModel.GetDeconstructionInfo(assignment))
-                    .Concat(ConversionTargets(
-                        semanticModel,
-                        semanticModel.GetTypeInfo(assignment.Right).Type,
-                        assignment.Left,
-                        DeconstructionConstruct));
+                return DeconstructionTargets(
+                    semanticModel,
+                    semanticModel.GetDeconstructionInfo(assignment),
+                    semanticModel.GetTypeInfo(assignment.Right).Type,
+                    assignment.Left);
             case InitializerExpressionSyntax initializer
                 when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
                 return CollectionInitializerTargets(semanticModel, initializer);
@@ -228,35 +227,28 @@ internal static class ImplicitCallTargets
             }
         }
 
-        if (forEach is ForEachVariableStatementSyntax forEachVariable)
-        {
-            foreach ((IMethodSymbol, string) target in DeconstructionTargets(
-                         semanticModel.GetDeconstructionInfo(forEachVariable)))
-            {
-                yield return target;
-            }
-        }
-
-        ExpressionSyntax variable = (forEach as ForEachStatementSyntax)?.Type
-            ?? ((ForEachVariableStatementSyntax)forEach).Variable;
-        foreach ((IMethodSymbol, string) target in ConversionTargets(
-                     semanticModel, info.ElementType, variable, ForEachConstruct))
+        IEnumerable<(IMethodSymbol, string)> stored = forEach is ForEachVariableStatementSyntax parts
+            ? DeconstructionTargets(
+                semanticModel, semanticModel.GetDeconstructionInfo(parts), info.ElementType, parts.Variable)
+            : ConversionTargets(
+                semanticModel, info.ElementType, ((ForEachStatementSyntax)forEach).Type, ForEachConstruct);
+        foreach ((IMethodSymbol, string) target in stored)
         {
             yield return target;
         }
     }
 
-    // The conversions of a value that the compiler stores in the variables that a node declares or names.
+    // The conversions of a value that the compiler stores in the variable that a node declares or names.
     private static IEnumerable<(IMethodSymbol, string)> ConversionTargets(
         SemanticModel semanticModel,
         ITypeSymbol valueType,
-        ExpressionSyntax variables,
+        ExpressionSyntax variable,
         string construct)
     {
         return OperatorCallTargets.FindConversionOperators(
                 semanticModel.Compilation,
                 valueType,
-                semanticModel.GetTypeInfo(variables).Type)
+                semanticModel.GetTypeInfo(variable).Type)
             .Select(method => (method, construct));
     }
 
@@ -268,24 +260,50 @@ internal static class ImplicitCallTargets
             && assignment.Left is TupleExpressionSyntax or DeclarationExpressionSyntax;
     }
 
-    private static IEnumerable<(IMethodSymbol, string)> DeconstructionTargets(DeconstructionInfo info)
+    // The methods that take a value apart, and the conversions of the parts. The target is null for a
+    // part that 'var' declares, which has the type of the part.
+    private static IEnumerable<(IMethodSymbol, string)> DeconstructionTargets(
+        SemanticModel semanticModel,
+        DeconstructionInfo info,
+        ITypeSymbol valueType,
+        ExpressionSyntax target)
     {
         // Why nothing else of a single value: Roslyn throws when it is asked for the parts of one that
-        // a user-defined conversion stores.
-        if (info.Conversion is Conversion conversion)
+        // a user-defined conversion stores. Why by the types: the conversion does not name the methods
+        // for the elements of a tuple.
+        if (info.Conversion != null)
         {
-            yield return (conversion.MethodSymbol, DeconstructionConstruct);
-            yield break;
+            return target == null
+                ? Enumerable.Empty<(IMethodSymbol, string)>()
+                : ConversionTargets(semanticModel, valueType, target, DeconstructionConstruct);
         }
 
-        yield return (info.Method, DeconstructionConstruct);
-        foreach (DeconstructionInfo nested in info.Nested)
+        ITypeSymbol[] partTypes = PartTypesOf(info, valueType);
+        ExpressionSyntax[] partTargets = (target as TupleExpressionSyntax)?.Arguments
+            .Select(argument => argument.Expression)
+            .ToArray() ?? Array.Empty<ExpressionSyntax>();
+        return Single(info.Method, DeconstructionConstruct).Concat(info.Nested.SelectMany((part, index) =>
+            DeconstructionTargets(
+                semanticModel,
+                part,
+                partTypes.ElementAtOrDefault(index),
+                partTargets.ElementAtOrDefault(index))));
+    }
+
+    // Why the last parameters: the first one of an extension method is the value itself.
+    private static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
+    {
+        if (info.Method != null)
         {
-            foreach ((IMethodSymbol, string) target in DeconstructionTargets(nested))
-            {
-                yield return target;
-            }
+            return info.Method.Parameters
+                .Skip(info.Method.Parameters.Length - info.Nested.Length)
+                .Select(parameter => parameter.Type)
+                .ToArray();
         }
+
+        return valueType is INamedTypeSymbol { IsTupleType: true } tuple
+            ? tuple.TupleElements.Select(element => element.Type).ToArray()
+            : Array.Empty<ITypeSymbol>();
     }
 
     private static IEnumerable<(IMethodSymbol, string)> CollectionInitializerTargets(

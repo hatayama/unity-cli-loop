@@ -57,6 +57,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public int HandlerCount => Changed?.GetInvocationList().Length ?? 0;
 
+        public int this[string text] => text.Length;
+
         internal int this[int index] => index + 7;
 
         internal int Method(int added)
@@ -275,6 +277,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     internal sealed class HotReloadWidenedMemberDerivedEqual : HotReloadWidenedMemberEqual
     {
+    }
+
+    /// <summary>
+    /// An extension method that takes a generic value apart.
+    /// </summary>
+    public static class HotReloadWidenedMemberBoxExtensions
+    {
+        public static void Deconstruct<T>(this HotReloadWidenedMemberBox<T> box, out (T, int) pair, out int rest)
+        {
+            pair = (default, 1);
+            rest = 2;
+        }
     }
 
     /// <summary>
