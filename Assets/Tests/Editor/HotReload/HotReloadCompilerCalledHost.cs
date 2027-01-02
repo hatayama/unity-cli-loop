@@ -1,0 +1,73 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// Methods that the compiler calls for other syntax, with an answer of their own. A method that an
+    /// edit adds to the class below hides them.
+    /// </summary>
+    public class HotReloadCompilerCalledBase : IEnumerable<int>
+    {
+        public int Sum { get; protected set; }
+
+        public void Deconstruct(out int first, out int second)
+        {
+            first = 1;
+            second = 2;
+        }
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            yield return 3;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
+
+        public int Select(Func<int, int> selector)
+        {
+            return selector(4);
+        }
+
+        public void Add(int number)
+        {
+            Sum += number;
+        }
+
+        public int Length => 6;
+
+        public int this[int index] => index;
+
+        public TaskAwaiter<int> GetAwaiter()
+        {
+            return Task.FromResult(5).GetAwaiter();
+        }
+    }
+
+    /// <summary>
+    /// The class that the tests edit.
+    /// </summary>
+    public class HotReloadCompilerCalledHost : HotReloadCompilerCalledBase
+    {
+        public int Run()
+        {
+            return -1;
+        }
+
+        public Task<int> RunAsync()
+        {
+            return Task.FromResult(-1);
+        }
+
+        public int Value
+        {
+            get { return -1; }
+        }
+    }
+}

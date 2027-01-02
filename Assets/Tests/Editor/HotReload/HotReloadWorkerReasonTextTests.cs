@@ -404,6 +404,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "Added-method calls through conditional access are skipped; there is no rewrite shape. "
                 + "Run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedMemberCalledByTheCompiler,
+                new[] { "Outer.Inner.GetEnumerator()" },
+                "Uses the added member 'Outer.Inner.GetEnumerator()' through syntax that leaves the call "
+                + "to the compiler, such as 'foreach' or a deconstruction; hot reload redirects only calls "
+                + "that the source names. Call it by name in a method body, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },
                 "Calls the added method 'Outer.Inner.Ping()', which this reload skipped; the Skipped row "

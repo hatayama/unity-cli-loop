@@ -129,11 +129,12 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
+        AddedEventLookup compiledTypes = new AddedEventLookup(home, sourceUnit, semanticModel);
         if (OutOfReachUseGuard.FindSkipReasonOrNull(
                 semanticModel,
                 initializer,
                 runsElsewhereAsAWhole: true,
-                new AddedEventLookup(home, sourceUnit, semanticModel)) != null)
+                compiledTypes) != null)
         {
             return true;
         }
@@ -154,6 +155,7 @@ internal static class AddedFieldSkipEvaluator
 
             if (LeavesHiddenCandidateUnbound(semanticModel, node)
                 || CallsHiddenAccessor(semanticModel, node)
+                || LeavesCallOfAddedMemberToTheCompiler(semanticModel, node, compiledTypes)
                 || ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null)
             {
                 return true;
@@ -193,6 +195,19 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return false;
+    }
+
+    // Why beside the check of the names: the source names no method there, and the one of the compiled
+    // type that the added one hides would run instead.
+    private static bool LeavesCallOfAddedMemberToTheCompiler(
+        SemanticModel semanticModel,
+        SyntaxNode node,
+        AddedEventLookup compiledTypes)
+    {
+        return ImplicitCallTargets.FindCalledMethods(semanticModel, node)
+            .Select(method => method.OriginalDefinition)
+            .Any(method => compiledTypes.FindCompiledDeclaringTypeOrNull(method.ContainingType) is INamedTypeSymbol compiledType
+                && CompiledMemberMatcher.FindRunningMemberOrNull(compiledType, method) == null);
     }
 
     // Why only a nested type: one that the edit adds beside the others is compiled along with the

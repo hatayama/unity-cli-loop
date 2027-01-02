@@ -1,0 +1,13 @@
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// The class that the tests add an extension method to, in a file of its own.
+    /// </summary>
+    public static class HotReloadCompilerCalledExtensions
+    {
+        public static int Doubled(this int number)
+        {
+            return number * 2;
+        }
+    }
+}

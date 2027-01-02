@@ -148,6 +148,16 @@ internal static class AddedCallSiteGuard
             return (DescribeAddedMethodGroup(methodGroup, groupMethod), null);
         }
 
+        WorkerReason compilerCallReason = AddedCompilerCallGuard.FindSkipReasonOrNull(
+            bodyNode,
+            semanticModel,
+            addedMethodCatalog,
+            addedPropertyCatalog);
+        if (compilerCallReason != null)
+        {
+            return (compilerCallReason, null);
+        }
+
         WorkerReason propertyReason = AddedPropertyBodyScan.EvaluateAddedPropertySkipReason(
             bodyNode,
             semanticModel,
