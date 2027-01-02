@@ -22,6 +22,7 @@ using Microsoft.CodeAnalysis.Text;
 internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
 {
     internal readonly SemanticModel _semanticModel;
+    private readonly ConditionalCalls _conditionalCalls;
     internal readonly INamedTypeSymbol _targetType;
     internal readonly AccessorPlan _accessorPlan;
     internal readonly AddedMethodCatalog _addedMethodCatalog;
@@ -38,7 +39,7 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
     // closureScopeBody is the method body whose closures alone take accessor rewrites (a
     // transplanted body); null rewrites every inaccessible access the plan covers.
     public ShimBodyRewriter(
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         INamedTypeSymbol targetType,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
@@ -46,7 +47,8 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         AddedPropertyCatalog addedPropertyCatalog = null,
         SyntaxNode closureScopeBody = null)
     {
-        _semanticModel = semanticModel;
+        _semanticModel = sourceUnit.SemanticModel;
+        _conditionalCalls = sourceUnit.ConditionalCalls;
         _targetType = targetType;
         _accessorPlan = accessorPlan;
         _addedMethodCatalog = addedMethodCatalog ?? new AddedMethodCatalog();
@@ -68,6 +70,12 @@ internal sealed class ShimBodyRewriter : CSharpSyntaxRewriter
         }
 
         return _closureScope == null || _closureScope.Contains(node);
+    }
+
+    // Why before the rewrites: each of them makes a call that the compiler does not leave out.
+    public override SyntaxNode Visit(SyntaxNode node)
+    {
+        return _conditionalCalls.FindReplacementOrNull(node) ?? base.Visit(node);
     }
 
     public override SyntaxNode VisitThisExpression(ThisExpressionSyntax node)

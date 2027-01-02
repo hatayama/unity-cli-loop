@@ -141,7 +141,7 @@ internal static class WorkerGroupPipeline
             projectRelativePathsByBindingTree[transformUnit.BindingSyntaxTree] = transformUnit.Input.ProjectRelativePath;
         }
 
-        PatchBindingCompilation patchBinding = new PatchBindingCompilation(compilation);
+        PatchBindingCompilation patchBinding = new PatchBindingCompilation(compilation, targetAssemblyWithAllMembers);
         // Why every tree of the compilation: a partial type's explicit implementation can sit in a
         // part another file declares, and the type's members are read across all of its parts.
         ExplicitImplementationMatcher explicitImplementations = new ExplicitImplementationMatcher(
@@ -479,7 +479,9 @@ internal static class WorkerGroupPipeline
 
         return new WorkerOutput
         {
-            ShimSource = ShimSourceEmitter.Emit(shimTypes),
+            ShimSource = ShimSourceEmitter.Emit(
+                shimTypes,
+                FileSymbols.DefinedByAnyOf(units.Where(unit => unit.SyntaxTree != null).Select(unit => unit.SyntaxTree))),
             Entries = entries.ToArray(),
             Skipped = skipped.ToArray(),
             Files = files,

@@ -394,11 +394,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             TransformWorkerIntroducedTypeDto publicBranch = await PrepareSwitchedAsync(source, true);
             TransformWorkerIntroducedTypeDto internalBranch = await PrepareSwitchedAsync(source, false);
 
-            Assert.That(publicBranch.source, Does.Contain(declaration));
-            Assert.That(
-                internalBranch.source,
-                Does.Contain(declaration.Replace("    internal\n", "    public\n", StringComparison.Ordinal)));
+            Assert.That(ActiveTokens(publicBranch), Does.Contain("{ public sealed class Switched { } }"));
+            Assert.That(ActiveTokens(internalBranch), Does.Contain("{ public sealed class Switched { } }"));
             Assert.That(internalBranch.declarationFingerprint, Is.Not.EqualTo(publicBranch.declarationFingerprint));
+        }
+
+        private static string ActiveTokens(TransformWorkerIntroducedTypeDto type)
+        {
+            return string.Join(" ", type.source.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
         }
 
         /// <summary>

@@ -175,6 +175,7 @@ internal static class PropertyGetterClassifier
         (WorkerReason addedCallSiteSkip, string calledAddedMethodKey) = AddedCallSiteGuard.EvaluateAddedCallSiteSkipReason(
             accessorBodyNode,
             semanticModel,
+            new ConditionalCalls(semanticModel, patchBinding),
             addedMethodCatalog,
             addedFieldCatalog,
             addedPropertyCatalog,

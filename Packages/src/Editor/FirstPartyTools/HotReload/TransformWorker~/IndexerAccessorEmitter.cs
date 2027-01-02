@@ -148,7 +148,7 @@ internal static class IndexerAccessorEmitter
         MethodDeclarationSyntax rewrittenMethod = RewriteAccessorBody(
             target,
             typeState.TypeSymbol,
-            typeState.SourceUnit.SemanticModel,
+            typeState.SourceUnit,
             decision.UsesDelegation ? shim.ShimType.AccessorPlan : null,
             addedMethodCatalog,
             addedFieldCatalog,
@@ -248,14 +248,14 @@ internal static class IndexerAccessorEmitter
     private static MethodDeclarationSyntax RewriteAccessorBody(
         IndexerAccessorTarget target,
         INamedTypeSymbol targetType,
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
         AddedPropertyCatalog addedPropertyCatalog)
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
-            semanticModel,
+            sourceUnit,
             targetType,
             accessorPlan,
             addedMethodCatalog,

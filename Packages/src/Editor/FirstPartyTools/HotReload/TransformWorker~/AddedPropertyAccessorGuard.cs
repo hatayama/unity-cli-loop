@@ -179,6 +179,7 @@ internal static class AddedPropertyAccessorGuard
         (WorkerReason callSiteReason, _) = AddedCallSiteGuard.EvaluateAddedCallSiteSkipReason(
             bodyNode,
             typeState.SourceUnit.SemanticModel,
+            typeState.SourceUnit.ConditionalCalls,
             addedMethodCatalog,
             addedFieldCatalog,
             addedPropertyCatalog,

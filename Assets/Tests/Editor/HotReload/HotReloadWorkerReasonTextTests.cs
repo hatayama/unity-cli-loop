@@ -220,11 +220,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "Calls a base method the compiled assembly does not hold yet (added or re-signatured since the "
                 + "last compile); run 'uloop compile'.");
             yield return Case(
-                HotReloadWorkerReasonCode.MethodTransformBaseCallConditionalTarget,
-                NoArgs,
-                "Calls a base method marked [Conditional]; the compiler removes such a call when the symbol is "
-                + "not defined, and hot reload cannot do the same; run 'uloop compile'.");
-            yield return Case(
                 HotReloadWorkerReasonCode.MethodTransformBaseCallAmbiguousTarget,
                 NoArgs,
                 "Calls a base method whose type declares another method with the same name and the same "
@@ -698,11 +693,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "Subscribes to the event 'Ns.Publisher.Changed', which this edit adds or changes; the compiled "
                 + "assembly does not have the event as it is declared now, so the subscription needs 'uloop compile'.");
             yield return Case(
-                HotReloadWorkerReasonCode.EventNameof,
-                NoArgs,
-                "Methods that name a field-like event inside nameof are skipped; the shim is a different "
-                + "type and cannot keep the bare event name. Use uloop compile.");
-            yield return Case(
                 HotReloadWorkerReasonCode.EventConditionalReceiver,
                 NoArgs,
                 "Methods that raise or read a field-like event through a conditional receiver "
@@ -858,10 +848,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadWorkerReasonCode.AccessorRefReturningMethodNoShape,
                 NoArgs,
                 "inaccessible methods that return by ref have no accessor rewrite shape.");
-            yield return Case(
-                HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten,
-                NoArgs,
-                "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them when the condition symbol is not defined.");
             yield return Case(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
                 NoArgs,

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using io.github.hatayama.UnityCliLoop.FirstPartyTools;
@@ -12,12 +13,12 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 internal static class AddedCompilerCallGuard
 {
     internal static WorkerReason FindSkipReasonOrNull(
-        SyntaxNode code,
+        IEnumerable<SyntaxNode> nodesThatRun,
         SemanticModel semanticModel,
         AddedMethodCatalog addedMethods,
         AddedPropertyCatalog addedProperties)
     {
-        IMethodSymbol added = code.DescendantNodesAndSelf()
+        IMethodSymbol added = nodesThatRun
             .SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node))
             .Select(method => method.OriginalDefinition)
             .FirstOrDefault(method => IsAdded(method, addedMethods, addedProperties));

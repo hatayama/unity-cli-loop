@@ -17,7 +17,7 @@ using Microsoft.CodeAnalysis.Text;
 
 internal static class ShimSourceEmitter
 {
-    public static string Emit(List<ShimTypeBuilder> shimTypes)
+    public static string Emit(List<ShimTypeBuilder> shimTypes, IEnumerable<string> definedSymbols)
     {
         if (shimTypes.Count == 0)
         {
@@ -64,9 +64,16 @@ internal static class ShimSourceEmitter
         unit = InjectLineDirectives(unit, projectRelativePathsByShimTypeName);
 
         StringBuilder builder = new StringBuilder();
+        // Why needed: without the symbols of a file the patch's compiler leaves out the calls of
+        // [Conditional] methods that the file makes.
+        foreach (string symbol in definedSymbols)
+        {
+            builder.AppendLine("#define " + symbol);
+        }
+
         builder.AppendLine(
             "// Generated shims mirror user method signatures verbatim; repo style rules apply to hand-written code only.");
-        builder.Append(unit.ToFullString());
+        builder.Append(CopiedSource.TextOfPart(unit));
         return builder.ToString();
     }
 

@@ -69,5 +69,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             get { return -1; }
         }
+
+        [System.Diagnostics.Conditional("ULOOP_COMPILER_CALLED_TEST")]
+        public static void Trace(object value)
+        {
+        }
     }
 }

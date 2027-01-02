@@ -100,6 +100,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase(AddedParts, "Deconstruct(out int first, out int second); return first + second;", 30)]
         [TestCase("public int Unrelated() { return 9; }", TakeApart, 3)]
+        [TestCase(AddedAdd, "Trace(new HotReloadCompilerCalledHost { 5 }); return 9;", 9)]
         [TestCase("private Func<int> _seed = () => { (int first, int second) = new HotReloadCompilerCalledHost(); return first + second; };", "return _seed();", 3)]
         public async Task Run_CallThatTheAddedMemberDoesNotHide_IsApplied(string added, string statements, int expected)
         {

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -34,6 +35,27 @@ internal static class HiddenCandidateApplicability
         }
 
         return MayApplyToParameters(enforcingModel, node, shapes);
+    }
+
+    /// <summary>
+    /// What: MayApply for the parameters of a member of a compiled type. Where they name the compiled copy
+    /// of a type that the run declares, an argument has to convert to the run's declaration.
+    /// </summary>
+    internal static bool MayApplyToCompiledParameters(
+        SemanticModel patchModel,
+        SyntaxNode node,
+        IEnumerable<IParameterSymbol> parameters,
+        IAssemblySymbol targetAssembly)
+    {
+        return MayApplyToParameters(
+            patchModel,
+            node,
+            parameters
+                .Select(parameter => new CandidateParameter(
+                    CompiledCopyTypeMapper.MapOrNull(parameter.Type, patchModel.Compilation, targetAssembly),
+                    parameter.IsOptional,
+                    parameter.IsParams))
+                .ToArray());
     }
 
     /// <summary>

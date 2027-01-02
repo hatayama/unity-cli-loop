@@ -229,29 +229,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: a base call to a method marked [Conditional] is Skipped, because the compiler drops the
-        /// call and its argument evaluation when the symbol is undefined and hot reload cannot.
+        /// What: a base call that the compiler leaves out needs no stand-in, for a method marked
+        /// [Conditional] and for an override of one, which itself carries no attribute.
         /// </summary>
-        [Test]
-        public async Task Run_BaseCallToConditionalMethod_IsSkippedAsConditionalTarget()
+        [TestCase("6127", nameof(HotReloadBaseCallDerivedFixture.CallConditional))]
+        [TestCase("6128", nameof(HotReloadBaseCallDerivedFixture.CallConditionalOverride))]
+        public async Task Run_BaseCallToConditionalMethod_EmitsNoCall(string token, string methodName)
         {
-            await AssertEditIsSkippedWithCode(
-                "6127",
-                nameof(HotReloadBaseCallDerivedFixture.CallConditional),
-                HotReloadWorkerReasonCode.MethodTransformBaseCallConditionalTarget);
-        }
+            TransformWorkerClientResult result = await RunWorkerOnEditedFixtureAsync(
+                "BaseCall_" + methodName + ".cs",
+                source => ReplaceUniqueFragment(source, token, "7" + token.Substring(1)));
 
-        /// <summary>
-        /// What: a base call to an override of a [Conditional] method is Skipped too, although the
-        /// override itself carries no attribute.
-        /// </summary>
-        [Test]
-        public async Task Run_BaseCallToOverrideOfConditionalMethod_IsSkippedAsConditionalTarget()
-        {
-            await AssertEditIsSkippedWithCode(
-                "6128",
-                nameof(HotReloadBaseCallDerivedFixture.CallConditionalOverride),
-                HotReloadWorkerReasonCode.MethodTransformBaseCallConditionalTarget);
+            AssertTransplantEntryWithoutSkip(result, methodName);
+            Assert.That(result.Output.shimSource, Does.Not.Contain("Check"));
+            Assert.That(result.Output.shimSource, Does.Not.Contain("++count"));
         }
 
         /// <summary>

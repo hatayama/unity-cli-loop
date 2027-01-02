@@ -338,7 +338,7 @@ internal static class PropertyGetterEmitter
             getterBodyNode,
             getterSymbol,
             typeSymbol,
-            semanticModel,
+            typeState.SourceUnit,
             rewritePlan,
             addedMethodCatalog,
             addedFieldCatalog,
@@ -377,14 +377,14 @@ internal static class PropertyGetterEmitter
         SyntaxNode getterBodyNode,
         IMethodSymbol getterSymbol,
         INamedTypeSymbol targetType,
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
         AddedPropertyCatalog addedPropertyCatalog)
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
-            semanticModel,
+            sourceUnit,
             targetType,
             accessorPlan,
             addedMethodCatalog,

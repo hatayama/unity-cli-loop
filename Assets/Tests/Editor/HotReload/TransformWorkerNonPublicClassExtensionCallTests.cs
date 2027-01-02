@@ -75,8 +75,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a call to an extension method of a non-public static class that the accessor cannot
-        /// carry (conditional access, generic in either form, `this ref`, `this in`, a [Conditional]
-        /// method, a ref struct return type, a method group, a receiver type that is not visible) is
+        /// carry (conditional access, generic in either form, `this ref`, `this in`, a ref struct
+        /// return type, a method group, a receiver type that is not visible) is
         /// skipped with the reason of the check that refuses that shape. A body that names the class
         /// outside a call, or in a static-form call outside the closure the accessors rewrite, a call
         /// to an ordinary static method of the class, and a receiver whose type is not visible are
@@ -86,7 +86,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("6171", "ClosureCallsGenericNonPublicClassExtension", "inaccessible generic method calls are not rewritten.")]
         [TestCase("6181", "ClosureCallsRefNonPublicClassExtension", "inaccessible method calls with ref/out/in parameters are not rewritten")]
         [TestCase("6191", "ClosureCallsInNonPublicClassExtension", "inaccessible method calls with ref/out/in parameters are not rewritten")]
-        [TestCase("6201", "ClosureCallsConditionalNonPublicClassExtension", "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them when the condition symbol is not defined.")]
         [TestCase("6211", "ClosureCallsRefLikeReturningNonPublicClassExtension", "inaccessible member that takes or returns a ref struct has no accessor rewrite shape.")]
         [TestCase("6221", "ClosureHoldsNonPublicClassExtensionMethodGroup", "inaccessible extension method used as a method group (not called) has no accessor rewrite shape.")]
         [TestCase("6231", "ClosureNamesTheNonPublicClassOutsideACall", "body uses a type that is not visible from an external assembly: global::" + Namespace + ".HotReloadNonPublicClassExtensions")]
@@ -153,12 +152,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: when one edit makes a public extension method of a non-public class [Conditional]
-        /// and changes a lambda that calls it, the lambda is skipped with the [Conditional] reason:
-        /// the compiler omits the edited call, and the compiled copy the accessor would bind is not
-        /// conditional yet.
+        /// and changes a lambda that calls it, the lambda makes no call: the compiler omits the
+        /// edited one, although the compiled copy the accessor would bind is not conditional yet.
         /// </summary>
         [Test]
-        public async Task ExtensionCallMadeConditionalInTheSameEdit_IsSkippedAsConditional()
+        public async Task ExtensionCallMadeConditionalInTheSameEdit_BecomesNoCall()
         {
             TransformWorkerClientResult result = await RunEditAsync(
                 "NonPublicClassMadeConditional.cs",
@@ -170,10 +168,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                         StringComparison.Ordinal)
                     .Replace("6291", "6292", StringComparison.Ordinal));
 
-            string reason = FindSkipReason(result, "ClosureRecordsThroughPublicExtensionOfNonPublicClass(");
-            Assert.That(reason, Is.Not.Null, FormatSkipped(result.Output.skipped));
-            Assert.That(reason, Does.Contain("inaccessible [Conditional] method calls are not rewritten"));
-            Assert.That(FindEntry(result, "ClosureRecordsThroughPublicExtensionOfNonPublicClass"), Is.Null);
+            Assert.That(FindEntry(result, "ClosureRecordsThroughPublicExtensionOfNonPublicClass"), Is.Not.Null, FormatSkipped(result.Output.skipped));
+            Assert.That(result.Output.shimSource, Does.Not.Match(@"__M_NonPublicRecord\w*\(__F"));
         }
 
         /// <summary>

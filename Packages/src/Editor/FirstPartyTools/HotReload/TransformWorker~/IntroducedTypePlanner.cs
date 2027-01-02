@@ -286,9 +286,10 @@ internal static class IntroducedTypePlanner
         IReadOnlyList<TextChange> bodyChanges)
     {
         StringBuilder builder = new StringBuilder();
+        builder.Append(FileSymbols.LinesFor(root.SyntaxTree));
         foreach (ExternAliasDirectiveSyntax externAlias in root.Externs)
         {
-            builder.Append(externAlias.ToFullString());
+            builder.Append(CopiedSource.TextOfPart(externAlias));
         }
 
         List<BaseNamespaceDeclarationSyntax> namespaceDeclarations = declaration.Ancestors()
@@ -306,7 +307,7 @@ internal static class IntroducedTypePlanner
                 builder.AppendLine("{");
                 foreach (UsingDirectiveSyntax usingDirective in namespaceDeclaration.Usings)
                 {
-                    builder.Append(usingDirective.ToFullString());
+                    builder.Append(CopiedSource.TextOfPart(usingDirective));
                 }
             }
 
@@ -330,7 +331,7 @@ internal static class IntroducedTypePlanner
     {
         foreach (UsingDirectiveSyntax usingDirective in root.Usings)
         {
-            builder.Append(usingDirective.WithGlobalKeyword(default).ToFullString());
+            builder.Append(CopiedSource.TextOfPart(usingDirective.WithGlobalKeyword(default)));
         }
 
         foreach (UsingDirectiveSyntax assemblyGlobalUsing in assemblyGlobalUsings)

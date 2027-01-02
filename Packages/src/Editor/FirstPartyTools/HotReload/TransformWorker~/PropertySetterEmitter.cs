@@ -140,7 +140,7 @@ internal static class PropertySetterEmitter
             setterBodyNode,
             setterSymbol,
             typeState.TypeSymbol,
-            typeState.SourceUnit.SemanticModel,
+            typeState.SourceUnit,
             decision.UsesDelegation ? shim.ShimType.AccessorPlan : null,
             addedMethodCatalog,
             addedFieldCatalog,
@@ -265,14 +265,14 @@ internal static class PropertySetterEmitter
         SyntaxNode setterBodyNode,
         IMethodSymbol setterSymbol,
         INamedTypeSymbol targetType,
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         AccessorPlan accessorPlan,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
         AddedPropertyCatalog addedPropertyCatalog)
     {
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
-            semanticModel,
+            sourceUnit,
             targetType,
             accessorPlan,
             addedMethodCatalog,

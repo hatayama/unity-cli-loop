@@ -139,11 +139,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             switch (mark)
             {
                 case HotReloadMemberUseTable.Applied:
-                case HotReloadMemberUseTable.FailsWhenItRuns:
                     Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
                     return;
                 case HotReloadMemberUseTable.Refused:
-                case HotReloadMemberUseTable.RefusedWithoutNeed:
                     Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
                     return;
                 default:
@@ -151,8 +149,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
         }
 
-        // Calls the method and compares every value of both instances, and of the one it made. A use
-        // that fails when it runs is done once it has failed because of the member it names.
+        // Calls the method and compares every value of both instances, and of the one it made.
         private static async Task AssertEffectAsync(
             HotReloadMemberUseTable.Cell use,
             HotReloadMethodOutcome outcome,
@@ -164,13 +161,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Dictionary<string, int> ownValues = own.Values();
             Dictionary<string, int> otherValues = other.Values();
             Dictionary<string, int> madeValues = new HotReloadMemberUseHost().Values();
-
-            if (use.Mark == HotReloadMemberUseTable.FailsWhenItRuns)
-            {
-                MemberAccessException exception = await CatchOutOfReachAsync(() => call(own, other));
-                Assert.That(exception?.Message, Does.Contain(use.Member));
-                return;
-            }
 
             int got = await call(own, other);
 
@@ -216,21 +206,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             }
 
             Assert.That(after, Is.EquivalentTo(expectedValues));
-        }
-
-        // Why caught here instead of with Assert.ThrowsAsync: that one blocks the main thread, which
-        // the awaited call may need.
-        private static async Task<MemberAccessException> CatchOutOfReachAsync(Func<Task<int>> call)
-        {
-            try
-            {
-                await call();
-                return null;
-            }
-            catch (MemberAccessException exception)
-            {
-                return exception;
-            }
         }
 
         // Reloads the host with the body of one method replaced, and returns the method's row.

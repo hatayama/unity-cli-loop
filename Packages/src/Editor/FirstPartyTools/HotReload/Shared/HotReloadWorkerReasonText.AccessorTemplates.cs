@@ -54,12 +54,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "have the event as it is declared now, so the subscription needs 'uloop compile'.",
                     1));
             templates.Add(
-                HotReloadWorkerReasonCode.EventNameof,
-                Plain(
-                    "Methods that name a field-like event inside nameof are skipped; the shim is a different "
-                    + "type and cannot keep the bare event name. Use uloop compile.",
-                    0));
-            templates.Add(
                 HotReloadWorkerReasonCode.EventConditionalReceiver,
                 Plain(
                     "Methods that raise or read a field-like event through a conditional receiver "
@@ -233,12 +227,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefReturningMethodNoShape,
                 Plain("inaccessible methods that return by ref have no accessor rewrite shape.", 0));
-            templates.Add(
-                HotReloadWorkerReasonCode.AccessorConditionalMethodNotRewritten,
-                Plain(
-                    "inaccessible [Conditional] method calls are not rewritten, because the compiler omits them "
-                    + "when the condition symbol is not defined.",
-                    0));
             templates.Add(
                 HotReloadWorkerReasonCode.AccessorRefLikeSignatureNoShape,
                 Plain("inaccessible member that takes or returns a ref struct has no accessor rewrite shape.", 0));

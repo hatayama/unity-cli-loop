@@ -10,9 +10,9 @@ using Microsoft.CodeAnalysis.Text;
 // The accessibility an introduced declaration is compiled with. The artifact is an assembly of
 // its own, so a type the user left internal, or wrote without an access modifier, has to be public
 // there for the compiled assembly to name it. Only that one access token changes, apart from the
-// bodies IntroducedTypeAddedMemberStubs replaces: comments, attributes, directives and line endings
-// reach the artifact exactly as the user wrote them, and the fingerprint keeps describing the
-// declaration as written.
+// bodies IntroducedTypeAddedMemberStubs replaces and the directives CopiedSource leaves out:
+// comments, attributes and line endings reach the artifact exactly as the user wrote them, and the
+// fingerprint keeps describing the declaration as written.
 internal static class IntroducedTypeSourceAccessibility
 {
     private const string FileModifierText = "file";
@@ -46,7 +46,7 @@ internal static class IntroducedTypeSourceAccessibility
         // Applied from the last position back, so every change still finds the text at the offset
         // it was computed for.
         changes.Sort((left, right) => right.Span.Start.CompareTo(left.Span.Start));
-        StringBuilder text = new StringBuilder(declaration.ToFullString());
+        StringBuilder text = CopiedSource.TextOfPart(declaration);
         foreach (TextChange change in changes)
         {
             int start = change.Span.Start - declaration.FullSpan.Start;

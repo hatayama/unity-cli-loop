@@ -23,6 +23,8 @@ internal static class OutsideMethodBodyDriftChecker
     internal const string OutsideMethodBodyNamedDriftWarningFormat =
         "Edits outside method bodies in {0} ({1}) since the last compile are not applied by hot reload; run uloop compile to pick them up.";
 
+    private const string SymbolsLabel = "symbols that '#define' or '#undef' lines change";
+
     internal static void AppendOutsideMethodBodyDriftWarningIfNeeded(
         CompilationUnitSyntax snapshotRoot,
         CompilationUnitSyntax currentRoot,
@@ -33,6 +35,13 @@ internal static class OutsideMethodBodyDriftChecker
         IReadOnlyCollection<string> kindChangePropertySyntaxKeys,
         IReadOnlyCollection<string> kindChangeEventSyntaxKeys)
     {
+        // Why apart from the comparison of the trees: these lines are trivia, which it leaves out like
+        // comments, while they decide which calls the unedited methods of the file make.
+        if (FileSymbols.LinesFor(snapshotRoot.SyntaxTree) != FileSymbols.LinesFor(currentRoot.SyntaxTree))
+        {
+            AppendNamedWarningIfNeeded(fileName, declarationDriftWarnings, new List<string> { SymbolsLabel });
+        }
+
         HashSet<string> snapshotHandled = CollectHandledSnapshotKeys(addedMethodCatalog, addedFieldCatalog);
         HashSet<string> currentHandled = CollectHandledCurrentKeys(addedMethodCatalog, addedFieldCatalog);
 
