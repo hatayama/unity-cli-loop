@@ -100,7 +100,7 @@ internal static class ShimMethodEmitter
                 queued.MethodDeclaration,
                 queued.MethodSymbol,
                 typeState.TypeSymbol,
-                semanticModel,
+                typeState.SourceUnit,
                 rewritePlan,
                 queued.Decision.ClosureScopedAccessors,
                 addedMethodCatalog,
@@ -149,7 +149,7 @@ internal static class ShimMethodEmitter
         MethodDeclarationSyntax methodDeclaration,
         IMethodSymbol methodSymbol,
         INamedTypeSymbol targetType,
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         AccessorPlan accessorPlan,
         bool accessorsOnlyInClosures,
         AddedMethodCatalog addedMethodCatalog,
@@ -160,7 +160,7 @@ internal static class ShimMethodEmitter
         // Why a single rewriter: rewriting the tree invalidates SemanticModel for new nodes.
         // Qualify + accessor rewrite both classify symbols on the original tree in one Visit pass.
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
-            semanticModel,
+            sourceUnit,
             targetType,
             accessorPlan,
             addedMethodCatalog,

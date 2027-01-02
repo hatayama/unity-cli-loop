@@ -45,8 +45,11 @@ internal sealed class WorkerSourceUnit
     public SemanticModel SemanticModel { get; set; }
 
     // The binding compilation as the patch's compile sees it (every metadata member imported,
-    // accessibility ignored), shared by every unit of the run. Only the hidden-member guard asks it.
+    // accessibility ignored), shared by every unit of the run.
     public PatchBindingCompilation PatchBinding { get; set; }
+
+    // Only for a unit that has both of the bindings above.
+    public ConditionalCalls ConditionalCalls => new ConditionalCalls(SemanticModel, PatchBinding);
 
     // The verified mapping the binding trees were built with, so the emit steps can ask whether a
     // type is served from a retained artifact without threading it through every signature.

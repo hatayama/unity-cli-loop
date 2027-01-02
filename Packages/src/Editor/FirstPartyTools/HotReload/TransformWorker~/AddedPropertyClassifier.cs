@@ -103,7 +103,7 @@ internal static class AddedPropertyClassifier
         {
             AddedPropertySkipEvaluator.RegisterAutoPropertyStore(
                 candidate.Binding,
-                typeState.SourceUnit.SemanticModel,
+                typeState.SourceUnit,
                 addedFieldCatalog);
         }
 

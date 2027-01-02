@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
 /// What: the run's binding compilation as the patch's compile sees it: the same trees and
@@ -13,13 +15,15 @@ using Microsoft.CodeAnalysis.CSharp;
 internal sealed class PatchBindingCompilation
 {
     private readonly CSharpCompilation _compilation;
+    private readonly IAssemblySymbol _targetAssemblyOrNull;
     private readonly Dictionary<SyntaxTree, SemanticModel> _models = new Dictionary<SyntaxTree, SemanticModel>();
 
     /// <summary>
     /// What: wraps <paramref name="bindingCompilation"/> with every metadata member imported. The
     /// compilation is created lazily by Roslyn, so a run that never asks pays only for this object.
+    /// The target assembly is the one the patch runs in, or null when the run could not read it.
     /// </summary>
-    internal PatchBindingCompilation(CSharpCompilation bindingCompilation)
+    internal PatchBindingCompilation(CSharpCompilation bindingCompilation, IAssemblySymbol targetAssemblyOrNull)
     {
         if (bindingCompilation == null)
         {
@@ -28,6 +32,39 @@ internal sealed class PatchBindingCompilation
 
         _compilation = bindingCompilation.WithOptions(
             bindingCompilation.Options.WithMetadataImportOptions(MetadataImportOptions.All));
+        _targetAssemblyOrNull = targetAssemblyOrNull;
+    }
+
+    /// <summary>
+    /// The methods of which the patch calls one. That is a single method where it is known, also one
+    /// that <paramref name="semanticModel"/>, the worker's own binding of the same tree, does not see.
+    /// It is each that the arguments may fit where neither binding resolves the call, as for an argument
+    /// of an edited type that the compiled method knows as another one.
+    /// </summary>
+    internal IReadOnlyList<IMethodSymbol> FindCallableMethods(SemanticModel semanticModel, InvocationExpressionSyntax invocation)
+    {
+        IMethodSymbol seen = AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation) as IMethodSymbol;
+        SymbolInfo patchInfo = ModelFor(invocation.SyntaxTree).GetSymbolInfo(invocation);
+        // Why not for every method that this binding finds: the patch sees only what is public in an
+        // assembly other than the target.
+        IMethodSymbol called = patchInfo.Symbol is IMethodSymbol patched && (seen == null || IsOfTheTarget(patched))
+            ? patched
+            : seen;
+        return called != null
+            ? new[] { called }
+            : patchInfo.CandidateSymbols
+                .OfType<IMethodSymbol>()
+                .Where(candidate => HiddenCandidateApplicability.MayApplyToCompiledParameters(
+                    ModelFor(invocation.SyntaxTree),
+                    invocation,
+                    candidate.Parameters,
+                    _targetAssemblyOrNull))
+                .ToArray();
+    }
+
+    private bool IsOfTheTarget(IMethodSymbol method)
+    {
+        return _targetAssemblyOrNull != null && method.ContainingAssembly.Identity.Equals(_targetAssemblyOrNull.Identity);
     }
 
     /// <summary>

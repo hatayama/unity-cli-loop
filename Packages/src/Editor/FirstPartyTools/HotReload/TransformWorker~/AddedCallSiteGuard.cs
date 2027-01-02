@@ -54,6 +54,7 @@ internal static class AddedCallSiteGuard
                     (skipReason, calledAddedMethodKey) = EvaluateAddedCallSiteSkipReason(
                         bodyNode,
                         semanticModel,
+                        typeState.SourceUnit.ConditionalCalls,
                         addedMethodCatalog,
                         addedFieldCatalog,
                         addedPropertyCatalog,
@@ -91,6 +92,7 @@ internal static class AddedCallSiteGuard
     internal static (WorkerReason Reason, string CalledAddedMethodKey) EvaluateAddedCallSiteSkipReason(
         SyntaxNode bodyNode,
         SemanticModel semanticModel,
+        ConditionalCalls conditionalCalls,
         AddedMethodCatalog addedMethodCatalog,
         AddedFieldCatalog addedFieldCatalog,
         AddedPropertyCatalog addedPropertyCatalog = null,
@@ -149,7 +151,7 @@ internal static class AddedCallSiteGuard
         }
 
         WorkerReason compilerCallReason = AddedCompilerCallGuard.FindSkipReasonOrNull(
-            bodyNode,
+            conditionalCalls.FindNodesThatRun(bodyNode),
             semanticModel,
             addedMethodCatalog,
             addedPropertyCatalog);
@@ -273,7 +275,7 @@ internal static class AddedCallSiteGuard
         return AddedMethodCallResolver.StaticFormOf(resolvedMethod).OriginalDefinition;
     }
 
-    internal static bool IsInvocationCalleeName(SimpleNameSyntax name)
+    private static bool IsInvocationCalleeName(SimpleNameSyntax name)
     {
         if (name.Parent is InvocationExpressionSyntax invocation && invocation.Expression == name)
         {

@@ -21,6 +21,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string Define = "#define ULOOP_CONDITIONAL_CALL_TEST\n";
         private const string AddedMethod = "[Conditional(\"ULOOP_CONDITIONAL_CALL_TEST\")]\n        private void Added(int number) { Sum += number; }\n\n";
         private const string CompiledRun = "public int Run()\n        {\n            return -1;";
+        private const string TakingFunction = "() => { int count = 0; HotReloadConditionalCallUnpassed.Take(++count); return count; }";
         private const string CompiledNeighborRun = "public int Run(HotReloadConditionalCallHost host)\n        {\n            return -1;";
 
         private HotReloadDomainTestScope _scope;
@@ -65,6 +66,91 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: the receiver of a call that is left out is not evaluated.
+        /// </summary>
+        [TestCase("Self.Note(Count());", 1)]
+        [TestCase("Self?.Note(Count());", 1)]
+        [TestCase("Self?.Self?.Note(Count());", 2)]
+        [TestCase("Self.Self.NoteFromOutside(Count());", 2)]
+        public async Task Run_ConditionalCallWithAReceiver_AsksForItWhereItRuns(string statements, int asked)
+        {
+            Assert.That((await AssertSumAsync(string.Empty, statements, string.Empty, 0)).Asked, Is.EqualTo(0));
+            Assert.That((await AssertSumAsync(Define, statements, string.Empty, 5)).Asked, Is.EqualTo(asked));
+        }
+
+        /// <summary>
+        /// What: a variable that the left out call declares stays one that the code after it can use.
+        /// </summary>
+        [TestCase("Note(int.TryParse(\"1\", out int seen) ? Count() : 0); seen = 7; Keep(seen);")]
+        [TestCase("Note(int.TryParse(\"1\", out var seen) ? Count() : 0); seen = 7; Keep(seen);")]
+        [TestCase("Self?.Note(int.TryParse(\"1\", out int seen) ? Count() : 0); seen = 7; Keep(seen);")]
+        [TestCase("Note(int.TryParse(\"1\", out int one) & int.TryParse(\"2\", out int two) ? Count() : 0); one = 3; two = 4; Keep(one + two);")]
+        [TestCase("Note((object)5 is int seen ? Count() : 0); seen = 7; Keep(seen);")]
+        [TestCase("Note((object)\"\" is HotReloadConditionalCallHost seen ? 0 : Count()); seen = this; seen.Keep(7);")]
+        [TestCase("Action run = () => { Note(int.TryParse(\"1\", out int seen) ? Count() : 0); seen = 7; Keep(seen); }; run();")]
+        [TestCase("Note(int.TryParse(\"1\", out int _) ? Count() : 0); Keep(7);")]
+        [TestCase("Note((object)5 switch { int seen => Count(), _ => 0 }); { Action<int> run = seen => Keep(seen); run(7); }")]
+        public async Task Run_ConditionalCallDeclaresAVariable_LeavesItToTheCodeAfterIt(string statements)
+        {
+            await AssertSumAndCountAsync(string.Empty, statements, string.Empty, 7, 0);
+            await AssertSumAndCountAsync(Define, statements, string.Empty, 12, 1);
+        }
+
+        /// <summary>
+        /// What: a symbol that the attribute names through a constant is known where the constant stands in
+        /// a file that the reload is not given and only its assembly may read it.
+        /// </summary>
+        [TestCase("", 5)]
+        [TestCase("#undef UNITY_EDITOR\n", 0)]
+        public async Task Run_SymbolNamedByAConstantOfAnotherFile_IsKnown(string head, int expected)
+        {
+            await AssertSumAsync(head, "NoteInTheNamedEditor(Count());", string.Empty, expected);
+        }
+
+        /// <summary>
+        /// What: a call stays where the constant that names its symbol is not known.
+        /// </summary>
+        [Test]
+        public async Task Run_SymbolNamedByAnUnknownConstant_KeepsTheCall()
+        {
+            await AssertSumAsync(
+                string.Empty,
+                "Added(Count());",
+                AddedMethod.Replace("\"ULOOP_CONDITIONAL_CALL_TEST\"", "HotReloadConditionalCallUnpassed.Missing"),
+                5);
+        }
+
+        /// <summary>
+        /// What: a call stays where another method of the name fits as well and is not conditional.
+        /// </summary>
+        [Test]
+        public async Task Run_AnotherMethodMayBeMeant_KeepsTheCall()
+        {
+            await AssertSumAsync(string.Empty, "HotReloadConditionalCallUnpassed.Put(this, Count());", string.Empty, 5);
+        }
+
+        /// <summary>
+        /// What: the called method is known where only the assembly of the edited file may use a part of
+        /// the call: a better match that is internal, and an internal value as the argument.
+        /// </summary>
+        [TestCase("", "HotReloadConditionalCallUnpassed.Weigh(Count());", 1)]
+        [TestCase("#undef DEBUG\n", "System.Diagnostics.Debug.WriteLine(HotReloadConditionalCallUnpassed.EditorSymbol + Count());", 0)]
+        public async Task Run_CallUsesAnInternalMember_IsJudgedByTheCalledMethod(string head, string statements, int counted)
+        {
+            await AssertSumAndCountAsync(head, statements, string.Empty, 0, counted);
+        }
+
+        /// <summary>
+        /// What: 'nameof', which calls no method, is not taken for a call that the compiler leaves out.
+        /// </summary>
+        [TestCase("Keep(nameof(Count).Length);")]
+        [TestCase("Action run = () => Keep(nameof(Count).Length); run();")]
+        public async Task Run_Nameof_Stays(string statements)
+        {
+            await AssertSumAndCountAsync(string.Empty, statements, string.Empty, 5, 0);
+        }
+
+        /// <summary>
         /// What: one defined symbol of several is enough, a symbol of the project counts, and a file can
         /// take a symbol back.
         /// </summary>
@@ -82,9 +168,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a symbol that one file defines does not count for another file of the same reload.
         /// </summary>
-        [TestCase("host.Note(host.Count());")]
-        [TestCase("host?.Self.Note(host.Count());")]
-        public async Task Run_SymbolDefinedInAnotherFile_DoesNotCount(string statements)
+        [TestCase("host.Note(host.Count());", "")]
+        [TestCase("host?.Self.Note(host.Count());", "")]
+        [TestCase("HotReloadConditionalCallUnpassed.Note(host, host.Count());", "")]
+        [TestCase("HotReloadConditionalCallUnpassed.NoteInternal(host, host.Count());", "")]
+        [TestCase("System.Action run = () => HotReloadConditionalCallUnpassed.Note(host, host.Count()); run();", "")]
+        [TestCase("return _added();", "private System.Func<int> _added = " + TakingFunction + ";")]
+        [TestCase("return Added();", "private System.Func<int> Added { get; } = " + TakingFunction + ";")]
+        [TestCase("return Added();", "private event System.Func<int> Added = " + TakingFunction + ";")]
+        public async Task Run_SymbolDefinedInAnotherFile_DoesNotCount(string statements, string added)
         {
             string hostPath = PathOf("HotReloadConditionalCallHost.cs");
             string neighborPath = PathOf("HotReloadConditionalCallNeighbor.cs");
@@ -95,10 +187,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new Dictionary<string, string>
                 {
                     [hostPath] = WriteEdited(hostPath, Define, CompiledRun, "public int Run()\n        {\n            Note(Count()); return Sum;"),
-                    [neighborPath] = WriteEdited(neighborPath, string.Empty, CompiledNeighborRun, NeighborRun(statements))
+                    [neighborPath] = WriteEdited(neighborPath, string.Empty, CompiledNeighborRun, added + "\n        " + NeighborRun(statements))
                 });
 
-            Assert.That(result.Methods.Select(row => row.Kind), Is.All.EqualTo(HotReloadMethodOutcomeKind.Patched));
+            Assert.That(
+                result.Methods.Where(row => row.Method.Contains(".Run(")).Select(row => row.Kind + row.Reason),
+                Is.EqualTo(new[] { "Patched", "Patched" }));
             Assert.That(new HotReloadConditionalCallHost().Run(), Is.EqualTo(5));
             Assert.That(new HotReloadConditionalCallNeighbor().Run(new HotReloadConditionalCallHost()), Is.EqualTo(0));
         }
@@ -128,7 +222,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public async Task Run_SymbolDefinedAfterAClassWasAdded_RequiresACompileForTheClass()
         {
-            string edited = WithFreshClass();
+            string edited = WithFreshClass().Replace(" + 2;", ";").Replace(" + 1;", ";");
             await RunNeighborAsync(edited);
 
             HotReloadOrchestratorResult result = await RunNeighborAsync(Define + edited);
@@ -169,7 +263,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(result.Warnings.Count(warning => warning.Contains("'#define' or '#undef'")), Is.EqualTo(expected), string.Join("\n", result.Warnings));
         }
 
-        private static async Task AssertSumAsync(string head, string statements, string added, int expected)
+        private static Task<HotReloadConditionalCallHost> AssertSumAsync(string head, string statements, string added, int expected)
+        {
+            return AssertSumAndCountAsync(head, statements, added, expected, expected / 5);
+        }
+
+        // Runs the edited method on a new host, and returns that.
+        private static async Task<HotReloadConditionalCallHost> AssertSumAndCountAsync(
+            string head,
+            string statements,
+            string added,
+            int expected,
+            int counted)
         {
             string path = PathOf("HotReloadConditionalCallHost.cs");
             HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
@@ -181,7 +286,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             HotReloadConditionalCallHost host = new HotReloadConditionalCallHost();
             Assert.That(host.Run(), Is.EqualTo(expected));
-            Assert.That(host.Counted, Is.EqualTo(expected / 5));
+            Assert.That(host.Counted, Is.EqualTo(counted));
+            return host;
         }
 
         // The neighbor's file with a class that the edit adds, which the edited method calls.

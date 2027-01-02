@@ -93,11 +93,11 @@ internal static class AddedPropertySkipEvaluator
     // may never touch.
     internal static void RegisterAutoPropertyStore(
         AddedPropertyBinding binding,
-        SemanticModel semanticModel,
+        WorkerSourceUnit sourceUnit,
         AddedFieldCatalog addedFieldCatalog)
     {
         binding.Initializer = binding.Declaration.Initializer?.Value;
-        binding.InitializerToRun = ShimNameClash.SpellOutOrNull(semanticModel, binding.Initializer);
+        binding.InitializerToRun = AddedInitializerRewriter.RewriteOrNull(sourceUnit, binding.Initializer);
 
         // Why not AddAddedSyntaxKey: the field syntax-key set drives field drift stripping,
         // while the property declaration is already registered as an added property key.

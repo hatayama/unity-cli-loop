@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -9,44 +10,111 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// arguments. The answer depends on the file that the call stands in, while a patch holds code of
 /// several files and calls some methods in another way, so the patch takes the answer from here.
 /// </summary>
-internal static class ConditionalCalls
+internal sealed class ConditionalCalls
 {
-    /// <summary>
-    /// Whether the compiler leaves the call out, because the file defines none of the symbols that
-    /// the called method names.
-    /// </summary>
-    internal static bool IsLeftOut(SemanticModel semanticModel, InvocationExpressionSyntax invocation)
+    private readonly SemanticModel _semanticModel;
+    private readonly PatchBindingCompilation _patchBinding;
+
+    internal ConditionalCalls(SemanticModel semanticModel, PatchBindingCompilation patchBinding)
     {
-        if (AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation) is not IMethodSymbol called)
+        _semanticModel = semanticModel ?? throw new ArgumentNullException(nameof(semanticModel));
+        _patchBinding = patchBinding ?? throw new ArgumentNullException(nameof(patchBinding));
+    }
+
+    /// <summary>
+    /// The expression without a value that stands for the node in a patch, where the node is a call
+    /// that the compiler leaves out because the file defines none of the symbols that the called
+    /// method names. Null for every other node. With a conditional access in front, the call is the
+    /// whole expression.
+    /// </summary>
+    internal ExpressionSyntax FindReplacementOrNull(SyntaxNode node)
+    {
+        return IsLeftOut(node) ? CreateNoCall(node).WithTriviaFrom(node) : null;
+    }
+
+    /// <summary>
+    /// The code and every node in it, except for what stands in a call that the compiler leaves out.
+    /// </summary>
+    internal IEnumerable<SyntaxNode> FindNodesThatRun(SyntaxNode code)
+    {
+        return code.DescendantNodesAndSelf(node => !IsLeftOut(node));
+    }
+
+    private bool IsLeftOut(SyntaxNode node)
+    {
+        SyntaxNode last = node;
+        while (last is ConditionalAccessExpressionSyntax access)
+        {
+            last = access.WhenNotNull;
+        }
+
+        if (last is not InvocationExpressionSyntax invocation)
         {
             return false;
         }
 
-        List<string> symbols = SymbolsOf(NonPublicExtensionClassBind.EditedFormOf(semanticModel, invocation, called));
-        return symbols.Count > 0 && !symbols.Any(symbol => FileSymbols.IsDefinedIn(invocation.SyntaxTree, symbol));
+        IReadOnlyList<IMethodSymbol> callable = _patchBinding.FindCallableMethods(_semanticModel, invocation);
+        return callable.Count > 0 && callable.All(called => LeavesOut(invocation, called));
     }
 
-    /// <summary>
-    /// An expression without a value that does nothing, for the place of a call that is left out.
-    /// </summary>
-    // Why not an empty statement: a call can also be the body of a lambda or a part of a 'for'.
-    internal static ExpressionSyntax CreateNoCall()
+    private bool LeavesOut(InvocationExpressionSyntax invocation, IMethodSymbol called)
     {
-        return SyntaxFactory.ParseExpression("default(global::System.Action)?.Invoke()");
+        // Why not where a symbol is unknown, as one that a file outside the reload now names: the file may
+        // define it.
+        List<string> symbols = SymbolsOf(NonPublicExtensionClassBind.EditedFormOf(_semanticModel, invocation, called));
+        return symbols.Count > 0
+            && symbols.All(symbol => symbol != null && !FileSymbols.IsDefinedIn(invocation.SyntaxTree, symbol));
+    }
+
+    // Why not an empty statement: a call can also be the body of a lambda or a part of a 'for'.
+    // Why the variables: the code after the call can use one that the call declares. The compiler takes
+    // it for declared and not assigned, and so it does here.
+    private ExpressionSyntax CreateNoCall(SyntaxNode call)
+    {
+        string[] variables = FindVariablesUsedOutside(call)
+            .Select(variable => "default(" + variable.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                + ") is var @" + variable.Name)
+            .ToArray();
+        return SyntaxFactory.ParseExpression(variables.Length == 0
+            ? "default(global::System.Action)?.Invoke()"
+            : "default(global::System.Action<bool>)?.Invoke(" + string.Join(" & ", variables) + ")");
+    }
+
+    private IEnumerable<ILocalSymbol> FindVariablesUsedOutside(SyntaxNode call)
+    {
+        SemanticModel patchModel = _patchBinding.ModelFor(call.SyntaxTree);
+        SyntaxNode member = call.Ancestors().OfType<MemberDeclarationSyntax>().First();
+        return call.DescendantNodes()
+            .OfType<SingleVariableDesignationSyntax>()
+            .Select(declaration => patchModel.GetDeclaredSymbol(declaration) as ILocalSymbol)
+            .Where(variable => variable != null && member.DescendantNodes()
+                .OfType<IdentifierNameSyntax>()
+                .Any(name => name.Identifier.ValueText == variable.Name
+                    && !call.Span.Contains(name.Span)
+                    && SymbolEqualityComparer.Default.Equals(patchModel.GetSymbolInfo(name).Symbol, variable)));
     }
 
     // Why walk OverriddenMethod: an override of a [Conditional] method is conditional too, but the
     // attribute stays on the method it overrides.
-    private static List<string> SymbolsOf(IMethodSymbol called)
+    private List<string> SymbolsOf(IMethodSymbol called)
     {
         List<string> symbols = new List<string>();
         for (IMethodSymbol method = called; method != null; method = method.OverriddenMethod)
         {
             symbols.AddRange(method.GetAttributes()
                 .Where(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Diagnostics.ConditionalAttribute")
-                .Select(attribute => attribute.ConstructorArguments.FirstOrDefault().Value as string));
+                .Select(SymbolNamedBy));
         }
 
         return symbols;
+    }
+
+    // Why from the source where there is any: the attributes of an edited method are bound without the
+    // constants that only the compiled assembly may read.
+    private string SymbolNamedBy(AttributeData attribute)
+    {
+        return attribute.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax { ArgumentList: { Arguments: { Count: > 0 } arguments } } source
+            ? _patchBinding.ModelFor(source.SyntaxTree).GetConstantValue(arguments[0].Expression).Value as string
+            : attribute.ConstructorArguments.FirstOrDefault().Value as string;
     }
 }

@@ -26,7 +26,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     {
         public int Counted { get; private set; }
 
-        public HotReloadConditionalCallHost Self => this;
+        public int Asked { get; private set; }
+
+        public HotReloadConditionalCallHost Self
+        {
+            get
+            {
+                Asked++;
+                return this;
+            }
+        }
 
         [Conditional("ULOOP_CONDITIONAL_CALL_TEST")]
         public void Note(int number)
@@ -43,6 +52,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Conditional("ULOOP_CONDITIONAL_CALL_TEST")]
         [Conditional("UNITY_EDITOR")]
         private void NoteInEditor(int number)
+        {
+            Sum += number;
+        }
+
+        [Conditional(HotReloadConditionalCallUnpassed.EditorSymbol)]
+        private void NoteInTheNamedEditor(int number)
         {
             Sum += number;
         }

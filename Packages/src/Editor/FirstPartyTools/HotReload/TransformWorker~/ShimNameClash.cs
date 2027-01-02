@@ -29,15 +29,10 @@ internal static class ShimNameClash
     }
 
     /// <summary>
-    /// The initializer of an added field or property with every such name spelled out, because it may
-    /// run in the shim of any member. Null for none.
+    /// The full name of the type, the namespace or the static member that a name means, or null for
+    /// any other name.
     /// </summary>
-    internal static ExpressionSyntax SpellOutOrNull(SemanticModel semanticModel, ExpressionSyntax initializer)
-    {
-        return (ExpressionSyntax)new NameSpeller(semanticModel).Visit(initializer);
-    }
-
-    private static ExpressionSyntax FullNameOrNull(SimpleNameSyntax name, ISymbol symbol)
+    internal static ExpressionSyntax FullNameOrNull(SimpleNameSyntax name, ISymbol symbol)
     {
         if (symbol is INamespaceOrTypeSymbol)
         {
@@ -56,53 +51,5 @@ internal static class ShimNameClash
     private static TypeSyntax FullNameOf(ISymbol namespaceOrType)
     {
         return SyntaxFactory.ParseTypeName(namespaceOrType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
-    }
-
-    private sealed class NameSpeller : CSharpSyntaxRewriter
-    {
-        private readonly SemanticModel _semanticModel;
-
-        internal NameSpeller(SemanticModel semanticModel)
-        {
-            _semanticModel = semanticModel;
-        }
-
-        public override SyntaxNode VisitIdentifierName(IdentifierNameSyntax node)
-        {
-            return node.IsVar ? node : SpellOut(node, node);
-        }
-
-        public override SyntaxNode VisitGenericName(GenericNameSyntax node)
-        {
-            return SpellOut(node, (GenericNameSyntax)base.VisitGenericName(node));
-        }
-
-        // Why not the operand of nameof: a full name that consists of one name alone is none.
-        public override SyntaxNode VisitInvocationExpression(InvocationExpressionSyntax node)
-        {
-            if (!NameofRules.IsNameofInvocation(node))
-            {
-                return base.VisitInvocationExpression(node);
-            }
-
-            // Why the value where it is known: a shim may hide the first name of a longer operand.
-            return NameofRules.FindBoundNameofValueOrNull(node, _semanticModel) is string name
-                ? SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(name))
-                    .WithTriviaFrom(node)
-                : node;
-        }
-
-        public override SyntaxNode VisitInterpolation(InterpolationSyntax node)
-        {
-            return InterpolationParentheses.AddWhereNeeded((InterpolationSyntax)base.VisitInterpolation(node));
-        }
-
-        private ExpressionSyntax SpellOut(SimpleNameSyntax node, SimpleNameSyntax visited)
-        {
-            return !HarmonyAccessorShimRewrite.IsNameSideOfLargerExpression(node)
-                && _semanticModel.GetSymbolInfo(node).Symbol is ISymbol symbol
-                    ? FullNameOrNull(visited, symbol) ?? visited
-                    : visited;
-        }
     }
 }

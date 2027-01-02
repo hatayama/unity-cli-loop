@@ -1,5 +1,5 @@
-using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -215,17 +215,11 @@ internal static class PatchBindingPickComparison
             && member is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsExtensionMethod: true }
             ? 1
             : 0;
-        List<CandidateParameter> mapped = new List<CandidateParameter>(parameters.Length);
-        for (int index = skipped; index < parameters.Length; index++)
-        {
-            IParameterSymbol parameter = parameters[index];
-            mapped.Add(new CandidateParameter(
-                CompiledCopyTypeMapper.MapOrNull(parameter.Type, use.PatchModel.Compilation, use.TargetAssembly),
-                parameter.IsOptional,
-                parameter.IsParams));
-        }
-
-        return HiddenCandidateApplicability.MayApplyToParameters(use.PatchModel, use.Node, mapped);
+        return HiddenCandidateApplicability.MayApplyToCompiledParameters(
+            use.PatchModel,
+            use.Node,
+            parameters.Skip(skipped),
+            use.TargetAssembly);
     }
 
     // Why only the run's source and the target assembly: the patch's compile makes every member

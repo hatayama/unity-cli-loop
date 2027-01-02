@@ -978,7 +978,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 [hostPath] = HotReloadTestSourceWriter.WriteEditedSource(
                     "ReappliedUnboundHost.cs",
                     InsertHostMember(
-                        "        public event System.Action Hit;\n\n        public void RaiseHit()\n        {\n            Hit?.Invoke();\n            System.Console.WriteLine(nameof(Hit));\n        }\n\n")),
+                        "        public event System.Action Hit;\n\n        public void RaiseHit()\n        {\n            HotReloadCrossFileAddedMemberHost self = this;\n            self?.Hit?.Invoke();\n        }\n\n")),
                 [callerPath] = HotReloadTestSourceWriter.WriteEditedSource("ReappliedUnboundCaller.cs", callerSource)
             };
 

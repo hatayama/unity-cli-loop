@@ -232,7 +232,7 @@ internal static class AddedPropertyEmitter
             ? accessor.Shim.ShimType.AccessorPlan
             : null;
         ShimBodyRewriter rewriter = new ShimBodyRewriter(
-            typeState.SourceUnit.SemanticModel,
+            typeState.SourceUnit,
             typeState.TypeSymbol,
             accessorPlan,
             addedMethodCatalog,
