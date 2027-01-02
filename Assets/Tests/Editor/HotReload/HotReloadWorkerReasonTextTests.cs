@@ -408,7 +408,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new[] { "Outer.Inner.GetEnumerator()" },
                 "Uses the added member 'Outer.Inner.GetEnumerator()' through syntax that leaves the call "
                 + "to the compiler, such as 'foreach' or a deconstruction; hot reload redirects only calls "
-                + "that the source names. Call it by name, or run 'uloop compile'.");
+                + "that the source names. Call it by name in a method body, or run 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },

@@ -69,7 +69,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Plain(
                     "Uses the added member '{0}' through syntax that leaves the call to the compiler, such "
                     + "as 'foreach' or a deconstruction; hot reload redirects only calls that the source "
-                    + "names. Call it by name, or run 'uloop compile'.",
+                    + "names. Call it by name in a method body, or run 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
