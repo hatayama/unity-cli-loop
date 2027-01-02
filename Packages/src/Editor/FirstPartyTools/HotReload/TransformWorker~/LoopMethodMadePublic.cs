@@ -27,7 +27,7 @@ internal static class LoopMethodMadePublic
         bool isAsync = forEach.AwaitKeyword != default;
         for (ITypeSymbol type = model.GetTypeInfo(forEach.Expression).Type; type != null; type = type.BaseType)
         {
-            if (IsPublic(MethodsAskedForIn(type, isAsync).FirstOrDefault()))
+            if (MethodsAskedForIn(type, isAsync).FirstOrDefault() is { IsStatic: false, DeclaredAccessibility: Accessibility.Public })
             {
                 return null;
             }
@@ -45,11 +45,6 @@ internal static class LoopMethodMadePublic
         }
 
         return null;
-    }
-
-    private static bool IsPublic(IMethodSymbol methodOrNull)
-    {
-        return methodOrNull is { DeclaredAccessibility: Accessibility.Public };
     }
 
     // Why default values count for 'await foreach' alone: the compiler looks at no parameters otherwise.

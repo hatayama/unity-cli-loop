@@ -279,6 +279,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// </summary>
         [TestCase("= new[] { new HotReloadCompilerCalledHost() }.Tally();", "int Tally(this HotReloadCompilerCalledHost[] values) { return 2; }", "Tally(")]
         [TestCase("; static HotReloadCompilerCalledFresh() { (int first, int second) = new int[1]; Value = first; }", "void Deconstruct(this int[] values, out int first, out int second) { first = second = 2; }", "Deconstruct(")]
+        [TestCase("= (from Int32 number in new object[] { 1 } select number).Length;", "int[] Cast<T>(this object[] items) { return new int[0]; }", "Cast<")]
         public async Task Run_FieldOfAnAddedClassUsesAnAddedExtensionMethod_IsRefused(string value, string method, string named)
         {
             HotReloadOrchestratorResult result = await ApplyEditedAsync(
@@ -640,6 +641,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: so is one where the edit adds a static method of that name, which the compiler passes over too.
+        /// </summary>
+        [Test]
+        public async Task Run_LoopOverAClassThatGetsAStaticMethod_IsRefused()
+        {
+            const string compiled = "        public int Inherit()\n        {\n            return -2;";
+            HotReloadOrchestratorResult result = await ApplyEditedAsync(
+                "return 9;",
+                "private int _unrelated;",
+                (compiled, "        public new static IEnumerator GetEnumerator() { return null; }\n\n"
+                    + compiled.Replace("return -2;", "foreach (int number in this) { return number; } return 0;")));
+
+            Assert.That(
+                result.Methods.Single(row => row.Method.Contains(".Inherit(")).Reason,
+                Does.StartWith("The patch could use").And.Contain("HotReloadCompilerCalledKeeper.GetEnumerator()"));
+        }
+
+        /// <summary>
         /// What: so is one where the class still runs with a public method that the edit takes away, in a method
         /// and in a class that the edit adds.
         /// </summary>
@@ -798,11 +817,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: so is one that has a public method itself, one that loops over a class with a better public
-        /// one, and one where the loop stands in a call that the compiler leaves out.
+        /// What: so is one that has a public method itself, and one that loops over a class with a better public
+        /// one.
         /// </summary>
         [TestCase("public new IEnumerator GetEnumerator() { yield return 3; } public int First() { foreach (int number in this) { return number; } return 0; }", 3)]
-        [TestCase("public int First() { HotReloadCompilerCalledHost.Trace((Func<int>)(() => { foreach (int number in new HotReloadCompilerCalledPath()) { return number; } return 0; })); return 7; }", 7)]
         [TestCase("public int First() { Func<Task<int>> run = async () => { await foreach (int number in new HotReloadCompilerCalledDetour()) { return number; } return 0; }; return run().Result; }", 1)]
         public async Task Run_AddedClassDoesNotReachTheMethodThatIsNotPublic_IsApplied(string members, int expected)
         {

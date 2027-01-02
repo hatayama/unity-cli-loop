@@ -65,17 +65,22 @@ internal sealed class AddedMemberReferenceClassifier
         SyntaxNode[] nodes = code.SelectMany(part => part.DescendantNodesAndSelf())
             .Where(node => !IsNamedByNameof(node))
             .ToArray();
-        return nodes.SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
-                .Select(method => method.AssociatedSymbol ?? method)
-                .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null)
-                .Where(symbol => symbol != null
-                    && ClassifySymbol(symbol) != AddedMemberUse.None
-                    && (IsCalledOnItsValue(node, symbol)
-                        || MayStandBesideAnother(ToDefinition(symbol))
-                        || IsExtensionMethodInItsPlace(node, symbol)))
-                .Select(ToDefinition))
-            .FirstOrDefault()
+        return nodes.SelectMany(node => FindReplacedAt(node, semanticModel)).FirstOrDefault()
             ?? FindUseOnACompiledCopyOrNull(nodes, semanticModel);
+    }
+
+    private IEnumerable<ISymbol> FindReplacedAt(SyntaxNode node, SemanticModel semanticModel)
+    {
+        ISymbol named = node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null;
+        return ImplicitCallTargets.FindCalledMethods(semanticModel, node)
+            .Select(method => method.AssociatedSymbol ?? method)
+            .Append(named)
+            .Where(symbol => symbol != null
+                && ClassifySymbol(symbol) != AddedMemberUse.None
+                && (IsCalledOnItsValue(symbol, named)
+                    || MayStandBesideAnother(ToDefinition(symbol))
+                    || IsExtensionMethodInItsPlace(node, symbol)))
+            .Select(ToDefinition);
     }
 
     /// <summary>
@@ -85,10 +90,12 @@ internal sealed class AddedMemberReferenceClassifier
     // Why only one for the whole assembly: the copy that the artifact is compiled against makes those public
     // and leaves the others as they are. Why both bindings: what the loop walks through can come from a
     // method for the whole assembly, which one does not see, or beside a private one, which the other takes.
+    // Why also in a call that the compiler leaves out: that can depend on a type of which the artifact sees
+    // another form.
     internal IMethodSymbol FindLoopMethodMadePublicOrNull(SyntaxNode code, SemanticModel semanticModel)
     {
         SemanticModel[] models = { patchBinding.ModelFor(code.SyntaxTree), semanticModel };
-        return new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(code)
+        return code.DescendantNodes()
             .SelectMany(node => models.Select(model => LoopMethodMadePublic.FindOrNull(
                 model,
                 node,
@@ -106,10 +113,10 @@ internal sealed class AddedMemberReferenceClassifier
     }
 
     // Why an added extension method always counts then: the other one can stand in any class.
-    private static bool IsCalledOnItsValue(SyntaxNode node, ISymbol added)
+    private static bool IsCalledOnItsValue(ISymbol added, ISymbol namedOrNull)
     {
-        return added is IMethodSymbol { IsExtensionMethod: true } method
-            && (node is not SimpleNameSyntax || method.MethodKind == MethodKind.ReducedExtension);
+        return added is IMethodSymbol { IsExtensionMethod: true }
+            && namedOrNull is not IMethodSymbol { MethodKind: MethodKind.Ordinary };
     }
 
     // Whether an extension method of the name takes the value, which is called where the class has no
