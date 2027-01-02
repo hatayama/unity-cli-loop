@@ -65,6 +65,13 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     "Added-method calls through conditional access are skipped; there is no rewrite shape.",
                     0).EndingWith(CompileCallToAction));
             templates.Add(
+                HotReloadWorkerReasonCode.AddedMemberCalledByTheCompiler,
+                Plain(
+                    "Uses the added member '{0}' through syntax that leaves the call to the compiler, such "
+                    + "as 'foreach' or a deconstruction; hot reload redirects only calls that the source "
+                    + "names. Call it by name, or run 'uloop compile'.",
+                    1));
+            templates.Add(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 // Why point at the callee's row instead of a compile: the callee was skipped in
                 // this same response, and its row names a fix that often needs no compile (such as

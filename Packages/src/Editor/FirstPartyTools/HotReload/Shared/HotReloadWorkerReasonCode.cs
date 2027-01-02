@@ -46,6 +46,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         AddedMethodMethodGroupSubscription,
         AddedMethodMethodGroupUnsubscription,
         AddedMethodConditionalAccess,
+        AddedMemberCalledByTheCompiler,
         AddedMethodUnavailableAddedCall,
         AddedMethodTypeNotIntroduced,
         AddedMethodInterfaceMember,
