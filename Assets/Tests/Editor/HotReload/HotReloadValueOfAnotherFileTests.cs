@@ -322,7 +322,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 AddedExtensionMethod("int"));
 
             Assert.That(result.Warnings, Has.None.Contains("outside the body"));
-            Assert.That(result.IntroducedTypes.Select(type => type.Reason), Has.Some.Contains("CS0117"));
+            // Why not the number of the error: the compilers of the Unity versions give it different ones.
+            Assert.That(result.IntroducedTypes.Select(type => type.Reason), Has.Some.StartsWith("Introduced-type compilation failed"));
         }
 
         /// <summary>
