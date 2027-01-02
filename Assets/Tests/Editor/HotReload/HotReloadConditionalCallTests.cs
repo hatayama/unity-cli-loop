@@ -89,6 +89,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("Note((object)\"\" is HotReloadConditionalCallHost seen ? 0 : Count()); seen = this; seen.Keep(7);")]
         [TestCase("Note(new { Number = 1 } is var seen ? Count() : 0); seen = new { Number = 7 }; Keep(seen.Number);")]
         [TestCase("Note(new[] { new { Number = 1 } } is var seen ? Count() : 0); seen = new[] { new { Number = 7 } }; Keep(seen[0].Number);")]
+        [TestCase("Note(new[,] { { new { Number = 1 } } } is var seen ? Count() : 0); seen = new[,] { { new { Number = 7 } } }; Keep(seen[0, 0].Number);")]
         [TestCase("Action run = () => { Note(int.TryParse(\"1\", out int seen) ? Count() : 0); seen = 7; Keep(seen); }; run();")]
         [TestCase("Note(int.TryParse(\"1\", out int _) ? Count() : 0); Keep(7);")]
         [TestCase("Note((object)5 switch { int seen => Count(), _ => 0 }); { Action<int> run = seen => Keep(seen); run(7); }")]
@@ -130,6 +131,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public async Task Run_AnotherMethodMayBeMeant_KeepsTheCall(string statements, int counted)
         {
             await AssertSumAndCountAsync(string.Empty, statements, string.Empty, 5, counted);
+        }
+
+        /// <summary>
+        /// What: an edit is refused where a private method, which the patch would call for the argument, makes
+        /// a call look like one that the compiler leaves out.
+        /// </summary>
+        [Test]
+        public async Task Run_PrivateMethodMakesACallConditional_IsRefused()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                string.Empty,
+                "HotReloadConditionalCallUnpassed.Send(HotReloadConditionalCallUnpassed.Make(1));",
+                string.Empty);
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.Contain("HotReloadConditionalCallUnpassed.Make(int)"));
         }
 
         /// <summary>
@@ -289,18 +306,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             int expected,
             int counted)
         {
-            string path = PathOf("HotReloadConditionalCallHost.cs");
-            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
-                new[] { path },
-                WriteEdited(path, head, CompiledRun, added + "        public int Run()\n        {\n            " + statements + " return Sum;"),
-                CancellationToken.None);
-
-            HotReloadMethodOutcome outcome = result.Methods.Single(row => row.Method.Contains(".Run("));
+            HotReloadMethodOutcome outcome = await RunEditedAsync(head, statements, added);
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             HotReloadConditionalCallHost host = new HotReloadConditionalCallHost();
             Assert.That(host.Run(), Is.EqualTo(expected));
             Assert.That(host.Counted, Is.EqualTo(counted));
             return host;
+        }
+
+        private static async Task<HotReloadMethodOutcome> RunEditedAsync(string head, string statements, string added)
+        {
+            string path = PathOf("HotReloadConditionalCallHost.cs");
+            HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
+                new[] { path },
+                WriteEdited(path, head, CompiledRun, added + "        public int Run()\n        {\n            " + statements + " return Sum;"),
+                CancellationToken.None);
+            return result.Methods.Single(row => row.Method.Contains(".Run("));
         }
 
         // The neighbor's file with a class that the edit adds, which the edited method calls.

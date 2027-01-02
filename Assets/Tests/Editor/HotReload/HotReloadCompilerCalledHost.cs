@@ -40,6 +40,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Sum += number;
         }
 
+        public void Add(object other)
+        {
+            Sum = 4;
+        }
+
         public int Mark = 8;
 
         public static int Kind()
@@ -116,6 +121,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public int Fill()
         {
             return -3;
+        }
+    }
+
+    /// <summary>
+    /// Gives its elements through the interface alone.
+    /// </summary>
+    public class HotReloadCompilerCalledList : IEnumerable<int>
+    {
+        IEnumerator<int> IEnumerable<int>.GetEnumerator()
+        {
+            yield return 3;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            yield return 3;
         }
     }
 

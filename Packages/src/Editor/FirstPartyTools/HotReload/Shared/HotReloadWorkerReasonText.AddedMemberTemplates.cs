@@ -74,10 +74,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             templates.Add(
                 HotReloadWorkerReasonCode.AddedMemberOnAValueOfTheLastCompile,
                 Plain(
-                    "Uses the added member '{0}' on a value from code that this reload was not given, where a "
+                    "Uses the added member '{0}' with a value from code that this reload was not given, where a "
                     + "member of the last compile would run in its place. Assign the value to a variable "
-                    + "declared with the class that the edit adds the member to and call the member by name "
-                    + "on that variable, or run 'uloop compile'.",
+                    + "declared with the edited class, not with 'var', and use that variable, or run "
+                    + "'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,

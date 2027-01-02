@@ -33,11 +33,14 @@ internal sealed class ConditionalCalls
     }
 
     /// <summary>
-    /// The code and every node in it, except for what stands in a call that the compiler leaves out.
+    /// The code and every node in it, except for each call that the compiler leaves out and what stands in
+    /// it.
     /// </summary>
     internal IEnumerable<SyntaxNode> FindNodesThatRun(SyntaxNode code)
     {
-        return code.DescendantNodesAndSelf(node => !IsLeftOut(node));
+        HashSet<SyntaxNode> leftOut = new HashSet<SyntaxNode>();
+        SyntaxNode[] nodes = code.DescendantNodesAndSelf(node => !IsLeftOut(node) || !leftOut.Add(node)).ToArray();
+        return nodes.Where(node => !leftOut.Contains(node));
     }
 
     private bool IsLeftOut(SyntaxNode node)
@@ -54,7 +57,24 @@ internal sealed class ConditionalCalls
         }
 
         IReadOnlyList<IMethodSymbol> callable = _patchBinding.FindCallableMethods(_semanticModel, invocation);
-        return callable.Count > 0 && callable.All(called => LeavesOut(invocation, called));
+        return callable.Count > 0
+            && callable.All(called => LeavesOut(invocation, called))
+            && !IsChosenThroughAHiddenMember(node, invocation);
+    }
+
+    // Whether the binding of the patch takes the call for that of such a method only because it uses a
+    // member that the code cannot reach, such as a better match for an argument. The compiler may call
+    // another method then, and the call has to stay for the check that refuses the member.
+    private bool IsChosenThroughAHiddenMember(SyntaxNode call, InvocationExpressionSyntax invocation)
+    {
+        bool isLeftOutAnyway = AccessibilityRules.BoundSymbolOrNull(_semanticModel, invocation) is IMethodSymbol seen
+            && LeavesOut(invocation, seen);
+        return !isLeftOutAnyway
+            && HiddenMemberPickGuard.FindOrNull(
+                _semanticModel,
+                call.DescendantNodesAndSelf(),
+                _patchBinding.TargetAssemblyOrNull,
+                _patchBinding) != null;
     }
 
     private bool LeavesOut(InvocationExpressionSyntax invocation, IMethodSymbol called)
@@ -90,8 +110,11 @@ internal sealed class ConditionalCalls
                 .Select(property => "@" + property.Name + " = " + DefaultOf(property.Type))) + " }";
         }
 
-        return type is IArrayTypeSymbol { Rank: 1 } array && HoldsAnonymousType(array)
-            ? "new[] { " + DefaultOf(array.ElementType) + " }"
+        return type is IArrayTypeSymbol array && HoldsAnonymousType(array)
+            ? "new[" + new string(',', array.Rank - 1) + "] "
+                + string.Concat(Enumerable.Repeat("{ ", array.Rank))
+                + DefaultOf(array.ElementType)
+                + string.Concat(Enumerable.Repeat(" }", array.Rank))
             : "default(" + type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")";
     }
 

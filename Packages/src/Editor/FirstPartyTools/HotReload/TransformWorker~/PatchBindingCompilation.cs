@@ -15,7 +15,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal sealed class PatchBindingCompilation
 {
     private readonly CSharpCompilation _compilation;
-    private readonly IAssemblySymbol _targetAssemblyOrNull;
     private readonly Dictionary<SyntaxTree, SemanticModel> _models = new Dictionary<SyntaxTree, SemanticModel>();
 
     /// <summary>
@@ -32,8 +31,11 @@ internal sealed class PatchBindingCompilation
 
         _compilation = bindingCompilation.WithOptions(
             bindingCompilation.Options.WithMetadataImportOptions(MetadataImportOptions.All));
-        _targetAssemblyOrNull = targetAssemblyOrNull;
+        TargetAssemblyOrNull = targetAssemblyOrNull;
     }
+
+    /// <summary>The assembly that the patch runs in, or null when the run could not read it.</summary>
+    internal IAssemblySymbol TargetAssemblyOrNull { get; }
 
     /// <summary>
     /// The methods of which the patch calls one. That is a single method where it is known, also one
@@ -59,9 +61,9 @@ internal sealed class PatchBindingCompilation
                     ModelFor(invocation.SyntaxTree),
                     invocation,
                     candidate.Parameters,
-                    _targetAssemblyOrNull));
+                    TargetAssemblyOrNull));
         return known
-            .Concat(new CompiledCopyUses(semanticModel, _targetAssemblyOrNull, new[] { invocation }).FindAddedFor(invocation))
+            .Concat(new CompiledCopyUses(semanticModel, TargetAssemblyOrNull, new[] { invocation }).FindAddedFor(invocation))
             .ToArray();
     }
 
@@ -70,7 +72,7 @@ internal sealed class PatchBindingCompilation
     /// </summary>
     internal bool IsOfTheTarget(ISymbol member)
     {
-        return _targetAssemblyOrNull != null && member.ContainingAssembly.Identity.Equals(_targetAssemblyOrNull.Identity);
+        return TargetAssemblyOrNull != null && member.ContainingAssembly.Identity.Equals(TargetAssemblyOrNull.Identity);
     }
 
     /// <summary>

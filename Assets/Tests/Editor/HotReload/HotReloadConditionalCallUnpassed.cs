@@ -46,6 +46,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             host.Keep(5);
         }
 
+        public static void Send(object value)
+        {
+        }
+
+        [Conditional("ULOOP_CONDITIONAL_CALL_TEST")]
+        public static void Send(string text)
+        {
+        }
+
+        public static object Make(object value)
+        {
+            return Make(1);
+        }
+
+        private static string Make(int value)
+        {
+            return string.Empty;
+        }
+
         public static HotReloadConditionalCallHost Another()
         {
             return new HotReloadConditionalCallHost();

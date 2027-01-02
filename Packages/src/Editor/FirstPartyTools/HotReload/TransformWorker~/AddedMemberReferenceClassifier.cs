@@ -22,6 +22,7 @@ internal sealed class AddedMemberReferenceClassifier
     private readonly WorkerTypeHome home;
     private readonly IntroducedTypeArtifactMap artifactMap;
     private readonly string targetAssemblyMvid;
+    private readonly PatchBindingCompilation patchBinding;
 
     internal AddedMemberReferenceClassifier(
         CSharpCompilation compilation,
@@ -33,6 +34,7 @@ internal sealed class AddedMemberReferenceClassifier
         this.home = home;
         this.artifactMap = artifactMap;
         this.targetAssemblyMvid = targetAssemblyMvid;
+        patchBinding = new PatchBindingCompilation(compilation, home.AssemblySymbol);
     }
 
     /// <summary>
@@ -53,17 +55,22 @@ internal sealed class AddedMemberReferenceClassifier
 
     /// <summary>
     /// The first member of an existing type that the code uses and the edit adds, where the artifact
-    /// would use another member of that name without an error, or null.
+    /// would use another member of that name without an error, or null. A name in 'nameof' uses none, and
+    /// neither does a call that the compiler leaves out.
     /// </summary>
     internal ISymbol FindReplacedWithoutAnErrorOrNull(IReadOnlyList<SyntaxNode> code, SemanticModel semanticModel)
     {
-        SyntaxNode[] nodes = code.SelectMany(part => part.DescendantNodesAndSelf()).ToArray();
+        ConditionalCalls conditionalCalls = new ConditionalCalls(semanticModel, patchBinding);
+        SyntaxNode[] nodes = code.SelectMany(conditionalCalls.FindNodesThatRun)
+            .Where(node => !NameofRules.IsInsideNameofArgument(node))
+            .ToArray();
         return nodes.SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
                 .Select(method => method.AssociatedSymbol ?? method)
-                .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null))
-            .Where(symbol => symbol != null && ClassifySymbol(symbol) != AddedMemberUse.None)
-            .Select(ToDefinition)
-            .FirstOrDefault(MayStandBesideAnother)
+                .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null)
+                .Where(symbol => symbol != null && ClassifySymbol(symbol) != AddedMemberUse.None)
+                .Select(ToDefinition)
+                .Where(added => MayStandBesideAnother(added, semanticModel, node.SpanStart)))
+            .FirstOrDefault()
             ?? FindUseOnACompiledCopyOrNull(nodes, semanticModel);
     }
 
@@ -72,15 +79,20 @@ internal sealed class AddedMemberReferenceClassifier
         return new CompiledCopyUses(semanticModel, home.AssemblySymbol, nodes).FindAddedInPlaceOfAnotherOrNull();
     }
 
-    // Why always for an extension method: the other one can stand in any class.
-    private bool MayStandBesideAnother(ISymbol added)
+    // Why always for an extension method: the other one can stand in any class. Why one of those counts
+    // for any member as well: it is called where the class has none of the name.
+    private bool MayStandBesideAnother(ISymbol added, SemanticModel semanticModel, int position)
     {
-        if (added is IMethodSymbol { IsExtensionMethod: true })
+        INamedTypeSymbol existingType = FindExistingTypeOrNull(added.ContainingType);
+        if (added is IMethodSymbol { IsExtensionMethod: true }
+            || (FindReferencedFormOrNull(existingType) is INamedTypeSymbol referenced
+                && semanticModel.LookupSymbols(position, referenced, added.Name, includeReducedExtensionMethods: true)
+                    .Any(other => other is IMethodSymbol { MethodKind: MethodKind.ReducedExtension })))
         {
             return true;
         }
 
-        for (INamedTypeSymbol type = FindExistingTypeOrNull(added.ContainingType); type != null; type = type.BaseType)
+        for (INamedTypeSymbol type = existingType; type != null; type = type.BaseType)
         {
             if (!type.GetMembers(added.Name).IsEmpty)
             {
@@ -89,6 +101,16 @@ internal sealed class AddedMemberReferenceClassifier
         }
 
         return false;
+    }
+
+    // Why not the existing type as it is: it can come from a compilation of its own, and an extension
+    // method takes no value of such a type.
+    private INamedTypeSymbol FindReferencedFormOrNull(INamedTypeSymbol existingType)
+    {
+        return compilation.SourceModule.ReferencedAssemblySymbols
+            .Where(assembly => assembly.Identity.Equals(existingType.ContainingAssembly.Identity))
+            .Select(assembly => assembly.GetTypeByMetadataName(ConstDriftCollector.ToReflectionMetadataName(existingType)))
+            .FirstOrDefault(type => type != null);
     }
 
     private INamedTypeSymbol FindExistingTypeOrNull(INamedTypeSymbol type)

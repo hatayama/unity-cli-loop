@@ -155,9 +155,10 @@ addition has to be in the reload: passed, or unchanged since it was last applied
 reload pulls back in on its own.
 
 Constructors, initializers, setters, indexers, operators and event accessors cannot be patched, so a call from them still fails the artifact compile (CS1061 or
-CS0117) with a hint saying where such a call works. Where the last compile has another member of
-that name, which would run instead, the type is refused and `Warnings` names both. So does a call to an addition in another
-assembly, or in a file that changed since it was last applied and is not passed. A subscription
+CS0117) with a hint saying where such a call works. Where the last compile has another member or
+an extension method of that name, which would run instead, the type is refused and `Warnings` names both.
+A call to an addition in another assembly, or in a file that changed since it was last applied and is
+not passed, fails the artifact compile as well. A subscription
 to an added event the added-field store cannot hold (custom `add`/`remove` accessors, or a
 delegate type not visible outside the assembly) fails the same way wherever it is written, even
 in a method; only `uloop compile` makes it bind.

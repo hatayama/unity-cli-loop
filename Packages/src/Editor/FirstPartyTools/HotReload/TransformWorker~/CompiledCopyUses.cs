@@ -99,14 +99,18 @@ internal sealed class CompiledCopyUses
 
     private IEnumerable<ISymbol> FindAddedBesideTheOneThatTakesAnElement(SyntaxNode node)
     {
+        ITypeSymbol[] filled = node is InitializerExpressionSyntax initializer
+            && UnnamedReceiver.FindFilledTypeOrNull(_semanticModel, initializer) is ITypeSymbol type
+                ? new[] { type }
+                : Array.Empty<ITypeSymbol>();
         return ImplicitCallTargets.FindAddCalls(_semanticModel, node)
             .Where(call => call.Method != null)
             .SelectMany(call => FindAddedUnder(
                     call.Method.Name,
                     call.Method,
                     call.Method.IsExtensionMethod,
-                    _typesOfTheLastCompile.Value,
-                    alsoToEditedTypes: false)
+                    filled,
+                    HoldsSuchAValue(call.Arguments))
                 .OfType<IMethodSymbol>()
                 .Where(added => HiddenCandidateApplicability.MayTake(_semanticModel, call.Arguments, added, _targetAssembly)));
     }
@@ -130,12 +134,15 @@ internal sealed class CompiledCopyUses
 
     private bool PassesSuchAValue(SyntaxNode node)
     {
-        return HiddenCandidateApplicability.FindArgumentsPassedAt(node)
-            .Any(argument => CompiledCopyTypeMapper.HoldsAValueOfTheLastCompile(argument, _semanticModel, _targetAssembly));
+        return HoldsSuchAValue(HiddenCandidateApplicability.FindArgumentsPassedAt(node));
     }
 
-    // Why all types where the name stands alone in a pattern or an initializer: it is a member of the
-    // value that is matched or filled, which has no expression of its own there.
+    private bool HoldsSuchAValue(IEnumerable<ExpressionSyntax> arguments)
+    {
+        return arguments.Any(argument =>
+            CompiledCopyTypeMapper.HoldsAValueOfTheLastCompile(argument, _semanticModel, _targetAssembly));
+    }
+
     private IEnumerable<ITypeSymbol> TypesWorkedOnAt(SyntaxNode node)
     {
         ExpressionSyntax receiver = HiddenMemberPickGuard.ReceiverExpressionOrNull(node);
@@ -144,14 +151,9 @@ internal sealed class CompiledCopyUses
             return new[] { type };
         }
 
-        return receiver != null || IsMemberOfAnotherValue(node) ? _typesOfTheLastCompile.Value : TypesAround(node);
-    }
-
-    private static bool IsMemberOfAnotherValue(SyntaxNode node)
-    {
-        return node.Parent is NameColonSyntax { Parent: SubpatternSyntax }
-            || node.Parent is ExpressionColonSyntax { Parent: SubpatternSyntax }
-            || node.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment && assignment.Left == node;
+        return UnnamedReceiver.FindTypeForNameOrNull(_semanticModel, node) is ITypeSymbol unnamed
+            ? new[] { unnamed }
+            : TypesAround(node);
     }
 
     private IEnumerable<ITypeSymbol> TypesAround(SyntaxNode node)
@@ -189,16 +191,36 @@ internal sealed class CompiledCopyUses
                         .Where(form => form != null)
                         .ToArray();
                 return edited.SelectMany(form => form.GetMembers(name)).Concat(seenOrNull == null || seenIsExtension
-                    ? edited.SelectMany(form => FindExtensionMethods(form, name))
+                    ? edited.Append(EditedWholeOrNull(type)).SelectMany(form => FindExtensionMethods(form, name))
                     : Enumerable.Empty<ISymbol>());
             })
-            .Where(IsAdded);
+            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull));
     }
 
-    private IEnumerable<ISymbol> FindExtensionMethods(INamedTypeSymbol type, string name)
+    private IEnumerable<ISymbol> FindExtensionMethods(ITypeSymbol typeOrNull, string name)
     {
-        return _semanticModel.LookupSymbols(_position, type, name, includeReducedExtensionMethods: true)
-            .Where(IsCalledOnAValue);
+        return typeOrNull == null
+            ? Enumerable.Empty<ISymbol>()
+            : _semanticModel.LookupSymbols(_position, typeOrNull, name, includeReducedExtensionMethods: true)
+                .Where(IsCalledOnAValue);
+    }
+
+    // Why beside the class and its bases: an extension method can take an array or a sequence of them.
+    private ITypeSymbol EditedWholeOrNull(ITypeSymbol type)
+    {
+        return CompiledCopyTypeMapper.MentionsTypeTheRunDeclares(type, _semanticModel.Compilation, _targetAssembly)
+            ? CompiledCopyTypeMapper.MapOrNull(type, _semanticModel.Compilation, _targetAssembly)
+            : null;
+    }
+
+    private static bool IsSameMember(ISymbol member, ISymbol otherOrNull)
+    {
+        return otherOrNull != null && SymbolEqualityComparer.Default.Equals(DefinitionOf(member), DefinitionOf(otherOrNull));
+    }
+
+    private static ISymbol DefinitionOf(ISymbol member)
+    {
+        return (member is IMethodSymbol method ? AccessibilityRules.UnreducedMethod(method) : member).OriginalDefinition;
     }
 
     private static bool IsCalledOnAValue(ISymbol member)
@@ -238,7 +260,7 @@ internal sealed class CompiledCopyUses
         return _nodes.SelectMany(TypesAt)
             .SelectMany(PartsOf)
             .Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
-            .Where(type => SelfAndBasesOf(type).Any(part => EditedFormOrNull(part) != null))
+            .Where(type => EditedWholeOrNull(type) != null || SelfAndBasesOf(type).Any(part => EditedFormOrNull(part) != null))
             .ToArray();
     }
 

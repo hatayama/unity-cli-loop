@@ -10,6 +10,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return 1;
         }
 
+        public static int Label(this System.Array values)
+        {
+            return 1;
+        }
+
         public static int Doubled(this int number)
         {
             return number * 2;

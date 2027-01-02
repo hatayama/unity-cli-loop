@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -86,7 +87,8 @@ internal static class PatchBindingPickComparison
                 .FirstOrDefault(called => IsHidden(called, called))
             ?? ImplicitCallTargets.FindAddCalls(patchModel, node)
                 .Where(call => call.Method != null)
-                .SelectMany(call => call.Method.ContainingType.GetMembers(call.Method.Name)
+                .SelectMany(call => TypesAskedBefore(call.Method)
+                    .SelectMany(type => type.GetMembers(call.Method.Name))
                     .OfType<IMethodSymbol>()
                     .Where(other => TakesTypeTheRunDeclares(other)
                         && IsHidden(other, call.Method)
@@ -96,8 +98,21 @@ internal static class PatchBindingPickComparison
         bool IsHidden(IMethodSymbol method, IMethodSymbol called)
         {
             PatchUse use = new PatchUse(
-                patchModel, node, targetAssembly, null, enclosingType, CompilerCallReceiver.FindType(patchModel, node, called));
+                patchModel, node, targetAssembly, null, enclosingType, UnnamedReceiver.FindTypeForCall(patchModel, node, called));
             return IsOfThePatchedAssembly(method, use) && !IsReachable(method, use);
+        }
+
+        // Down to the one that declares the method: an overload of a class below it comes first.
+        IEnumerable<ITypeSymbol> TypesAskedBefore(IMethodSymbol called)
+        {
+            for (ITypeSymbol type = UnnamedReceiver.FindTypeForCall(patchModel, node, called); type != null; type = type.BaseType)
+            {
+                yield return type;
+                if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, called.ContainingType.OriginalDefinition))
+                {
+                    yield break;
+                }
+            }
         }
 
         // Why such a method although this binding calls another one: see RunDeclaredParameterFitOrNull.

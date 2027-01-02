@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
 /// Finds the uses of an internal member of a type whose file the run was not given, where the worker
@@ -40,7 +42,18 @@ internal static class UnpassedHidingMemberLookup
         return MembersUsedAt(patchBinding.ModelFor(node.SyntaxTree), node)
             .FirstOrDefault(member => patchBinding.IsOfTheTarget(member)
                 && AccessibilityRules.IsInaccessibleFromExternalAssembly(member)
-                && !seen.Contains(IdentityOf(member)));
+                && !seen.Contains(IdentityOf(member))
+                && !IsExtensionNamedOnAType(semanticModel, node, member));
+    }
+
+    // Whether the code names the extension method on a type, as in 'int.Name(1)'. That calls nothing, and
+    // a newer compiler finds the method all the same and reports the call. Its own class calls it.
+    private static bool IsExtensionNamedOnAType(SemanticModel semanticModel, SyntaxNode node, ISymbol member)
+    {
+        return member is IMethodSymbol { IsExtensionMethod: true }
+            && HiddenMemberPickGuard.ReceiverExpressionOrNull(node) is ExpressionSyntax receiver
+            && semanticModel.GetSymbolInfo(receiver).Symbol is ITypeSymbol type
+            && IdentityOf(type) != IdentityOf(member.ContainingType);
     }
 
     // Why not the symbols: each binding has its own for the same member.

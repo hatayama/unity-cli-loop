@@ -18,6 +18,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private const string HostFileName = "HotReloadCompilerCalledHost.cs";
         private const string AddedAdd = "public new void Add(int number) { Sum += number * 10; }";
         private const string AddedParts = "public new void Deconstruct(out int first, out int second) { first = 10; second = 20; }";
+        private const string AddedAddOfItself = "public void Add(HotReloadCompilerCalledHost other) { Sum = 2; }";
         private const string Owner = "HotReloadCompilerCalledOwner owner = new HotReloadCompilerCalledOwner(); ";
 
         private HotReloadDomainTestScope _scope;
@@ -57,27 +58,48 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase(Owner + "return owner.Host.Read();", "public new Func<int> Read => () => 2;", "Read")]
         [TestCase(Owner + "return owner.Host is (10, 20) ? 1 : 0;", AddedParts, "Deconstruct(out int, out int)")]
         [TestCase(Owner + "return from number in owner.Host select number + 1;", "public new int Select(Func<int, int> selector) { return selector(40); }", "Select(System.Func<int, int>)")]
+        [TestCase(Owner + "return owner.Host[5];", "public new int this[int index] => 50;", "this[int]")]
+        [TestCase(Owner + "owner.Host.Add(number: 5); return owner.Host.Sum;", AddedAdd, "Add(int)")]
+        [TestCase("new HotReloadCompilerCalledOwner { Host = { Mark = 80 } }; return 1;", "public new int Mark = 7;", "Mark")]
+        [TestCase("return new HotReloadCompilerCalledHost { new HotReloadCompilerCalledOwner().Host }.Sum;", AddedAddOfItself, "Add(HotReloadCompilerCalledHost)")]
         public async Task Run_AddedMemberHidesAnother_IsRefused(string statements, string added, string named)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(statements, added);
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-            Assert.That(outcome.Reason.Replace("io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.", string.Empty), Does.Contain("." + named + "' on a value from code that this reload was not given"));
+            Assert.That(outcome.Reason.Replace("io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.", string.Empty), Does.Contain("." + named + "' with a value from code that this reload was not given"));
         }
 
         /// <summary>
-        /// What: an extension method that the edit adds counts as well, where it takes the class of the value.
+        /// What: an extension method that the edit adds counts as well, where it takes the class of the value
+        /// or an array of it.
         /// </summary>
-        [Test]
-        public async Task Run_AddedExtensionMethodFitsBetter_IsRefused()
+        [TestCase("return new HotReloadCompilerCalledOwner().Host.Label();", "HotReloadCompilerCalledHost")]
+        [TestCase("return new[] { new HotReloadCompilerCalledOwner().Host }.Label();", "HotReloadCompilerCalledHost[]")]
+        public async Task Run_AddedExtensionMethodFitsBetter_IsRefused(string statements, string taken)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(
-                "return new HotReloadCompilerCalledOwner().Host.Label();",
+                statements,
                 "private int _unrelated;",
-                ("        public const int Unrelated = 0;\n", "        public const int Unrelated = 0;\n\n        public static int Label(this HotReloadCompilerCalledHost value) { return 2; }\n"));
+                ("        public const int Unrelated = 0;\n", "        public const int Unrelated = 0;\n\n        public static int Label(this " + taken + " value) { return 2; }\n"));
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
             Assert.That(outcome.Reason, Does.Contain("Label("));
+        }
+
+        /// <summary>
+        /// What: a method that the edit adds counts where the value has the other one from an interface alone.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedMethodComesBeforeTheOneOfAnInterface_IsRefused()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "foreach (int number in new HotReloadCompilerCalledOwner().List) { return number; } return 0;",
+                "private int _unrelated;",
+                ("        IEnumerator<int> IEnumerable<int>.GetEnumerator()\n", "        public IEnumerator<int> GetEnumerator() { yield return 30; }\n\n        IEnumerator<int> IEnumerable<int>.GetEnumerator()\n"));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.Contain("HotReloadCompilerCalledList.GetEnumerator()' with a value"));
         }
 
         /// <summary>
@@ -88,16 +110,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("new HotReloadCompilerCalledHost()[^1]", "public new int Length => 90;", "HotReloadCompilerCalledHost.Length")]
         [TestCase("new HotReloadCompilerCalledHost().Mark", "public new int Mark = 80;", "HotReloadCompilerCalledHost.Mark")]
         [TestCase("new HotReloadCompilerCalledOwner().Host.Mark", "public new int Mark = 80;", "HotReloadCompilerCalledHost.Mark")]
+        [TestCase("new HotReloadCompilerCalledHost().Label()", "public int Label() { return 2; }", "HotReloadCompilerCalledHost.Label()")]
         public async Task Run_FieldOfAnAddedClassUsesAnAddedMember_IsRefused(string value, string member, string named)
         {
             HotReloadOrchestratorResult result = await ApplyEditedAsync(
-                "return HotReloadCompilerCalledFresh.Value;",
-                member,
-                ("    /// <summary>\n    /// The class that the tests edit.", "    public class HotReloadCompilerCalledFresh\n    {\n        public static int Value = " + value + ";\n    }\n\n    /// <summary>\n    /// The class that the tests edit."));
+                "return 9;", member, AddedClass("public static int Value = " + value + ";"));
 
             Assert.That(
-                result.Methods.Select(method => method.Reason),
+                result.Warnings,
                 Has.Some.Contains("HotReloadCompilerCalledFresh uses the added member").And.Some.Contains(named + "' outside the body"));
+            Assert.That(result.IntroducedTypes, Is.Empty);
+            Assert.That(new HotReloadCompilerCalledHost().Run(), Is.EqualTo(9));
+        }
+
+        /// <summary>
+        /// What: such a class is introduced where that code only names the added member, or uses it in a call
+        /// that the compiler leaves out.
+        /// </summary>
+        [TestCase("public static int Value = nameof(HotReloadCompilerCalledHost.Mark).Length;")]
+        [TestCase("public static int Value = 4; static HotReloadCompilerCalledFresh() { HotReloadCompilerCalledHost.Trace(new HotReloadCompilerCalledHost().Mark); }")]
+        public async Task Run_FieldOfAnAddedClassDoesNotRunTheUse_IsApplied(string members)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "return HotReloadCompilerCalledFresh.Value;", "public new int Mark = 80;", AddedClass(members));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadCompilerCalledHost().Run(), Is.EqualTo(4));
         }
 
         /// <summary>
@@ -109,19 +147,19 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             HotReloadOrchestratorResult result = await ApplyEditedAsync(
                 "return HotReloadCompilerCalledFresh.Read();",
                 AddedParts,
-                ("    /// <summary>\n    /// The class that the tests edit.", "    public class HotReloadCompilerCalledFresh\n    {\n        public static int Read()\n        {\n            (int first, int second) = new HotReloadCompilerCalledOwner().Host; return first + second;\n        }\n    }\n\n    /// <summary>\n    /// The class that the tests edit."));
+                AddedClass("public static int Read() { (int first, int second) = new HotReloadCompilerCalledOwner().Host; return first + second; }"));
 
             HotReloadMethodOutcome outcome = result.Methods.Single(method => method.Method.Contains(".Read("));
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-            Assert.That(outcome.Reason, Does.Contain("Deconstruct(out int, out int)' on a value"));
+            Assert.That(outcome.Reason, Does.Contain("Deconstruct(out int, out int)' with a value"));
         }
 
         /// <summary>
         /// What: such a use is refused in a method that the edit adds, in a getter, and in the initializer
         /// of an added field.
         /// </summary>
-        [TestCase("return Added();", AddedAdd + " private int Added() { " + Owner + "owner.Host.Add(5); return owner.Host.Sum; }", ".Added(", "Add(int)' on a value")]
-        [TestCase("return Value;", AddedAdd, ".get_Value(", "Add(int)' on a value")]
+        [TestCase("return Added();", AddedAdd + " private int Added() { " + Owner + "owner.Host.Add(5); return owner.Host.Sum; }", ".Added(", "Add(int)' with a value")]
+        [TestCase("return Value;", AddedAdd, ".get_Value(", "Add(int)' with a value")]
         [TestCase("return _added();", AddedParts + " private Func<int> _added = () => { (int first, int second) = HotReloadCompilerCalledFactory.Make(); return first + second; };", ".Run(", "'_added'")]
         public async Task Run_AddedMemberHidesAnotherInAnotherKindOfCode_IsRefused(string statements, string added, string row, string reason)
         {
@@ -149,6 +187,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("return _added();", AddedParts + " private Func<int> _added = () => { HotReloadCompilerCalledFactory.Check(HotReloadCompilerCalledFactory.Make() is (10, 20)); return 9; };", 9)]
         [TestCase("return nameof(HotReloadCompilerCalledOwner.Host.Length).Length;", "public new int Length => 60;", 6)]
         [TestCase("HotReloadCompilerCalledHost.Trace(new HotReloadCompilerCalledOwner { Host = { 5 } }); return 9;", AddedAdd, 9)]
+        [TestCase(Owner + "owner.Host.Add(number: 5); return owner.Host.Sum;", "public void Add(string text) { Sum = 9; }", 5)]
+        [TestCase("(int first, int second) = new HotReloadCompilerCalledOwner().Host; return first + second;", "public void Deconstruct(out int first, out int second, out int third) { first = second = third = 9; }", 3)]
+        [TestCase(Owner + "(string key, int value) = new KeyValuePair<string, int>(\"key\", 4); return value + owner.Host.Sum;", AddedParts, 4)]
+        [TestCase(Owner + "return owner.Host.Sum + (owner.Privately is { Mark: 8 } ? 1 : 0);", "public new int Mark = 80;", 1)]
+        [TestCase("return Inspect(new HotReloadCompilerCalledOwner().Host);", "public int Inspect(object value) { return 7; }", 7)]
         public async Task Run_AddedMemberHidesNone_IsApplied(string statements, string added, int expected)
         {
             await AssertAppliedAsync(statements, added, expected);
@@ -182,7 +225,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "return new HotReloadCompilerCalledOwner().Internally.GetHashCode();", "private int _unrelated;", addedToTheBase);
 
             Assert.That(refused.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), refused.Reason);
-            Assert.That(refused.Reason, Does.Contain(".GetHashCode()' on a value from code that this reload was not given"));
+            Assert.That(refused.Reason, Does.Contain(".GetHashCode()' with a value from code that this reload was not given"));
 
             HotReloadMethodOutcome advised = await RunEditedAsync(
                 "HotReloadCompilerCalledBase host = new HotReloadCompilerCalledOwner().Internally; return host.GetHashCode();", "private int _unrelated;", addedToTheBase);
@@ -233,6 +276,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("System.Func<int> run = () => Kept(); return run();", 90)]
         [TestCase("return Veiled();", 2)]
         [TestCase("return HotReloadCompilerCalledVeil.Kind();", 2)]
+        [TestCase("Log(); return 9;", 9)]
+        [TestCase("foreach ((int first, int second) in new[] { this }) { return first + second; } return 0;", 7)]
+        [TestCase("((int first, int second), int third) = (this, 1); return first + second + third;", 8)]
+        [TestCase("return new[] { this } is { Length: 1 } all && all[0] is (3, 4) ? 1 : 0;", 1)]
         public async Task Run_InheritedMember_IsApplied(string statements, int expected)
         {
             HotReloadMethodOutcome outcome = await RunInheritorAsync("return -2;", statements, ".Inherit(");
@@ -257,17 +304,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         /// <summary>
         /// What: a collection initializer is refused where the patch would call a better match that the code
-        /// cannot reach: a private one that takes the edited class, and a protected one of a base class on a
-        /// value of that class.
+        /// cannot reach: a private one that takes an edited class, also where the class of the collection
+        /// inherits the other one, and a protected one of a base class on a value of that class.
         /// </summary>
-        [TestCase("return -1;", "return new HotReloadCompilerCalledBag { this }.Value;", "Host.Run(")]
-        [TestCase("return -3;", "return new HotReloadCompilerCalledBag { \"text\" }.Value;", ".Fill(")]
-        public async Task Run_CollectionKeepsABetterMatchToItself_IsRefused(string compiled, string statements, string row)
+        [TestCase("return -1;", "return new HotReloadCompilerCalledBag { this }.Value;", "Host.Run(", "Bag")]
+        [TestCase("return -2;", "return new HotReloadCompilerCalledBox { this }.Value;", ".Inherit(", "Box")]
+        [TestCase("return -3;", "return new HotReloadCompilerCalledBag { \"text\" }.Value;", ".Fill(", "Bag")]
+        public async Task Run_CollectionKeepsABetterMatchToItself_IsRefused(string compiled, string statements, string row, string owner)
         {
             HotReloadMethodOutcome outcome = await RunInheritorAsync(compiled, statements, row);
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
-            Assert.That(outcome.Reason, Does.Contain("HotReloadCompilerCalledBag.Add("));
+            Assert.That(outcome.Reason, Does.Contain("HotReloadCompilerCalled" + owner + ".Add("));
         }
 
         /// <summary>
@@ -296,6 +344,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
             Assert.That(outcome.Reason, Does.Contain("HotReloadCompilerCalledPrivately"));
+        }
+
+        // The edit that adds a class with the members to the file.
+        private static (string Compiled, string Edited) AddedClass(string members)
+        {
+            const string next = "    /// <summary>\n    /// The class that the tests edit.";
+            return (next, "    public class HotReloadCompilerCalledFresh\n    {\n        " + members + "\n    }\n\n" + next);
         }
 
         private static async Task<HotReloadMethodOutcome> RunInheritorAsync(string compiled, string statements, string row)

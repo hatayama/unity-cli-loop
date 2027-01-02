@@ -307,8 +307,11 @@ internal static class ImplicitCallTargets
                 partTargets.ElementAtOrDefault(index))));
     }
 
+    /// <summary>
+    /// The types of the parts that the deconstruction takes the value into.
+    /// </summary>
     // Why the last parameters: the first one of an extension method is the value itself.
-    private static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
+    internal static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
     {
         if (info.Method != null)
         {

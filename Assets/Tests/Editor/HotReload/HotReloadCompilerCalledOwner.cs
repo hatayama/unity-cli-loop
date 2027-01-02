@@ -68,6 +68,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return 1;
         }
 
+        public static void Log()
+        {
+        }
+
+        protected void Deconstruct(out int first, out int second)
+        {
+            first = 3;
+            second = 4;
+        }
+
         protected int Kept()
         {
             return 90;
@@ -89,6 +99,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return 2;
         }
 
+        [Conditional("ULOOP_COMPILER_CALLED_TEST")]
+        internal new static void Log()
+        {
+        }
+
         internal new int Veiled()
         {
             return 2;
@@ -100,7 +115,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public class HotReloadCompilerCalledBag : IEnumerable
     {
-        public int Value { get; private set; }
+        public int Value { get; protected set; }
 
         public void Add(object element)
         {
@@ -129,6 +144,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// Inherits the match for every element, and keeps a better one for some to itself.
+    /// </summary>
+    public class HotReloadCompilerCalledBox : HotReloadCompilerCalledBag
+    {
+        public void AddItself(HotReloadCompilerCalledHeir heir)
+        {
+            Add(heir);
+        }
+
+        private void Add(HotReloadCompilerCalledHeir element)
+        {
+            Value = 5;
+        }
+    }
+
+    /// <summary>
     /// Static methods, which the initializer of an added field may call.
     /// </summary>
     public static class HotReloadCompilerCalledFactory
@@ -150,6 +181,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     public class HotReloadCompilerCalledOwner
     {
         public HotReloadCompilerCalledHost Host { get; } = new HotReloadCompilerCalledHost();
+
+        public HotReloadCompilerCalledList List { get; } = new HotReloadCompilerCalledList();
 
         public HotReloadCompilerCalledInternally Internally { get; } = new HotReloadCompilerCalledInternally();
 
