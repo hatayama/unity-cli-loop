@@ -21,7 +21,8 @@ func runUnityPackageReleaseReadinessCheck(ctx context.Context, log io.Writer, in
 }
 
 // newUnityPackageReleaseReadinessDeps returns the real calls of the readiness check: gh, git
-// against the checkout at repoRoot, the verify scripts, and the protocol and pin checks.
+// against the checkout at repoRoot, the verify scripts, and the attestation, protocol,
+// and pin checks.
 func newUnityPackageReleaseReadinessDeps(repoRoot string, log io.Writer) unityPackageReleaseReadinessDeps {
 	return unityPackageReleaseReadinessDeps{
 		runOutput:      runCommandOutput,
@@ -30,7 +31,8 @@ func newUnityPackageReleaseReadinessDeps(repoRoot string, log io.Writer) unityPa
 		fetchReleaseTag: func(ctx context.Context, tag string) error {
 			return fetchReleaseTags(ctx, repoRoot, "refs/tags/"+tag+":refs/tags/"+tag)
 		},
-		verifyProtocol: checkMinimumCliReleaseProtocol,
+		verifyRunnerAttestation: verifyRunnerAttestationByRepositoryID,
+		verifyProtocol:          checkMinimumCliReleaseProtocol,
 		verifyPin: func(ctx context.Context, repoRoot string, ref string) (string, error) {
 			return checkPackagePinConsistency(ctx, packagePinConsistencyConfig{repoRoot: repoRoot, ref: ref})
 		},

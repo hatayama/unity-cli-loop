@@ -3,11 +3,13 @@ package automation
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -109,24 +111,18 @@ func readinessTestReleaseJSON(tag string, assets []string, emptyAsset string) st
 	return fmt.Sprintf(`{"tag_name": %q, "draft": false, "assets": [%s]}`, tag, strings.Join(entries, ", "))
 }
 
-func readinessTestAttestations(digests ...string) string {
-	entries := make([]string, 0, len(digests))
-	for _, digest := range digests {
-		entries = append(entries, fmt.Sprintf(`{"verificationResult": {"signature": {"certificate": {"sourceRepositoryDigest": %q}}}}`, digest))
-	}
-	return "[" + strings.Join(entries, ", ") + "]"
-}
-
 // fakeReadinessGitHub answers the gh reads of the readiness check. Any other gh command, a write
 // above all, fails the test.
 type fakeReadinessGitHub struct {
-	t             *testing.T
-	releases      map[string]fakeUnityPackageReleaseResponse
-	tagCommit     string
-	attestations  string
-	emptyDownload string
-	// failures makes the tag commit lookup ("commit"), the asset download ("download"), or the
-	// attestation verification ("verify") fail with the error.
+	t         *testing.T
+	releases  map[string]fakeUnityPackageReleaseResponse
+	tagCommit string
+	// emptyDownload names a file the download writes without content, and missingDownload one it
+	// does not write although it succeeds.
+	emptyDownload   string
+	missingDownload string
+	// failures makes the tag commit lookup ("commit") or the asset download ("download") fail with
+	// the error.
 	failures map[string]error
 	commands []string
 }
@@ -138,8 +134,7 @@ func newFakeReadinessGitHub(t *testing.T) *fakeReadinessGitHub {
 			readinessTestRunnerTag:     {output: readinessTestReleaseJSON(readinessTestRunnerTag, readinessTestRunnerAssets, "")},
 			readinessTestDispatcherTag: {output: readinessTestReleaseJSON(readinessTestDispatcherTag, readinessTestDispatcherAssets, "")},
 		},
-		tagCommit:    readinessTestTagCommit,
-		attestations: readinessTestAttestations(readinessTestTagCommit),
+		tagCommit: readinessTestTagCommit,
 	}
 }
 
@@ -163,16 +158,19 @@ func (fake *fakeReadinessGitHub) runOutput(_ context.Context, name string, args 
 		}
 		fake.download(args)
 		return "", nil
-	case strings.HasPrefix(command, "gh attestation verify ") &&
-		strings.Contains(command, " --repo "+unityPackageReleaseTestRepository+" ") &&
-		strings.HasSuffix(command, " --signer-workflow "+unityPackageReleaseTestRepository+"/.github/workflows/native-cli-publish.yml --format json"):
-		return fake.attestations, fake.failures["verify"]
 	}
 	fake.t.Fatalf("unexpected command %s", command)
 	return "", nil
 }
 
-// download writes every --pattern file into --dir, leaving the one named by emptyDownload empty.
+// readinessTestDownloadContent is what the download writes into the file of that name. It differs
+// per file, so a check that mixes up two files is caught.
+func readinessTestDownloadContent(name string) string {
+	return "content of " + name + "\n"
+}
+
+// download writes every --pattern file into --dir, except for what emptyDownload and
+// missingDownload say.
 func (fake *fakeReadinessGitHub) download(args []string) {
 	fake.t.Helper()
 	directory := ""
@@ -186,7 +184,10 @@ func (fake *fakeReadinessGitHub) download(args []string) {
 		}
 	}
 	for _, name := range names {
-		content := "release asset\n"
+		if name == fake.missingDownload {
+			continue
+		}
+		content := readinessTestDownloadContent(name)
 		if name == fake.emptyDownload {
 			content = ""
 		}
@@ -205,17 +206,27 @@ func (fake *fakeReadinessGitHub) ran(prefix string) bool {
 	return false
 }
 
+// readinessTestAttestation is what one call of the attestation verification was given.
+type readinessTestAttestation struct {
+	assetDigest string
+	bundle      string
+	commitSHA   string
+}
+
 // readinessTestRun holds the stand-ins for one readiness check: gh, the asset lists of each
-// release generation, and the protocol and pin checks of the release commit.
+// release generation, the attestation verification, and the protocol and pin checks of the release
+// commit.
 type readinessTestRun struct {
-	github       *fakeReadinessGitHub
-	assetLists   map[string][]string
-	protocolErr  error
-	pinErr       error
-	fetchedTags  []string
-	protocolRefs []string
-	pinRefs      []string
-	log          bytes.Buffer
+	github               *fakeReadinessGitHub
+	assetLists           map[string][]string
+	attestationErr       error
+	protocolErr          error
+	pinErr               error
+	fetchedTags          []string
+	verifiedAttestations []readinessTestAttestation
+	protocolRefs         []string
+	pinRefs              []string
+	log                  bytes.Buffer
 }
 
 func newReadinessTestRun(t *testing.T) *readinessTestRun {
@@ -241,6 +252,10 @@ func (run *readinessTestRun) check(repoRoot string, version string) (unityPackag
 		fetchReleaseTag: func(_ context.Context, tag string) error {
 			run.fetchedTags = append(run.fetchedTags, tag)
 			return nil
+		},
+		verifyRunnerAttestation: func(assetDigest string, bundleData []byte, commitSHA string) error {
+			run.verifiedAttestations = append(run.verifiedAttestations, readinessTestAttestation{assetDigest: assetDigest, bundle: string(bundleData), commitSHA: commitSHA})
+			return run.attestationErr
 		},
 		verifyProtocol: func(_ context.Context, _ string, ref string) (string, error) {
 			run.protocolRefs = append(run.protocolRefs, ref)
@@ -273,10 +288,19 @@ func TestCheckUnityPackageReleaseReadinessNamesTheReleaseCommit(t *testing.T) {
 	if readiness != (unityPackageReleaseReadiness{ReleaseCommit: repo.releaseCommit}) {
 		t.Fatalf("readiness = %+v, want only the release commit %s", readiness, repo.releaseCommit)
 	}
+	wantAttestations := make([]readinessTestAttestation, 0, len(readinessTestRunnerAssets))
 	for _, asset := range readinessTestRunnerAssets {
-		if !run.github.ran("gh attestation verify ") || !run.github.ran("gh release download "+readinessTestRunnerTag+" --repo "+unityPackageReleaseTestRepository+" --pattern "+asset+" --pattern "+asset+".sigstore.json ") {
-			t.Fatalf("commands = %v, want %s and its bundle downloaded and verified", run.github.commands, asset)
+		wantAttestations = append(wantAttestations, readinessTestAttestation{
+			assetDigest: fmt.Sprintf("%x", sha256.Sum256([]byte(readinessTestDownloadContent(asset)))),
+			bundle:      readinessTestDownloadContent(asset + ".sigstore.json"),
+			commitSHA:   readinessTestTagCommit,
+		})
+		if !run.github.ran("gh release download " + readinessTestRunnerTag + " --repo " + unityPackageReleaseTestRepository + " --pattern " + asset + " --pattern " + asset + ".sigstore.json ") {
+			t.Fatalf("commands = %v, want %s and its bundle downloaded", run.github.commands, asset)
 		}
+	}
+	if !slices.Equal(run.verifiedAttestations, wantAttestations) {
+		t.Fatalf("verified attestations = %+v, want every asset's digest with its own bundle and the tag commit: %+v", run.verifiedAttestations, wantAttestations)
 	}
 	if !run.github.ran("gh api repos/" + unityPackageReleaseTestRepository + "/releases/tags/" + readinessTestDispatcherTag) {
 		t.Fatalf("commands = %v, want the dispatcher floor release looked up", run.github.commands)
@@ -377,8 +401,8 @@ func TestCheckUnityPackageReleaseReadinessWaitsForDependencyReleases(t *testing.
 			if readiness.ReleaseCommit != "" || !strings.Contains(readiness.WaitingFor, test.waitTag) {
 				t.Fatalf("readiness = %+v, want it to wait for %s", readiness, test.waitTag)
 			}
-			if test.waitTag == readinessTestRunnerTag && run.github.ran("gh attestation verify ") {
-				t.Fatalf("commands = %v, want no attestation verified for a runner release that is not ready", run.github.commands)
+			if test.waitTag == readinessTestRunnerTag && len(run.verifiedAttestations) != 0 {
+				t.Fatalf("verified attestations = %+v, want none for a runner release that is not ready", run.verifiedAttestations)
 			}
 			if len(run.protocolRefs) != 0 || len(run.pinRefs) != 0 {
 				t.Fatalf("protocol refs = %v, pin refs = %v, want no release commit check", run.protocolRefs, run.pinRefs)
@@ -459,38 +483,47 @@ func TestCheckUnityPackageReleaseReadinessFailsOnAnUnusableAssetList(t *testing.
 
 // Verifies a runner release whose attestations do not bind every asset to the commit of its tag
 // fails the check and points at the recovery runbook, because no later run can repair a published
-// release, and that the release commit is not checked after it.
+// release, and that the release commit is not checked after it. A refused attestation also names
+// why it was refused, and a file that is empty or missing is refused without being verified.
 func TestCheckUnityPackageReleaseReadinessFailsOnAnInvalidRunnerAttestation(t *testing.T) {
+	refused := errors.New("attestation verification failed: certificate of another commit")
 	tests := []struct {
-		name    string
-		prepare func(github *fakeReadinessGitHub)
+		name         string
+		prepare      func(run *readinessTestRun)
+		wantErr      string
+		wantVerified int
 	}{
-		{name: "digest of another commit", prepare: func(github *fakeReadinessGitHub) {
-			github.attestations = readinessTestAttestations(readinessTestTagCommit, unityPackageReleaseTestOtherCommit)
-		}},
-		{name: "no verification", prepare: func(github *fakeReadinessGitHub) { github.attestations = "[]" }},
-		{name: "verification without a digest", prepare: func(github *fakeReadinessGitHub) {
-			github.attestations = readinessTestAttestations(readinessTestTagCommit, "")
-		}},
-		{name: "empty downloaded asset", prepare: func(github *fakeReadinessGitHub) { github.emptyDownload = readinessTestRunnerAssets[1] }},
-		{name: "empty downloaded bundle", prepare: func(github *fakeReadinessGitHub) {
-			github.emptyDownload = readinessTestRunnerAssets[0] + ".sigstore.json"
-		}},
-		{name: "tag without a commit", prepare: func(github *fakeReadinessGitHub) {
-			github.tagCommit = ""
-			github.attestations = readinessTestAttestations("")
-		}},
+		{name: "refused attestation", prepare: func(run *readinessTestRun) { run.attestationErr = refused }, wantErr: refused.Error(), wantVerified: 1},
+		{name: "empty downloaded asset", prepare: func(run *readinessTestRun) {
+			run.github.emptyDownload = readinessTestRunnerAssets[0]
+		}, wantErr: readinessTestRunnerAssets[0]},
+		{name: "empty downloaded bundle", prepare: func(run *readinessTestRun) {
+			run.github.emptyDownload = readinessTestRunnerAssets[0] + ".sigstore.json"
+		}, wantErr: readinessTestRunnerAssets[0]},
+		{name: "missing downloaded asset", prepare: func(run *readinessTestRun) {
+			run.github.missingDownload = readinessTestRunnerAssets[0]
+		}, wantErr: readinessTestRunnerAssets[0]},
+		{name: "missing downloaded bundle", prepare: func(run *readinessTestRun) {
+			run.github.missingDownload = readinessTestRunnerAssets[0] + ".sigstore.json"
+		}, wantErr: readinessTestRunnerAssets[0]},
+		{name: "invalid second asset", prepare: func(run *readinessTestRun) {
+			run.github.emptyDownload = readinessTestRunnerAssets[1]
+		}, wantErr: readinessTestRunnerAssets[1], wantVerified: 1},
+		{name: "tag without a commit", prepare: func(run *readinessTestRun) { run.github.tagCommit = "" }, wantErr: readinessTestRunnerTag},
 	}
 
 	repo := newReadinessTestRepo(t)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			run := newReadinessTestRun(t)
-			test.prepare(run.github)
+			test.prepare(run)
 
 			_, err := run.check(repo.root, readinessTestVersion)
-			if err == nil || !strings.Contains(err.Error(), readinessTestRunbook) {
-				t.Fatalf("err = %v, want an attestation failure that points at %s", err, readinessTestRunbook)
+			if err == nil || !strings.Contains(err.Error(), readinessTestRunbook) || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("err = %v, want an attestation failure that names %q and points at %s", err, test.wantErr, readinessTestRunbook)
+			}
+			if len(run.verifiedAttestations) != test.wantVerified {
+				t.Fatalf("verified attestations = %+v, want %d", run.verifiedAttestations, test.wantVerified)
 			}
 			if len(run.protocolRefs) != 0 {
 				t.Fatalf("protocol refs = %v, want no release commit check", run.protocolRefs)
@@ -503,7 +536,7 @@ func TestCheckUnityPackageReleaseReadinessFailsOnAnInvalidRunnerAttestation(t *t
 // rather than letting the release through or reading as a release that is not published yet.
 func TestCheckUnityPackageReleaseReadinessFailsWhenAnAttestationCallFails(t *testing.T) {
 	repo := newReadinessTestRepo(t)
-	for _, call := range []string{"commit", "download", "verify"} {
+	for _, call := range []string{"commit", "download"} {
 		t.Run(call, func(t *testing.T) {
 			run := newReadinessTestRun(t)
 			run.github.failures = map[string]error{call: errors.New("gh " + call + " failed: HTTP 503")}
