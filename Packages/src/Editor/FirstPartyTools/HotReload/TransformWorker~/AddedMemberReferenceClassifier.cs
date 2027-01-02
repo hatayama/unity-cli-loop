@@ -36,59 +36,53 @@ internal sealed class AddedMemberReferenceClassifier
     }
 
     /// <summary>
-    /// Event when any name in the bodies is an added event the store cannot keep, otherwise
-    /// whether any names an added method, field, property, or store-kept event. Such an event
-    /// wins because a body that uses one is never transformed, so it has to keep failing the way
-    /// it fails without a stub.
+    /// Event when the bodies use an added event the store cannot keep, otherwise whether they use an
+    /// added method, field, property, or store-kept event. Such an event wins because a body that
+    /// uses one is never transformed, so it has to keep failing the way it fails without a stub.
     /// </summary>
     internal AddedMemberUse Classify(IReadOnlyList<SyntaxNode> bodyNodes, SemanticModel semanticModel)
     {
-        bool namesAddedMember = false;
-        foreach (SyntaxNode bodyNode in bodyNodes)
-        {
-            foreach (SimpleNameSyntax name in bodyNode.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
-            {
-                AddedMemberUse use = ClassifyName(semanticModel.GetSymbolInfo(name));
-                if (use == AddedMemberUse.Event)
-                {
-                    return AddedMemberUse.Event;
-                }
+        return Strongest(bodyNodes
+            .SelectMany(body => body.DescendantNodesAndSelf())
+            .Select(node => Strongest(new[] { ClassifyNameAt(semanticModel, node), ClassifyCallsOfTheCompiler(semanticModel, node) })));
+    }
 
-                if (use == AddedMemberUse.MethodsFieldsOrProperties)
-                {
-                    namesAddedMember = true;
-                }
+    private AddedMemberUse ClassifyNameAt(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return node is SimpleNameSyntax name ? ClassifyName(semanticModel.GetSymbolInfo(name)) : AddedMemberUse.None;
+    }
+
+    // Why beside the names: for syntax such as a deconstruction the source names no method, and the
+    // artifact would compile without an error against a member that the added one hides.
+    private AddedMemberUse ClassifyCallsOfTheCompiler(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return Strongest(ImplicitCallTargets.FindCalledMethods(semanticModel, node)
+            .Select(method => ClassifySymbol(method.AssociatedSymbol ?? method)));
+    }
+
+    private static AddedMemberUse Strongest(IEnumerable<AddedMemberUse> uses)
+    {
+        AddedMemberUse strongest = AddedMemberUse.None;
+        foreach (AddedMemberUse use in uses)
+        {
+            if (use == AddedMemberUse.Event)
+            {
+                return use;
             }
+
+            strongest = use == AddedMemberUse.None ? strongest : use;
         }
 
-        return namesAddedMember ? AddedMemberUse.MethodsFieldsOrProperties : AddedMemberUse.None;
+        return strongest;
     }
 
     // Overload resolution that fails still reports its candidates, and a body naming an added
     // overload whose arguments do not fit yet should read the same as one that binds.
     private AddedMemberUse ClassifyName(SymbolInfo symbolInfo)
     {
-        if (symbolInfo.Symbol != null)
-        {
-            return ClassifySymbol(symbolInfo.Symbol);
-        }
-
-        AddedMemberUse strongest = AddedMemberUse.None;
-        foreach (ISymbol candidate in symbolInfo.CandidateSymbols)
-        {
-            AddedMemberUse use = ClassifySymbol(candidate);
-            if (use == AddedMemberUse.Event)
-            {
-                return AddedMemberUse.Event;
-            }
-
-            if (use == AddedMemberUse.MethodsFieldsOrProperties)
-            {
-                strongest = use;
-            }
-        }
-
-        return strongest;
+        return symbolInfo.Symbol != null
+            ? ClassifySymbol(symbolInfo.Symbol)
+            : Strongest(symbolInfo.CandidateSymbols.Select(ClassifySymbol));
     }
 
     private AddedMemberUse ClassifySymbol(ISymbol symbol)

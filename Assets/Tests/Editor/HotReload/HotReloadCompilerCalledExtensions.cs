@@ -5,7 +5,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public static class HotReloadCompilerCalledExtensions
     {
-        public static int Twice(this int number)
+        public static int Doubled(this int number)
         {
             return number * 2;
         }
