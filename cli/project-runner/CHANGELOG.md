@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.25.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.24.0...uloop-project-runner-v3.25.0) (2027-01-02)
+
+
+### Features
+
+* capture what any camera of the scene sees with screenshot --camera ([#3916](https://github.com/hatayama/unity-cli-loop/issues/3916)) ([77a9018](https://github.com/hatayama/unity-cli-loop/commit/77a9018dd52f20236102621ff07d4ea5c39902ae))
+* create a Unity project that is ready for uloop with one command ([#3928](https://github.com/hatayama/unity-cli-loop/issues/3928)) ([80e5ec1](https://github.com/hatayama/unity-cli-loop/commit/80e5ec1bb201328b14d8dc0367ebd052c86410d2))
+* run the EditMode and PlayMode tests with one run-tests command ([#3915](https://github.com/hatayama/unity-cli-loop/issues/3915)) ([e16b299](https://github.com/hatayama/unity-cli-loop/commit/e16b299ef90257b2763674d9a18711332e8be351))
+
+
+### Bug Fixes
+
+* launch stops waiting for an Editor that answers but cannot run C# ([#3930](https://github.com/hatayama/unity-cli-loop/issues/3930)) ([3f61c2a](https://github.com/hatayama/unity-cli-loop/commit/3f61c2a146c0c2858beb61a5cda3cc788c3065a2))
+
 ## [3.24.0](https://github.com/hatayama/unity-cli-loop/compare/uloop-project-runner-v3.23.0...uloop-project-runner-v3.24.0) (2026-12-29)
 
 
