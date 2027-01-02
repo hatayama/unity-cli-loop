@@ -95,7 +95,7 @@ internal static class OperatorCallTargets
     }
 
     // What a comparison of two tuples may call for their elements, whose types are the ones after any
-    // conversion. Why every operator of the type: the operation does not tell which ones it calls, and an
+    // conversion. Why every one that compares: the operation does not tell which ones it calls, and an
     // operator is always public, so the visibility of the type that declares it decides for all of them.
     private static IEnumerable<IMethodSymbol> ComparisonOperatorsOf(ITypeSymbol type)
     {
@@ -105,7 +105,8 @@ internal static class OperatorCallTargets
             return tuple.TupleElements.SelectMany(element => ComparisonOperatorsOf(element.Type));
         }
 
-        return OperatorsOf(operand);
+        return OperatorsOf(operand).Where(method => method.Name
+            is WellKnownMemberNames.EqualityOperatorName or WellKnownMemberNames.InequalityOperatorName);
     }
 
     private static IEnumerable<IMethodSymbol> ConversionsOf(ITypeSymbol type)

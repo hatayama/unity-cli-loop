@@ -269,13 +269,15 @@ internal static class ImplicitCallTargets
         ExpressionSyntax target)
     {
         // Why nothing else of a single value: Roslyn throws when it is asked for the parts of one that
-        // a user-defined conversion stores. Why by the types: the conversion does not name the methods
-        // for the elements of a tuple.
-        if (info.Conversion != null)
+        // a user-defined conversion stores. Why by the types as well: the conversion does not name the
+        // methods for the elements of a tuple. Why also one that names none: the missing method makes
+        // the caller look again in the enforcing binding, where the value can have another type.
+        if (info.Conversion is Conversion conversion)
         {
+            IEnumerable<(IMethodSymbol, string)> named = Single(conversion.MethodSymbol, DeconstructionConstruct);
             return target == null
-                ? Enumerable.Empty<(IMethodSymbol, string)>()
-                : ConversionTargets(semanticModel, valueType, target, DeconstructionConstruct);
+                ? named
+                : named.Concat(ConversionTargets(semanticModel, valueType, target, DeconstructionConstruct));
         }
 
         ITypeSymbol[] partTypes = PartTypesOf(info, valueType);

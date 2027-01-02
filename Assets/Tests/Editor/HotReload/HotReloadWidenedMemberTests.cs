@@ -170,6 +170,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("return (equal, 1) == (equal, 1) ? 1 : 0;", "Uses an operator or a conversion of")]
         [TestCase("return ((equal, 1), 2) == ((equal, 1), 2) ? 1 : 0;", "Uses an operator or a conversion of")]
         [TestCase("return (1, 1) == (equal, 1) ? 1 : 0;", "Uses an operator or a conversion of")]
+        [TestCase("return (equal, 1) == (1, 1) ? 1 : 0;", "Uses an operator or a conversion of")]
         [TestCase("return (derived, 1) != (derived, 1) ? 0 : 1;", "Uses an operator or a conversion of")]
         public async Task Run_OperatorOfAHiddenClassInALambda_IsRefused(string statements, string reason)
         {
@@ -191,6 +192,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 locals + statements);
             Assert.That(statement.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), statement.Reason);
             Assert.That(new HotReloadWidenedMemberHost().Run(), Is.Positive);
+        }
+
+        /// <summary>
+        /// What: a lambda may not take a value apart through a hidden method, also where an overload that
+        /// the code cannot reach would give the value another type.
+        /// </summary>
+        [Test]
+        public async Task Run_ValueOfAnotherAssemblyTakenApartByAHiddenMethodInALambda_IsRefused()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "Run",
+                "return -1;",
+                "return -1;",
+                "return -1;",
+                "return Array.ConvertAll(ShimReferenceForeignInternal.ForeignHiddenPickParts.Get(1), part => { (int first, int second) = part; return first + second; })[0];");
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.StartWith("Lambda, local-function, or query-expression bodies"));
         }
 
         /// <summary>
@@ -280,6 +299,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("internal int Method(int", "public long Method(int", "(int)Method(1)", 9)]
         [TestCase("internal int Field", "public int Field", "((Func<int>)(() => { var (one, two) = new KeyValuePair<int, int>(30, 8); return one + two; }))()", 38)]
         [TestCase("internal sealed class", "public sealed class", "(default(HotReloadWidenedMemberToken), 1) == (default(HotReloadWidenedMemberToken), 1) ? 56 : 0", 56)]
+        [TestCase("internal sealed class", "public sealed class", "(new HotReloadWidenedMemberMatch<HotReloadWidenedMemberToken>(), 1) == (default(HotReloadWidenedMemberToken), 1) ? 57 : 0", 57)]
         [TestCase("internal get; set; } = new", "get; set; } = new", "new HotReloadWidenedMemberHost { Filled = { } }.RunValue", -2)]
         [TestCase("internal static class HotReloadWidenedMemberHiddenClass\n    {\n", "public static class HotReloadWidenedMemberHiddenClass\n    {\n" + AddedExtension, "3.Fresh()", 4)]
         [TestCase("internal static class HotReloadWidenedMemberHiddenClass\n    {\n", "public static class HotReloadWidenedMemberHiddenClass\n    {\n" + AddedExtension, "HotReloadWidenedMemberHiddenClass.Fresh(3)", 4)]

@@ -251,6 +251,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return false;
         }
 
+        public static bool operator ==(HotReloadWidenedMemberEqual left, int right)
+        {
+            return true;
+        }
+
+        public static bool operator !=(HotReloadWidenedMemberEqual left, int right)
+        {
+            return false;
+        }
+
         public static bool operator ==(int left, HotReloadWidenedMemberEqual right)
         {
             return true;
@@ -275,12 +285,38 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// <summary>
     /// A class that compares itself by what it inherits.
     /// </summary>
-    internal sealed class HotReloadWidenedMemberDerivedEqual : HotReloadWidenedMemberEqual
+    internal class HotReloadWidenedMemberDerivedEqual : HotReloadWidenedMemberEqual
     {
     }
 
     /// <summary>
-    /// An extension method that takes a generic value apart.
+    /// A public class that compares itself with a value of any type.
+    /// </summary>
+    public sealed class HotReloadWidenedMemberMatch<T>
+    {
+        public static bool operator ==(HotReloadWidenedMemberMatch<T> left, T right)
+        {
+            return true;
+        }
+
+        public static bool operator !=(HotReloadWidenedMemberMatch<T> left, T right)
+        {
+            return false;
+        }
+
+        public override bool Equals(object other)
+        {
+            return true;
+        }
+
+        public override int GetHashCode()
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Extension methods that take a value apart, one of them hidden.
     /// </summary>
     public static class HotReloadWidenedMemberBoxExtensions
     {
@@ -288,6 +324,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             pair = (default, 1);
             rest = 2;
+        }
+
+        internal static void Deconstruct(this string text, out int first, out int second)
+        {
+            first = text.Length;
+            second = 1;
         }
     }
 
