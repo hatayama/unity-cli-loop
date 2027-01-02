@@ -81,8 +81,10 @@ internal static class RemovedMemberCollector
             }
 
             addedMethodCatalog.AddRemovedSyntaxKey(pair.Key);
+            // Why not a declaration: its method is the implementation, and the edit may keep that one
+            // as an ordinary method.
             string name = pair.Value.Identifier.Text;
-            if (!seenNames.Add(name))
+            if (WorkerSyntaxIndex.IsPartialDefinition(pair.Value) || !seenNames.Add(name))
             {
                 continue;
             }

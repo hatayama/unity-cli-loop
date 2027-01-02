@@ -100,7 +100,7 @@ internal static class RetainedNonPublicMemberUseGuard
             return AccessibilityRules.IsInaccessibleFromExternalAssembly(property) ? property : null;
         }
 
-        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(AccessedExpression(node));
+        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(AssignmentTargetRules.AccessedExpression(node));
         if (reads && IsNonPublicAccessor(property.GetMethod))
         {
             return property.GetMethod;
@@ -108,16 +108,6 @@ internal static class RetainedNonPublicMemberUseGuard
 
         IMethodSymbol store = AssignmentTargetRules.AccessorCalledByWrite(property);
         return writes && IsNonPublicAccessor(store) ? store : null;
-    }
-
-    // The member access a property name is the name of, so the name and the access around it
-    // resolve to the same site. Why a `?.` member binding needs no case: before C# 14 it can only
-    // be read, as any other parent is.
-    private static SyntaxNode AccessedExpression(SyntaxNode node)
-    {
-        return node.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == node
-            ? memberAccess
-            : node;
     }
 
     // Why a missing accessor counts as public, unlike AccessibilityRules.IsInaccessibleAccessor:

@@ -153,13 +153,21 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Plain(
                     "Added field '{0}' has an initializer that is not a literal, an externally visible static member, "
                     + "or a public constructor of an externally visible compiled type (instance, host-type, or same-file "
-                    + "added members, object initializers, a nested type named without its outer type, a collection "
-                    + "initializer on a type of the edited assembly, and a type of the edited assembly with a non-public "
+                    + "added members, object initializers, a collection "
+                    + "initializer on a type of the edited assembly, a member or type that this edit makes visible to "
+                    + "other assemblies, a nested type that this edit adds, and a type of the edited assembly with a non-public "
                     + "constructor when this reload was not given its file cannot run in the shim lambda). Drop the initializer and assign the field inside the patched method "
                     + "instead - an added field without an initializer applies without compiling and starts "
                     + "at default(T); for a reference type, guard the assignment with "
                     + "'if (_field == null) { _field = ...; }' ('??=' is not rewritable). "
-                    + "Or run 'uloop compile'.",
+                    + "Or run 'uloop compile', which an added nested type needs in any case.",
+                    1));
+            templates.Add(
+                HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut,
+                Plain(
+                    "The initializer of '{0}' leaves out the argument of a [CallerMemberName] parameter. Hot reload "
+                    + "runs the initializer in whichever member reads '{0}' first, so the compiler would fill in the "
+                    + "name of that one. Write the name out as an argument, or run 'uloop compile'.",
                     1));
             templates.Add(
                 HotReloadWorkerReasonCode.AddedFieldFieldTypeNotExternallyVisible,

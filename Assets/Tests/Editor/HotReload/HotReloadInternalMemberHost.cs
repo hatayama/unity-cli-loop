@@ -113,4 +113,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return 8;
         }
     }
+
+    /// <summary>
+    /// What a query reads from through methods that are not public. No test passes this file to a run.
+    /// </summary>
+    public sealed class HotReloadInternalQuerySource
+    {
+        internal System.Collections.Generic.IEnumerable<T> Cast<T>()
+        {
+            return new T[1];
+        }
+
+        internal string Select(System.Func<int, int> selector, [CallerMemberName] string name = "")
+        {
+            return name;
+        }
+    }
 }

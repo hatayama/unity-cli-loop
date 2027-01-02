@@ -18,7 +18,6 @@ internal static class AddedPropertyClassifier
         WorkerTypeHome home,
         WorkerInput input,
         BaselineSnapshotState baseline,
-        CompilationUnitSyntax root,
         List<UsingDirectiveSyntax> assemblyGlobalUsings,
         List<ShimTypeBuilder> shimTypes,
         AddedPropertyCatalog addedPropertyCatalog,
@@ -47,7 +46,6 @@ internal static class AddedPropertyClassifier
                 home,
                 input,
                 baseline,
-                root,
                 assemblyGlobalUsings,
                 shimTypes,
                 addedPropertyCatalog,
@@ -66,7 +64,6 @@ internal static class AddedPropertyClassifier
         WorkerTypeHome home,
         WorkerInput input,
         BaselineSnapshotState baseline,
-        CompilationUnitSyntax root,
         List<UsingDirectiveSyntax> assemblyGlobalUsings,
         List<ShimTypeBuilder> shimTypes,
         AddedPropertyCatalog addedPropertyCatalog,
@@ -104,29 +101,36 @@ internal static class AddedPropertyClassifier
 
         if (candidate.Binding.IsAuto)
         {
-            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(candidate.Binding, addedFieldCatalog);
+            AddedPropertySkipEvaluator.RegisterAutoPropertyStore(
+                candidate.Binding,
+                typeState.SourceUnit.SemanticModel,
+                addedFieldCatalog);
         }
 
-        ShimTypeBuilder shimType = OrdinaryMethodShimTypes.EnsureShimType(
-            typeState,
-            root,
-            assemblyGlobalUsings,
-            shimTypes,
-            shimNames);
         // Why the getter name is taken first: the accessors are numbered getter before setter,
         // and the numbers appear in the emitted shim names.
         candidate.Binding.Getter = CreateBinding(
             candidate.GetterKey,
             candidate.Binding.Symbol.GetMethod,
-            shimType,
-            shimNames.NextShimMethodName(candidate.Binding.Symbol.GetMethod.Name));
+            ShimPlacement.Choose(
+                typeState,
+                candidate.Binding.Symbol.GetMethod,
+                AddedPropertyEmitter.GetAccessorBody(declaration, getter: true),
+                assemblyGlobalUsings,
+                shimTypes,
+                shimNames));
         if (candidate.Binding.Symbol.SetMethod != null)
         {
             candidate.Binding.Setter = CreateBinding(
                 candidate.SetterKey,
                 candidate.Binding.Symbol.SetMethod,
-                shimType,
-                shimNames.NextShimMethodName(candidate.Binding.Symbol.SetMethod.Name));
+                ShimPlacement.Choose(
+                    typeState,
+                    candidate.Binding.Symbol.SetMethod,
+                    AddedPropertyEmitter.GetAccessorBody(declaration, getter: false),
+                    assemblyGlobalUsings,
+                    shimTypes,
+                    shimNames));
         }
 
         addedMethodCatalog.Register(candidate.Binding.Getter);
@@ -300,15 +304,12 @@ internal static class AddedPropertyClassifier
     private static AddedMethodBinding CreateBinding(
         string methodKey,
         IMethodSymbol accessorSymbol,
-        ShimTypeBuilder shimType,
-        string shimMethodName)
+        ShimPlacement shim)
     {
         return new AddedMethodBinding
         {
             MethodKey = methodKey,
-            ShimTypeName = shimType.ShimTypeName,
-            ShimMethodName = shimMethodName,
-            NamespaceName = shimType.NamespaceName,
+            Shim = shim,
             IsStatic = accessorSymbol.IsStatic,
             ParameterCount = accessorSymbol.Parameters.Length
         };

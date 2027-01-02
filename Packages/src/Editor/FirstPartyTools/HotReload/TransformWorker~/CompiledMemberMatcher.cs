@@ -76,6 +76,61 @@ internal static class CompiledMemberMatcher
         return null;
     }
 
+    /// <summary>
+    /// The compiled member that still runs for a field, an event, a constructor, an accessor or an
+    /// ordinary method of the edited source. Null when the edit adds the member or changes its
+    /// signature, or the type of any but an accessor, which takes it out of the compiled type as well.
+    /// </summary>
+    internal static ISymbol FindRunningMemberOrNull(INamedTypeSymbol compiledType, ISymbol sourceMember)
+    {
+        return sourceMember is IMethodSymbol { AssociatedSymbol: IPropertySymbol property } accessor
+            ? FindRunningAccessorOrNull(compiledType, accessor, property)
+            : compiledType.GetMembers(sourceMember.Name)
+                .FirstOrDefault(compiled => IsRunningMemberOf(compiled, sourceMember));
+    }
+
+    // Why whatever the type: the compiled property still owns the name when the edit gives it
+    // another type, and the patch calls its accessors.
+    private static IMethodSymbol FindRunningAccessorOrNull(
+        INamedTypeSymbol compiledType,
+        IMethodSymbol accessor,
+        IPropertySymbol property)
+    {
+        IPropertySymbol running = compiledType.GetMembers(property.Name)
+            .OfType<IPropertySymbol>()
+            .FirstOrDefault(compiled => compiled.IsStatic == property.IsStatic
+                && compiled.Parameters.Select(CecilTypeNames.ToParameterSignatureComparisonName)
+                    .SequenceEqual(property.Parameters.Select(CecilTypeNames.ToParameterSignatureComparisonName)));
+        return accessor.MethodKind == MethodKind.PropertyGet ? running?.GetMethod : running?.SetMethod;
+    }
+
+    private static bool IsRunningMemberOf(ISymbol compiled, ISymbol source)
+    {
+        switch (source)
+        {
+            case IMethodSymbol sourceMethod:
+                return compiled is IMethodSymbol compiledMethod
+                    && AccessibilityRules.HaveTheSameSignature(compiledMethod, sourceMethod)
+                    && ReturnTypesMatch(compiledMethod, sourceMethod);
+            case IFieldSymbol sourceField:
+                return compiled is IFieldSymbol compiledField
+                    && compiledField.IsStatic == sourceField.IsStatic
+                    && compiledField.IsConst == sourceField.IsConst
+                    && HaveTheSameType(compiledField.Type, sourceField.Type);
+            case IEventSymbol sourceEvent:
+                return compiled is IEventSymbol compiledEvent
+                    && compiledEvent.IsStatic == sourceEvent.IsStatic
+                    && HaveTheSameType(compiledEvent.Type, sourceEvent.Type);
+            default:
+                return false;
+        }
+    }
+
+    private static bool HaveTheSameType(ITypeSymbol compiled, ITypeSymbol source)
+    {
+        return CecilTypeNames.ToSignatureComparisonName(compiled) == CecilTypeNames.ToSignatureComparisonName(source);
+    }
+
     internal static bool ReturnTypesMatch(IMethodSymbol compiledMethod, IMethodSymbol sourceMethod)
     {
         if (CecilTypeNames.ToSignatureComparisonName(compiledMethod.ReturnType)

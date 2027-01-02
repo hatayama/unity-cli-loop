@@ -202,7 +202,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Type proxyType = _builder.Build(
                 HotReloadUnityMessageForwarderFactory.CreateBinding(
                     typeof(HotReloadUnityMessageProxyFixture),
-                    new List<MethodInfo> { shim }));
+                    new List<HotReloadUnityMessageShim> { new HotReloadUnityMessageShim("Update", shim) }));
             HotReloadUnityMessageProxy proxy = Attach(proxyType, target);
 
             InvokeMessage(proxyType, proxy, "Update", null);
@@ -228,7 +228,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 proxyType,
                 HotReloadUnityMessageForwarderFactory.CreateBinding(
                     typeof(HotReloadUnityMessageProxyFixture),
-                    new List<MethodInfo> { newShim }));
+                    new List<HotReloadUnityMessageShim> { new HotReloadUnityMessageShim("Update", newShim) }));
             InvokeMessage(proxyType, proxy, "Update", null);
 
             Assert.That(target.UpdateCount, Is.EqualTo(100), "The new shim adds 100; the first one adds 1.");
@@ -243,11 +243,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         {
             HotReloadUnityMessageBinding binding = HotReloadUnityMessageForwarderFactory.CreateBinding(
                 typeof(HotReloadUnityMessageProxyFixture),
-                new List<MethodInfo>
+                new List<HotReloadUnityMessageShim>
                 {
-                    typeof(HotReloadUnityMessageProxyFixtureShims).GetMethod(
+                    new HotReloadUnityMessageShim(
                         "Update",
-                        BindingFlags.Public | BindingFlags.Static),
+                        typeof(HotReloadUnityMessageProxyFixtureShims).GetMethod(
+                            "Update",
+                            BindingFlags.Public | BindingFlags.Static)),
                 });
 
             Assert.Throws<InvalidOperationException>(
@@ -256,14 +258,14 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         private Type BuildProxyType(params string[] messageNames)
         {
-            List<MethodInfo> shims = new List<MethodInfo>();
+            List<HotReloadUnityMessageShim> shims = new List<HotReloadUnityMessageShim>();
             foreach (string messageName in messageNames)
             {
                 MethodInfo shim = typeof(HotReloadUnityMessageProxyFixtureShims).GetMethod(
                     messageName,
                     BindingFlags.Public | BindingFlags.Static);
                 Assert.That(shim, Is.Not.Null, "The fixture shim method must exist.");
-                shims.Add(shim);
+                shims.Add(new HotReloadUnityMessageShim(messageName, shim));
             }
 
             HotReloadUnityMessageBinding binding = HotReloadUnityMessageForwarderFactory.CreateBinding(

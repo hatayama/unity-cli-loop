@@ -310,6 +310,7 @@ internal sealed class HarmonyAccessorShimRewrite
     {
         return IsMemberAccessNameSide(node)
             || IsQualifiedNameRightSide(node)
+            || IsAliasQualifiedName(node)
             || IsMemberBindingName(node)
             || IsObjectOrCollectionInitializerMemberName(node);
     }
@@ -331,6 +332,12 @@ internal sealed class HarmonyAccessorShimRewrite
     {
         return node.Parent is QualifiedNameSyntax qualifiedName
             && qualifiedName.Right == node;
+    }
+
+    private static bool IsAliasQualifiedName(SimpleNameSyntax node)
+    {
+        return node.Parent is AliasQualifiedNameSyntax qualifiedName
+            && qualifiedName.Name == node;
     }
 
     internal static bool IsMemberBindingName(SimpleNameSyntax node)

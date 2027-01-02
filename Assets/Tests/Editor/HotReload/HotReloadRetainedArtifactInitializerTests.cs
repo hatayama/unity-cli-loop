@@ -298,12 +298,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: constructing a type nested in the compiled host by its bare name stays refused
-        /// while the run also serves a retained type, because that name does not resolve on the
-        /// shim and being one the records do not hold does not change that.
+        /// What: constructing a nested type that neither the compiled assembly nor the records hold stays
+        /// refused while the run also serves a retained type.
         /// </summary>
         [Test]
-        public async Task Initializer_ConstructorOfTypeNestedInTheHost_IsRefused()
+        public async Task Initializer_ConstructorOfNestedTypeNothingHolds_IsRefused()
         {
             HotReloadRetainedArtifactFixture fixture =
                 await HotReloadRetainedArtifactFixture.CreateWithArtifactMethodsAsync(

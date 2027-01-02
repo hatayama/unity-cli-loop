@@ -21,6 +21,7 @@ using Microsoft.CodeAnalysis.Text;
 /// What: methods the compiler calls for a syntax node with no invocation of them in the source
 /// (await, foreach, await foreach, deconstruction, collection initializer, query expression,
 /// interpolated string handler, implicit Index or Range support, ref struct using, await using).
+/// The ones for an operator that the source writes are apart, in OperatorCallTargets.
 /// A closure or state machine emitted into the shim assembly makes those calls too, so an
 /// inaccessible one fails at run time exactly like a written call. None has an accessor rewrite,
 /// so such a body is refused.
@@ -61,6 +62,14 @@ internal static class ImplicitCallTargets
         return FindReasonOrNull(AccessibilityRules.EnforcingModel(semanticModel), node, out _);
     }
 
+    /// <summary>The methods that the compiler calls for this node without a written call.</summary>
+    internal static IEnumerable<IMethodSymbol> FindCalledMethods(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return EnumerateTargets(semanticModel, node)
+            .Where(target => target.Method != null)
+            .Select(target => AccessibilityRules.UnreducedMethod(target.Method));
+    }
+
     private static WorkerReason FindReasonOrNull(SemanticModel semanticModel, SyntaxNode node, out bool metMissingTarget)
     {
         metMissingTarget = false;
@@ -96,7 +105,11 @@ internal static class ImplicitCallTargets
             case CommonForEachStatementSyntax forEach:
                 return ForEachTargets(semanticModel, forEach);
             case AssignmentExpressionSyntax assignment when IsDeconstruction(assignment):
-                return DeconstructionTargets(semanticModel.GetDeconstructionInfo(assignment));
+                return DeconstructionTargets(
+                    semanticModel,
+                    semanticModel.GetDeconstructionInfo(assignment),
+                    semanticModel.GetTypeInfo(assignment.Right).Type,
+                    assignment.Left);
             case InitializerExpressionSyntax initializer
                 when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
                 return CollectionInitializerTargets(semanticModel, initializer);
@@ -105,7 +118,9 @@ internal static class ImplicitCallTargets
             case OrderingSyntax ordering:
                 return Single(semanticModel.GetSymbolInfo(ordering).Symbol, QueryConstruct);
             case QueryClauseSyntax queryClause:
-                return QueryClauseTargets(semanticModel.GetQueryClauseInfo(queryClause));
+                return Single(semanticModel.GetQueryClauseInfo(queryClause).OperationInfo.Symbol, QueryConstruct);
+            case TypeSyntax type when FindClauseConvertingToOrNull(type) is QueryClauseSyntax converting:
+                return Single(semanticModel.GetQueryClauseInfo(converting).CastInfo.Symbol, QueryConstruct);
             case RecursivePatternSyntax pattern when pattern.PositionalPatternClause != null:
                 return Single(
                     (semanticModel.GetOperation(pattern) as IRecursivePatternOperation)?.DeconstructSymbol,
@@ -212,14 +227,29 @@ internal static class ImplicitCallTargets
             }
         }
 
-        if (forEach is ForEachVariableStatementSyntax forEachVariable)
+        IEnumerable<(IMethodSymbol, string)> stored = forEach is ForEachVariableStatementSyntax parts
+            ? DeconstructionTargets(
+                semanticModel, semanticModel.GetDeconstructionInfo(parts), info.ElementType, parts.Variable)
+            : ConversionTargets(
+                semanticModel, info.ElementType, ((ForEachStatementSyntax)forEach).Type, ForEachConstruct);
+        foreach ((IMethodSymbol, string) target in stored)
         {
-            foreach ((IMethodSymbol, string) target in DeconstructionTargets(
-                         semanticModel.GetDeconstructionInfo(forEachVariable)))
-            {
-                yield return target;
-            }
+            yield return target;
         }
+    }
+
+    // The conversions of a value that the compiler stores in the variable that a node declares or names.
+    private static IEnumerable<(IMethodSymbol, string)> ConversionTargets(
+        SemanticModel semanticModel,
+        ITypeSymbol valueType,
+        ExpressionSyntax variable,
+        string construct)
+    {
+        return OperatorCallTargets.FindConversionOperators(
+                semanticModel.Compilation,
+                valueType,
+                semanticModel.GetTypeInfo(variable).Type)
+            .Select(method => (method, construct));
     }
 
     // Why the left side decides: `(a, b) = x` and `var (a, b) = x` deconstruct, and a tuple
@@ -230,16 +260,52 @@ internal static class ImplicitCallTargets
             && assignment.Left is TupleExpressionSyntax or DeclarationExpressionSyntax;
     }
 
-    private static IEnumerable<(IMethodSymbol, string)> DeconstructionTargets(DeconstructionInfo info)
+    // The methods that take a value apart, and the conversions of the parts. The target is null for a
+    // part that 'var' declares, which has the type of the part.
+    private static IEnumerable<(IMethodSymbol, string)> DeconstructionTargets(
+        SemanticModel semanticModel,
+        DeconstructionInfo info,
+        ITypeSymbol valueType,
+        ExpressionSyntax target)
     {
-        yield return (info.Method, DeconstructionConstruct);
-        foreach (DeconstructionInfo nested in info.Nested)
+        // Why nothing else of a single value: Roslyn throws when it is asked for the parts of one that
+        // a user-defined conversion stores. Why by the types as well: the conversion does not name the
+        // methods for the elements of a tuple. Why also one that names none: the missing method makes
+        // the caller look again in the enforcing binding, where the value can have another type.
+        if (info.Conversion is Conversion conversion)
         {
-            foreach ((IMethodSymbol, string) target in DeconstructionTargets(nested))
-            {
-                yield return target;
-            }
+            IEnumerable<(IMethodSymbol, string)> named = Single(conversion.MethodSymbol, DeconstructionConstruct);
+            return target == null
+                ? named
+                : named.Concat(ConversionTargets(semanticModel, valueType, target, DeconstructionConstruct));
         }
+
+        ITypeSymbol[] partTypes = PartTypesOf(info, valueType);
+        ExpressionSyntax[] partTargets = (target as TupleExpressionSyntax)?.Arguments
+            .Select(argument => argument.Expression)
+            .ToArray() ?? Array.Empty<ExpressionSyntax>();
+        return Single(info.Method, DeconstructionConstruct).Concat(info.Nested.SelectMany((part, index) =>
+            DeconstructionTargets(
+                semanticModel,
+                part,
+                partTypes.ElementAtOrDefault(index),
+                partTargets.ElementAtOrDefault(index))));
+    }
+
+    // Why the last parameters: the first one of an extension method is the value itself.
+    private static ITypeSymbol[] PartTypesOf(DeconstructionInfo info, ITypeSymbol valueType)
+    {
+        if (info.Method != null)
+        {
+            return info.Method.Parameters
+                .Skip(info.Method.Parameters.Length - info.Nested.Length)
+                .Select(parameter => parameter.Type)
+                .ToArray();
+        }
+
+        return valueType is INamedTypeSymbol { IsTupleType: true } tuple
+            ? tuple.TupleElements.Select(element => element.Type).ToArray()
+            : Array.Empty<ITypeSymbol>();
     }
 
     private static IEnumerable<(IMethodSymbol, string)> CollectionInitializerTargets(
@@ -377,10 +443,16 @@ internal static class ImplicitCallTargets
         return semanticModel.GetTypeInfo(operand).Type?.SpecialType == SpecialType.System_Int32;
     }
 
-    private static IEnumerable<(IMethodSymbol, string)> QueryClauseTargets(QueryClauseInfo info)
+    // The clause whose elements the compiler converts because it names their type. Why apart from the
+    // call for the clause itself: that one may stand outside the lambda that converts.
+    private static QueryClauseSyntax FindClauseConvertingToOrNull(TypeSyntax type)
     {
-        yield return (info.CastInfo.Symbol as IMethodSymbol, QueryConstruct);
-        yield return (info.OperationInfo.Symbol as IMethodSymbol, QueryConstruct);
+        return type.Parent switch
+        {
+            FromClauseSyntax from when from.Type == type => from,
+            JoinClauseSyntax join when join.Type == type => join,
+            _ => null
+        };
     }
 
     // Why only these resource types: the compiler that builds the patch (the Unity installation's)

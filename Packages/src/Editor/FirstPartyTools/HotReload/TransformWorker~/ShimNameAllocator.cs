@@ -1,5 +1,6 @@
 /// <summary>
-/// Hands out the shim type and shim method names of one worker run.
+/// Hands out the shim type names and the numbered shim method names of one worker run. See
+/// ShimPlacement for the shims that bear the name of their member instead.
 /// </summary>
 // Why one object for the whole group rather than a counter per file: two files of a group may
 // declare types of the same name, so both counters must keep running across units for the names

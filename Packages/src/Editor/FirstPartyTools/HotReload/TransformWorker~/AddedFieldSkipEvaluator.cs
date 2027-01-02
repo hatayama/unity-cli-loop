@@ -129,6 +129,15 @@ internal static class AddedFieldSkipEvaluator
         WorkerTypeHome home,
         WorkerSourceUnit sourceUnit)
     {
+        if (OutOfReachUseGuard.FindSkipReasonOrNull(
+                semanticModel,
+                initializer,
+                runsElsewhereAsAWhole: true,
+                new AddedEventLookup(home, sourceUnit, semanticModel)) != null)
+        {
+            return true;
+        }
+
         foreach (SyntaxNode node in initializer.DescendantNodesAndSelf())
         {
             if (NameofRules.IsInsideNameofArgument(node))
@@ -136,12 +145,16 @@ internal static class AddedFieldSkipEvaluator
                 continue;
             }
 
-            if (node is ThisExpressionSyntax || node is BaseExpressionSyntax)
+            if (node is ThisExpressionSyntax
+                || node is BaseExpressionSyntax
+                || NamesAddedNestedType(semanticModel, node, home))
             {
                 return true;
             }
 
-            if (LeavesHiddenCandidateUnbound(semanticModel, node))
+            if (LeavesHiddenCandidateUnbound(semanticModel, node)
+                || CallsHiddenAccessor(semanticModel, node)
+                || ImplicitCallTargets.FindInaccessibleCallReasonOrNull(semanticModel, node) != null)
             {
                 return true;
             }
@@ -180,6 +193,44 @@ internal static class AddedFieldSkipEvaluator
         }
 
         return false;
+    }
+
+    // Why only a nested type: one that the edit adds beside the others is compiled along with the
+    // patch, and one inside a type waits for the next compile.
+    // Why the type around a member as well: a using directive can leave it out of the source, and the
+    // shim spells it out.
+    private static bool NamesAddedNestedType(SemanticModel semanticModel, SyntaxNode node, WorkerTypeHome home)
+    {
+        ISymbol named = node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null;
+        return ContainsAddedNestedType(named as ITypeSymbol ?? named?.ContainingType, home);
+    }
+
+    private static bool ContainsAddedNestedType(ITypeSymbol type, WorkerTypeHome home)
+    {
+        if (type is IArrayTypeSymbol arrayType)
+        {
+            return ContainsAddedNestedType(arrayType.ElementType, home);
+        }
+
+        if (type is not INamedTypeSymbol namedType)
+        {
+            return false;
+        }
+
+        bool isAdded = namedType.ContainingType != null
+            && !namedType.DeclaringSyntaxReferences.IsEmpty
+            && home.FindCompiledType(namedType.OriginalDefinition) == null;
+        return isAdded
+            || ContainsAddedNestedType(namedType.ContainingType, home)
+            || namedType.TypeArguments.Any(argument => ContainsAddedNestedType(argument, home));
+    }
+
+    // Why beside the check of the property itself: a visible property may have a hidden accessor.
+    private static bool CallsHiddenAccessor(SemanticModel semanticModel, SyntaxNode node)
+    {
+        return node is SimpleNameSyntax
+            && AccessibilityRules.BoundSymbolOrNull(semanticModel, node) is IPropertySymbol property
+            && AssignmentTargetRules.CallsAccessorOutOfReach(property, AssignmentTargetRules.AccessedExpression(node));
     }
 
     // Why fail closed: a call or construction passing a BCL type a referenced assembly also declares
@@ -229,13 +280,14 @@ internal static class AddedFieldSkipEvaluator
         INamedTypeSymbol constructedType = constructor?.ContainingType;
         if (constructedType == null
             || constructedType.ContainingAssembly == null
-            || constructor.DeclaredAccessibility != Accessibility.Public)
+            || constructor.DeclaredAccessibility != Accessibility.Public
+            || ContainsAddedNestedType(constructedType, home))
         {
             return false;
         }
 
         return IsIntroducedTypeConstruction(constructor, constructedType, semanticModel, sourceUnit)
-            || IsCompiledTypeConstruction(creation, constructor, constructedType, semanticModel, home);
+            || IsCompiledTypeConstruction(constructor, constructedType, home);
     }
 
     // The constructed type is exactly the (assembly, metadata name) pair the verified mapping
@@ -263,14 +315,11 @@ internal static class AddedFieldSkipEvaluator
     }
 
     private static bool IsCompiledTypeConstruction(
-        BaseObjectCreationExpressionSyntax creation,
         IMethodSymbol constructor,
         INamedTypeSymbol constructedType,
-        SemanticModel semanticModel,
         WorkerTypeHome home)
     {
-        if (!IsVisibleAsCompiled(constructedType, home)
-            || SpellsNestedTypeByBareName(creation, semanticModel))
+        if (!IsVisibleAsCompiled(constructedType, home))
         {
             return false;
         }
@@ -333,31 +382,6 @@ internal static class AddedFieldSkipEvaluator
 
         INamedTypeSymbol declaration = namedType.OriginalDefinition;
         return AccessibilityRules.IsExternallyVisibleType(home.FindCompiledType(declaration) ?? declaration);
-    }
-
-    // Why a bare nested name is refused: the initializer is emitted as the source spells it, on a
-    // shim type that is not nested where the name resolves. 'new()' spells no name and takes the
-    // store's fully qualified type argument, and 'Outer.Inner' resolves from the namespace.
-    private static bool SpellsNestedTypeByBareName(
-        BaseObjectCreationExpressionSyntax creation,
-        SemanticModel semanticModel)
-    {
-        if (creation is not ObjectCreationExpressionSyntax explicitCreation)
-        {
-            return false;
-        }
-
-        foreach (SimpleNameSyntax name in explicitCreation.Type.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
-        {
-            bool isRightOfQualifier = name.Parent is QualifiedNameSyntax qualified && qualified.Right == name;
-            if (!isRightOfQualifier
-                && semanticModel.GetSymbolInfo(name).Symbol is INamedTypeSymbol { ContainingType: not null })
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // Why the element is asked separately: a collection initializer binds its Add to each element

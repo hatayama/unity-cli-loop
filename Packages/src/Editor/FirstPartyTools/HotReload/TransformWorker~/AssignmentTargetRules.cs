@@ -24,6 +24,18 @@ internal static class AssignmentTargetRules
     }
 
     /// <summary>
+    /// The member access that the node is the name of, or the node itself, so that the name and the
+    /// access around it are judged as the same use.
+    /// </summary>
+    // Why a `?.` member binding needs no case: before C# 14 it can only be read, as any other parent is.
+    internal static SyntaxNode AccessedExpression(SyntaxNode node)
+    {
+        return node.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == node
+            ? memberAccess
+            : node;
+    }
+
+    /// <summary>
     /// The assignment whose left side is the node, through any parentheses around it, or null.
     /// </summary>
     internal static AssignmentExpressionSyntax AssignmentTargetedBy(SyntaxNode node)
@@ -84,7 +96,8 @@ internal static class AssignmentTargetRules
     /// <summary>
     /// Whether <paramref name="access"/> calls the getter, the setter, or both, of the property or
     /// indexer it names. A simple assignment, an initializer and a deconstruction only store; a
-    /// nested initializer ('P = { ... }') only reads, filling what P returns; a compound assignment,
+    /// nested initializer ('P = { ... }') only reads, filling what P returns, and calls nothing when
+    /// there is nothing to fill; a compound assignment,
     /// an increment and a decrement read and store; every other use, a property pattern included,
     /// reads. Parentheses around the access change nothing.
     /// </summary>
@@ -93,7 +106,7 @@ internal static class AssignmentTargetRules
         AssignmentExpressionSyntax assignment = AssignmentTargetedBy(access);
         if (assignment != null && IsNestedInitializer(assignment))
         {
-            return (true, false);
+            return (ReadsWhatItFills(assignment), false);
         }
 
         if (assignment != null)

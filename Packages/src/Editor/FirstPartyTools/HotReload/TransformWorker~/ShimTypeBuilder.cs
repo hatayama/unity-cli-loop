@@ -53,8 +53,18 @@ internal sealed class ShimTypeBuilder
 
     public void AddMethod(MethodDeclarationSyntax shimMethod, string shimMethodName)
     {
-        MethodDeclarationSyntax named = shimMethod.WithIdentifier(SyntaxFactory.Identifier(shimMethodName));
+        MethodDeclarationSyntax named = shimMethod.WithIdentifier(SyntaxFactory.Identifier(ToIdentifier(shimMethodName)));
         _methods.Add(named);
+    }
+
+    /// <summary>
+    /// The name of a shim method as the source spells it: one named like a keyword needs the '@'.
+    /// </summary>
+    internal static string ToIdentifier(string shimMethodName)
+    {
+        return SyntaxFacts.GetKeywordKind(shimMethodName) == SyntaxKind.None
+            ? shimMethodName
+            : "@" + shimMethodName;
     }
 
     /// <summary>

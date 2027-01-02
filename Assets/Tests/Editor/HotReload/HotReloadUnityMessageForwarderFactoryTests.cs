@@ -109,7 +109,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             HotReloadUnityMessageBinding binding = HotReloadUnityMessageForwarderFactory.CreateBinding(
                 typeof(HotReloadUnityMessageProxyFixture),
-                new List<MethodInfo> { update, trigger });
+                new List<HotReloadUnityMessageShim>
+                {
+                    new HotReloadUnityMessageShim("Update", update),
+                    new HotReloadUnityMessageShim("OnTriggerEnter", trigger)
+                });
 
             Assert.That(binding.TargetType, Is.EqualTo(typeof(HotReloadUnityMessageProxyFixture)));
             Assert.That(binding.Count, Is.EqualTo(2));
@@ -130,10 +134,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             HotReloadUnityMessageProxyFixture target = CreateFixture();
             HotReloadUnityMessageBinding binding = HotReloadUnityMessageForwarderFactory.CreateBinding(
                 typeof(HotReloadUnityMessageProxyFixture),
-                new List<MethodInfo>
+                new List<HotReloadUnityMessageShim>
                 {
-                    ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Update"),
-                    ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Start")
+                    new HotReloadUnityMessageShim("Update", ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Update")),
+                    new HotReloadUnityMessageShim("Start", ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Start"))
                 });
 
             binding.Invoke(1, target, null);
@@ -149,10 +153,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [Test]
         public void CreateBinding_WithTheSameMessageTwice_Refuses()
         {
-            List<MethodInfo> shims = new List<MethodInfo>
+            List<HotReloadUnityMessageShim> shims = new List<HotReloadUnityMessageShim>
             {
-                ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Update"),
-                ShimOf(typeof(HotReloadUnityMessageDuplicateFixtureShims), "Update")
+                new HotReloadUnityMessageShim("Update", ShimOf(typeof(HotReloadUnityMessageProxyFixtureShims), "Update")),
+                new HotReloadUnityMessageShim("Update", ShimOf(typeof(HotReloadUnityMessageDuplicateFixtureShims), "Update"))
             };
 
             Assert.Throws<InvalidOperationException>(

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.ShimReferenceForeignInternal
 {
@@ -18,6 +19,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.ShimReferenceFo
         private static int Pick(ArraySegment<int> segment)
         {
             return segment.Count;
+        }
+    }
+
+    /// <summary>
+    /// Public class of another assembly whose hidden overload fits an int better and gives another type.
+    /// </summary>
+    public class ForeignHiddenPickParts
+    {
+        public static string[] Get(long count)
+        {
+            return new[] { "parts" };
+        }
+
+        protected static KeyValuePair<int, int>[] Get(int count)
+        {
+            return new[] { new KeyValuePair<int, int>(count, count) };
         }
     }
 

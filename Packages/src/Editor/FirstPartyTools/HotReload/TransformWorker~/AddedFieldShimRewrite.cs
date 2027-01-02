@@ -281,7 +281,7 @@ internal sealed class AddedFieldShimRewrite
     // the emitted text changes: the recorded initializer stays the one the source spells.
     private static string ToStandaloneInitializerText(AddedFieldBinding binding)
     {
-        string initializerText = binding.Initializer.ToString();
+        string initializerText = binding.InitializerToRun.ToString();
         if (!binding.Initializer.IsKind(SyntaxKind.ArrayInitializerExpression)
             || !(binding.FieldType is IArrayTypeSymbol arrayType))
         {

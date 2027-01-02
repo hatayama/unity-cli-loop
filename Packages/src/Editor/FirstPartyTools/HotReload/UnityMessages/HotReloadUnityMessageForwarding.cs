@@ -19,11 +19,11 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
     {
         private readonly HotReloadDomain _domain;
         private readonly HotReloadUnityMessageProxyAttacher _attacher;
-        // The shim methods each target type was last bound with, compared by reference: a re-applied
+        // The shims each target type was last bound with, whose methods are compared by reference: a re-applied
         // edit produces new MethodInfo objects even when the method keys are unchanged, and that is
         // exactly the case a rebuild is needed for.
-        private readonly Dictionary<Type, MethodInfo[]> _boundShimsByTarget =
-            new Dictionary<Type, MethodInfo[]>();
+        private readonly Dictionary<Type, HotReloadUnityMessageShim[]> _boundShimsByTarget =
+            new Dictionary<Type, HotReloadUnityMessageShim[]>();
         // The shim methods that already failed to build, with the failure they produced: the build
         // is not retried until the user edits the file again, while the message is kept so a run
         // can still report a failure an editor update happened to find first.
@@ -46,9 +46,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// </summary>
         internal void Reconcile(List<string> warnings)
         {
-            Dictionary<Type, MethodInfo[]> grouped = GroupForwardedShims();
+            Dictionary<Type, HotReloadUnityMessageShim[]> grouped = GroupForwardedShims();
             UnbindTypesNoLongerForwarded(grouped);
-            foreach (KeyValuePair<Type, MethodInfo[]> pair in grouped)
+            foreach (KeyValuePair<Type, HotReloadUnityMessageShim[]> pair in grouped)
             {
                 ReconcileTargetType(pair.Key, pair.Value, warnings);
             }
@@ -79,9 +79,9 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             _attacher.Resume();
         }
 
-        private Dictionary<Type, MethodInfo[]> GroupForwardedShims()
+        private Dictionary<Type, HotReloadUnityMessageShim[]> GroupForwardedShims()
         {
-            Dictionary<Type, List<MethodInfo>> shimsByTarget = new Dictionary<Type, List<MethodInfo>>();
+            Dictionary<Type, List<HotReloadUnityMessageShim>> shimsByTarget = new Dictionary<Type, List<HotReloadUnityMessageShim>>();
             // The domain hands them back sorted by method key, which is what makes the reference
             // comparison below stable across reconciles that changed nothing.
             foreach (HotReloadAddedMemberInfo member in _domain.DescribeAddedMembers())
@@ -93,23 +93,23 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 }
 
                 HotReloadUnityMessageDetector.Classification classification =
-                    HotReloadUnityMessageDetector.Classify(shim, out Type targetType);
+                    HotReloadUnityMessageDetector.Classify(member.MethodName, shim, out Type targetType);
                 if (classification != HotReloadUnityMessageDetector.Classification.Forwarded)
                 {
                     continue;
                 }
 
-                if (!shimsByTarget.TryGetValue(targetType, out List<MethodInfo> shims))
+                if (!shimsByTarget.TryGetValue(targetType, out List<HotReloadUnityMessageShim> shims))
                 {
-                    shims = new List<MethodInfo>();
+                    shims = new List<HotReloadUnityMessageShim>();
                     shimsByTarget.Add(targetType, shims);
                 }
 
-                shims.Add(shim);
+                shims.Add(new HotReloadUnityMessageShim(member.MethodName, shim));
             }
 
-            Dictionary<Type, MethodInfo[]> grouped = new Dictionary<Type, MethodInfo[]>();
-            foreach (KeyValuePair<Type, List<MethodInfo>> pair in shimsByTarget)
+            Dictionary<Type, HotReloadUnityMessageShim[]> grouped = new Dictionary<Type, HotReloadUnityMessageShim[]>();
+            foreach (KeyValuePair<Type, List<HotReloadUnityMessageShim>> pair in shimsByTarget)
             {
                 grouped.Add(pair.Key, pair.Value.ToArray());
             }
@@ -117,10 +117,10 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return grouped;
         }
 
-        private void UnbindTypesNoLongerForwarded(Dictionary<Type, MethodInfo[]> grouped)
+        private void UnbindTypesNoLongerForwarded(Dictionary<Type, HotReloadUnityMessageShim[]> grouped)
         {
             List<Type> gone = new List<Type>();
-            foreach (KeyValuePair<Type, MethodInfo[]> pair in _boundShimsByTarget)
+            foreach (KeyValuePair<Type, HotReloadUnityMessageShim[]> pair in _boundShimsByTarget)
             {
                 if (!grouped.ContainsKey(pair.Key))
                 {
@@ -136,7 +136,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             }
         }
 
-        private void ReconcileTargetType(Type targetType, MethodInfo[] shims, List<string> warnings)
+        private void ReconcileTargetType(Type targetType, HotReloadUnityMessageShim[] shims, List<string> warnings)
         {
             if (SameReferences(Lookup(_boundShimsByTarget, targetType), shims))
             {
@@ -171,7 +171,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         // The only place this feature catches: building the forwarders and emitting the proxy type
         // run the runtime's own IL checks over shapes that came from the user's edit, and a refusal
         // has to become one warning rather than take the whole run down.
-        private bool TryBind(Type targetType, MethodInfo[] shims, out string failure)
+        private bool TryBind(Type targetType, HotReloadUnityMessageShim[] shims, out string failure)
         {
             try
             {
@@ -198,12 +198,12 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
             return $"Unity message forwarding for {targetType.FullName} is unavailable: {failure}";
         }
 
-        private static MethodInfo[] Lookup(Dictionary<Type, MethodInfo[]> source, Type targetType)
+        private static HotReloadUnityMessageShim[] Lookup(Dictionary<Type, HotReloadUnityMessageShim[]> source, Type targetType)
         {
-            return source.TryGetValue(targetType, out MethodInfo[] shims) ? shims : null;
+            return source.TryGetValue(targetType, out HotReloadUnityMessageShim[] shims) ? shims : null;
         }
 
-        private static bool SameReferences(MethodInfo[] left, MethodInfo[] right)
+        private static bool SameReferences(HotReloadUnityMessageShim[] left, HotReloadUnityMessageShim[] right)
         {
             if (left == null || right == null || left.Length != right.Length)
             {
@@ -212,7 +212,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
 
             for (int index = 0; index < left.Length; index++)
             {
-                if (!ReferenceEquals(left[index], right[index]))
+                if (!ReferenceEquals(left[index].Method, right[index].Method))
                 {
                     return false;
                 }
@@ -224,7 +224,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         /// <summary>The shims a build was last refused for, and the refusal it reported.</summary>
         private readonly struct FailedBinding
         {
-            internal FailedBinding(MethodInfo[] shims, string failure)
+            internal FailedBinding(HotReloadUnityMessageShim[] shims, string failure)
             {
                 Debug.Assert(shims != null, "shims must not be null.");
                 Debug.Assert(!string.IsNullOrEmpty(failure), "failure must not be empty.");
@@ -232,7 +232,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 Failure = failure;
             }
 
-            internal MethodInfo[] Shims { get; }
+            internal HotReloadUnityMessageShim[] Shims { get; }
 
             internal string Failure { get; }
         }

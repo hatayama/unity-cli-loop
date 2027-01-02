@@ -68,7 +68,8 @@ and the next frame with `(at <file>:<line>)` is its caller, not the failing stat
 unedited method prints the same way after a reload had it compiled again as the caller of a short
 method you edited (see above); `uloop compile` brings its lines back.
 Frames from the shim assembly (a type named `<Type>_UloopHotReloadShims_<n>`, a method
-named `<Method>__shim<n>`) do carry the edited file and line. They appear above the
+named `<Method>__shim<n>`, or like the member itself when its body leaves out a
+`[CallerMemberName]` argument) do carry the edited file and line. They appear above the
 patched frame, for instance when the patch forwards the body to its shim or the body calls
 a method a reload added (`Added` rows); the topmost of them names the failing statement.
 

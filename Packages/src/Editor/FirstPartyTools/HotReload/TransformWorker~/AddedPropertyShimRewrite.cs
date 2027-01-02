@@ -138,16 +138,8 @@ internal sealed class AddedPropertyShimRewrite
         AddedMethodBinding accessor,
         List<ArgumentSyntax> arguments)
     {
-        string qualifiedShimType = "global::"
-            + ShimNamespaceNames.ResolveShimNamespaceName(accessor.NamespaceName)
-            + "."
-            + accessor.ShimTypeName;
-        ExpressionSyntax member = SyntaxFactory.MemberAccessExpression(
-            SyntaxKind.SimpleMemberAccessExpression,
-            SyntaxFactory.ParseTypeName(qualifiedShimType),
-            SyntaxFactory.IdentifierName(accessor.ShimMethodName));
         return SyntaxFactory.InvocationExpression(
-            member,
+            accessor.Shim.CreateReference(),
             SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)));
     }
 }

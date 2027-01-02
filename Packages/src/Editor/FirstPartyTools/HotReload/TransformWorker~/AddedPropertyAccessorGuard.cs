@@ -160,13 +160,14 @@ internal static class AddedPropertyAccessorGuard
             return decision.SkipReason;
         }
 
-        decision = MethodTransformDecider.DecideAddedMethodAccessors(
+        decision = AddedMethodTransformRules.DecideAddedMethodAccessors(
             accessorSymbol,
             typeState.TypeSymbol,
             bodyNode,
             typeState.SourceUnit.SemanticModel,
             decision,
             addedMemberAccess,
+            typeState.AddedEvents,
             typeState.SourceUnit,
             typeState.TargetAssembly);
         if (decision.SkipReason != null)

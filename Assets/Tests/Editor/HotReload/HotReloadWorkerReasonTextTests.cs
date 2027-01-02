@@ -315,6 +315,27 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "public, so 'Targets.Pick(ArraySegment<int>)', which this code cannot reach, takes part in "
                 + "choosing the member. Run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.MethodTransformWidenedMemberUse,
+                new[] { "Ns.Host.Count" },
+                "Uses 'Ns.Host.Count', which this edit makes visible to other assemblies, in code that runs in "
+                + "one: a lambda, a local function, an async or iterator body, a member hot reload added, or a "
+                + "body patched as a whole there, such as one that raises or reads an event. The running one keeps "
+                + "the visibility of the last compile, so the use would fail. Leave its modifier as it was until "
+                + "the next compile, or run 'uloop compile'.");
+            yield return Case(
+                HotReloadWorkerReasonCode.MethodTransformHiddenOperatorUse,
+                new[] { "Ns.Amount" },
+                "Uses an operator or a conversion of 'Ns.Amount', which is not visible to other assemblies, in code "
+                + "that runs in one: a lambda, a local function, an async or iterator body, a member hot reload "
+                + "added, or a body patched as a whole there, such as one that raises or reads an event. Use it in "
+                + "the own statements of another method and pass the result, or run 'uloop compile'.");
+            yield return Case(
+                HotReloadWorkerReasonCode.MethodTransformUnimplementedPartialCall,
+                new[] { "Ns.Host.OnChanged()" },
+                "Calls the partial method 'Ns.Host.OnChanged()', whose implementation hot reload does not find in "
+                + "the edited source. Without one the compiler leaves such a call out, and hot reload does not. "
+                + "Leave the call out of the edit, implement the method, or run 'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.MethodTransformExplicitInterfaceImplementation,
                 NoArgs,
                 "Explicit interface implementations the compiled assembly does not hold yet, and accessors "
@@ -452,13 +473,20 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new[] { "_cache" },
                 "Added field '_cache' has an initializer that is not a literal, an externally visible static member, "
                 + "or a public constructor of an externally visible compiled type (instance, host-type, or same-file "
-                + "added members, object initializers, a nested type named without its outer type, a collection "
-                + "initializer on a type of the edited assembly, and a type of the edited assembly with a non-public "
+                + "added members, object initializers, a collection "
+                + "initializer on a type of the edited assembly, a member or type that this edit makes visible to "
+                + "other assemblies, a nested type that this edit adds, and a type of the edited assembly with a non-public "
                 + "constructor when this reload was not given its file cannot run in the shim lambda). Drop the initializer and assign the field inside the patched method "
                 + "instead - an added field without an initializer applies without compiling and starts "
                 + "at default(T); for a reference type, guard the assignment with "
                 + "'if (_field == null) { _field = ...; }' ('??=' is not rewritable). "
-                + "Or run 'uloop compile'.");
+                + "Or run 'uloop compile', which an added nested type needs in any case.");
+            yield return Case(
+                HotReloadWorkerReasonCode.AddedMemberInitializerLeavesCallerNameOut,
+                new[] { "_cache" },
+                "The initializer of '_cache' leaves out the argument of a [CallerMemberName] parameter. Hot reload "
+                + "runs the initializer in whichever member reads '_cache' first, so the compiler would fill in the "
+                + "name of that one. Write the name out as an argument, or run 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.AddedFieldFieldTypeNotExternallyVisible,
                 NoArgs,
