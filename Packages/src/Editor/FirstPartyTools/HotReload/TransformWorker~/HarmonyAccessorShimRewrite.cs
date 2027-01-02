@@ -121,6 +121,46 @@ internal sealed class HarmonyAccessorShimRewrite
         return null;
     }
 
+    /// <summary>
+    /// The accessor call that stands for a call of an ordinary method out of reach, or null for any
+    /// other call, of which only the parts still have to be rewritten.
+    /// </summary>
+    internal SyntaxNode RewriteInaccessibleCallOrNull(InvocationExpressionSyntax node, ISymbol invokedSymbol)
+    {
+        if (!_rewriter.AppliesAccessorRewrite(node) || invokedSymbol is not IMethodSymbol invokedMethod)
+        {
+            return null;
+        }
+
+        // Why unreduce: the accessor binds the static extension method, whose first parameter is
+        // the receiver of a reduced call (x.M(a) becomes __M(x, a)).
+        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
+        bool isReducedExtensionCall = invokedMethod.MethodKind == MethodKind.ReducedExtension;
+        if (methodSymbol.MethodKind != MethodKind.Ordinary
+            || !AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol))
+        {
+            return null;
+        }
+
+        AccessorEntry entry = _rewriter._accessorPlan.GetOrAddMethod(methodSymbol);
+        List<ArgumentSyntax> arguments = new List<ArgumentSyntax>();
+        if (isReducedExtensionCall || !methodSymbol.IsStatic)
+        {
+            ExpressionSyntax receiver = _rewriter.ExtractReceiver(node.Expression);
+            arguments.Add(SyntaxFactory.Argument(_rewriter.VisitReceiver(receiver)));
+        }
+
+        foreach (ArgumentSyntax argument in node.ArgumentList.Arguments)
+        {
+            arguments.Add((ArgumentSyntax)_rewriter.Visit(argument));
+        }
+
+        return SyntaxFactory.InvocationExpression(
+                SyntaxFactory.IdentifierName(entry.DelegateFieldName),
+                SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(arguments)))
+            .WithTriviaFrom(node);
+    }
+
     internal SyntaxNode RewritePropertyAssignment(
         AssignmentExpressionSyntax node,
         IPropertySymbol propertySymbol)
