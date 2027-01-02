@@ -137,7 +137,8 @@ internal static class AddedMethodTransformRules
             semanticModel,
             methodBodyNode,
             runsElsewhereAsAWhole: true,
-            addedEvents);
+            addedEvents,
+            sourceUnit.ConditionalCalls);
         if (outOfReachReason != null)
         {
             return MethodTransformDecision.Skip(outOfReachReason);

@@ -12,14 +12,15 @@ internal static class UnpassedHidingMemberLookup
     internal const string Evidence = "it hides the visible member of that name";
 
     /// <summary>
-    /// The nodes of the code with such a use, each with the member that the patch uses.
+    /// The nodes of the code with such a use, each with the member that the patch uses. None in a call that
+    /// the compiler leaves out.
     /// </summary>
     internal static IEnumerable<(SyntaxNode Node, ISymbol Member)> FindAll(
         SemanticModel semanticModel,
         PatchBindingCompilation patchBinding,
         SyntaxNode code)
     {
-        foreach (SyntaxNode node in code.DescendantNodesAndSelf())
+        foreach (SyntaxNode node in new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(code))
         {
             if (!NameofRules.IsInsideNameofArgument(node) && FindOrNull(semanticModel, patchBinding, node) is ISymbol member)
             {
@@ -29,20 +30,23 @@ internal static class UnpassedHidingMemberLookup
     }
 
     /// <summary>
-    /// The internal member that the patch uses for this node in place of the visible one, or null.
+    /// The internal member that the patch uses for this node in place of the one that the worker sees, or
+    /// null.
     /// </summary>
-    // Why not where the worker sees a member that is out of reach, such as a protected one: an accessor
-    // stands for it.
+    // Why not one that the worker sees as well, such as a protected one: an accessor stands for it.
     internal static ISymbol FindOrNull(SemanticModel semanticModel, PatchBindingCompilation patchBinding, SyntaxNode node)
     {
-        if (MembersUsedAt(semanticModel, node).Any(AccessibilityRules.IsInaccessibleFromExternalAssembly))
-        {
-            return null;
-        }
-
+        string[] seen = MembersUsedAt(semanticModel, node).Select(IdentityOf).ToArray();
         return MembersUsedAt(patchBinding.ModelFor(node.SyntaxTree), node)
             .FirstOrDefault(member => patchBinding.IsOfTheTarget(member)
-                && AccessibilityRules.IsInaccessibleFromExternalAssembly(member));
+                && AccessibilityRules.IsInaccessibleFromExternalAssembly(member)
+                && !seen.Contains(IdentityOf(member)));
+    }
+
+    // Why not the symbols: each binding has its own for the same member.
+    private static string IdentityOf(ISymbol member)
+    {
+        return member.OriginalDefinition.GetDocumentationCommentId();
     }
 
     private static IEnumerable<ISymbol> MembersUsedAt(SemanticModel semanticModel, SyntaxNode node)

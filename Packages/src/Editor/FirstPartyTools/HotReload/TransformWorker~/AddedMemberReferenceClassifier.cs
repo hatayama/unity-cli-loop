@@ -37,14 +37,69 @@ internal sealed class AddedMemberReferenceClassifier
 
     /// <summary>
     /// Event when the bodies use an added event the store cannot keep, otherwise whether they use an
-    /// added method, field, property, or store-kept event. Such an event wins because a body that
+    /// added method, field, property, or store-kept event, also one that the binding does not see on a
+    /// value from a file outside the reload. Such an event wins because a body that
     /// uses one is never transformed, so it has to keep failing the way it fails without a stub.
     /// </summary>
     internal AddedMemberUse Classify(IReadOnlyList<SyntaxNode> bodyNodes, SemanticModel semanticModel)
     {
-        return Strongest(bodyNodes
-            .SelectMany(body => body.DescendantNodesAndSelf())
+        SyntaxNode[] nodes = bodyNodes.SelectMany(body => body.DescendantNodesAndSelf()).ToArray();
+        AddedMemberUse use = Strongest(nodes
             .Select(node => Strongest(new[] { ClassifyNameAt(semanticModel, node), ClassifyCallsOfTheCompiler(semanticModel, node) })));
+        return use == AddedMemberUse.None && FindUseOnACompiledCopyOrNull(nodes, semanticModel) != null
+            ? AddedMemberUse.MethodsFieldsOrProperties
+            : use;
+    }
+
+    /// <summary>
+    /// The first member of an existing type that the code uses and the edit adds, where the artifact
+    /// would use another member of that name without an error, or null.
+    /// </summary>
+    internal ISymbol FindReplacedWithoutAnErrorOrNull(IReadOnlyList<SyntaxNode> code, SemanticModel semanticModel)
+    {
+        SyntaxNode[] nodes = code.SelectMany(part => part.DescendantNodesAndSelf()).ToArray();
+        return nodes.SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
+                .Select(method => method.AssociatedSymbol ?? method)
+                .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null))
+            .Where(symbol => symbol != null && ClassifySymbol(symbol) != AddedMemberUse.None)
+            .Select(ToDefinition)
+            .FirstOrDefault(MayStandBesideAnother)
+            ?? FindUseOnACompiledCopyOrNull(nodes, semanticModel);
+    }
+
+    private ISymbol FindUseOnACompiledCopyOrNull(SyntaxNode[] nodes, SemanticModel semanticModel)
+    {
+        return new CompiledCopyUses(semanticModel, home.AssemblySymbol, nodes).FindAddedInPlaceOfAnotherOrNull();
+    }
+
+    // Why always for an extension method: the other one can stand in any class.
+    private bool MayStandBesideAnother(ISymbol added)
+    {
+        if (added is IMethodSymbol { IsExtensionMethod: true })
+        {
+            return true;
+        }
+
+        for (INamedTypeSymbol type = FindExistingTypeOrNull(added.ContainingType); type != null; type = type.BaseType)
+        {
+            if (!type.GetMembers(added.Name).IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private INamedTypeSymbol FindExistingTypeOrNull(INamedTypeSymbol type)
+    {
+        return PlannedAddedMemberNames.FindExistingType(
+            type,
+            home,
+            compilation,
+            artifactMap,
+            home.AssemblyName,
+            targetAssemblyMvid);
     }
 
     private AddedMemberUse ClassifyNameAt(SemanticModel semanticModel, SyntaxNode node)
@@ -98,13 +153,7 @@ internal sealed class AddedMemberReferenceClassifier
             return AddedMemberUse.None;
         }
 
-        INamedTypeSymbol existingType = PlannedAddedMemberNames.FindExistingType(
-            containingType,
-            home,
-            compilation,
-            artifactMap,
-            home.AssemblyName,
-            targetAssemblyMvid);
+        INamedTypeSymbol existingType = FindExistingTypeOrNull(containingType);
         if (existingType == null)
         {
             return AddedMemberUse.None;

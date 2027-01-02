@@ -20,7 +20,11 @@ internal static class HiddenCandidateApplicability
     /// candidate's parameters, or an argument cannot convert to the candidate's parameter in its
     /// position.
     /// </summary>
-    internal static bool MayApply(SemanticModel enforcingModel, SyntaxNode node, ISymbol candidate)
+    internal static bool MayApply(
+        SemanticModel enforcingModel,
+        SyntaxNode node,
+        ISymbol candidate,
+        IAssemblySymbol targetAssembly)
     {
         ImmutableArray<IParameterSymbol> parameters = ParametersOf(candidate);
         if (parameters.IsDefault)
@@ -28,13 +32,51 @@ internal static class HiddenCandidateApplicability
             return true;
         }
 
-        List<CandidateParameter> shapes = new List<CandidateParameter>(parameters.Length);
-        foreach (IParameterSymbol parameter in parameters)
-        {
-            shapes.Add(new CandidateParameter(parameter.Type, parameter.IsOptional, parameter.IsParams));
-        }
+        return MayApplyToParameters(enforcingModel, node, ShapesOf(parameters), targetAssembly);
+    }
 
-        return MayApplyToParameters(enforcingModel, node, shapes);
+    /// <summary>
+    /// What: MayApply for a call that the source does not write out, such as the one of Add for an
+    /// element of a collection initializer.
+    /// </summary>
+    internal static bool MayTake(
+        SemanticModel semanticModel,
+        IReadOnlyList<ExpressionSyntax> arguments,
+        IMethodSymbol candidate,
+        IAssemblySymbol targetAssembly)
+    {
+        IReadOnlyList<CandidateParameter> parameters = candidate.DeclaringSyntaxReferences.IsEmpty
+            ? CompiledShapesOf(candidate.Parameters, semanticModel.Compilation, targetAssembly)
+            : ShapesOf(candidate.Parameters);
+        return MayTakeArguments(semanticModel, arguments, parameters, targetAssembly);
+    }
+
+    /// <summary>
+    /// What: MayApply for a method of which a delegate is made, with the types that the delegate passes.
+    /// </summary>
+    internal static bool MayTakeTypes(
+        SemanticModel semanticModel,
+        IReadOnlyList<ITypeSymbol> types,
+        IMethodSymbol candidate,
+        IAssemblySymbol targetAssembly)
+    {
+        return types.Count == candidate.Parameters.Length
+            && types.Zip(candidate.Parameters, (type, parameter) => MayConvert(semanticModel, type, parameter.Type, targetAssembly))
+                .All(converts => converts);
+    }
+
+    /// <summary>
+    /// What: whether the candidate takes as many arguments as the compiler passes where it calls the other
+    /// method. One that it may leave out counts both ways.
+    /// </summary>
+    // Why without the first parameter of an extension method: that one is the value itself. The candidate
+    // comes in the form that leaves it out.
+    internal static bool MayTakeAsManyArguments(IMethodSymbol candidate, IMethodSymbol called)
+    {
+        int mostPassed = called.Parameters.Length - (called.IsExtensionMethod ? 1 : 0);
+        int leastPassed = mostPassed - called.Parameters.Count(parameter => parameter.IsOptional || parameter.IsParams);
+        return Enumerable.Range(leastPassed, mostPassed - leastPassed + 1)
+            .Any(count => FitsTheArgumentCount(count, ShapesOf(candidate.Parameters)));
     }
 
     /// <summary>
@@ -50,23 +92,45 @@ internal static class HiddenCandidateApplicability
         return MayApplyToParameters(
             patchModel,
             node,
-            parameters
-                .Select(parameter => new CandidateParameter(
-                    CompiledCopyTypeMapper.MapOrNull(parameter.Type, patchModel.Compilation, targetAssembly),
-                    parameter.IsOptional,
-                    parameter.IsParams))
-                .ToArray());
+            CompiledShapesOf(parameters, patchModel.Compilation, targetAssembly),
+            targetAssembly);
     }
 
     /// <summary>
-    /// What: MayApply for a candidate given by its parameters, for a candidate whose parameter types
-    /// come from another compilation and had to be mapped into the use's compilation first. A
-    /// parameter without a type takes any argument.
+    /// The arguments in the list of the call, construction or indexer access that the node is or names.
     /// </summary>
-    internal static bool MayApplyToParameters(
+    internal static IEnumerable<ExpressionSyntax> FindArgumentsPassedAt(SyntaxNode node)
+    {
+        return FindArgumentListOrNull(node)?.Arguments.Select(argument => argument.Expression)
+            ?? Enumerable.Empty<ExpressionSyntax>();
+    }
+
+    private static CandidateParameter[] ShapesOf(IEnumerable<IParameterSymbol> parameters)
+    {
+        return parameters
+            .Select(parameter => new CandidateParameter(parameter.Type, parameter.IsOptional, parameter.IsParams))
+            .ToArray();
+    }
+
+    private static CandidateParameter[] CompiledShapesOf(
+        IEnumerable<IParameterSymbol> parameters,
+        Compilation compilation,
+        IAssemblySymbol targetAssembly)
+    {
+        return parameters
+            .Select(parameter => new CandidateParameter(
+                CompiledCopyTypeMapper.MapOrNull(parameter.Type, compilation, targetAssembly),
+                parameter.IsOptional,
+                parameter.IsParams))
+            .ToArray();
+    }
+
+    // Why a list in the source alone can say no: without one, as for a field, any candidate may be meant.
+    private static bool MayApplyToParameters(
         SemanticModel enforcingModel,
         SyntaxNode node,
-        IReadOnlyList<CandidateParameter> parameters)
+        IReadOnlyList<CandidateParameter> parameters,
+        IAssemblySymbol targetAssembly)
     {
         BaseArgumentListSyntax argumentList = FindArgumentListOrNull(node);
         if (argumentList == null)
@@ -75,11 +139,15 @@ internal static class HiddenCandidateApplicability
         }
 
         List<ExpressionSyntax> arguments = ArgumentExpressionsOrNull(argumentList);
-        if (arguments == null)
-        {
-            return true;
-        }
+        return arguments == null || MayTakeArguments(enforcingModel, arguments, parameters, targetAssembly);
+    }
 
+    private static bool MayTakeArguments(
+        SemanticModel enforcingModel,
+        IReadOnlyList<ExpressionSyntax> arguments,
+        IReadOnlyList<CandidateParameter> parameters,
+        IAssemblySymbol targetAssembly)
+    {
         if (!FitsTheArgumentCount(arguments.Count, parameters))
         {
             return false;
@@ -110,13 +178,35 @@ internal static class HiddenCandidateApplicability
                 continue;
             }
 
-            if (!enforcingModel.ClassifyConversion(argument, parameter.TypeOrNull).IsImplicit)
+            if (enforcingModel.ClassifyConversion(argument, parameter.TypeOrNull).IsImplicit)
+            {
+                continue;
+            }
+
+            // Why again for a value of an edited type that comes from a file outside the reload: the worker
+            // takes it for one of another type, and the patch does not.
+            bool mayConvertInThePatch = CompiledCopyTypeMapper.HoldsAValueOfTheLastCompile(argument, enforcingModel, targetAssembly)
+                && (argumentType == null || MayConvert(enforcingModel, argumentType, parameter.TypeOrNull, targetAssembly));
+            if (!mayConvertInThePatch)
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    // Why a type that has no form in the use's compilation may convert: what it is there is not known.
+    private static bool MayConvert(
+        SemanticModel semanticModel,
+        ITypeSymbol from,
+        ITypeSymbol to,
+        IAssemblySymbol targetAssembly)
+    {
+        return semanticModel.Compilation.ClassifyCommonConversion(from, to).IsImplicit
+            || (CompiledCopyTypeMapper.MentionsTypeTheRunDeclares(from, semanticModel.Compilation, targetAssembly)
+                && (CompiledCopyTypeMapper.MapOrNull(from, semanticModel.Compilation, targetAssembly) is not ITypeSymbol edited
+                    || semanticModel.Compilation.ClassifyCommonConversion(edited, to).IsImplicit));
     }
 
     // Why a params parameter takes any count from the required ones up: in its expanded form it
@@ -170,7 +260,7 @@ internal static class HiddenCandidateApplicability
     // the same candidates, and only the invocation holds the arguments.
     // Why not for other callees: an indexer access or a call that returns a delegate is invoked by
     // its parent, but its own candidates take the arguments it holds itself.
-    private static BaseArgumentListSyntax FindArgumentListOrNull(SyntaxNode node)
+    internal static BaseArgumentListSyntax FindArgumentListOrNull(SyntaxNode node)
     {
         SyntaxNode callee = node;
         if (callee is SimpleNameSyntax name
@@ -187,17 +277,12 @@ internal static class HiddenCandidateApplicability
             return parentInvocation.ArgumentList;
         }
 
-        switch (callee)
-        {
-            case InvocationExpressionSyntax invocation:
-                return invocation.ArgumentList;
-            case BaseObjectCreationExpressionSyntax creation:
-                return creation.ArgumentList;
-            case ElementAccessExpressionSyntax elementAccess:
-                return elementAccess.ArgumentList;
-            default:
-                return null;
-        }
+        return callee is InvocationExpressionSyntax
+            or BaseObjectCreationExpressionSyntax
+            or ElementAccessExpressionSyntax
+            or ElementBindingExpressionSyntax
+            ? callee.ChildNodes().OfType<BaseArgumentListSyntax>().FirstOrDefault()
+            : null;
     }
 
     // Why the caller classifies with the enforcing binding: with accessibility ignored, an argument of

@@ -65,14 +65,16 @@ internal static class MethodTransformDecider
 
         // Why before the shape decision: the patch resolves the member differently in its own
         // statements too, where no accessor rewrite is asked, and a closure would throw for it.
-        HiddenMemberPick hiddenPick = HiddenMemberPickGuard.FindOrNull(semanticModel, bodyNode, targetAssembly, patchBinding);
+        ConditionalCalls conditionalCalls = new ConditionalCalls(semanticModel, patchBinding);
+        SyntaxNode[] nodesThatRun = conditionalCalls.FindNodesThatRun(bodyNode).ToArray();
+        HiddenMemberPick hiddenPick = HiddenMemberPickGuard.FindOrNull(semanticModel, nodesThatRun, targetAssembly, patchBinding);
         if (hiddenPick != null && !hiddenPick.UseReachesNoMember)
         {
             return MethodTransformDecision.Skip(hiddenPick.Reason);
         }
 
         WorkerReason compiledCopyUse = CompiledCopyUseGuard.FindSkipReasonOrNull(
-            new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(bodyNode),
+            nodesThatRun,
             semanticModel,
             targetAssembly);
         if (compiledCopyUse != null)
@@ -89,7 +91,8 @@ internal static class MethodTransformDecider
             compiledType,
             addedMemberAccess,
             addedEvents,
-            targetAssembly);
+            targetAssembly,
+            conditionalCalls);
 
         // Why the shape is still decided for a use Unity's compiler rejects: the unresolved-name check
         // that may explain the skip better reads it, and the body stays skipped either way.
@@ -107,7 +110,8 @@ internal static class MethodTransformDecider
         INamedTypeSymbol compiledType,
         AddedMemberAccessLookup addedMemberAccess,
         AddedEventLookup addedEvents,
-        IAssemblySymbol targetAssembly)
+        IAssemblySymbol targetAssembly,
+        ConditionalCalls conditionalCalls)
     {
         WorkerReason baseCallSkip = BaseCallRules.EvaluateSkipReason(
             methodDeclaration,
@@ -129,7 +133,8 @@ internal static class MethodTransformDecider
             compiledType,
             addedMemberAccess,
             addedEvents,
-            targetAssembly);
+            targetAssembly,
+            conditionalCalls);
         // Why: a delegating shim runs in the shim assembly, where a base call cannot be redirected.
         if (decision.SkipReason == null && decision.UsesDelegation && ContainsBaseExpression(bodyNode))
         {
@@ -151,7 +156,8 @@ internal static class MethodTransformDecider
         INamedTypeSymbol compiledType,
         AddedMemberAccessLookup addedMemberAccess,
         AddedEventLookup addedEvents,
-        IAssemblySymbol targetAssembly)
+        IAssemblySymbol targetAssembly,
+        ConditionalCalls conditionalCalls)
     {
         MethodTransformDecision decision = DecideBodyShape(
             typeSymbol,
@@ -173,7 +179,8 @@ internal static class MethodTransformDecider
             semanticModel,
             bodyNode,
             runsElsewhereAsAWhole,
-            addedEvents);
+            addedEvents,
+            conditionalCalls);
         return outOfReachReason == null ? decision : MethodTransformDecision.Skip(outOfReachReason);
     }
 

@@ -54,6 +54,15 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public int Length => 6;
 
+        public Func<int> Read => () => 1;
+
+        public Func<int> this[string name] => () => name.Length;
+
+        public int Pick(object other)
+        {
+            return 1;
+        }
+
         public int this[int index] => index;
 
         public TaskAwaiter<int> GetAwaiter()
@@ -91,11 +100,30 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// <summary>
     /// Inherits from a class of a file that no reload of the tests is given.
     /// </summary>
-    public class HotReloadCompilerCalledHeir : HotReloadCompilerCalledInternally
+    public class HotReloadCompilerCalledHeir : HotReloadCompilerCalledVeil
     {
         public int Inherit()
         {
             return -2;
         }
+    }
+
+    /// <summary>
+    /// Inherits from the collection of that file.
+    /// </summary>
+    public class HotReloadCompilerCalledBagHeir : HotReloadCompilerCalledBag
+    {
+        public int Fill()
+        {
+            return -3;
+        }
+    }
+
+    /// <summary>
+    /// Takes the extension method that a test adds.
+    /// </summary>
+    public static class HotReloadCompilerCalledHostExtensions
+    {
+        public const int Unrelated = 0;
     }
 }

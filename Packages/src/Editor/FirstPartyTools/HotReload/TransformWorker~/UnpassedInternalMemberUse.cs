@@ -196,8 +196,9 @@ internal sealed class UnpassedInternalMemberUse
 
     /// <summary>
     /// The use of <paramref name="member"/>, an internal member of a compiled type of the target
-    /// assembly, at <paramref name="node"/>, where the worker sees a visible member in its place. Why
-    /// never the bare name: the worker binds the name, so the shim gets it with its receiver.
+    /// assembly, at <paramref name="node"/>, where the worker sees another member in its place. Why
+    /// only a static one counts as named by its bare name: the shim gets the name with its receiver, and
+    /// in place of that a static one gets the class of the member that the worker sees.
     /// </summary>
     internal static UnpassedInternalMemberUse ForHidingMember(
         ISymbol member,
@@ -207,7 +208,10 @@ internal sealed class UnpassedInternalMemberUse
         MethodTransformDecision decision,
         SemanticModel semanticModel)
     {
-        return ForCall(member, node, isSimpleNameLookup: false, bodyNode, methodDeclarationOrNull, decision, semanticModel);
+        // Why no extension method: the compiler calls one on a value, as for 'foreach'.
+        bool isSimpleNameLookup = member is { IsStatic: true } and not IMethodSymbol { IsExtensionMethod: true }
+            && HiddenMemberPickGuard.ReceiverExpressionOrNull(node) == null;
+        return ForCall(member, node, isSimpleNameLookup, bodyNode, methodDeclarationOrNull, decision, semanticModel);
     }
 
     /// <summary>

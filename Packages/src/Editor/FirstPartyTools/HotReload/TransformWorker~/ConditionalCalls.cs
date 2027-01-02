@@ -72,12 +72,32 @@ internal sealed class ConditionalCalls
     private ExpressionSyntax CreateNoCall(SyntaxNode call)
     {
         string[] variables = FindVariablesUsedOutside(call)
-            .Select(variable => "default(" + variable.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-                + ") is var @" + variable.Name)
+            .Select(variable => DefaultOf(variable.Type) + " is var @" + variable.Name)
             .ToArray();
         return SyntaxFactory.ParseExpression(variables.Length == 0
             ? "default(global::System.Action)?.Invoke()"
             : "default(global::System.Action<bool>)?.Invoke(" + string.Join(" & ", variables) + ")");
+    }
+
+    // Why not 'default' for an anonymous type: the type has no name, and an object with the same
+    // properties has the same type. Nothing of it runs.
+    private static string DefaultOf(ITypeSymbol type)
+    {
+        if (type.IsAnonymousType)
+        {
+            return "new { " + string.Join(", ", type.GetMembers()
+                .OfType<IPropertySymbol>()
+                .Select(property => "@" + property.Name + " = " + DefaultOf(property.Type))) + " }";
+        }
+
+        return type is IArrayTypeSymbol { Rank: 1 } array && HoldsAnonymousType(array)
+            ? "new[] { " + DefaultOf(array.ElementType) + " }"
+            : "default(" + type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")";
+    }
+
+    private static bool HoldsAnonymousType(ITypeSymbol type)
+    {
+        return type.IsAnonymousType || type is IArrayTypeSymbol array && HoldsAnonymousType(array.ElementType);
     }
 
     private IEnumerable<ILocalSymbol> FindVariablesUsedOutside(SyntaxNode call)

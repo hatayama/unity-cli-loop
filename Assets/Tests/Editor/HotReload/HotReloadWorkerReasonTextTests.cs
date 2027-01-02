@@ -409,8 +409,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 new[] { "Outer.Inner.Add(int)" },
                 "Uses the added member 'Outer.Inner.Add(int)' on a value from code that this reload was not "
                 + "given, where a member of the last compile would run in its place. Assign the value to a "
-                + "variable declared with its type and call the member by name on that variable, or run "
-                + "'uloop compile'.");
+                + "variable declared with the class that the edit adds the member to and call the member by "
+                + "name on that variable, or run 'uloop compile'.");
             yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },
@@ -964,6 +964,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 HotReloadWorkerReasonCode.IntroducedTypeConstChanged,
                 new[] { "Example.Other.Limit", "Example.Type" },
                 "Changed const requires a compile: Example.Other.Limit referenced by Example.Type");
+            yield return Case(
+                HotReloadWorkerReasonCode.IntroducedTypeAddedMemberOutsideAMethod,
+                new[] { "Example.Type", "Example.Other.Length" },
+                "Introduced type requires a compile: Example.Type uses the added member 'Example.Other.Length' "
+                + "outside the body of an ordinary method or a getter-only property, where a member of the last "
+                + "compile would run in its place");
             yield return Case(
                 HotReloadWorkerReasonCode.IntroducedTypeDelegate,
                 new[] { "Example.Handler" },

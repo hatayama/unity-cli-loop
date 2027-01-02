@@ -134,13 +134,20 @@ internal static class AddedFieldSkipEvaluator
                 semanticModel,
                 initializer,
                 runsElsewhereAsAWhole: true,
-                compiledTypes) != null
+                compiledTypes,
+                sourceUnit.ConditionalCalls) != null
             || UnpassedHidingMemberLookup.FindAll(semanticModel, sourceUnit.PatchBinding, initializer).Any())
         {
             return true;
         }
 
-        foreach (SyntaxNode node in initializer.DescendantNodesAndSelf())
+        SyntaxNode[] nodesThatRun = sourceUnit.ConditionalCalls.FindNodesThatRun(initializer).ToArray();
+        if (CompiledCopyUseGuard.FindSkipReasonOrNull(nodesThatRun, semanticModel, home.AssemblySymbol) != null)
+        {
+            return true;
+        }
+
+        foreach (SyntaxNode node in nodesThatRun)
         {
             if (NameofRules.IsInsideNameofArgument(node))
             {

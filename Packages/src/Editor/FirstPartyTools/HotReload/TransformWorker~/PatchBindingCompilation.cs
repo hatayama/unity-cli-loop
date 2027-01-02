@@ -39,7 +39,8 @@ internal sealed class PatchBindingCompilation
     /// The methods of which the patch calls one. That is a single method where it is known, also one
     /// that <paramref name="semanticModel"/>, the worker's own binding of the same tree, does not see.
     /// It is each that the arguments may fit where neither binding resolves the call, as for an argument
-    /// of an edited type that the compiled method knows as another one.
+    /// of an edited type that the compiled method knows as another one. One that the edit adds comes
+    /// along where the call may mean it and the worker does not see that.
     /// </summary>
     internal IReadOnlyList<IMethodSymbol> FindCallableMethods(SemanticModel semanticModel, InvocationExpressionSyntax invocation)
     {
@@ -50,7 +51,7 @@ internal sealed class PatchBindingCompilation
         IMethodSymbol called = patchInfo.Symbol is IMethodSymbol patched && (seen == null || IsOfTheTarget(patched))
             ? patched
             : seen;
-        return called != null
+        IEnumerable<IMethodSymbol> known = called != null
             ? new[] { called }
             : patchInfo.CandidateSymbols
                 .OfType<IMethodSymbol>()
@@ -58,8 +59,10 @@ internal sealed class PatchBindingCompilation
                     ModelFor(invocation.SyntaxTree),
                     invocation,
                     candidate.Parameters,
-                    _targetAssemblyOrNull))
-                .ToArray();
+                    _targetAssemblyOrNull));
+        return known
+            .Concat(new CompiledCopyUses(semanticModel, _targetAssemblyOrNull, new[] { invocation }).FindAddedFor(invocation))
+            .ToArray();
     }
 
     /// <summary>

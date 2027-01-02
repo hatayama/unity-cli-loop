@@ -56,29 +56,11 @@ internal static class IntroducedTypePlanner
                 continue;
             }
 
-            if (IntroducedTypeInternalOverrideGuard.TryFindUnsupportedOverride(
-                    typeSymbol, home, targetAssemblyMvid, artifactMap, out string overrideMember))
+            WorkerReason unusableMember = FindUnusableMemberReasonOrNull(
+                unit, home, targetAssemblyMvid, artifactMap, typeSymbol, declaration);
+            if (unusableMember != null)
             {
-                unit.IntroducedTypeDiagnostics.Add(
-                    WorkerReason.Of(
-                        HotReloadWorkerReasonCode.IntroducedTypeInternalOverride,
-                        CecilTypeNames.ToMetadataName(typeSymbol),
-                        overrideMember));
-                continue;
-            }
-
-            if (IntroducedTypeConstDriftDetector.TryFindUnusableReferencedConst(
-                    declaration,
-                    unit.ConstDriftSemanticModel ?? unit.SemanticModel,
-                    home,
-                    out string unusableConst,
-                    out HotReloadWorkerReasonCode unusableConstReason))
-            {
-                unit.IntroducedTypeDiagnostics.Add(
-                    WorkerReason.Of(
-                        unusableConstReason,
-                        unusableConst,
-                        CecilTypeNames.ToMetadataName(typeSymbol)));
+                unit.IntroducedTypeDiagnostics.Add(unusableMember);
                 continue;
             }
 
@@ -114,6 +96,16 @@ internal static class IntroducedTypePlanner
                 unit.SemanticModel,
                 addedMemberClassifier,
                 unit.Input.ProjectRelativePath);
+            if (stubs.ReplacedMemberOrNull != null)
+            {
+                unit.IntroducedTypeDiagnostics.Add(
+                    WorkerReason.Of(
+                        HotReloadWorkerReasonCode.IntroducedTypeAddedMemberOutsideAMethod,
+                        metadataName,
+                        stubs.ReplacedMemberOrNull.ToDisplayString()));
+                continue;
+            }
+
             unit.IntroducedTypes.Add(
                 new WorkerIntroducedType
                 {
@@ -140,6 +132,34 @@ internal static class IntroducedTypePlanner
                     HotReloadWorkerReasonCode.IntroducedTypeDelegate,
                     CecilTypeNames.ToMetadataName(delegateSymbol)));
         }
+    }
+
+    // What the declaration overrides or reads that an artifact cannot serve.
+    private static WorkerReason FindUnusableMemberReasonOrNull(
+        WorkerSourceUnit unit,
+        WorkerTypeHome home,
+        string targetAssemblyMvid,
+        IntroducedTypeArtifactMap artifactMap,
+        INamedTypeSymbol typeSymbol,
+        BaseTypeDeclarationSyntax declaration)
+    {
+        if (IntroducedTypeInternalOverrideGuard.TryFindUnsupportedOverride(
+                typeSymbol, home, targetAssemblyMvid, artifactMap, out string overrideMember))
+        {
+            return WorkerReason.Of(
+                HotReloadWorkerReasonCode.IntroducedTypeInternalOverride,
+                CecilTypeNames.ToMetadataName(typeSymbol),
+                overrideMember);
+        }
+
+        return IntroducedTypeConstDriftDetector.TryFindUnusableReferencedConst(
+            declaration,
+            unit.ConstDriftSemanticModel ?? unit.SemanticModel,
+            home,
+            out string unusableConst,
+            out HotReloadWorkerReasonCode unusableConstReason)
+            ? WorkerReason.Of(unusableConstReason, unusableConst, CecilTypeNames.ToMetadataName(typeSymbol))
+            : null;
     }
 
     // Whether nesting alone settles this declaration, either because it is nested in a type the

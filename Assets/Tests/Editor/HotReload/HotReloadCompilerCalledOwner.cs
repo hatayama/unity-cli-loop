@@ -1,3 +1,6 @@
+using System.Collections;
+using System.Diagnostics;
+
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
     /// <summary>
@@ -23,11 +26,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal new void Add(int number)
         {
             Sum += number * 10;
-        }
-
-        protected int Kept()
-        {
-            return 90;
         }
 
         public int Own()
@@ -57,6 +55,92 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private new void Add(int number)
         {
             Sum += number * 10;
+        }
+    }
+
+    /// <summary>
+    /// Has members for the classes that derive from it.
+    /// </summary>
+    public class HotReloadCompilerCalledKeeper
+    {
+        public static int Kind()
+        {
+            return 1;
+        }
+
+        protected int Kept()
+        {
+            return 90;
+        }
+
+        protected int Veiled()
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Hides two of them behind members of the same assembly only.
+    /// </summary>
+    public class HotReloadCompilerCalledVeil : HotReloadCompilerCalledKeeper
+    {
+        internal new static int Kind()
+        {
+            return 2;
+        }
+
+        internal new int Veiled()
+        {
+            return 2;
+        }
+    }
+
+    /// <summary>
+    /// A collection that keeps the better match for some elements to itself.
+    /// </summary>
+    public class HotReloadCompilerCalledBag : IEnumerable
+    {
+        public int Value { get; private set; }
+
+        public void Add(object element)
+        {
+            Value = 1;
+        }
+
+        public void AddItself(HotReloadCompilerCalledHost host)
+        {
+            Add(host);
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            yield break;
+        }
+
+        protected void Add(string element)
+        {
+            Value = 3;
+        }
+
+        private void Add(HotReloadCompilerCalledHost element)
+        {
+            Value = 2;
+        }
+    }
+
+    /// <summary>
+    /// Static methods, which the initializer of an added field may call.
+    /// </summary>
+    public static class HotReloadCompilerCalledFactory
+    {
+        public static HotReloadCompilerCalledHost Make()
+        {
+            return new HotReloadCompilerCalledHost();
+        }
+
+        [Conditional("ULOOP_COMPILER_CALLED_TEST")]
+        public static void Check(bool value)
+        {
         }
     }
 

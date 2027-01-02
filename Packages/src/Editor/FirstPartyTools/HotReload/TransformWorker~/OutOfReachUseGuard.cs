@@ -19,14 +19,16 @@ internal static class OutOfReachUseGuard
     /// <param name="runsElsewhereAsAWhole">
     /// Whether all of the code runs in another assembly, or only its closures.
     /// </param>
+    /// <param name="conditionalCalls">Tells the calls of the code that the compiler leaves out.</param>
     internal static WorkerReason FindSkipReasonOrNull(
         SemanticModel semanticModel,
         SyntaxNode code,
         bool runsElsewhereAsAWhole,
-        AddedEventLookup compiledTypes)
+        AddedEventLookup compiledTypes,
+        ConditionalCalls conditionalCalls)
     {
         return (runsElsewhereAsAWhole ? new[] { code } : FindLambdaParts(code))
-            .SelectMany(part => part.DescendantNodesAndSelf())
+            .SelectMany(conditionalCalls.FindNodesThatRun)
             .Where(node => !NameofRules.IsInsideNameofArgument(node))
             .Select(node => FindReasonAtOrNull(semanticModel, node, compiledTypes))
             .FirstOrDefault(reason => reason != null);

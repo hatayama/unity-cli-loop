@@ -5,6 +5,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     /// </summary>
     public static class HotReloadCompilerCalledExtensions
     {
+        public static int Label(this HotReloadCompilerCalledBase value)
+        {
+            return 1;
+        }
+
         public static int Doubled(this int number)
         {
             return number * 2;

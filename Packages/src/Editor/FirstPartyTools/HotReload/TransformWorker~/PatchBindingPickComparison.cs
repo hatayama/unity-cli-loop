@@ -75,23 +75,34 @@ internal static class PatchBindingPickComparison
         SyntaxNode node,
         IAssemblySymbol targetAssembly)
     {
-        foreach (IMethodSymbol called in ImplicitCallTargets.FindCalledMethods(patchModel, node))
+        ISymbol enclosing = patchModel.GetEnclosingSymbol(node.SpanStart);
+        INamedTypeSymbol enclosingType = enclosing as INamedTypeSymbol ?? enclosing?.ContainingType;
+        if (enclosingType == null)
         {
-            ISymbol enclosing = patchModel.GetEnclosingSymbol(node.SpanStart);
-            INamedTypeSymbol enclosingType = enclosing as INamedTypeSymbol ?? enclosing?.ContainingType;
-            if (enclosingType == null)
-            {
-                return null;
-            }
-
-            PatchUse use = new PatchUse(patchModel, node, targetAssembly, null, enclosingType, receiverType: null);
-            if (IsOfThePatchedAssembly(called, use) && !IsReachable(called, use))
-            {
-                return called;
-            }
+            return null;
         }
 
-        return null;
+        return ImplicitCallTargets.FindCalledMethods(patchModel, node)
+                .FirstOrDefault(called => IsHidden(called, called))
+            ?? ImplicitCallTargets.FindAddCalls(patchModel, node)
+                .Where(call => call.Method != null)
+                .SelectMany(call => call.Method.ContainingType.GetMembers(call.Method.Name)
+                    .OfType<IMethodSymbol>()
+                    .Where(other => TakesTypeTheRunDeclares(other)
+                        && IsHidden(other, call.Method)
+                        && HiddenCandidateApplicability.MayTake(patchModel, call.Arguments, other, targetAssembly)))
+                .FirstOrDefault();
+
+        bool IsHidden(IMethodSymbol method, IMethodSymbol called)
+        {
+            PatchUse use = new PatchUse(
+                patchModel, node, targetAssembly, null, enclosingType, CompilerCallReceiver.FindType(patchModel, node, called));
+            return IsOfThePatchedAssembly(method, use) && !IsReachable(method, use);
+        }
+
+        // Why such a method although this binding calls another one: see RunDeclaredParameterFitOrNull.
+        bool TakesTypeTheRunDeclares(IMethodSymbol method) =>
+            CompiledCopyTypeMapper.HasParameterTypeTheRunDeclares(method, patchModel.Compilation, targetAssembly);
     }
 
     /// <summary>
