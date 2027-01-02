@@ -135,12 +135,14 @@ internal sealed class CompiledCopyUses
     }
 
     // Whether the worker sees an overload in the same class that takes each argument as just the type that
-    // it has, which no other one does better.
+    // it has, which no other one does better. Why in the edited class as well: the edit may take it away.
     private bool HasLostToAnExactMatch(SyntaxNode node, ISymbol added, ISymbol seenOrNull)
     {
         return added is IMethodSymbol addedMethod
             && seenOrNull is IMethodSymbol seen
-            && HaveTheSameDefinition(EditedFormOrNull(seen.ContainingType) ?? seen.ContainingType, added.ContainingType)
+            && (EditedFormOrNull(seen.ContainingType) ?? seen.ContainingType) is INamedTypeSymbol edited
+            && HaveTheSameDefinition(edited, added.ContainingType)
+            && CompiledMemberMatcher.FindCompiledOrdinaryMethod(edited, seen.OriginalDefinition) != null
             && !AccessibilityRules.HaveTheSameSignature(seen.OriginalDefinition, addedMethod.OriginalDefinition)
             && HiddenCandidateApplicability.FindArgumentListOrNull(node) is BaseArgumentListSyntax passed
             && _semanticModel.GetOperation(passed.Parent) is IInvocationOperation call
@@ -149,10 +151,12 @@ internal sealed class CompiledCopyUses
 
     // Why not a type parameter, which the definition has, nor an 'in' parameter: an overload with the type
     // itself and by value is better. Nor one that is left out, which has no syntax: one without it is better.
+    // Nor one with a name, which the edit may change, nor an interpolated string: its handler is better.
     private bool IsTakenAsItIs(IArgumentOperation argument)
     {
         return argument is { Parameter: { RefKind: RefKind.None } parameter }
-            && argument.Syntax is ArgumentSyntax passed
+            && argument.Syntax is ArgumentSyntax { NameColon: null } passed
+            && !HiddenCandidateApplicability.HoldsAnInterpolatedString(passed.Expression)
             && SymbolEqualityComparer.Default.Equals(
                 _semanticModel.GetTypeInfo(passed.Expression).Type, parameter.OriginalDefinition.Type);
     }

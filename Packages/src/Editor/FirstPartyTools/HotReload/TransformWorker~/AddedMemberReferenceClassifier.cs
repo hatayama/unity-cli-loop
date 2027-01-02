@@ -68,9 +68,12 @@ internal sealed class AddedMemberReferenceClassifier
         return nodes.SelectMany(node => ImplicitCallTargets.FindCalledMethods(semanticModel, node)
                 .Select(method => method.AssociatedSymbol ?? method)
                 .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null)
-                .Where(symbol => symbol != null && ClassifySymbol(symbol) != AddedMemberUse.None)
-                .Select(ToDefinition)
-                .Where(added => MayStandBesideAnother(added) || IsExtensionMethodInItsPlace(node, added)))
+                .Where(symbol => symbol != null
+                    && ClassifySymbol(symbol) != AddedMemberUse.None
+                    && (IsCalledOnItsValue(node, symbol)
+                        || MayStandBesideAnother(ToDefinition(symbol))
+                        || IsExtensionMethodInItsPlace(node, symbol)))
+                .Select(ToDefinition))
             .FirstOrDefault()
             ?? FindUseOnACompiledCopyOrNull(nodes, semanticModel);
     }
@@ -80,13 +83,18 @@ internal sealed class AddedMemberReferenceClassifier
     /// for the interface, or null.
     /// </summary>
     // Why only one for the whole assembly: the copy that the artifact is compiled against makes those public
-    // and leaves the others as they are.
-    internal IMethodSymbol FindLoopMethodMadePublicOrNull(SyntaxNode code)
+    // and leaves the others as they are. Why both bindings: what the loop walks through can come from a
+    // method for the whole assembly, which one does not see, or beside a private one, which the other takes.
+    internal IMethodSymbol FindLoopMethodMadePublicOrNull(SyntaxNode code, SemanticModel semanticModel)
     {
-        SemanticModel patchModel = patchBinding.ModelFor(code.SyntaxTree);
-        return code.DescendantNodes()
-            .Select(node => LoopMethodMadePublic.FindOrNull(patchModel, node, home.AssemblySymbol))
-            .FirstOrDefault(method => method != null && HiddenMemberPickGuard.IsReachableFromTheWholeAssembly(method));
+        SemanticModel[] models = { patchBinding.ModelFor(code.SyntaxTree), semanticModel };
+        return new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(code)
+            .SelectMany(node => models.Select(model => LoopMethodMadePublic.FindOrNull(
+                model,
+                node,
+                home.AssemblySymbol,
+                accessibility => accessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)))
+            .FirstOrDefault(method => method != null);
     }
 
     // Why not what stands in front of the name: the artifact has to find a member on that.
@@ -97,14 +105,23 @@ internal sealed class AddedMemberReferenceClassifier
             && NameofRules.IsNameofInvocation(invocation);
     }
 
+    // Why an added extension method always counts then: the other one can stand in any class.
+    private static bool IsCalledOnItsValue(SyntaxNode node, ISymbol added)
+    {
+        return added is IMethodSymbol { IsExtensionMethod: true } method
+            && (node is not SimpleNameSyntax || method.MethodKind == MethodKind.ReducedExtension);
+    }
+
     // Whether an extension method of the name takes the value, which is called where the class has no
     // member of it. Why in the binding of the patch: the artifact is compiled like one, with the methods
-    // that only their own assembly may use.
+    // that only their own assembly may use. Why beside the edited type the one that runs: an extension method
+    // of the last compile takes no value of the edited one, while one of an added class does.
     private bool IsExtensionMethodInItsPlace(SyntaxNode node, ISymbol added)
     {
         SemanticModel patchModel = patchBinding.ModelFor(node.SyntaxTree);
         return TypesWorkedOnAt(node, patchModel)
-            .Select(type => FindReferencedFormOrNull(type, patchModel.Compilation) ?? type)
+            .SelectMany(type => new[] { type, FindReferencedFormOrNull(type, patchModel.Compilation) })
+            .Where(type => type != null)
             .SelectMany(type => patchModel.LookupSymbols(node.SpanStart, type, added.Name, includeReducedExtensionMethods: true))
             .Any(other => other is IMethodSymbol { MethodKind: MethodKind.ReducedExtension });
     }
@@ -117,7 +134,6 @@ internal sealed class AddedMemberReferenceClassifier
                 .SelectMany(called => UnnamedReceiver.FindTypesForCall(patchModel, node, called));
     }
 
-    // Why not the edited type as it is: an extension method of the last compile takes no value of it.
     private static ITypeSymbol FindReferencedFormOrNull(ITypeSymbol type, Compilation binding)
     {
         return type is not INamedTypeSymbol { DeclaringSyntaxReferences: { IsEmpty: false } } edited
@@ -132,14 +148,8 @@ internal sealed class AddedMemberReferenceClassifier
         return new CompiledCopyUses(semanticModel, home.AssemblySymbol, nodes).FindAddedInPlaceOfAnotherOrNull();
     }
 
-    // Why always for an extension method: the other one can stand in any class.
     private bool MayStandBesideAnother(ISymbol added)
     {
-        if (added is IMethodSymbol { IsExtensionMethod: true })
-        {
-            return true;
-        }
-
         for (INamedTypeSymbol type = FindExistingTypeOrNull(added.ContainingType); type != null; type = type.BaseType)
         {
             if (!type.GetMembers(added.Name).IsEmpty)

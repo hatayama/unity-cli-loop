@@ -85,7 +85,7 @@ internal static class PatchBindingPickComparison
 
         return ImplicitCallTargets.FindCalledMethods(patchModel, node)
                 .FirstOrDefault(called => IsHidden(called, called))
-            ?? LoopMethodMadePublic.FindOrNull(patchModel, node, targetAssembly)
+            ?? LoopMethodMadePublic.FindOrNull(patchModel, node, targetAssembly, isPublicInTheCopy: accessibility => true)
             ?? ImplicitCallTargets.FindAddCalls(patchModel, node)
                 .Where(call => call.Method != null)
                 .SelectMany(call => TypesAskedBefore(call.Method)

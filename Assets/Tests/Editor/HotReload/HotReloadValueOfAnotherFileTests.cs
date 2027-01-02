@@ -78,6 +78,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase(Owner + "return owner.Host.Hold(\"text\");", "public int Hold(string text) { return 2; }", "Hold(string)")]
         [TestCase(Owner + "return owner.Host.Hold(5L);", "public int Hold(long value) { return 2; }", "Hold(long)")]
         [TestCase(Owner + "return owner.Host.Any(owner.Internally);", "public int Any(HotReloadCompilerCalledInternally value) { return 2; }", "Any(HotReloadCompilerCalledInternally)")]
+        [TestCase("int number = 5; " + Owner + "return owner.Host.Say($\"x{number}\");", "public int Say(HotReloadPatternPublicHandler text) { return 2; }", "Say(HotReloadPatternPublicHandler)")]
         public async Task Run_AddedMemberHidesAnother_IsRefused(string statements, string added, string named)
         {
             HotReloadMethodOutcome outcome = await RunEditedAsync(statements, added);
@@ -186,6 +187,23 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: an added method counts where the edit takes away the better match that the value has from the
+        /// last compile: by another name for its parameter, or for the method.
+        /// </summary>
+        [TestCase("return owner.Host.Weigh(other: owner.Internally);", "Weigh(HotReloadCompilerCalledInternally another)")]
+        [TestCase("return owner.Host.Weigh(owner.Internally);", "Heft(HotReloadCompilerCalledInternally other)")]
+        public async Task Run_BetterMatchIsGoneFromTheSource_IsRefused(string statements, string edited)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                Owner + statements,
+                "public int Weigh(HotReloadCompilerCalledBase other) { return 2; }",
+                ("        public int Weigh(HotReloadCompilerCalledInternally other)", "        public int " + edited));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.Contain("HotReloadCompilerCalledHost.Weigh("));
+        }
+
+        /// <summary>
         /// What: a member that the edit adds to a record counts where 'with' names it.
         /// </summary>
         [Test]
@@ -271,6 +289,39 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
             Assert.That(result.Warnings, Has.Some.Contains("HotReloadCompilerCalledHostExtensions." + named));
             Assert.That(result.IntroducedTypes, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: so is one that would use its own extension method in place of an added method.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedClassWouldUseItsOwnExtensionMethod_IsRefused()
+        {
+            HotReloadOrchestratorResult result = await ApplyEditedAsync(
+                "return 9;",
+                "private int _unrelated;",
+                AddedClass("public static int Read(this HotReloadCompilerCalledList list, object value) { return 1; } public static int Value = new HotReloadCompilerCalledList().Read(5);", "static "),
+                AddedToTheList("public int Read(int value) { return 2; }"));
+
+            Assert.That(result.Warnings, Has.Some.Contains("HotReloadCompilerCalledList.Read(int)"));
+            Assert.That(result.IntroducedTypes, Is.Empty);
+        }
+
+        /// <summary>
+        /// What: a class that calls an added extension method by the name of its class, which has no other
+        /// method of that name, fails with the error of the compiler.
+        /// </summary>
+        [Test]
+        public async Task Run_AddedClassNamesTheClassOfAnAddedExtensionMethod_FailsToCompile()
+        {
+            HotReloadOrchestratorResult result = await ApplyEditedAsync(
+                "return 9;",
+                "private int _unrelated;",
+                AddedClass("public static int Value = HotReloadCompilerCalledHostExtensions.Label(5);"),
+                AddedExtensionMethod("int"));
+
+            Assert.That(result.Warnings, Has.None.Contains("outside the body"));
+            Assert.That(result.IntroducedTypes.Select(type => type.Reason), Has.Some.Contains("CS0117"));
         }
 
         /// <summary>
@@ -376,7 +427,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase(Owner + "owner.Host.Add(number: 5); return owner.Host.Sum;", "public new void Add(int amount) { Sum = 9; }", 5)]
         [TestCase(Owner + "return owner.Host.Pick(owner.Host);", "public int Pick(string text) { return 2; }", 1)]
         [TestCase("return Weigh(new HotReloadCompilerCalledInternally());", "public int Weigh(HotReloadCompilerCalledBase other) { return 2; }", 1)]
-        [TestCase(Owner + "return owner.Host.Weigh(other: owner.Internally);", "public int Weigh(HotReloadCompilerCalledBase other) { return 2; }", 1)]
+        [TestCase(Owner + "return owner.Host.Weigh(owner.Internally);", "public int Weigh(HotReloadCompilerCalledBase other) { return 2; }", 1)]
+        [TestCase("int number = 5; " + Owner + "return owner.Host.Say($\"x{number}\");", "public int Say(int text) { return 2; }", 1)]
+        [TestCase(Owner + "return owner.Host.Hold(\"text\");", "public int Hold(HotReloadPatternPublicHandler value) { return 2; }", 1)]
         [TestCase(Owner + "owner.Host.Note(new HotReloadCompilerCalledOwner { Privately = { 5 } }.Internally); return 9;", "public void Note(HotReloadCompilerCalledBase other) { Sum = 2; }", 9)]
         [TestCase("return RunAsync() == null ? 0 : 9;", "public Task<int> RunAsync(int number = 0) { return null; }", 9)]
         [TestCase("(int first, int second) = new HotReloadCompilerCalledOwner().Host; return first + second;", "public void Deconstruct(out int first, out int second, out int third) { first = second = third = 9; }", 3)]
@@ -570,6 +623,58 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
+        /// What: a loop is refused where the class still runs with such a method, although the edit gives the
+        /// method another type or name.
+        /// </summary>
+        [TestCase("internal IEnumerator<int> GetEnumerator()")]
+        [TestCase("internal IEnumerator Walk()")]
+        public async Task Run_LoopOverAClassThatRunsWithSuchAMethod_IsRefused(string edited)
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "foreach (int number in new HotReloadCompilerCalledRoute()) { return number; } return 0;",
+                "private int _unrelated;",
+                ("        internal IEnumerator GetEnumerator()", "        " + edited));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Skipped), outcome.Reason);
+            Assert.That(outcome.Reason, Does.StartWith("The patch could use").And.Contain("HotReloadCompilerCalledRoute.GetEnumerator()"));
+        }
+
+        /// <summary>
+        /// What: so is one where the class still runs with a public method that the edit takes away, in a method
+        /// and in a class that the edit adds.
+        /// </summary>
+        [Test]
+        public async Task Run_LoopOverAClassThatLosesItsPublicMethod_IsRefused()
+        {
+            HotReloadOrchestratorResult result = await ApplyEditedAsync(
+                "foreach (int number in new HotReloadCompilerCalledBase()) { return number; } return 0;",
+                "private int _unrelated;",
+                AddedClass(LoopOver("new HotReloadCompilerCalledBase()")),
+                ("        public IEnumerator<int> GetEnumerator()", "        IEnumerator<int> IEnumerable<int>.GetEnumerator()"),
+                ("            return GetEnumerator();", "            return null;"));
+
+            Assert.That(
+                result.Methods.Single(row => row.Method.Contains("Host.Run(")).Reason,
+                Does.StartWith("The patch could use").And.Contain("HotReloadCompilerCalledBase.GetEnumerator()"));
+            Assert.That(result.Warnings, Has.Some.Contains("HotReloadCompilerCalledFresh has a 'foreach' that would call"));
+        }
+
+        /// <summary>
+        /// What: a loop is applied where the edit makes that method public, which the compiler uses then.
+        /// </summary>
+        [Test]
+        public async Task Run_LoopOverAClassWhoseMethodBecomesPublic_IsApplied()
+        {
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "foreach (int number in new HotReloadCompilerCalledRoute()) { return number; } return 0;",
+                "private int _unrelated;",
+                ("        internal IEnumerator GetEnumerator()", "        public IEnumerator GetEnumerator()"));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadCompilerCalledHost().Run(), Is.EqualTo(2));
+        }
+
+        /// <summary>
         /// What: so is one where the edit adds the method that is not public, which the class runs without.
         /// </summary>
         [Test]
@@ -588,16 +693,24 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// What: a class that the edit adds is not introduced where a loop of it would use such a method of a
         /// class that runs already.
         /// </summary>
-        [TestCase("HotReloadCompilerCalledPath")]
-        [TestCase("HotReloadCompilerCalledRoute")]
-        public async Task Run_AddedClassLoopsOverAMethodThatIsNotPublic_IsRefused(string looped)
+        [TestCase("foreach (int number in new HotReloadCompilerCalledPath()) { }", "HotReloadCompilerCalledPath.GetEnumerator()")]
+        [TestCase("foreach (int number in new HotReloadCompilerCalledRoute()) { }", "HotReloadCompilerCalledRoute.GetEnumerator()")]
+        [TestCase("await foreach (int number in new HotReloadCompilerCalledTrail()) { }", "HotReloadCompilerCalledTrail.GetAsyncEnumerator(")]
+        [TestCase("await foreach (int number in new HotReloadCompilerCalledShortcut()) { }", "HotReloadCompilerCalledShortcut.GetAsyncEnumerator()")]
+        [TestCase("foreach (int number in Make(5)) { }", "HotReloadCompilerCalledPath.GetEnumerator()")]
+        [TestCase("foreach (int number in Open()) { }", "HotReloadCompilerCalledPath.GetEnumerator()")]
+        [TestCase("foreach (int number in new Sequence()) { }", "HotReloadCompilerCalledStore.Sequence.GetEnumerator()")]
+        public async Task Run_AddedClassLoopsOverAMethodThatIsNotPublic_IsRefused(string loop, string named)
         {
+            (string compiled, string edited) = AddedClass("public async Task Walk() { await Task.CompletedTask; " + loop + " }");
             HotReloadOrchestratorResult result = await ApplyEditedAsync(
-                "return 9;", "private int _unrelated;", AddedClass(LoopOver("new " + looped + "()")));
+                "return 9;",
+                "private int _unrelated;",
+                (compiled, edited.Replace("class HotReloadCompilerCalledFresh\n", "class HotReloadCompilerCalledFresh : HotReloadCompilerCalledStore\n")));
 
             Assert.That(
                 result.Warnings,
-                Has.Some.Contains("HotReloadCompilerCalledFresh has a 'foreach' that would call").And.Some.Contains(looped + ".GetEnumerator()'"));
+                Has.Some.Contains("HotReloadCompilerCalledFresh has a 'foreach' that would call").And.Some.Contains(named));
             Assert.That(result.IntroducedTypes, Is.Empty);
         }
 
@@ -679,6 +792,25 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "return HotReloadCompilerCalledFresh.First();",
                 "private int _unrelated;",
                 (compiled, edited.Replace("class HotReloadCompilerCalledFresh\n", "class HotReloadCompilerCalledFresh" + (members == "" ? "" : " : IEnumerable") + "\n")));
+
+            Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
+            Assert.That(new HotReloadCompilerCalledHost().Run(), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// What: so is one that has a public method itself, one that loops over a class with a better public
+        /// one, and one where the loop stands in a call that the compiler leaves out.
+        /// </summary>
+        [TestCase("public new IEnumerator GetEnumerator() { yield return 3; } public int First() { foreach (int number in this) { return number; } return 0; }", 3)]
+        [TestCase("public int First() { HotReloadCompilerCalledHost.Trace((Func<int>)(() => { foreach (int number in new HotReloadCompilerCalledPath()) { return number; } return 0; })); return 7; }", 7)]
+        [TestCase("public int First() { Func<Task<int>> run = async () => { await foreach (int number in new HotReloadCompilerCalledDetour()) { return number; } return 0; }; return run().Result; }", 1)]
+        public async Task Run_AddedClassDoesNotReachTheMethodThatIsNotPublic_IsApplied(string members, int expected)
+        {
+            (string compiled, string edited) = AddedClass(members);
+            HotReloadMethodOutcome outcome = await RunEditedAsync(
+                "return new HotReloadCompilerCalledFresh().First();",
+                "private int _unrelated;",
+                (compiled, edited.Replace("class HotReloadCompilerCalledFresh\n", "class HotReloadCompilerCalledFresh : HotReloadCompilerCalledPath, IEnumerable\n")));
 
             Assert.That(outcome.Kind, Is.EqualTo(HotReloadMethodOutcomeKind.Patched), outcome.Reason);
             Assert.That(new HotReloadCompilerCalledHost().Run(), Is.EqualTo(expected));

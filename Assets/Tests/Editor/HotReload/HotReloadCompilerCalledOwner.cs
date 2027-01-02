@@ -362,6 +362,64 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// Has another way for its own assembly, and one that it keeps to itself.
+    /// </summary>
+    public class HotReloadCompilerCalledTrail : IAsyncEnumerable<int>
+    {
+        async IAsyncEnumerator<int> IAsyncEnumerable<int>.GetAsyncEnumerator(CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return 1;
+        }
+
+        internal async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return 2;
+        }
+
+        private async IAsyncEnumerator<int> GetAsyncEnumerator()
+        {
+            await Task.CompletedTask;
+            yield return 3;
+        }
+    }
+
+    /// <summary>
+    /// Gives a sequence to everyone, and keeps one without such a way to itself.
+    /// </summary>
+    public class HotReloadCompilerCalledStore
+    {
+        public static HotReloadCompilerCalledPath Make(object key)
+        {
+            return new HotReloadCompilerCalledPath();
+        }
+
+        internal static HotReloadCompilerCalledPath Open()
+        {
+            return new HotReloadCompilerCalledPath();
+        }
+
+        private static int[] Make(int key)
+        {
+            return new[] { key };
+        }
+
+        protected class Sequence : IEnumerable
+        {
+            IEnumerator IEnumerable.GetEnumerator()
+            {
+                yield return 1;
+            }
+
+            internal IEnumerator GetEnumerator()
+            {
+                yield return 2;
+            }
+        }
+    }
+
+    /// <summary>
     /// Static methods, which the initializer of an added field may call.
     /// </summary>
     public static class HotReloadCompilerCalledFactory

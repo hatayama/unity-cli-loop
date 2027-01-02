@@ -132,6 +132,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             return 1;
         }
 
+        public int Say(string text)
+        {
+            return 1;
+        }
+
         public int Repeat(HotReloadCompilerCalledInternally other, int times = 1)
         {
             return 1;

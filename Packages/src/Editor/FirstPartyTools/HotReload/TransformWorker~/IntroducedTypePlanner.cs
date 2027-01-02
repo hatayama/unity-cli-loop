@@ -87,7 +87,7 @@ internal static class IntroducedTypePlanner
                 continue;
             }
 
-            IMethodSymbol loopMethod = addedMemberClassifier.FindLoopMethodMadePublicOrNull(declaration);
+            IMethodSymbol loopMethod = addedMemberClassifier.FindLoopMethodMadePublicOrNull(declaration, unit.SemanticModel);
             if (loopMethod != null)
             {
                 unit.IntroducedTypeDiagnostics.Add(

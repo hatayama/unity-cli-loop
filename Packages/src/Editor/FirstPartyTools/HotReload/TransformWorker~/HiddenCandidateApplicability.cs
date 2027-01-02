@@ -197,6 +197,7 @@ internal static class HiddenCandidateApplicability
         // null to any reference type, and a lambda to a delegate type, none of which the type says.
         ITypeSymbol argumentType = enforcingModel.GetTypeInfo(argument.Expression).Type;
         if (argumentType is { TypeKind: TypeKind.Error }
+            || HoldsAnInterpolatedString(argument.Expression) && IsInterpolatedStringHandler(parameter.TypeOrNull)
             || enforcingModel.ClassifyConversion(argument.Expression, parameter.TypeOrNull).IsImplicit)
         {
             return true;
@@ -206,6 +207,18 @@ internal static class HiddenCandidateApplicability
         // takes it for one of another type, and the patch does not.
         return CompiledCopyTypeMapper.HoldsAValueOfTheLastCompile(argument.Expression, enforcingModel, targetAssembly)
             && (argumentType == null || MayConvert(enforcingModel, argumentType, parameter.TypeOrNull, targetAssembly));
+    }
+
+    internal static bool HoldsAnInterpolatedString(ExpressionSyntax expression)
+    {
+        return expression.DescendantNodesAndSelf().OfType<InterpolatedStringExpressionSyntax>().Any();
+    }
+
+    // Why apart from the conversions: the binding does not tell this one for a string that is bound already.
+    private static bool IsInterpolatedStringHandler(ITypeSymbol type)
+    {
+        return type.GetAttributes().Any(attribute =>
+            attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute");
     }
 
     // Why a type that has no form in the use's compilation may convert: what it is there is not known.
