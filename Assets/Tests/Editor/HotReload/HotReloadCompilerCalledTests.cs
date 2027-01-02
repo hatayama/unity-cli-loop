@@ -113,8 +113,9 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         /// <summary>
         /// What: a class that the edit adds does not call the hidden method instead of the added one.
         /// </summary>
-        [Test]
-        public async Task Run_AddedClassLeavesTheCallToTheCompiler_IsRefused()
+        [TestCase(AddedParts, "(int first, int second) = new HotReloadCompilerCalledHost(); return first + second;", "Deconstruct(out int, out int)")]
+        [TestCase("public new int Length => 60;", "return new HotReloadCompilerCalledHost()[^1];", "Length")]
+        public async Task Run_AddedClassLeavesTheCallToTheCompiler_IsRefused(string added, string statements, string named)
         {
             string path = PathOf(HostFileName);
             HotReloadOrchestratorResult result = await HotReloadCompositionRoot.Services.Orchestrator.RunAsync(
@@ -122,11 +123,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 WriteEdited(
                     path,
                     ("return -1;\n        }\n\n        public Task", "return HotReloadCompilerCalledFresh.Read();\n        }\n\n        public Task"),
-                    ("        public int Value\n", "        " + AddedParts + "\n\n        public int Value\n"),
-                    ("    /// <summary>\n    /// The class that the tests edit.", "    public class HotReloadCompilerCalledFresh\n    {\n        public static int Read()\n        {\n            (int first, int second) = new HotReloadCompilerCalledHost();\n            return first + second;\n        }\n    }\n\n    /// <summary>\n    /// The class that the tests edit.")),
+                    ("        public int Value\n", "        " + added + "\n\n        public int Value\n"),
+                    ("    /// <summary>\n    /// The class that the tests edit.", "    public class HotReloadCompilerCalledFresh\n    {\n        public static int Read()\n        {\n            " + statements + "\n        }\n    }\n\n    /// <summary>\n    /// The class that the tests edit.")),
                 CancellationToken.None);
 
-            AssertRefused(result.Methods.Single(row => row.Method.Contains(".Read(")), "Deconstruct(out int, out int)");
+            AssertRefused(result.Methods.Single(row => row.Method.Contains(".Read(")), named);
         }
 
         /// <summary>
