@@ -40,7 +40,7 @@ internal static class CopiedSource
     {
         for (int index = span.Start; index < span.End; index++)
         {
-            if (text[index] != '\n' && text[index] != '\r')
+            if (!SyntaxFacts.IsNewLine(text[index]))
             {
                 text[index] = ' ';
             }

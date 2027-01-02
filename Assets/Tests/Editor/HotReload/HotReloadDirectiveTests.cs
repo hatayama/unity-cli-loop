@@ -43,10 +43,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("", Fresh)]
         [TestCase("#if UNITY_EDITOR\nusing System;\n#endif\n", Fresh)]
         [TestCase("#if UNITY_EDITOR\nusing System;\n#else\nusing Missing;\n#endif\n", Fresh)]
+        [TestCase("#define ULOOP_DIRECTIVE_TEST\n" + Fresh, "")]
+        [TestCase("#undef UNITY_EDITOR\n" + Fresh, "")]
         [TestCase("", "#if UNITY_EDITOR\n" + Fresh + "#endif\n")]
         [TestCase("", "#if !UNITY_EDITOR\npublic class Missing : Base\n{\n}\n#else\n" + Fresh + "#endif\n")]
         [TestCase("", "#if !UNITY_EDITOR\n#error Missing\n#elif UNITY_EDITOR\n" + Fresh + "#endif\n")]
         [TestCase("", "#region Fresh\n" + Fresh + "#endregion\n")]
+        [TestCase("", "#if UNITY_EDITOR\nusing System;\n#endif\n" + Fresh)]
         [TestCase("", "#if UNITY_EDITOR\n[System.Diagnostics.DebuggerDisplay(\"Fresh\")]\n#endif\n" + Fresh)]
         public async Task Run_AddedClassAmongDirectives_IsApplied(string head, string added)
         {
@@ -80,6 +83,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public async Task Run_DirectivesInsideTheMethod_ChooseThePart(string run)
         {
             await AssertRunsAsync(string.Empty, string.Empty, run);
+        }
+
+        /// <summary>
+        /// What: the value that an added member starts with is the one that the symbols of the file choose.
+        /// </summary>
+        [TestCase("private int _added = (\n#if UNITY_EDITOR\n5\n#else\n6\n#endif\n);", "_added")]
+        [TestCase("private int Added { get; } = (\n#if UNITY_EDITOR\n5\n#else\n6\n#endif\n);", "Added")]
+        [TestCase("private int[] _added = {\n#if UNITY_EDITOR\n5,\n#endif\n6 };", "_added[0]")]
+        [TestCase("private int _added =\n#if UNITY_EDITOR\n5;\n#else\n6;\n#endif\n", "_added")]
+        [TestCase("private System.Func<int> _added = () =>\n{\n#region Five\n#if UNITY_EDITOR\nreturn 5;\n#else\nreturn 6;\n#endif\n#endregion\n};", "_added()")]
+        public async Task Run_DirectivesInsideTheValueOfAnAddedMember_ChooseThePart(string added, string read)
+        {
+            await AssertRunsAsync(
+                string.Empty,
+                string.Empty,
+                added + "\n        public int Run()\n        {\n            return " + read + ";\n        }");
         }
 
         // Applies the host's file with these parts, and expects its method to return 5.

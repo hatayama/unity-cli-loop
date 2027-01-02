@@ -341,7 +341,7 @@ internal static class IntroducedTypePlanner
                 continue;
             }
 
-            builder.Append(CopiedSource.TextOfPart(assemblyGlobalUsing));
+            builder.Append(assemblyGlobalUsing.ToFullString());
         }
     }
 
