@@ -35,6 +35,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             ["{P}"] = new[] { "Open", "HiddenGet", "HiddenSet", "Hidden" },
             ["{I}"] = new[] { "0", "0L", "\"0\"", "'0'" },
             ["{Q}"] = new[] { "OpenPart", "HiddenGetPart", "HiddenSetPart", "HiddenPart" },
+            ["{tail}"] = new[]
+            {
+                "HotReloadMemberUseOpenTail", "HotReloadMemberUseHiddenGetTail",
+                "HotReloadMemberUseHiddenSetTail", "HotReloadMemberUseHiddenTail",
+            },
             ["{J}"] = new[] { "0u", "0ul", "0f", "0d" },
 
             // open, hidden
@@ -151,6 +156,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ - + -", "HotReloadMemberUseHost none = null; got = none?[{I}] ?? 3;", now => now.Got = 3),
             new Use("+ - + -", "got = other?.Self[{I}] ?? 3;", now => now.Got = now.Other),
             new Use("+ + - -", "made = new HotReloadMemberUseHost { [{I}] = 5 };", now => now.Made = 5),
+            new Use("+ - + -", "{tail} tail = new {tail}(); got = tail[^1];", now => now.Got = 7),
+            new Use("+ - + -", "{tail} tail = new {tail}(); got = tail?[^1] ?? 3;", now => now.Got = 7),
+            new Use("+ + - -", "{tail} tail = new {tail}(); tail[^1] = 5; got = tail.Last;", now => now.Got = 5),
+            new Use("+ + - -", "{tail} tail = new {tail}(); int rest; (tail[^1], rest) = (5, 1); got = tail.Last;", now => now.Got = 5),
+            new Use("+ - - -", "{tail} tail = new {tail}(); tail[^1] += 5; got = tail.Last;", now => now.Got = 12),
+            new Use("+ - - -", "{tail} tail = new {tail}(); tail[^1]++; got = tail.Last;", now => now.Got = 8),
+            new Use("+ - - -", "{tail} tail = new {tail}(); (tail[^1])++; got = tail.Last;", now => now.Got = 8),
             new Use("+ - o -", "made = new HotReloadMemberUseHost { [{J}] = { Number = 5 } };", now => now.Made = 5),
 
             // Properties that return an object, which the use goes on with

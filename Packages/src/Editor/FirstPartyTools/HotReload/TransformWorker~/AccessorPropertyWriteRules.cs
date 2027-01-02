@@ -27,7 +27,7 @@ internal static class AccessorPropertyWriteRules
         out WorkerReason rejectReason)
     {
         rejectReason = null;
-        bool needsGetter = !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression);
+        (bool needsGetter, _) = AssignmentTargetRules.AccessorsCalledBy(assignment.Left);
 
         // Why accessibility first: shape gates (indexer/ref-return) must not reject fully
         // public writes such as dict[key]=value, Time.timeScale=0f, or a write through a public
@@ -138,7 +138,7 @@ internal static class AccessorPropertyWriteRules
                 WorkerReason.Of(HotReloadWorkerReasonCode.AccessorCoalesceAssignmentNoShape);
         }
 
-        if (needsGetter && !AccessorEligibility.IsSupportedCompoundAssignmentKind(assignment.Kind()))
+        if (needsGetter && !CompoundAssignmentOperators.IsSupported(assignment.Kind()))
         {
             return
                 WorkerReason.Of(HotReloadWorkerReasonCode.AccessorCompoundAssignmentKindUnsupported);

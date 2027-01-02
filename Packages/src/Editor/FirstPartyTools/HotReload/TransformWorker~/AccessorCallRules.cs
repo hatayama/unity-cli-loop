@@ -9,6 +9,26 @@ using io.github.hatayama.UnityCliLoop.FirstPartyTools;
 /// </summary>
 internal static class AccessorCallRules
 {
+    /// <summary>
+    /// The method out of reach that a call bound to <paramref name="invokedSymbol"/> runs, or null
+    /// when the call reaches its target without an accessor. For an extension method called on its
+    /// receiver ('x.M()') that is the static method, which has the receiver as its first parameter.
+    /// </summary>
+    // Why the static method: the symbol of 'x.M()' is not MethodKind.Ordinary, so a check of that
+    // symbol took the call for one that needs nothing, and the shim called the method and failed.
+    internal static IMethodSymbol FindTargetOutOfReachOrNull(ISymbol invokedSymbol)
+    {
+        if (invokedSymbol is not IMethodSymbol invokedMethod)
+        {
+            return null;
+        }
+
+        IMethodSymbol target = AccessibilityRules.UnreducedMethod(invokedMethod);
+        return target.MethodKind == MethodKind.Ordinary && AccessibilityRules.IsInaccessibleFromExternalAssembly(target)
+            ? target
+            : null;
+    }
+
     internal static bool TryRegisterInvocation(
         SemanticModel semanticModel,
         InvocationExpressionSyntax invocation,
@@ -22,21 +42,9 @@ internal static class AccessorCallRules
             return false;
         }
 
-        ISymbol symbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation);
-        if (symbol is not IMethodSymbol invokedMethod)
-        {
-            return false;
-        }
-
-        // Why unreduce first: a reduced extension call is not MethodKind.Ordinary, and returning
-        // here left it unregistered and unrefused, so the shim called the method and failed.
-        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
-        if (methodSymbol.MethodKind != MethodKind.Ordinary)
-        {
-            return false;
-        }
-
-        if (!AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol))
+        ISymbol invokedSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, invocation);
+        IMethodSymbol methodSymbol = FindTargetOutOfReachOrNull(invokedSymbol);
+        if (methodSymbol == null)
         {
             return false;
         }
@@ -64,7 +72,7 @@ internal static class AccessorCallRules
             return false;
         }
 
-        rejectReason = FindArgumentRejectReason(semanticModel, invocation, invokedMethod, methodSymbol);
+        rejectReason = FindArgumentRejectReason(semanticModel, invocation, invokedSymbol, methodSymbol);
         if (rejectReason != null)
         {
             return false;
@@ -84,7 +92,7 @@ internal static class AccessorCallRules
     private static WorkerReason FindArgumentRejectReason(
         SemanticModel semanticModel,
         InvocationExpressionSyntax invocation,
-        IMethodSymbol invokedMethod,
+        ISymbol invokedSymbol,
         IMethodSymbol methodSymbol)
     {
         foreach (IParameterSymbol parameter in methodSymbol.Parameters)
@@ -104,7 +112,7 @@ internal static class AccessorCallRules
         }
 
         // A reduced extension call passes its receiver as the first parameter, outside the list.
-        int receiverArgumentCount = invokedMethod.MethodKind == MethodKind.ReducedExtension ? 1 : 0;
+        int receiverArgumentCount = invokedSymbol is IMethodSymbol { MethodKind: MethodKind.ReducedExtension } ? 1 : 0;
         if (invocation.ArgumentList.Arguments.Count + receiverArgumentCount != methodSymbol.Parameters.Length
             || HasExpandedParamsArgument(semanticModel, invocation))
         {

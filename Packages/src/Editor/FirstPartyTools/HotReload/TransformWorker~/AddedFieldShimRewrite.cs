@@ -104,7 +104,7 @@ internal sealed class AddedFieldShimRewrite
                 .WithTriviaFrom(node);
         }
 
-        SyntaxKind binaryKind = ShimBodyRewriter.GetCompoundAssignmentBinaryKind(node.Kind());
+        SyntaxKind binaryKind = CompoundAssignmentOperators.OperatorOf(node.Kind());
         ExpressionSyntax combined = CombineCompoundOperands(binaryKind, getCall, visitedRight);
         return CreateAddedFieldSet(
                 binding,

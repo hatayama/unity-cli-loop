@@ -595,6 +595,70 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// A list whose element can be counted from the end, within reach of other assemblies.
+    /// </summary>
+    public sealed class HotReloadMemberUseOpenTail
+    {
+        public int Last { get; private set; } = 7;
+
+        public int Length => 1;
+
+        public int this[int index]
+        {
+            get { return Last; }
+            set { Last = value; }
+        }
+    }
+
+    /// <summary>
+    /// The same list with a getter that other assemblies cannot call.
+    /// </summary>
+    public sealed class HotReloadMemberUseHiddenGetTail
+    {
+        public int Last { get; private set; } = 7;
+
+        public int Length => 1;
+
+        public int this[int index]
+        {
+            internal get { return Last; }
+            set { Last = value; }
+        }
+    }
+
+    /// <summary>
+    /// The same list with a setter that other assemblies cannot call.
+    /// </summary>
+    public sealed class HotReloadMemberUseHiddenSetTail
+    {
+        public int Last { get; private set; } = 7;
+
+        public int Length => 1;
+
+        public int this[int index]
+        {
+            get { return Last; }
+            internal set { Last = value; }
+        }
+    }
+
+    /// <summary>
+    /// The same list with an indexer that other assemblies cannot call.
+    /// </summary>
+    public sealed class HotReloadMemberUseHiddenTail
+    {
+        public int Last { get; private set; } = 7;
+
+        public int Length => 1;
+
+        internal int this[int index]
+        {
+            get { return Last; }
+            set { Last = value; }
+        }
+    }
+
+    /// <summary>
     /// An interface with an event within reach of other assemblies and one that is not.
     /// </summary>
     public interface IHotReloadMemberUseCounted

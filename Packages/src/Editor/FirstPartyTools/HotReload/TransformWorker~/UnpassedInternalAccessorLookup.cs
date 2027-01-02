@@ -374,7 +374,7 @@ internal static class UnpassedInternalAccessorLookup
     // would refuse a read of a member whose setter alone is internal, which the shim runs.
     private static IMethodSymbol FindInternalAccessorCalledOrNull(IPropertySymbol compiled, ExpressionSyntax access)
     {
-        (bool reads, bool writes) = AccessorsCalledBy(access);
+        (bool reads, bool writes) = AssignmentTargetRules.AccessorsCalledBy(access);
         if (reads && IsInternalAccessorOfAVisibleMember(compiled.GetMethod))
         {
             return compiled.GetMethod;
@@ -382,47 +382,5 @@ internal static class UnpassedInternalAccessorLookup
 
         IMethodSymbol store = AssignmentTargetRules.AccessorCalledByWrite(compiled);
         return writes && IsInternalAccessorOfAVisibleMember(store) ? store : null;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="access"/> calls the getter, the setter, or both, of the property or
-    /// indexer it names. A simple assignment, an initializer and a deconstruction only store; a
-    /// nested initializer ('P = { ... }') only reads, filling what P returns; a compound assignment,
-    /// an increment and a decrement read and store; every other use, a property pattern included,
-    /// reads.
-    /// </summary>
-    internal static (bool Reads, bool Writes) AccessorsCalledBy(ExpressionSyntax access)
-    {
-        AssignmentExpressionSyntax assignment = AssignmentTargetRules.AssignmentTargetedBy(access);
-        if (assignment != null && AssignmentTargetRules.IsNestedInitializer(assignment))
-        {
-            return (true, false);
-        }
-
-        if (assignment != null)
-        {
-            return (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression), true);
-        }
-
-        if (IsIncrementedOrDecremented(access))
-        {
-            return (true, true);
-        }
-
-        return AssignmentTargetRules.IsDeconstructionTarget(access) ? (false, true) : (true, false);
-    }
-
-    private static bool IsIncrementedOrDecremented(ExpressionSyntax access)
-    {
-        SyntaxNode operand = access;
-        while (operand.Parent is ParenthesizedExpressionSyntax parenthesized)
-        {
-            operand = parenthesized;
-        }
-
-        return operand.Parent is PrefixUnaryExpressionSyntax prefix
-                && (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression))
-            || operand.Parent is PostfixUnaryExpressionSyntax postfix
-                && (postfix.IsKind(SyntaxKind.PostIncrementExpression) || postfix.IsKind(SyntaxKind.PostDecrementExpression));
     }
 }

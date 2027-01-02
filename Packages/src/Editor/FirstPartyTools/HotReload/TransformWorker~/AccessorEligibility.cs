@@ -421,16 +421,12 @@ internal static class AccessorEligibility
                 continue;
             }
 
-            // The increment reads through the getter and stores through the accessor a write
-            // calls, which for a ref-returning property is that getter again, not a setter.
             if (semanticModel.GetSymbolInfo(operand).Symbol is IPropertySymbol propertySymbol
                 // Why an added property is left to the added-property scan: its reason names the one
                 // rewrite that works there ('X = X + 1'), while this one also suggests 'X += 1',
                 // which that scan skips for an added property.
                 && !addedMemberAccess.IsAddedProperty(propertySymbol)
-                && (AccessibilityRules.IsInaccessibleAccessor(propertySymbol.GetMethod)
-                    || AccessibilityRules.IsInaccessibleAccessor(
-                        AssignmentTargetRules.AccessorCalledByWrite(propertySymbol))))
+                && AssignmentTargetRules.CallsAccessorOutOfReach(propertySymbol, operand))
             {
                 return WorkerReason.Of(AccessibilityRules.NeedsStructInstanceReceiver(propertySymbol)
                     ? HotReloadWorkerReasonCode.AccessorStructMemberNoShape
@@ -458,21 +454,6 @@ internal static class AccessorEligibility
         }
 
         return null;
-    }
-
-    internal static bool IsSupportedCompoundAssignmentKind(SyntaxKind kind)
-    {
-        return kind == SyntaxKind.AddAssignmentExpression
-            || kind == SyntaxKind.SubtractAssignmentExpression
-            || kind == SyntaxKind.MultiplyAssignmentExpression
-            || kind == SyntaxKind.DivideAssignmentExpression
-            || kind == SyntaxKind.ModuloAssignmentExpression
-            || kind == SyntaxKind.AndAssignmentExpression
-            || kind == SyntaxKind.ExclusiveOrAssignmentExpression
-            || kind == SyntaxKind.OrAssignmentExpression
-            || kind == SyntaxKind.LeftShiftAssignmentExpression
-            || kind == SyntaxKind.RightShiftAssignmentExpression
-            || kind == SyntaxKind.UnsignedRightShiftAssignmentExpression;
     }
 
     /// <summary>

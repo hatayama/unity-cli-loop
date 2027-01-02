@@ -127,21 +127,16 @@ internal sealed class HarmonyAccessorShimRewrite
     /// </summary>
     internal SyntaxNode RewriteInaccessibleCallOrNull(InvocationExpressionSyntax node, ISymbol invokedSymbol)
     {
-        if (!_rewriter.AppliesAccessorRewrite(node) || invokedSymbol is not IMethodSymbol invokedMethod)
+        IMethodSymbol methodSymbol = _rewriter.AppliesAccessorRewrite(node)
+            ? AccessorCallRules.FindTargetOutOfReachOrNull(invokedSymbol)
+            : null;
+        if (methodSymbol == null)
         {
             return null;
         }
 
-        // Why unreduce: the accessor binds the static extension method, whose first parameter is
-        // the receiver of a reduced call (x.M(a) becomes __M(x, a)).
-        IMethodSymbol methodSymbol = AccessibilityRules.UnreducedMethod(invokedMethod);
-        bool isReducedExtensionCall = invokedMethod.MethodKind == MethodKind.ReducedExtension;
-        if (methodSymbol.MethodKind != MethodKind.Ordinary
-            || !AccessibilityRules.IsInaccessibleFromExternalAssembly(methodSymbol))
-        {
-            return null;
-        }
-
+        // 'x.M(a)' of an extension method becomes '__M(x, a)'.
+        bool isReducedExtensionCall = invokedSymbol is IMethodSymbol { MethodKind: MethodKind.ReducedExtension };
         AccessorEntry entry = _rewriter._accessorPlan.GetOrAddMethod(methodSymbol);
         List<ArgumentSyntax> arguments = new List<ArgumentSyntax>();
         if (isReducedExtensionCall || !methodSymbol.IsStatic)
@@ -185,7 +180,7 @@ internal sealed class HarmonyAccessorShimRewrite
         ExpressionSyntax getCall = CreateDelegateInvocation(
             getter.DelegateFieldName,
             BuildAccessorArguments(visitedReceiver));
-        SyntaxKind binaryKind = ShimBodyRewriter.GetCompoundAssignmentBinaryKind(node.Kind());
+        SyntaxKind binaryKind = CompoundAssignmentOperators.OperatorOf(node.Kind());
         ExpressionSyntax combined = AddedFieldShimRewrite.CombineCompoundOperands(binaryKind, getCall, visitedRight);
         return CreateDelegateInvocation(
                 setter.DelegateFieldName,
