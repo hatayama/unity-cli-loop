@@ -19,10 +19,11 @@ internal static class NameofRules
 {
     // Why text-only: nameof is a language keyword with a null symbol; a user-defined method
     // literally named "nameof" would also match, but that pathological case is ignored in practice.
+    // Why the text and not the value: '@nameof(x)' is never the keyword.
     public static bool IsNameofInvocation(InvocationExpressionSyntax invocation)
     {
         return invocation.Expression is IdentifierNameSyntax identifier
-            && identifier.Identifier.ValueText == "nameof";
+            && identifier.Identifier.Text == "nameof";
     }
 
     public static bool IsInsideNameofArgument(SyntaxNode node)

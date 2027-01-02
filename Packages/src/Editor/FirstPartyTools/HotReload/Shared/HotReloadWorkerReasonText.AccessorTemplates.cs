@@ -54,12 +54,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                     + "have the event as it is declared now, so the subscription needs 'uloop compile'.",
                     1));
             templates.Add(
-                HotReloadWorkerReasonCode.EventNameof,
-                Plain(
-                    "Methods that name a field-like event inside nameof are skipped; the shim is a different "
-                    + "type and cannot keep the bare event name. Use uloop compile.",
-                    0));
-            templates.Add(
                 HotReloadWorkerReasonCode.EventConditionalReceiver,
                 Plain(
                     "Methods that raise or read a field-like event through a conditional receiver "

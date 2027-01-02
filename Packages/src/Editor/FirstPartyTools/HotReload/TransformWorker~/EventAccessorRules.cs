@@ -35,6 +35,13 @@ internal static class EventAccessorRules
     {
         foreach (EventUse use in EnumerateEventUses(bodyNode, semanticModel))
         {
+            // Why before both rewrites: each replaces an assignment by a call, and an object
+            // initializer has no place for one.
+            if (IsSetInInitializer(use.Node))
+            {
+                return WorkerReason.Of(HotReloadWorkerReasonCode.AccessorInitializerAssignmentNoShape);
+            }
+
             WorkerReason reason = addedEvents.IsStoreBacked(use.EventSymbol)
                 ? EvaluateStoreBackedUseSkipReason(use)
                 : EvaluateAccessorUseSkipReason(use, compiledType, addedEvents);
@@ -60,7 +67,6 @@ internal static class EventAccessorRules
         foreach (EventUse use in EnumerateEventUses(bodyNode, semanticModel))
         {
             if (!use.IsSubscription
-                && !NameofRules.IsInsideNameofArgument(use.Node)
                 && !addedEvents.IsStoreBacked(use.EventSymbol))
             {
                 return true;
@@ -83,11 +89,6 @@ internal static class EventAccessorRules
         if (use.IsSubscription)
         {
             return null;
-        }
-
-        if (NameofRules.IsInsideNameofArgument(use.Node))
-        {
-            return WorkerReason.Of(HotReloadWorkerReasonCode.EventNameof);
         }
 
         // A store read is a call result, which C# cannot pass by reference.
@@ -121,11 +122,6 @@ internal static class EventAccessorRules
                 ?? WorkerReason.Of(
                     HotReloadWorkerReasonCode.EventSubscriptionToAddedEvent,
                     use.EventSymbol.ContainingType.ToDisplayString() + "." + use.EventSymbol.Name);
-        }
-
-        if (NameofRules.IsInsideNameofArgument(use.Node))
-        {
-            return WorkerReason.Of(HotReloadWorkerReasonCode.EventNameof);
         }
 
         // 'a?.E' binds the event on a receiver the shim has no name for, so the accessor
@@ -218,6 +214,12 @@ internal static class EventAccessorRules
     {
         return eventUseNode is ExpressionSyntax expression
             && AddedCallSiteGuard.IsConditionalAccessReceiverSpine(expression);
+    }
+
+    private static bool IsSetInInitializer(SyntaxNode eventUseNode)
+    {
+        return eventUseNode.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment
+            && assignment.Left == eventUseNode;
     }
 
     private static bool IsPassedByRef(SyntaxNode eventUseNode)
@@ -347,6 +349,12 @@ internal static class EventAccessorRules
         foreach (SyntaxNode node in bodyNode.DescendantNodesAndSelf())
         {
             if (node is not IdentifierNameSyntax && node is not MemberAccessExpressionSyntax)
+            {
+                continue;
+            }
+
+            // Why not a use: the patch holds the name itself in the place of 'nameof(E)'.
+            if (NameofRules.IsInsideNameofArgument(node))
             {
                 continue;
             }

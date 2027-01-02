@@ -698,11 +698,6 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 "Subscribes to the event 'Ns.Publisher.Changed', which this edit adds or changes; the compiled "
                 + "assembly does not have the event as it is declared now, so the subscription needs 'uloop compile'.");
             yield return Case(
-                HotReloadWorkerReasonCode.EventNameof,
-                NoArgs,
-                "Methods that name a field-like event inside nameof are skipped; the shim is a different "
-                + "type and cannot keep the bare event name. Use uloop compile.");
-            yield return Case(
                 HotReloadWorkerReasonCode.EventConditionalReceiver,
                 NoArgs,
                 "Methods that raise or read a field-like event through a conditional receiver "

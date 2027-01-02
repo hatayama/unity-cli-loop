@@ -126,7 +126,7 @@ internal static class AccessorAccessRegistrar
         rejectReason = null;
         ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
         bool inaccessibleWrite = initializerSymbol is IPropertySymbol initializerProperty
-            ? AssignmentTargetRules.IsInitializerOutOfReach(initializerProperty, assignment)
+            ? AssignmentTargetRules.CallsAccessorOutOfReach(initializerProperty, assignment.Left)
             : initializerSymbol != null
                 && AccessibilityRules.IsInaccessibleFromExternalAssembly(initializerSymbol);
         if (inaccessibleWrite)

@@ -107,17 +107,6 @@ internal static class InaccessibleAccessScanner
         SemanticModel semanticModel,
         AssignmentExpressionSyntax assignment)
     {
-        if (assignment.Parent is InitializerExpressionSyntax)
-        {
-            ISymbol initializerSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
-            if (initializerSymbol is IPropertySymbol initializerProperty)
-            {
-                return AssignmentTargetRules.IsInitializerOutOfReach(initializerProperty, assignment);
-            }
-
-            return IsInaccessibleNonConstSymbol(initializerSymbol);
-        }
-
         ISymbol leftSymbol = AccessibilityRules.BoundSymbolOrNull(semanticModel, assignment.Left);
         if (leftSymbol is IPropertySymbol propertySymbol)
         {

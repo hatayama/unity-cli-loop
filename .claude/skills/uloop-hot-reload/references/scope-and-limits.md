@@ -411,8 +411,8 @@ backing field to reach and stay `Skipped` (see the table below): an event with c
 `add`/`remove` accessors, an `abstract`/`extern`/interface event, an event whose
 delegate type is not visible outside the assembly, and an event added in this edit
 that the added-field store cannot hold (see below).
-Raising through a conditional receiver (`other?.E?.Invoke(x)`) and `nameof(E)` also
-stay `Skipped`.
+Raising through a conditional receiver (`other?.E?.Invoke(x)`) and setting an event in an
+object initializer (`new Host { E = null }`) also stay `Skipped`.
 
 A field-like event added in this edit to a compiled, non-generic class that is visible
 outside the assembly keeps its delegate in the added-field store, like an added field, so edited bodies in any file of the same reload
@@ -420,7 +420,7 @@ can subscribe, unsubscribe, raise, read, and assign it (instance or static). It 
 `AddedFields`, shares the added-field lifetime, and compiled code that is not patched
 cannot see it. These stay `Skipped`: a struct host (the struct-field reason), a generic
 host or one nested in a generic type, a delegate type not visible outside the assembly, custom `add`/`remove` accessors, a name the
-compiled class already uses for another member, `E ??= h`, `nameof(E)`, `a?.E += h`, passing it by `ref`, an initializer an added
+compiled class already uses for another member, `E ??= h`, `a?.E += h`, passing it by `ref`, an initializer an added
 field could not have, and `Get().E += h` (the receiver would be evaluated twice).
 A handler that is a method group of an added method or of a compiled private method is
 `Skipped` too; subscribe a lambda that calls it instead (`E += x => OnValue(x);`). When a
@@ -485,7 +485,6 @@ source on disk. When a run skips a method it had patched before, `Warnings` name
 | Constructor (instance or static), finalizer, operator, conversion operator, or explicit event accessor (add/remove) | Skipped; `uloop compile` applies these edits |
 | Method raises or reads a field-like event that has no reachable backing field | Custom `add`/`remove` accessors, an `abstract`/`extern`/interface event, a delegate type that is not visible outside the assembly, or an added event the added-field store cannot hold leave nothing for the shim's Harmony accessor to bind |
 | Method raises or reads a field-like event through a conditional receiver (`other?.E`) | The shim has no name for the conditional receiver to pass to the accessor call |
-| Method names a field-like event inside `nameof` | The shim is a different type and cannot keep the bare event name |
 | Method subscribes (`+=`/`-=`) to an event added in this edit that the added-field store cannot hold, or to an event whose type (names of tuple elements included) or `static` modifier this edit changes | The shim binds the subscription against the compiled assembly, which does not have the event as it is declared now; an added field-like event of a class is subscribed through the store instead |
 
 ## Failed — flips `Success` to `false`

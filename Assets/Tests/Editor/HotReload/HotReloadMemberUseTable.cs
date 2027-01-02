@@ -140,7 +140,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ - + -", "HotReloadMemberUseHost[] all = { other }; got = all?[0].{P} ?? 3;", now => now.Got = now.Other),
             new Use("+ - + -", "got = other is { {P}: var read } ? read : 3;", now => now.Got = now.Other),
             new Use("+ + - -", "made = new HotReloadMemberUseHost { {P} = 5 };", now => now.Made = 5),
-            new Use("o o - -", "made = new HotReloadMemberUseHost { Self = { {P} = 5 } };", now => now.Made = 5),
+            new Use("+ + - -", "made = new HotReloadMemberUseHost { Self = { {P} = 5 } };", now => now.Made = 5),
+            new Use("+ + - -", "made = new HotReloadMemberUseHost { Self = { Self = { {P} = 5 } } };", now => now.Made = 5),
             new Use("+ + + +", "got = nameof(other.{P}) == \"{P}\" ? 1 : 0;", now => now.Got = 1),
 
             // Indexers
@@ -156,6 +157,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ - + -", "HotReloadMemberUseHost none = null; got = none?[{I}] ?? 3;", now => now.Got = 3),
             new Use("+ - + -", "got = other?.Self[{I}] ?? 3;", now => now.Got = now.Other),
             new Use("+ + - -", "made = new HotReloadMemberUseHost { [{I}] = 5 };", now => now.Made = 5),
+            new Use("+ + - -", "made = new HotReloadMemberUseHost { Self = { [{I}] = 5 } };", now => now.Made = 5),
             new Use("+ - + -", "{tail} tail = new {tail}(); got = tail[^1];", now => now.Got = 7),
             new Use("+ - + -", "{tail} tail = new {tail}(); got = tail?[^1] ?? 3;", now => now.Got = 7),
             new Use("+ + - -", "{tail} tail = new {tail}(); tail[^1] = 5; got = tail.Last;", now => now.Got = 5),
@@ -163,7 +165,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ - - -", "{tail} tail = new {tail}(); tail[^1] += 5; got = tail.Last;", now => now.Got = 12),
             new Use("+ - - -", "{tail} tail = new {tail}(); tail[^1]++; got = tail.Last;", now => now.Got = 8),
             new Use("+ - - -", "{tail} tail = new {tail}(); (tail[^1])++; got = tail.Last;", now => now.Got = 8),
-            new Use("+ - o -", "made = new HotReloadMemberUseHost { [{J}] = { Number = 5 } };", now => now.Made = 5),
+            new Use("+ - + -", "made = new HotReloadMemberUseHost { [{J}] = { Number = 5 } };", now => now.Made = 5),
 
             // Properties that return an object, which the use goes on with
             new Use("+ + + +", "got = other.{Q}.Number;", now => now.Got = now.Other),
@@ -175,9 +177,10 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ - - -", "other.{Q} ??= new HotReloadMemberUsePart(5);", now => { }),
             new Use("+ - - -", "other.{Q} = null; other.{Q} ??= new HotReloadMemberUsePart(5);", now => now.Other = 5),
             new Use("+ - + -", "got = other is { {Q}: { Number: var read } } ? read : 3;", now => now.Got = now.Other),
-            new Use("+ - o -", "made = new HotReloadMemberUseHost { {Q} = { Number = 5 } };", now => now.Made = 5),
-            new Use("+ + o o", "made = new HotReloadMemberUseHost { {Q} = { } };", now => now.Made += 0),
-            new Use("+ + o o", "made = new HotReloadMemberUseHost { {Q} = { Inner = { } } };", now => now.Made += 0),
+            new Use("+ - + -", "made = new HotReloadMemberUseHost { {Q} = { Number = 5 } };", now => now.Made = 5),
+            new Use("+ - + -", "made = new HotReloadMemberUseHost { Self = { {Q} = { Number = 5 } } };", now => now.Made = 5),
+            new Use("+ + + +", "made = new HotReloadMemberUseHost { {Q} = { } };", now => now.Made += 0),
+            new Use("+ + + +", "made = new HotReloadMemberUseHost { {Q} = { Inner = { } } };", now => now.Made += 0),
 
             // Properties that return a reference
             new Use("+ -", "got = other.{ref};", now => now.Got = now.Other),
@@ -185,6 +188,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "other.{ref} += 5;", now => now.Other += 5),
             new Use("+ -", "other.{ref}++;", now => now.Other++),
             new Use("+ -", "int rest; (other.{ref}, rest) = (5, 1);", now => now.Other = 5),
+            new Use("+ -", "made = new HotReloadMemberUseHost { {ref} = 5 };", now => now.Made = 5),
+            new Use("+ -", "made = new HotReloadMemberUseHost { Self = { {ref} = 5 } };", now => now.Made = 5),
             new Use("+ -", "ref int place = ref other.{ref}; place = 5;", now => now.Other = 5, Places.Closure),
 
             // Fields, and static properties
@@ -204,10 +209,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ -", "got = other?.Self.{F} ?? 3;", now => now.Got = now.Other),
             new Use("+ +", "got = other?.OpenMethod({F}) - other.OpenMethod(0) ?? 3;", now => now.Got = now.Own),
             new Use("+ -", "made = new HotReloadMemberUseHost { {F} = 5 };", now => now.Made = 5),
+            new Use("+ -", "made = new HotReloadMemberUseHost { Self = { {F} = 5 } };", now => now.Made = 5),
             new Use("+ -", "got = other is { {F}: var read } ? read : 3;", now => now.Got = now.Other),
             new Use("+ -", "other.{F} = await System.Threading.Tasks.Task.FromResult(5);", now => now.Other = 5, Places.Async),
             // A call of a variable with that name, which does evaluate its argument.
-            new Use("+ r", "System.Func<int, int> @nameof = value => value; got = @nameof(other.{F});", now => now.Got = now.Other),
+            new Use("+ +", "System.Func<int, int> @nameof = value => value; got = @nameof(other.{F});", now => now.Got = now.Other),
             new Use("+ +", "got = {static};", now => now.Got = now.Own),
             new Use("+ +", "got = HotReloadMemberUseHost.{static};", now => now.Got = now.Own),
             new Use("+ +", "got = {staticP};", now => now.Got = now.Own),
@@ -280,10 +286,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             new Use("+ +", "other.{E} = value => got += value; other.{E}(3);", now => { now.Got = 3; now.Other = 1; }),
             new Use("+ +", "other.{E} = value => got += value; other.{E}?.Invoke(3);", now => { now.Got = 3; now.Other = 1; }),
             new Use("+ +", "{E} = value => got = 9; other.{E} = null; other.{E}?.Invoke(3);", now => { now.Own = 1; now.Other = 0; }),
+            new Use("- -", "made = new HotReloadMemberUseHost { {E} = null };", now => now.Made = 0),
+            new Use("- -", "made = new HotReloadMemberUseHost { Self = { {E} = null } };", now => now.Made = 0),
             new Use("- -", "got = other?.{E}?.GetInvocationList().Length ?? 3;", now => now.Got = now.Other),
             new Use("- -", "got = other?.Self.{E}?.GetInvocationList().Length ?? 3;", now => now.Got = now.Other),
             new Use("- -", "other.{E} ??= value => { };", now => { }),
-            new Use("o o", "got = nameof({E}) == \"{E}\" ? 1 : 0;", now => now.Got = 1),
+            new Use("+ +", "got = nameof({E}) == \"{E}\" ? 1 : 0;", now => now.Got = 1),
 
             // A missing instance, which the detached members do not notice themselves
             new Use("+ +", "HotReloadMemberUseHost none = null; try { none.{detachedE} += HotReloadMemberUseHost.Ignore; } catch (System.NullReferenceException) { got = 1; }", now => now.Got = 1),

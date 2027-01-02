@@ -101,7 +101,6 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         EventDelegateTypeNotVisible,
         EventAddedInThisEdit,
         EventSubscriptionToAddedEvent,
-        EventNameof,
         EventConditionalReceiver,
         EventPassedByRef,
         EventAccessorRewriteUnavailable,

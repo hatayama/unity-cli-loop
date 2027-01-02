@@ -328,19 +328,42 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         }
 
         /// <summary>
-        /// What: nameof(E) stays Skipped — the shim is a different static type, so the bare event
-        /// name it would have to keep does not resolve there.
+        /// What: nameof(E) becomes the name itself, because the shim is a different type in which the
+        /// bare event name does not resolve. It binds no accessor, and an event that the edit adds is
+        /// named the same way.
         /// </summary>
-        [Test]
-        public async Task Skip_NameofEvent_StaysSkipped()
+        [TestCase("nameof(Scored)", "\"Scored\"", "")]
+        [TestCase("nameof(this.Scored)", "\"Scored\"", "")]
+        [TestCase("nameof(AddedScored)", "\"AddedScored\"", "        public event Action<int> AddedScored;\n\n")]
+        public async Task Transform_NameofEvent_BecomesTheName(string use, string literal, string added)
         {
             TransformWorkerClientResult result = await RunEditedHostAsync(
                 "EventNameofUse.cs",
                 RaiseScoredOriginal,
-                "        public void RaiseScored(int amount)\n        {\n"
-                + "            Total = amount + nameof(Scored).Length;\n        }");
+                added + "        public void RaiseScored(int amount)\n        {\n"
+                + "            Total = amount + " + use + ".Length;\n        }");
 
-            AssertHasSkip(result, nameof(HotReloadEventAccessorHost.RaiseScored), "nameof");
+            Assert.That(result.Success, Is.True, result.ErrorMessage);
+            Assert.That(FindEntry(result, nameof(HotReloadEventAccessorHost.RaiseScored)), Is.Not.Null);
+            Assert.That(result.Output.shimSource, Does.Contain("amount + " + literal + ".Length"));
+            Assert.That(result.Output.hasAccessorDelegates, Is.False);
+        }
+
+        /// <summary>
+        /// What: an event that an object initializer sets is skipped, also in the method's own
+        /// statements and for an event that the edit adds, because a call cannot stand there.
+        /// </summary>
+        [TestCase("Scored", "")]
+        [TestCase("AddedScored", "        public event Action<int> AddedScored;\n\n")]
+        public async Task Skip_EventSetInInitializer_StaysSkipped(string eventName, string added)
+        {
+            TransformWorkerClientResult result = await RunEditedHostAsync(
+                "EventSetInInitializer.cs",
+                RaiseScoredOriginal,
+                added + "        public void RaiseScored(int amount)\n        {\n"
+                + "            Total = new HotReloadEventAccessorHost { " + eventName + " = null }.Total;\n        }");
+
+            AssertHasSkip(result, nameof(HotReloadEventAccessorHost.RaiseScored), "set or filled in an object/collection initializer");
         }
 
         private static async Task<TransformWorkerClientResult> RunEditedHostAsync(
