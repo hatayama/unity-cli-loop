@@ -62,9 +62,12 @@ internal sealed class PatchBindingCompilation
                 .ToArray();
     }
 
-    private bool IsOfTheTarget(IMethodSymbol method)
+    /// <summary>
+    /// Whether the member is one that the assembly which the patch runs in was compiled with.
+    /// </summary>
+    internal bool IsOfTheTarget(ISymbol member)
     {
-        return _targetAssemblyOrNull != null && method.ContainingAssembly.Identity.Equals(_targetAssemblyOrNull.Identity);
+        return _targetAssemblyOrNull != null && member.ContainingAssembly.Identity.Equals(_targetAssemblyOrNull.Identity);
     }
 
     /// <summary>

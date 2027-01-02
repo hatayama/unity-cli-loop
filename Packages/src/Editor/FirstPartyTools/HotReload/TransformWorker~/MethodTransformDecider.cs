@@ -71,6 +71,15 @@ internal static class MethodTransformDecider
             return MethodTransformDecision.Skip(hiddenPick.Reason);
         }
 
+        WorkerReason compiledCopyUse = CompiledCopyUseGuard.FindSkipReasonOrNull(
+            new ConditionalCalls(semanticModel, patchBinding).FindNodesThatRun(bodyNode),
+            semanticModel,
+            targetAssembly);
+        if (compiledCopyUse != null)
+        {
+            return MethodTransformDecision.Skip(compiledCopyUse);
+        }
+
         MethodTransformDecision decision = DecideAfterHiddenMemberCheck(
             typeSymbol,
             methodDeclaration,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -38,7 +39,7 @@ internal static class UnresolvedBodyNameGuard
         MethodTransformDecision decision,
         INamedTypeSymbol typeSymbol,
         IAssemblySymbol targetAssembly,
-        PatchBindingCompilation patchBindingOrNull)
+        PatchBindingCompilation patchBinding)
     {
         if (bodyNode == null)
         {
@@ -113,7 +114,7 @@ internal static class UnresolvedBodyNameGuard
                         decision,
                         typeSymbol,
                         targetAssembly,
-                        patchBindingOrNull),
+                        patchBinding),
                     isPartial,
                     diagnosticText);
                 if (inapplicableCallSkip != null)
@@ -137,7 +138,7 @@ internal static class UnresolvedBodyNameGuard
                 decision,
                 typeSymbol,
                 targetAssembly,
-                patchBindingOrNull);
+                patchBinding);
             if (use == null)
             {
                 if (isPartial)
@@ -175,7 +176,30 @@ internal static class UnresolvedBodyNameGuard
             }
         }
 
-        return null;
+        return FindHidingMemberReasonOrNull(semanticModel, bodyNode, methodDeclarationOrNull, decision, isPartial, patchBinding);
+    }
+
+    // Why last: where one of the checks above knows the use as well, its reason says more.
+    private static WorkerReason FindHidingMemberReasonOrNull(
+        SemanticModel semanticModel,
+        SyntaxNode bodyNode,
+        MethodDeclarationSyntax methodDeclarationOrNull,
+        MethodTransformDecision decision,
+        bool isPartial,
+        PatchBindingCompilation patchBinding)
+    {
+        return UnpassedHidingMemberLookup.FindAll(semanticModel, patchBinding, bodyNode)
+            .Select(found => DescribeOutOfReachOrNull(
+                UnpassedInternalMemberUse.ForHidingMember(
+                    found.Member,
+                    found.Node,
+                    bodyNode,
+                    methodDeclarationOrNull,
+                    decision,
+                    semanticModel),
+                isPartial,
+                UnpassedHidingMemberLookup.Evidence))
+            .FirstOrDefault(reason => reason != null);
     }
 
     // The skip reason for 'useOrNull' when there is such a use and the patched method cannot reach

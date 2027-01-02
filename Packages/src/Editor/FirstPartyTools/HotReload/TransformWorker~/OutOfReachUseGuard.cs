@@ -73,7 +73,7 @@ internal static class OutOfReachUseGuard
     // field unless it is subscribed to. Why no type: the Editor's Mono runtime checks the members that
     // code uses, with the type that declares them, but not a type that it only names, as in a cast,
     // a typeof or a type argument (measured).
-    private static IEnumerable<ISymbol> MembersNamedAt(SemanticModel semanticModel, SyntaxNode node)
+    internal static IEnumerable<ISymbol> MembersNamedAt(SemanticModel semanticModel, SyntaxNode node)
     {
         if (!CanMeanAMember(node))
         {

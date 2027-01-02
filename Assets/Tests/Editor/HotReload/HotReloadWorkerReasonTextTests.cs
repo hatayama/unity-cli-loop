@@ -405,6 +405,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "to the compiler, such as 'foreach' or a deconstruction; hot reload redirects only calls "
                 + "that the source names. Call it by name in a method body, or run 'uloop compile'.");
             yield return Case(
+                HotReloadWorkerReasonCode.AddedMemberOnAValueOfTheLastCompile,
+                new[] { "Outer.Inner.Add(int)" },
+                "Uses the added member 'Outer.Inner.Add(int)' on a value from code that this reload was not "
+                + "given, where a member of the last compile would run in its place. Assign the value to a "
+                + "variable declared with its type and call the member by name on that variable, or run "
+                + "'uloop compile'.");
+            yield return Case(
                 HotReloadWorkerReasonCode.AddedMethodUnavailableAddedCall,
                 new[] { "Outer.Inner.Ping()" },
                 "Calls the added method 'Outer.Inner.Ping()', which this reload skipped; the Skipped row "

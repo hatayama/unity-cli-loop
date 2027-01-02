@@ -40,6 +40,18 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Sum += number;
         }
 
+        public int Mark = 8;
+
+        public static int Kind()
+        {
+            return 1;
+        }
+
+        public class Part
+        {
+            public static int Number => 8;
+        }
+
         public int Length => 6;
 
         public int this[int index] => index;
@@ -73,6 +85,17 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [System.Diagnostics.Conditional("ULOOP_COMPILER_CALLED_TEST")]
         public static void Trace(object value)
         {
+        }
+    }
+
+    /// <summary>
+    /// Inherits from a class of a file that no reload of the tests is given.
+    /// </summary>
+    public class HotReloadCompilerCalledHeir : HotReloadCompilerCalledInternally
+    {
+        public int Inherit()
+        {
+            return -2;
         }
     }
 }

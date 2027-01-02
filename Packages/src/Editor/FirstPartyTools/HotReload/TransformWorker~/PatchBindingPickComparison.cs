@@ -66,6 +66,35 @@ internal static class PatchBindingPickComparison
     }
 
     /// <summary>
+    /// What: the method that the compiler would call in the patch for syntax that names none, such as a
+    /// deconstruction, where the code at <paramref name="node"/> cannot reach it and Unity's compiler
+    /// calls another one. Null otherwise.
+    /// </summary>
+    internal static ISymbol FindHiddenCompilerCallOrNull(
+        SemanticModel patchModel,
+        SyntaxNode node,
+        IAssemblySymbol targetAssembly)
+    {
+        foreach (IMethodSymbol called in ImplicitCallTargets.FindCalledMethods(patchModel, node))
+        {
+            ISymbol enclosing = patchModel.GetEnclosingSymbol(node.SpanStart);
+            INamedTypeSymbol enclosingType = enclosing as INamedTypeSymbol ?? enclosing?.ContainingType;
+            if (enclosingType == null)
+            {
+                return null;
+            }
+
+            PatchUse use = new PatchUse(patchModel, node, targetAssembly, null, enclosingType, receiverType: null);
+            if (IsOfThePatchedAssembly(called, use) && !IsReachable(called, use))
+            {
+                return called;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// What: whether Unity's compiler reports <paramref name="node"/> as an error rather than calling
     /// a member: the worker's binding resolves no member there, and the code reaches none of the
     /// members the use may name, counted over every assembly. A reachable public member of another
