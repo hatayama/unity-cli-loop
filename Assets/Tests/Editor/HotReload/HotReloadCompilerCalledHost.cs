@@ -121,6 +121,52 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public static void Trace(object value)
         {
         }
+
+        [System.Diagnostics.Conditional("ULOOP_COMPILER_CALLED_TEST")]
+        public void Note(HotReloadCompilerCalledInternally other)
+        {
+        }
+
+        public int Weigh(HotReloadCompilerCalledInternally other)
+        {
+            return 1;
+        }
+
+        public int Repeat(HotReloadCompilerCalledInternally other, int times = 1)
+        {
+            return 1;
+        }
+
+        public int Hold(object value)
+        {
+            return 1;
+        }
+
+        public int Hold(in long value)
+        {
+            return 1;
+        }
+
+        public int Any<T>(T value)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Stands for a number, and a number for it.
+    /// </summary>
+    public struct HotReloadCompilerCalledCoin
+    {
+        public static implicit operator int(HotReloadCompilerCalledCoin coin)
+        {
+            return 1;
+        }
+
+        public static implicit operator HotReloadCompilerCalledCoin(int number)
+        {
+            return default;
+        }
     }
 
     /// <summary>
@@ -183,10 +229,31 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
+    /// Gives its elements through the interface, and has another way for its own assembly.
+    /// </summary>
+    public class HotReloadCompilerCalledRoute : IEnumerable
+    {
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            yield return 1;
+        }
+
+        internal IEnumerator GetEnumerator()
+        {
+            yield return 2;
+        }
+    }
+
+    /// <summary>
     /// Takes the extension method that a test adds.
     /// </summary>
     public static class HotReloadCompilerCalledHostExtensions
     {
         public const int Unrelated = 0;
+
+        public static int Read(this int number)
+        {
+            return 1;
+        }
     }
 }

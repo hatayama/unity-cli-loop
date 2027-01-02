@@ -971,6 +971,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
                 + "outside the body of an ordinary method or a getter-only property, where a member of the last "
                 + "compile would run in its place");
             yield return Case(
+                HotReloadWorkerReasonCode.IntroducedTypeLoopMethodMadePublic,
+                new[] { "Example.Type", "Example.Other.GetEnumerator()" },
+                "Introduced type requires a compile: Example.Type has a 'foreach' that would call "
+                + "'Example.Other.GetEnumerator()', which Unity's compiler passes over for the interface, since "
+                + "it is not public. To keep the type in hot reload, loop over a variable of the interface type");
+            yield return Case(
                 HotReloadWorkerReasonCode.IntroducedTypeDelegate,
                 new[] { "Example.Handler" },
                 "Delegate introduced type requires a compile: Example.Handler");

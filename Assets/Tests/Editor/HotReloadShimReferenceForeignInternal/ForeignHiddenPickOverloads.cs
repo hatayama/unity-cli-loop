@@ -67,3 +67,13 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.ShimReferenceFo
         }
     }
 }
+
+namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
+{
+    /// <summary>
+    /// Has the name of a class that a test adds to another assembly, and is no form of it.
+    /// </summary>
+    internal static class HotReloadCompilerCalledNamesake
+    {
+    }
+}

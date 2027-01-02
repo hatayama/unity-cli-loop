@@ -37,6 +37,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             first = second = 1;
         }
 
+        public static void Deconstruct(this HotReloadCompilerCalledList value, out int first, out int second)
+        {
+            first = second = 1;
+        }
+
         public static int Tie(this object value, object other)
         {
             return 1;

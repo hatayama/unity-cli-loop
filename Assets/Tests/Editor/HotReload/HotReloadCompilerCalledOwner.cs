@@ -236,7 +236,12 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Add(heir);
         }
 
-        protected IEnumerator GetEnumerator(int first)
+        internal IEnumerator GetEnumerator<T>()
+        {
+            yield return default(T);
+        }
+
+        protected IEnumerator GetEnumerator(int first = 0)
         {
             yield return first;
         }
@@ -261,6 +266,97 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         internal async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
+            yield return 2;
+        }
+    }
+
+    /// <summary>
+    /// Has another way for its own assembly, which needs an argument.
+    /// </summary>
+    public class HotReloadCompilerCalledBypass : IAsyncEnumerable<int>
+    {
+        async IAsyncEnumerator<int> IAsyncEnumerable<int>.GetAsyncEnumerator(CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return 1;
+        }
+
+        internal async IAsyncEnumerator<int> GetAsyncEnumerator(int first)
+        {
+            await Task.CompletedTask;
+            yield return first;
+        }
+    }
+
+    /// <summary>
+    /// Has another way for its own assembly, which needs no argument.
+    /// </summary>
+    public class HotReloadCompilerCalledShortcut : IAsyncEnumerable<int>
+    {
+        public async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return 1;
+        }
+
+        internal async IAsyncEnumerator<int> GetAsyncEnumerator()
+        {
+            await Task.CompletedTask;
+            yield return 2;
+        }
+    }
+
+    /// <summary>
+    /// Has another way for its own assembly, which comes after the one that needs no argument.
+    /// </summary>
+    public class HotReloadCompilerCalledDetour : IAsyncEnumerable<int>
+    {
+        internal async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return 2;
+        }
+
+        public async IAsyncEnumerator<int> GetAsyncEnumerator()
+        {
+            await Task.CompletedTask;
+            yield return 1;
+        }
+
+        IAsyncEnumerator<int> IAsyncEnumerable<int>.GetAsyncEnumerator(CancellationToken cancellationToken)
+        {
+            return GetAsyncEnumerator(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Keeps another way to itself, which belongs to no value of it.
+    /// </summary>
+    public class HotReloadCompilerCalledShared : IEnumerable
+    {
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            yield return 1;
+        }
+
+        private static IEnumerator GetEnumerator()
+        {
+            yield return 2;
+        }
+    }
+
+    /// <summary>
+    /// Has another way for its own assembly.
+    /// </summary>
+    public class HotReloadCompilerCalledPath : IEnumerable
+    {
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            yield return 1;
+        }
+
+        internal IEnumerator GetEnumerator()
+        {
             yield return 2;
         }
     }
@@ -326,6 +422,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public HotReloadCompilerCalledRecordHeir Record { get; } = new HotReloadCompilerCalledRecordHeir();
 
         public HotReloadCompilerCalledList List { get; } = new HotReloadCompilerCalledList();
+
+        public HotReloadCompilerCalledCoin Coin { get; }
 
         public HotReloadCompilerCalledInternally Internally { get; } = new HotReloadCompilerCalledInternally();
 

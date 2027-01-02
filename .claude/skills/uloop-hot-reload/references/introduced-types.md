@@ -23,7 +23,8 @@ continues, and `Warnings` carries `<file>: <reason>: <type>` where the reason is
 `Nested type requires a compile` · `Nested declaration inside an introduced type requires a compile` ·
 `Internal override in an introduced type requires a compile` ·
 `Introduced type requires a compile`, which goes on with the added member that the type uses (see
-"Calling members hot reload adds")
+"Calling members hot reload adds"), or with the `GetEnumerator` of a class that a `foreach` in the type
+would call although it is not public (loop over a variable of the interface type instead)
 
 On Unity 2022.3 and 6000.3 the bundled compiler (Roslyn 4.3.1) predates `file` types, so a `file`
 declaration fails to parse instead of being refused. A top-level `private` or `protected`

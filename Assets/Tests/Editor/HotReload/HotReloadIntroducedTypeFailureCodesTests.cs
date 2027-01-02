@@ -30,6 +30,7 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         [TestCase("IntroducedTypeUnsupported")]
         [TestCase("IntroducedTypeInternalOverride")]
         [TestCase("IntroducedTypeAddedMemberOutsideAMethod")]
+        [TestCase("IntroducedTypeLoopMethodMadePublic")]
         [TestCase("IntroducedTypeDelegate")]
         [TestCase("IntroducedTypeNested")]
         [TestCase("IntroducedTypeNestedDeclaration")]

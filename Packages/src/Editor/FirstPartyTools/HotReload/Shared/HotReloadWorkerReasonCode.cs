@@ -158,6 +158,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
         IntroducedTypeConstValueUnverifiable,
         IntroducedTypeConstChanged,
         IntroducedTypeAddedMemberOutsideAMethod,
+        IntroducedTypeLoopMethodMadePublic,
         IntroducedTypeDelegate,
         IntroducedTypeNested,
         IntroducedTypeNestedDeclaration,

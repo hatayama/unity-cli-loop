@@ -52,6 +52,7 @@ namespace io.github.hatayama.UnityCliLoop.FirstPartyTools
                 [HotReloadWorkerReasonCode.IntroducedTypeUnsupported] = DeclarationArgument,
                 [HotReloadWorkerReasonCode.IntroducedTypeInternalOverride] = DeclarationArgument,
                 [HotReloadWorkerReasonCode.IntroducedTypeAddedMemberOutsideAMethod] = DeclarationArgument,
+                [HotReloadWorkerReasonCode.IntroducedTypeLoopMethodMadePublic] = DeclarationArgument,
                 [HotReloadWorkerReasonCode.IntroducedTypeDelegate] = DeclarationArgument,
                 [HotReloadWorkerReasonCode.IntroducedTypeNested] = DeclarationArgument,
                 [HotReloadWorkerReasonCode.IntroducedTypeNestedDeclaration] = DeclarationArgument,

@@ -87,6 +87,17 @@ internal static class IntroducedTypePlanner
                 continue;
             }
 
+            IMethodSymbol loopMethod = addedMemberClassifier.FindLoopMethodMadePublicOrNull(declaration);
+            if (loopMethod != null)
+            {
+                unit.IntroducedTypeDiagnostics.Add(
+                    WorkerReason.Of(
+                        HotReloadWorkerReasonCode.IntroducedTypeLoopMethodMadePublic,
+                        metadataName,
+                        loopMethod.ToDisplayString()));
+                continue;
+            }
+
             // Why the record carries the stubbed fingerprint: the artifact does not run the stubbed
             // bodies the source spells, so every later comparison has to read them as edited bodies
             // for the transform to patch, the run that introduces the type included.

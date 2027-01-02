@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 /// <summary>
 /// Finds the members that the edit adds and that code may mean, while the worker sees another member
@@ -62,7 +64,7 @@ internal sealed class CompiledCopyUses
 
         ISymbol seen = _semanticModel.GetSymbolInfo(name).Symbol;
         return FindAddedUnder(name.Identifier.ValueText, seen, IsCalledOnAValue(seen), TypesWorkedOnAt(name), PassesSuchAValue(name))
-            .Where(added => MayMean(name, added))
+            .Where(added => MayMean(name, added) && !HasLostToAnExactMatch(name, added, seen))
             .OfType<IMethodSymbol>();
     }
 
@@ -78,7 +80,7 @@ internal sealed class CompiledCopyUses
         }
 
         return FindAddedUnder(seen.Name, seen, IsCalledOnAValue(seen), TypesWorkedOnAt(node), PassesSuchAValue(node))
-            .Where(added => MayMean(node, added));
+            .Where(added => MayMean(node, added) && !HasLostToAnExactMatch(node, added, seen));
     }
 
     // Why by the name and the number of arguments alone: what the compiler calls has no form in the
@@ -130,6 +132,29 @@ internal sealed class CompiledCopyUses
         }
 
         return HiddenCandidateApplicability.MayApply(_semanticModel, node, added, _targetAssembly);
+    }
+
+    // Whether the worker sees an overload in the same class that takes each argument as just the type that
+    // it has, which no other one does better.
+    private bool HasLostToAnExactMatch(SyntaxNode node, ISymbol added, ISymbol seenOrNull)
+    {
+        return added is IMethodSymbol addedMethod
+            && seenOrNull is IMethodSymbol seen
+            && HaveTheSameDefinition(EditedFormOrNull(seen.ContainingType) ?? seen.ContainingType, added.ContainingType)
+            && !AccessibilityRules.HaveTheSameSignature(seen.OriginalDefinition, addedMethod.OriginalDefinition)
+            && HiddenCandidateApplicability.FindArgumentListOrNull(node) is BaseArgumentListSyntax passed
+            && _semanticModel.GetOperation(passed.Parent) is IInvocationOperation call
+            && call.Arguments.All(IsTakenAsItIs);
+    }
+
+    // Why not a type parameter, which the definition has, nor an 'in' parameter: an overload with the type
+    // itself and by value is better. Nor one that is left out, which has no syntax: one without it is better.
+    private bool IsTakenAsItIs(IArgumentOperation argument)
+    {
+        return argument is { Parameter: { RefKind: RefKind.None } parameter }
+            && argument.Syntax is ArgumentSyntax passed
+            && SymbolEqualityComparer.Default.Equals(
+                _semanticModel.GetTypeInfo(passed.Expression).Type, parameter.OriginalDefinition.Type);
     }
 
     private bool PassesSuchAValue(SyntaxNode node)
@@ -194,7 +219,9 @@ internal sealed class CompiledCopyUses
                     ? edited.Append(EditedWholeOrNull(type)).SelectMany(form => FindExtensionMethods(form, name))
                     : Enumerable.Empty<ISymbol>());
             })
-            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull) && !HasLostToTheSeenOne(added, seenOrNull));
+            .Where(added => IsAdded(added)
+                && !IsSameMember(added, seenOrNull)
+                && !(seenIsExtension && HasLostToTheSeenOne(added, seenOrNull)));
     }
 
     private IEnumerable<ISymbol> FindExtensionMethods(ITypeSymbol typeOrNull, string name)
@@ -216,7 +243,8 @@ internal sealed class CompiledCopyUses
     // Whether the worker has compared the added extension method with the one that it sees, and rightly stays
     // with that one: it takes nothing but the value, and the added one takes whatever it takes. Why not in
     // the edited form of the types: a method that only takes that form was no candidate for the worker, and
-    // the compiler may ask for it first.
+    // the compiler may ask for it first. Why not for a call that names the class of the method: the value is
+    // an argument there, which may convert to the type of either.
     private bool HasLostToTheSeenOne(ISymbol added, ISymbol seenOrNull)
     {
         return DefinitionOf(added) is IMethodSymbol { IsExtensionMethod: true } addedMethod
@@ -254,9 +282,9 @@ internal sealed class CompiledCopyUses
         // compile, so its extension methods take such a value.
         return member is not ITypeSymbol
             && !member.DeclaringSyntaxReferences.IsEmpty
-            && _targetAssembly.GetTypeByMetadataName(ConstDriftCollector.ToReflectionMetadataName(declared.ContainingType))
-                is INamedTypeSymbol compiledType
-            && CompiledMemberMatcher.FindRunningMemberOrNull(compiledType, declared.OriginalDefinition) == null;
+            && IntroducedTypeAssemblies.FindRunningTypeOrNull(
+                _semanticModel.Compilation, _targetAssembly, declared.ContainingType) is INamedTypeSymbol runningType
+            && CompiledMemberMatcher.FindRunningMemberOrNull(runningType, declared.OriginalDefinition) == null;
     }
 
     private INamedTypeSymbol EditedFormOrNull(ITypeSymbol type)
