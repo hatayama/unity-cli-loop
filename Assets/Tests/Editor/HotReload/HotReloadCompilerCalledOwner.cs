@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 {
@@ -60,10 +62,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
     }
 
     /// <summary>
-    /// Lets any code take it apart.
+    /// Lets any code take it apart, fill it and walk through it.
     /// </summary>
-    public class HotReloadCompilerCalledParts
+    public class HotReloadCompilerCalledParts : IEnumerable
     {
+        public int Filled { get; protected set; }
+
+        public void Add(object element)
+        {
+            Filled = 1;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            yield return 1;
+        }
+
         public void Deconstruct(out int first, out int second)
         {
             first = 1;
@@ -83,6 +97,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
 
         public static void Log()
         {
+        }
+
+        protected new void Add(object element)
+        {
+            Filled = 2;
+        }
+
+        // The warning says that the loop passes over the method below, which is what the tests need.
+#pragma warning disable CS0279
+        public int FirstOfItself()
+        {
+            foreach (int number in this)
+            {
+                return number;
+            }
+
+            return 0;
+        }
+#pragma warning restore CS0279
+
+        protected new IEnumerator GetEnumerator()
+        {
+            yield return 2;
         }
 
         protected new void Deconstruct(out int first, out int second)
@@ -145,6 +182,16 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             yield break;
         }
 
+        public void Add(int element)
+        {
+            Value = 4;
+        }
+
+        protected void Add(long element)
+        {
+            Value = 6;
+        }
+
         protected void Add(string element)
         {
             Value = 3;
@@ -153,6 +200,29 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         private void Add(HotReloadCompilerCalledHost element)
         {
             Value = 2;
+        }
+    }
+
+    /// <summary>
+    /// A collection with a better match for the edited class that any code may call.
+    /// </summary>
+    public class HotReloadCompilerCalledShelf : IEnumerable
+    {
+        public int Value { get; private set; }
+
+        public void Add(object element)
+        {
+            Value = 1;
+        }
+
+        public void Add(HotReloadCompilerCalledHost element)
+        {
+            Value = 2;
+        }
+
+        public IEnumerator GetEnumerator()
+        {
+            yield break;
         }
     }
 
@@ -166,9 +236,32 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Add(heir);
         }
 
+        protected IEnumerator GetEnumerator(int first)
+        {
+            yield return first;
+        }
+
         private void Add(HotReloadCompilerCalledHeir element)
         {
             Value = 5;
+        }
+    }
+
+    /// <summary>
+    /// Gives its elements one after the other, in another way to its own assembly.
+    /// </summary>
+    public class HotReloadCompilerCalledStream : IAsyncEnumerable<int>
+    {
+        async IAsyncEnumerator<int> IAsyncEnumerable<int>.GetAsyncEnumerator(CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return 1;
+        }
+
+        internal async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return 2;
         }
     }
 
@@ -180,6 +273,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public static HotReloadCompilerCalledHost Make()
         {
             return new HotReloadCompilerCalledHost();
+        }
+
+        public static HotReloadCompilerCalledKeeper[] Around(HotReloadCompilerCalledKeeper keeper)
+        {
+            return new[] { keeper };
         }
 
         [Conditional("ULOOP_COMPILER_CALLED_TEST")]
@@ -222,6 +320,8 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
         public List<HotReloadCompilerCalledHost> Listed { get; } = new List<HotReloadCompilerCalledHost> { new HotReloadCompilerCalledHost() };
 
         public HotReloadCompilerCalledWalk Walk { get; } = new HotReloadCompilerCalledWalk();
+
+        public (HotReloadCompilerCalledHost Host, int Number) Pair { get; } = (new HotReloadCompilerCalledHost(), 5);
 
         public HotReloadCompilerCalledRecordHeir Record { get; } = new HotReloadCompilerCalledRecordHeir();
 

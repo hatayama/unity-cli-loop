@@ -194,7 +194,7 @@ internal sealed class CompiledCopyUses
                     ? edited.Append(EditedWholeOrNull(type)).SelectMany(form => FindExtensionMethods(form, name))
                     : Enumerable.Empty<ISymbol>());
             })
-            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull) && !FitsTheValueWorse(added, seenOrNull));
+            .Where(added => IsAdded(added) && !IsSameMember(added, seenOrNull) && !HasLostToTheSeenOne(added, seenOrNull));
     }
 
     private IEnumerable<ISymbol> FindExtensionMethods(ITypeSymbol typeOrNull, string name)
@@ -213,15 +213,17 @@ internal sealed class CompiledCopyUses
             : null;
     }
 
-    // Whether the added extension method takes the value alone, as the other one does, and as a type that the
-    // other one is more special than. The compiler stays with the other one then.
-    private bool FitsTheValueWorse(ISymbol added, ISymbol seenOrNull)
+    // Whether the worker has compared the added extension method with the one that it sees, and rightly stays
+    // with that one: it takes nothing but the value, and the added one takes whatever it takes. Why not in
+    // the edited form of the types: a method that only takes that form was no candidate for the worker, and
+    // the compiler may ask for it first.
+    private bool HasLostToTheSeenOne(ISymbol added, ISymbol seenOrNull)
     {
-        return DefinitionOf(added) is IMethodSymbol { IsExtensionMethod: true, Parameters: { Length: 1 } taken }
+        return DefinitionOf(added) is IMethodSymbol { IsExtensionMethod: true } addedMethod
             && seenOrNull != null
-            && DefinitionOf(seenOrNull) is IMethodSymbol { IsExtensionMethod: true, Parameters: { Length: 1 } takenInstead }
-            && _semanticModel.Compilation.ClassifyCommonConversion(takenInstead[0].Type, taken[0].Type)
-                is { IsImplicit: true, IsIdentity: false };
+            && DefinitionOf(seenOrNull) is IMethodSymbol { IsExtensionMethod: true, Parameters: { Length: 1 } } seenMethod
+            && _semanticModel.Compilation.ClassifyCommonConversion(
+                seenMethod.Parameters[0].Type, addedMethod.Parameters[0].Type).IsImplicit;
     }
 
     private static bool IsSameMember(ISymbol member, ISymbol otherOrNull)

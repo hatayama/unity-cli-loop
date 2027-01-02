@@ -45,6 +45,11 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload
             Sum = 4;
         }
 
+        public void Give(out object value)
+        {
+            value = 1;
+        }
+
         public int Mark = 8;
 
         public static int Current => 1;

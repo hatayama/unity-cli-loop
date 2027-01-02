@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 
 namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.ShimReferenceForeignInternal
@@ -19,6 +20,22 @@ namespace io.github.hatayama.UnityCliLoop.Tests.Editor.HotReload.ShimReferenceFo
         private static int Pick(ArraySegment<int> segment)
         {
             return segment.Count;
+        }
+    }
+
+    /// <summary>
+    /// Public class of another assembly that is empty for a loop and keeps another walk to itself.
+    /// </summary>
+    public class ForeignHiddenPickSequence : IEnumerable
+    {
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            yield break;
+        }
+
+        private IEnumerator GetEnumerator()
+        {
+            yield return 1;
         }
     }
 

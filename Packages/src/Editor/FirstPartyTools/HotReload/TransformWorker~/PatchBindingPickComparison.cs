@@ -85,6 +85,7 @@ internal static class PatchBindingPickComparison
 
         return ImplicitCallTargets.FindCalledMethods(patchModel, node)
                 .FirstOrDefault(called => IsHidden(called, called))
+            ?? FindEnumeratorMethodMadePublicOrNull(patchModel, node, targetAssembly)
             ?? ImplicitCallTargets.FindAddCalls(patchModel, node)
                 .Where(call => call.Method != null)
                 .SelectMany(call => TypesAskedBefore(call.Method)
@@ -118,6 +119,36 @@ internal static class PatchBindingPickComparison
         // Why such a method although this binding calls another one: see RunDeclaredParameterFitOrNull.
         bool TakesTypeTheRunDeclares(IMethodSymbol method) =>
             CompiledCopyTypeMapper.HasParameterTypeTheRunDeclares(method, patchModel.Compilation, targetAssembly);
+    }
+
+    // Why beside the methods that this binding calls: a loop takes the method of the class only where it is
+    // public, whoever asks, and goes through the interface otherwise. In the patch every method is public.
+    private static IMethodSymbol FindEnumeratorMethodMadePublicOrNull(
+        SemanticModel patchModel,
+        SyntaxNode node,
+        IAssemblySymbol targetAssembly)
+    {
+        if (node is not CommonForEachStatementSyntax forEach)
+        {
+            return null;
+        }
+
+        string name = forEach.AwaitKeyword == default ? "GetEnumerator" : "GetAsyncEnumerator";
+        for (ITypeSymbol type = patchModel.GetTypeInfo(forEach.Expression).Type; type != null; type = type.BaseType)
+        {
+            IMethodSymbol taken = type.GetMembers(name)
+                .OfType<IMethodSymbol>()
+                .FirstOrDefault(method => method.Parameters.All(parameter => parameter.IsOptional));
+            if (taken != null)
+            {
+                return taken.DeclaredAccessibility != Accessibility.Public
+                    && IsOfThePatchedAssembly(taken, new PatchUse(patchModel, node, targetAssembly, null, null, type))
+                        ? taken
+                        : null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

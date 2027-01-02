@@ -70,7 +70,7 @@ internal sealed class AddedMemberReferenceClassifier
                 .Append(node is SimpleNameSyntax ? semanticModel.GetSymbolInfo(node).Symbol : null)
                 .Where(symbol => symbol != null && ClassifySymbol(symbol) != AddedMemberUse.None)
                 .Select(ToDefinition)
-                .Where(added => MayStandBesideAnother(added) || IsExtensionMethodInItsPlace(node, added)))
+                .Where(added => MayStandBesideAnother(added) || TakesAnExtensionMethod(node, added.Name)))
             .FirstOrDefault()
             ?? FindUseOnACompiledCopyOrNull(nodes, semanticModel);
     }
@@ -84,21 +84,20 @@ internal sealed class AddedMemberReferenceClassifier
     }
 
     // Whether an extension method of the name takes the value, which is called where the class has no
-    // member of it. Why in the binding of the patch: the artifact is compiled like one, with the methods
-    // that only their own assembly may use.
-    private bool IsExtensionMethodInItsPlace(SyntaxNode node, ISymbol added)
+    // member of it. Why an added one counts as well: the other one that it hides can stand in any class.
+    // Why in the binding of the patch: the artifact is compiled like one, with the methods that only their
+    // own assembly may use.
+    private bool TakesAnExtensionMethod(SyntaxNode node, string name)
     {
         SemanticModel patchModel = patchBinding.ModelFor(node.SyntaxTree);
         return HiddenMemberPickGuard.FindReceiverTypeOrNull(patchModel, node) is ITypeSymbol type
-            && patchModel.LookupSymbols(
-                    node.SpanStart,
-                    FindReferencedFormOrNull(type, patchModel.Compilation) ?? type,
-                    added.Name,
-                    includeReducedExtensionMethods: true)
-                .Any(other => other is IMethodSymbol { MethodKind: MethodKind.ReducedExtension });
+            && new[] { type, FindReferencedFormOrNull(type, patchModel.Compilation) }
+                .Where(form => form != null)
+                .SelectMany(form => patchModel.LookupSymbols(node.SpanStart, form, name, includeReducedExtensionMethods: true))
+                .Any(method => method is IMethodSymbol { MethodKind: MethodKind.ReducedExtension });
     }
 
-    // Why not the edited type as it is: an extension method of the last compile takes no value of it.
+    // Why beside the edited type: an extension method of the last compile takes no value of that.
     private static ITypeSymbol FindReferencedFormOrNull(ITypeSymbol type, Compilation binding)
     {
         return type is not INamedTypeSymbol { DeclaringSyntaxReferences: { IsEmpty: false } } edited
@@ -113,14 +112,8 @@ internal sealed class AddedMemberReferenceClassifier
         return new CompiledCopyUses(semanticModel, home.AssemblySymbol, nodes).FindAddedInPlaceOfAnotherOrNull();
     }
 
-    // Why always for an extension method: the other one can stand in any class.
     private bool MayStandBesideAnother(ISymbol added)
     {
-        if (added is IMethodSymbol { IsExtensionMethod: true })
-        {
-            return true;
-        }
-
         for (INamedTypeSymbol type = FindExistingTypeOrNull(added.ContainingType); type != null; type = type.BaseType)
         {
             if (!type.GetMembers(added.Name).IsEmpty)

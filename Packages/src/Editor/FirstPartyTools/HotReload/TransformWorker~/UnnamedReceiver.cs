@@ -27,7 +27,8 @@ internal static class UnnamedReceiver
                 InitializerExpressionSyntax initializer => new[] { FindFilledTypeOrNull(semanticModel, initializer) },
                 AssignmentExpressionSyntax assignment => FindTakenApart(
                     semanticModel.GetDeconstructionInfo(assignment), semanticModel.GetTypeInfo(assignment.Right).Type, called),
-                CommonForEachStatementSyntax forEach => FindLooped(semanticModel, forEach, called),
+                ForEachVariableStatementSyntax parts => FindTakenApart(
+                    semanticModel.GetDeconstructionInfo(parts), semanticModel.GetForEachStatementInfo(parts).ElementType, called),
                 RecursivePatternSyntax pattern => new[] { FindMatchedTypeOrNull(semanticModel, pattern) },
                 _ => new[] { FindNearestValue(semanticModel, node, called) }
             })
@@ -68,26 +69,6 @@ internal static class UnnamedReceiver
     private static ITypeSymbol FindMatchedTypeOrNull(SemanticModel semanticModel, RecursivePatternSyntax pattern)
     {
         return (semanticModel.GetOperation(pattern) as IRecursivePatternOperation)?.MatchedType;
-    }
-
-    // Why by what is called: the loop works on the sequence, on what walks through it, and on an element,
-    // and the method can be one that several of them have.
-    private static IEnumerable<ITypeSymbol> FindLooped(
-        SemanticModel semanticModel,
-        CommonForEachStatementSyntax forEach,
-        IMethodSymbol called)
-    {
-        ForEachStatementInfo info = semanticModel.GetForEachStatementInfo(forEach);
-        if (info.GetEnumeratorMethod != null
-            && SymbolEqualityComparer.Default.Equals(AccessibilityRules.UnreducedMethod(info.GetEnumeratorMethod), called))
-        {
-            return new[] { semanticModel.GetTypeInfo(forEach.Expression).Type };
-        }
-
-        return (forEach is ForEachVariableStatementSyntax parts
-                ? FindTakenApart(semanticModel.GetDeconstructionInfo(parts), info.ElementType, called)
-                : Enumerable.Empty<ITypeSymbol>())
-            .Append(info.GetEnumeratorMethod?.ReturnType);
     }
 
     // The types of the values that the deconstruction calls the method on: the whole one and parts of it.
